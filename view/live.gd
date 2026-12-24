@@ -8,7 +8,9 @@ const Story := preload("res://sim/story.gd")
 var w: World
 var story: Story
 var speed := 1.0             # ticks per second
+var halt_on := []             # kinds of event that end a fast run at once, so the viewer can see them
 var _left := 0.0
+var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
 
 
@@ -30,9 +32,13 @@ func advance(dt: float, budget_ms := 11) -> int:
 	var t0 := Time.get_ticks_msec()
 	while _left >= 1.0:
 		_left -= 1.0
+		var known: int = w.events.size()
 		if speed <= 12.0: _step_watched()
 		else: w.step()
 		n += 1
+		if not halt_on.is_empty() and w.events.slice(known).any(func(e): return e.kind in halt_on):
+			_left = 0.0
+			break
 		if n % 8 == 0 and Time.get_ticks_msec() - t0 > budget_ms:
 			_left = 0.0
 			break
@@ -42,11 +48,17 @@ func advance(dt: float, budget_ms := 11) -> int:
 func _step_watched() -> void:
 	var before := {}
 	for p in w.people: before[p.id] = [p.pos, p.path.slice(0, 8)]
+	var known: int = w.events.size()
 	w.step()
 	_way.clear()
+	_jumped = []
+	var power: bool = w.events.slice(known).any(func(e): return e.kind == "power")
 	for p in w.people:
-		if before[p.id][0] == p.pos: continue
+		if not before.has(p.id) or before[p.id][0] == p.pos: continue
 		var i: int = before[p.id][1].find(p.pos)
+		if i < 0 and power:
+			_jumped.append(p.id)
+			continue
 		_way[p.id] = before[p.id][1].slice(0, i + 1) if i >= 0 else w.map.path(before[p.id][0], p.pos).slice(0, 12)
 
 
@@ -61,6 +73,7 @@ func snapshot() -> Dictionary:
 		var p = w.people[q.id]
 		q.role = p.role
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
+		q.jumped = q.id in _jumped
 		if _way.has(q.id) and not _way[q.id].is_empty():
 			q.way = _way[q.id].map(func(c): return [(c.x + 0.5) * w.TILE_METRES, (c.y + 0.5) * w.TILE_METRES])
 	s.tape = []
@@ -74,6 +87,13 @@ func crime_now() -> Dictionary:
 	for q in w.plans:
 		if q.step in ["act", "flee", "gather"]: return q
 		if q.step == "wait" and q.go_at - w.tick < 40: return q
+	return {}
+
+
+## The fight going on now. Empty when there is none.
+func fight_now() -> Dictionary:
+	for f in w.fights:
+		if f.on: return f
 	return {}
 
 
@@ -106,6 +126,22 @@ func next_crime(days := 25) -> int:
 			if q.step == "act" and not known.has(q.id): found = copy.tick
 	copy.close()
 	return found
+
+
+## What a power lets this person do, such as "pull metal through the air".
+func can(id: int, power: Dictionary) -> String:
+	return PowerParts.data().short[power.verb + "." + power.target].replace("%s", ["her", "his", "their"][w.people[id].pro])
+
+
+## An awakening has no effect of its own, so it is drawn as a ring in the colours of the new power.
+func first_glow(e: Dictionary) -> Dictionary:
+	var at: Vector2i = w.people[e.who[0]].pos
+	var fx := {color = "#4fe0d0", effect = "", shape = "aura", verb = "", rank = 1, from = [at.x, at.y], to = []}
+	for power in w.powers.state.powers:
+		if power.from_event == e.id:
+			fx.color = PowerParts.data().hex[power.look.color]
+			fx.effect = power.look.effect
+	return fx
 
 
 ## The events that led to this one, oldest first, ending with the event itself.

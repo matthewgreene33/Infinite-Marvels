@@ -1,7 +1,7 @@
 extends SceneTree
 ## Takes pictures of the real running project.
 ## godot --path . -s tools/shots.gd -- <folder> <seed> <shot> [shot ...]
-## Shots: skyline dusk night crime inside why person stories rubble damaged rebuilding street
+## Shots: skyline dusk night crime inside why person stories rubble damaged rebuilding street power fight death
 
 var main: Node3D
 
@@ -36,8 +36,13 @@ func _until(hour: float) -> void:
 	main.tick_view(0.0)
 	main.cam.look(Vector3(main.city.map.size[0] / 2, 0, main.city.map.size[1] * 0.5), 165, 0.5, 0.6)
 
+## People move in the view's own frame step, so a shot has to run both.
+func _step() -> void:
+	main.tick_view(0.05)
+	main.city._process(0.05)
+
 func _play(seconds: float) -> void:
-	for i in int(seconds * 20): main.tick_view(0.05)
+	for i in int(seconds * 20): _step()
 
 func skyline() -> void: _until(14.0)
 func dusk() -> void: _until(17.4)
@@ -49,10 +54,60 @@ func street() -> void:
 func crime() -> void:
 	await main._next_crime()
 	for i in 2000:
-		main.tick_view(0.05)
+		_step()
 		var c: Dictionary = main.live.crime_now()
 		if not c.is_empty() and c.step == "act" and c.crime_ev >= 0: break
 	_play(3.0)
+
+## The first power anyone uses, as the director shows it.
+func power() -> void:
+	main._set_auto(true)
+	var copy = main.live.get_script().new()
+	copy.start(main.live.w.seed_used)
+	var at := -1
+	while at < 0 and copy.w.tick < 30 * copy.w.DAY:
+		copy.w.step()
+		if not copy.w.events.is_empty() and copy.w.events[-1].kind == "power" and copy.w.events[-1].d.flaw.is_empty(): at = copy.w.tick
+	copy.w.close()
+	main.live.run_to(at - 4)
+	main.story_time = main.live.w.events.size()
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	for i in 400:
+		_step()
+		if not main.marvel.is_empty() and main.marvel.left < 2.6: break
+	await create_timer(0.4).timeout
+
+func fight() -> void:
+	_meet("blow")
+	for i in 60: _step()
+	for i in 300:
+		_step()
+		if main.live.w.events[-1].kind == "blow" and main.live.w.events[-1].d.hit: break
+	await create_timer(0.1).timeout
+
+func death() -> void:
+	_meet("death")
+	for i in 900:
+		_step()
+		if not main.marvel.is_empty() and main.live.w.events[main.marvel.ev].kind == "death" and main.marvel.left < 3.0: break
+	await create_timer(0.3).timeout
+
+## Plays on in a copy to find the next event of a kind, then takes the real district to just before it.
+func _meet(kind: String) -> void:
+	var copy = main.live.World.new()
+	copy.load_state(main.live.w.save_state())
+	var from: int = copy.events.size()
+	var at := -1
+	while at < 0 and copy.tick < main.live.w.tick + 60 * copy.DAY:
+		copy.step()
+		while from < copy.events.size():
+			if copy.events[from].kind == kind and at < 0: at = copy.events[from].t
+			from += 1
+	copy.close()
+	main.live.run_to(at - 6)
+	main.story_time = main.live.w.events.size()
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main._set_auto(true)
 
 func why() -> void:
 	var w = main.live.w
@@ -67,7 +122,7 @@ func person() -> void:
 	var w = main.live.w
 	main.panel.show_person(w.plans[-1].leader)
 	for i in 60:
-		main.tick_view(0.05)
+		_step()
 		main.cam.move(0.05)
 
 func stories() -> void:

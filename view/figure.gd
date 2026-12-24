@@ -1,6 +1,6 @@
 class_name Figure
 extends Node3D
-## One low poly person. Shows what the simulation says: build, height, coat, uniform, mask, sleep.
+## One low poly person. Shows what the simulation says: build, height, coat, uniform, mask, sleep, blows, death.
 
 const COATS := {"red": "#d8453c", "green": "#4f9a5a", "grey": "#8b909c", "black": "#2c2d35", "blue": "#3f74c9", "tan": "#cfa36a"}
 const SKIN := ["#f1c9a5", "#c98f63", "#8a5a3c", "#e0ac80", "#5f3e2b"]
@@ -18,6 +18,11 @@ var _mask: MeshInstance3D
 var _tag := Label3D.new()
 var _wearing := []
 var _nudge := Vector3.ZERO
+var foe: Figure = null       # the person they are fighting
+var _move := ""              # the blow being shown
+var _move_left := 0.0
+const MOVE_TIME := 0.7
+const REACH := 1.7           # how far apart two fighters stand
 
 
 func setup(person: int, q: Dictionary) -> void:
@@ -96,6 +101,12 @@ func tag(col: Color, rank := 0) -> void:
 	if _tag.visible: _tag.modulate = col
 
 
+## Plays one move of a fight. "hurt" and "missed" are what the other person shows.
+func play(move: String) -> void:
+	_move = move
+	_move_left = MOVE_TIME
+
+
 func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
 	_act = q.act
@@ -112,10 +123,11 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 		if v.distance_to(_way[_way.size() - 1]) > 0.02: _way.append(v)
 	_length = 0.0
 	for i in _way.size() - 1: _length += _way[i].distance_to(_way[i + 1])
-	_gone = 0.0 if _length > 0.02 else 1.0
+	# Someone fallen or fighting has only been pushed a step by the drawing, so they do not walk back.
+	_gone = 0.0 if _length > (3.0 if _act in ["fight", "down", "dead"] else 0.02) else 1.0
 
 
-func advance(share: float, clock: float, size: float) -> void:
+func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 	scale = Vector3.ONE * size
 	var walking := _gone < 1.0
 	if walking:
@@ -129,11 +141,47 @@ func advance(share: float, clock: float, size: float) -> void:
 				if dir.length() > 0.01: rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.35)
 				break
 			left -= leg
-	var lying := _act == "sleep" and not walking
+	if is_instance_valid(foe) and not walking:
+		var to := foe.position - position
+		if to.length() > 0.05: rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.3)
+		if to.length() < REACH and to.length() > 0.05: position -= to.normalized() * (REACH - to.length()) * 0.2
+	var lying := _act in ["sleep", "down", "dead"] and not walking
 	_body.rotation.x = -PI / 2 if lying else 0.0
-	_body.position.y = 0.35 if lying else (absf(sin(clock * 9.0 + id)) * 0.06 if walking else 0.0)
+	_body.position.y = (0.35 if _act == "sleep" else 0.16) if lying else (absf(sin(clock * 9.0 + id)) * 0.06 if walking else 0.0)
 	var up := _act in ["rob", "swoop"] and not walking
 	for l in _legs:
 		var swing: float = sin(clock * 9.0 + id) * 0.6 * l[2] if walking else 0.0
 		l[0].rotation.x = swing
 		l[1].rotation.x = -swing if not up else (-1.4 if l[2] > 0 else 0.0)
+	_body.position.z = 0.0
+	if _act == "fight" and not walking:   # guard up, weight shifting
+		_body.position.y = absf(sin(clock * 5.0 + id)) * 0.05
+		for l in _legs:
+			l[0].rotation.x = 0.28 * l[2]
+			l[1].rotation.x = -1.9
+	_move_left = maxf(0.0, _move_left - dt)
+	if _move_left > 0.0 and not lying: _pose(sin((1.0 - _move_left / MOVE_TIME) * PI))
+
+
+## How far into the move they are, from 0 to 1 and back.
+func _pose(k: float) -> void:
+	match _move:
+		"strike", "disarm":
+			_legs[1][1].rotation.x = lerpf(-1.9, -1.45, k) if k > 0.5 else -1.9 + k
+			_body.position.z = k * 0.75
+			_body.rotation.x = k * 0.22
+		"shove", "grab", "throw":
+			for l in _legs: l[1].rotation.x = -1.5
+			_body.position.z = k * 0.8
+			_body.rotation.x = k * 0.3
+		"shoot", "draw":
+			_legs[1][1].rotation.x = -1.57 - k * 0.25
+			_legs[0][1].rotation.x = 0.0
+		"surrender":
+			for l in _legs: l[1].rotation.x = -3.0
+		"dodge", "missed":
+			_body.position.z = -k * 0.7
+			_body.rotation.x = -k * 0.35
+		"hurt":
+			_body.position.z = -k * 0.9
+			_body.rotation.x = -k * 0.6

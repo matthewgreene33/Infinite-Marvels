@@ -56,6 +56,12 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		if want != damage.get(id, 0): set_damage(id, want)
 	_show_alerts(s.get("alerts", []))
 	_show_tape(s.get("tape", []))
+	var here := {}
+	for q in s.get("people", []): here[int(q.id)] = q
+	for id in _people.keys():
+		if here.has(id): continue
+		_people[id].queue_free()   # buried, or gone from the district
+		_people.erase(id)
 	for q in s.get("people", []):
 		var id := int(q.id)
 		if not _people.has(id):
@@ -64,13 +70,54 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			_scene.add_child(_people[id])
 		var way := PackedVector3Array()
 		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17, w[1]))
-		_people[id].update(q, way, smooth)
+		_people[id].update(q, way, smooth and not q.get("jumped", false))
+		var foe: int = q.get("facing", -1)
+		_people[id].foe = _people.get(foe) if here.has(foe) else null
 
 
 ## Draws a power the simulation says was used, with the effects from the powers thread.
-func show_power(fx: Dictionary) -> void:
-	const PATH := "res://powers/view/power_fx.gd"
-	if ResourceLoader.exists(PATH): _scene.add_child(load(PATH).from_event(fx))
+func show_power(fx: Dictionary, seconds := 1.6) -> void:
+	_scene.add_child(PowerFx.from_event(fx, seconds))
+
+
+## One exchange of a fight: both people move, and a hit leaves a burst where it lands.
+func show_blow(e: Dictionary) -> void:
+	var d: Dictionary = e.d
+	if not _people.has(e.who[0]) or not _people.has(e.who[1]): return
+	var one: Figure = _people[e.who[0]]
+	var two: Figure = _people[e.who[1]]
+	one.play(d.move)
+	if d.move in ["strike", "shove", "throw", "shoot", "disarm"]: two.play("hurt" if d.hit else "missed")
+	var from := one.position + Vector3.UP * 1.45 * one.scale.y
+	var to := two.position + Vector3.UP * ({"head": 1.7, "leg": 0.5}.get(d.part, 1.2) as float) * two.scale.y
+	if d.move == "shoot": _flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
+	if d.hit and d.move in ["strike", "shove", "throw", "shoot"]: _burst(to, 0.35 + float(d.dmg) * 0.02)
+
+
+func _flash(a: Vector3, b: Vector3) -> void:
+	var g := Mesher.new()
+	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
+	var mi := g.instance(_scene, "Shot")
+	mi.look_at_from_position((a + b) / 2, b)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	create_tween().tween_callback(mi.queue_free).set_delay(0.15)
+	_burst(a, 0.4)
+
+
+## A comic book star. No blood.
+func _burst(at: Vector3, big: float) -> void:
+	var g := Mesher.new()
+	for i in 6:
+		g.xf = Transform3D(Basis(Vector3(1, 0.4, 0.7).normalized(), i * PI / 3.0), Vector3.ZERO)
+		g.box(Vector3.ZERO, Vector3(0.12, 1.5, 0.12), Color("#ffd75a") if i % 2 == 0 else Color("#fff6d8"), Mesher.GLOW)
+	var mi := g.instance(_scene, "Burst")
+	mi.position = at
+	mi.scale = Vector3.ONE * 0.1
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var t := create_tween()
+	t.tween_property(mi, "scale", Vector3.ONE * big, 0.1)
+	t.tween_property(mi, "scale", Vector3.ONE * 0.01, 0.3)
+	t.tween_callback(mi.queue_free)
 
 
 func person_at(at: Vector3, near: float) -> int:
@@ -90,7 +137,15 @@ func person_pos(id: int) -> Vector3: return _people[id].position if _people.has(
 
 ## Names float over these people. {id: colour}
 func name_people(who: Dictionary) -> void:
-	for id in _people: _people[id].tag(who.get(id, Color.TRANSPARENT), maxi(who.keys().find(id), 0))
+	var named := who.keys().filter(func(id): return _people.has(id))
+	var eye := get_viewport().get_camera_3d()
+	if eye: named.sort_custom(func(a, b): return eye.global_position.distance_squared_to(_people[a].position) < eye.global_position.distance_squared_to(_people[b].position))
+	for id in _people:
+		var above := 0   # nearer people with a name whose tag this one would cover
+		for other in named:
+			if other == id: break
+			if _people[other].position.distance_to(_people[id].position) < 5.0: above += 1
+		_people[id].tag(who.get(id, Color.TRANSPARENT), above)
 
 
 func set_damage(id: int, state: int) -> void:
@@ -492,7 +547,7 @@ func _process(dt: float) -> void:
 	animate(_clock)
 	for f in _people.values():
 		f.visible = f.room < 0 or _open.has(f.room / 2)
-		f.advance(dt / maxf(tick_seconds, 0.001), _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25))
+		f.advance(dt / maxf(tick_seconds, 0.001), _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
 
 
 func animate(t: float) -> void:

@@ -3,7 +3,7 @@
 A living low poly city. People have jobs, debts, secrets and grudges, some of them get superpowers,
 and every event remembers what caused it. You watch from above.
 
-![The district by day](screenshots/port_day.jpg)
+![The district by day](screenshots/skyline.jpg)
 
 ## Play it on Windows
 1. Get Godot 4.8 (the standard version, not .NET) from https://godotengine.org/download/windows/ and unzip it.
