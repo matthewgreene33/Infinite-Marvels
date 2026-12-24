@@ -4,7 +4,9 @@ extends RefCounted
 
 const HIGH := 1.15
 const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front": "#9fb0c9", "police back": "#9aa0a6", "bar front": "#8a5a42",
-	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b"}
+	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b",
+	"lab front": "#cfdde2", "lab back": "#9fb8c4", "newspaper front": "#c9b08a", "newspaper back": "#8f8a80", "hospital front": "#bcdcd4", "hospital back": "#d5e2de",
+	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
 var g := Mesher.new()
 var rng := RandomNumberGenerator.new()
@@ -70,7 +72,7 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 	if r.kind == "front":
 		# The counter stands in front of the spot where staff serve.
 		var at: Vector3 = g.xf.affine_inverse() * Vector3(m.nodes[p.points.counter].pos[0], 0.26, m.nodes[p.points.counter].pos[1])
-		var top: Color = {bank = Color("#7a4b34"), police = Palettes.POLICE, clinic = Color("#8fc4b8")}.get(p.kind, wood)
+		var top: Color = {bank = Color("#7a4b34"), police = Palettes.POLICE, clinic = Color("#8fc4b8"), hospital = Color("#8fc4b8"), lab = Color("#39b8b0"), garage = Palettes.GOLD}.get(p.kind, wood)
 		_top(at + Vector3(0, 0, 1.0), Vector3(1.7, 1.05, 0.5), top, Palettes.PAINT)
 	match [r.kind, p.kind]:
 		["front", "bank"]:
@@ -104,6 +106,54 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 				_top(Vector3(hw - 0.6, 0, z * d), Vector3(0.9, 0.55, 1.9), Color("#dfe6ee"), Color("#ffffff"))
 				g.box(Vector3(hw - 0.6, 0.75, z * d - 0.7), Vector3(0.7, 0.14, 0.4), Color("#8fc4b8"))
 			for z in 4: g.box(Vector3(-hw + 0.4, 0.3, -hd + 1.0 + z * 1.4), Vector3(0.6, 0.55, 0.6), Color("#3f8f9f"))
+		["front", "lab"], ["back", "lab"]:
+			for z in [-0.28, 0.12]:
+				var at := Vector3(hw - 0.8, 0, z * d)
+				_top(at, Vector3(1.0, 0.9, 2.2), Color("#e6eef2"), Palettes.PAINT)
+				for i in 3: g.drum(at + Vector3(0, 0.95, -0.7 + i * 0.65), 0.16, 0.08, 0.4, 6, Color(["#59e0d0", "#ff8a5a", "#a35bff"][i]), Mesher.GLOW)
+			for z in [-0.25, 0.2]:   # specimen tanks
+				g.drum(Vector3(-hw + 0.8, 0, z * d), 0.6, 0.6, 0.25, 10, Palettes.STEEL)
+				g.drum(Vector3(-hw + 0.8, 0.25, z * d), 0.5, 0.5, 1.4, 10, Color("#6fe8d0"), Mesher.GLOW)
+				g.drum(Vector3(-hw + 0.8, 1.65, z * d), 0.6, 0.6, 0.2, 10, Palettes.STEEL)
+		["front", "hospital"], ["back", "hospital"]:
+			var n := maxi(2, int(w / 4.0))
+			for i in n:
+				var at := Vector3(-hw + 1.2 + i * (w - 2.8) / (n - 1), 0, -hd + 1.2)
+				_top(at, Vector3(0.95, 0.55, 1.9), Color("#dfe6ee"), Color("#ffffff"))
+				g.box(at + Vector3(0, 0.75, -0.7), Vector3(0.7, 0.14, 0.4), Color("#8fc4b8"))
+			for s in [-1.0, 1.0]:
+				for i in 3: g.box(Vector3(s * (hw - 0.4), 0.3, hd - 0.9 - i * 0.9), Vector3(0.6, 0.55, 0.6), Color("#3f8f9f"))
+		["front", "newspaper"], ["front", "office"], ["front", "cityhall"]:
+			for s in [-1.0, 1.0]:
+				for z in [-0.25, 0.25]: _desk(Vector3(s * (hw - 0.95), 0, z * d))
+		["back", "newspaper"]:   # the press
+			for i in 3:
+				var x := (i - 1) * w * 0.28
+				g.box(Vector3(x, 0.5, -hd + 0.8), Vector3(2.2, 1.0, 1.0), Palettes.STEEL)
+				g.box(Vector3(x, 1.1, -hd + 0.8), Vector3(1.9, 0.25, 0.8), Color("#f6f0dc"))
+		["front", "school"]:
+			for s in [-1.0, 1.0]:
+				for z in [-0.3, 0.0, 0.3]:
+					for k in 2: _top(Vector3(s * (hw - 0.6 - k * 1.3), 0, z * d), Vector3(0.9, 0.6, 0.6), Color("#a8744a"), Color("#e8c08a"))
+			g.box(Vector3(0, 0.9, -hd + 0.15), Vector3(w * 0.4, 1.1, 0.1), Color("#2f5f4a"))
+		["front", "firehouse"]:
+			var s := 1.0 if float(p.door_x) < 0 else -1.0
+			var at := Vector3(s * (hw - 1.4), 0, 0)
+			g.box(at + Vector3(0, 0.75, 0), Vector3(2.0, 1.2, 5.0), Color("#d6382f"))
+			g.box(at + Vector3(0, 1.45, -0.4), Vector3(0.7, 0.2, 4.6), Palettes.PAINT)
+			for z in [-1.6, 1.6]: g.box(at + Vector3(0, 0.3, z), Vector3(2.15, 0.65, 0.7), Palettes.DARK)
+			for i in 5: g.box(Vector3(-s * (hw - 0.3), 0.8, -hd + 0.8 + i * 0.8), Vector3(0.35, 1.5, 0.6), Color("#c9a24a"))
+		["front", "garage"]:
+			var s := 1.0 if float(p.door_x) < 0 else -1.0
+			var at := Vector3(s * (hw - 1.3), 0, 0)   # a lift, with room for a car
+			for z in [-1.4, 1.4]: g.box(at + Vector3(0, 0.12, z), Vector3(2.0, 0.24, 0.5), Palettes.GOLD)
+			for i in 3: g.drum(Vector3(-s * (hw - 0.6), i * 0.3, -hd + 0.8), 0.5, 0.5, 0.27, 10, Palettes.DARK)
+			_top(Vector3(-s * (hw - 0.5), 0, 0.4), Vector3(0.8, 0.95, 2.4), Color("#c43a3a"), Palettes.STEEL)
+		["front", "factory"], ["back", "factory"]:
+			for z in ([-0.25, 0.25] if r.kind == "front" else [-0.1]):
+				for s in [-1.0, 1.0]:
+					g.box(Vector3(s * (hw - 1.4), 0.55, z * d), Vector3(2.4, 1.1, 1.1), Color("#4f7f78"))
+					g.drum(Vector3(s * (hw - 1.4), 1.1, z * d), 0.4, 0.4, 0.4, 8, Palettes.GOLD)
 		["front", _]:
 			for s in [-1.0, 1.0]: _shelf(Vector3(s * (hw - 0.35), 0, 0), d * 0.8)
 			_shelf(Vector3(float(p.door_x) - w * 0.27, 0, hd - 0.7), 0.9)

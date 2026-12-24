@@ -3,7 +3,8 @@ extends Node3D
 ## Draws a map and the latest snapshots. It reads both and changes neither.
 
 var map: Dictionary
-var pal: Dictionary
+var pal: Dictionary            # sky and sea for the whole city
+var _themes := {}              # district id -> its own palette
 var damage := {}            # place id -> state on screen
 var tick_seconds := 5.0      # how long one tick lasts on screen at the current speed
 var _houses := {}           # place id -> node
@@ -26,6 +27,8 @@ var _people_scale := 1.0
 
 func show_map(m: Dictionary) -> void:
 	map = m
+	_themes = {}
+	for i in m.get("districts", []).size(): _themes[i] = Palettes.THEME[m.districts[i].theme]
 	pal = Palettes.THEME.get(m.get("theme", ""), Palettes.THEME.port)
 	for c in _scene.get_children():
 		_scene.remove_child(c)
@@ -239,8 +242,11 @@ func _draw_beyond() -> void:
 	var land: float = map.water[1] if not map.water.is_empty() else float(map.size[1])
 	var g := Mesher.new()
 	var tint := Color(pal.sky).lerp(Color("#5b6478"), 0.42)
-	for i in range(-9, 10):
-		for j in range(-9, 10):
+	var across := 9 + int(w / 108.0)
+	var deep := 9 + int(land / 96.0)
+	var edge := maxf(w, land) / 2 - 90.0   # the far towers keep their distance from a wider city
+	for i in range(-across, across + 1):
+		for j in range(-deep, deep + 1):
 			for k in 4:
 				var luck := float(hash([map.seed, i, j, k]) % 1000) / 1000.0
 				var x := w / 2 + i * 54.0 + (13 if k % 2 else -13)
@@ -248,7 +254,7 @@ func _draw_beyond() -> void:
 				if Rect2(-15, -15, w + 30, land + 30).has_point(Vector2(x, z)): continue
 				if not map.water.is_empty() and z > land - 8: continue
 				var away := Vector2(x - w / 2, z - land / 2).length()
-				var tall := 6.0 + luck * 12.0 + maxf(0, 1.0 - absf(away - 260) / 170.0) * luck * luck * 85.0
+				var tall := 6.0 + luck * 12.0 + maxf(0, 1.0 - absf(away - 260 - edge) / 170.0) * luck * luck * 85.0
 				g.box(Vector3(x, tall / 2, z), Vector3(17 + luck * 6, tall, 15 + luck * 4), tint.lightened(luck * 0.25), 1.0, luck)
 				for q in g.v.size() - _far_at.size(): _far_at.append(Vector2(x, z))
 	var mesh := g.build(_far_at)
@@ -260,8 +266,8 @@ func _draw_beyond() -> void:
 	_scene.add_child(mi)
 	var plain := Mesher.new()
 	var south := land if not map.water.is_empty() else land + 900
-	plain.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(2400, 0.1, south + 900), Color(pal.sky).lerp(Color("#6b7280"), 0.55))
-	if not map.water.is_empty(): plain.box(Vector3(w / 2, -1.5, land + 700), Vector3(2400, 0.1, 1400), Color("#3f8fa8"))
+	plain.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), Color(pal.sky).lerp(Color("#6b7280"), 0.55))
+	if not map.water.is_empty(): plain.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
 	plain.instance(_scene, "Beyond")
 
 
@@ -272,7 +278,6 @@ func _draw_ground() -> void:
 	var w: float = map.size[0]
 	var depth: float = map.size[1]
 	var land: float = map.water[1] if not map.water.is_empty() else depth
-	var turf := Color(pal.ground)
 	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD)
 	if land < depth:
 		g.box(Vector3(w / 2, -0.8, land - 0.4), Vector3(w, 1.5, 1.0), Palettes.CONCRETE)
@@ -290,11 +295,15 @@ func _draw_ground() -> void:
 		var c := r.get_center()
 		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY)
 		var inner := r.grow(-Geo.WALK)
-		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), turf if b.kind == "park" else Palettes.ALLEY)
+		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY)
+	for y in map.get("yards", []):
+		var r := Geo.rect(y.rect)
+		var c := r.get_center()
+		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground))
 	for p in map.places:
 		if p.style == "house":
 			var r := Geo.rect(p.rect)
-			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), turf)
+			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground))
 	# Crossings and park paths are drawn from the tiles people really walk on.
 	var t: Dictionary = map.tiles
 	for y in int(t.h):
@@ -342,15 +351,18 @@ func _boat(g: Mesher, at: Vector3, i: int) -> void:
 # --- street furniture ---
 
 func _draw_props() -> void:
-	var g := Mesher.new()
+	var parts := {}   # one mesh for each patch of the city, so what is out of view costs nothing
 	for q in map.props:
+		var patch := Vector2i(int(q.pos[0] / 90.0), int(q.pos[1] / 90.0))
+		if not parts.has(patch): parts[patch] = Mesher.new()
+		var g: Mesher = parts[patch]
 		var at := Vector3(q.pos[0], 0.15, q.pos[1])
 		var k: int = q.variant
 		g.xf = Transform3D(Basis(Vector3.UP, [PI, PI / 2, 0.0, -PI / 2][int(q.facing)]), at)
 		match q.kind:
 			"tree":
 				var s := 0.85 + (k % 50) / 100.0
-				var leaf := Color(pal.leaf[k % 3])
+				var leaf := Color(_look_at(Vector2(q.pos[0], q.pos[1])).leaf[k % 3])
 				g.drum(Vector3.ZERO, 0.2, 0.13, 1.9 * s, 5, Color("#7a5a44"))
 				if k % 4 == 0:
 					for i in 3: g.drum(Vector3(0, (1.0 + i * 1.1) * s, 0), (1.5 - i * 0.35) * s, 0.0, 1.9 * s, 6, leaf.darkened(0.1 - i * 0.05), 1.0, k)
@@ -385,7 +397,7 @@ func _draw_props() -> void:
 				g.drum(Vector3(0, 0.5, 0), 0.35, 0.25, 1.5, 8, Palettes.CONCRETE)
 				g.drum(Vector3(0, 1.9, 0), 0.5, 1.1, 0.3, 10, Palettes.CONCRETE)
 				g.drum(Vector3(0, 2.18, 0), 0.95, 0.95, 0.06, 10, Color("#8fd8e6"))
-	g.instance(_scene, "Props")
+	for k in parts: parts[k].instance(_scene, "Props%d_%d" % [k.x, k.y])
 	var pools := SurfaceTool.new()
 	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for q in map.props:
@@ -430,7 +442,8 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_scene.add_child(node)
 	_houses[id] = node
 	if _open.has(id) and state != 2:
-		Interior.make(map, p, Color(pal.walls[id % pal.walls.size()]).lightened(0.25)).instance(node, "Inside")
+		var walls: Array = _look(p).walls
+		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25)).instance(node, "Inside")
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)
@@ -440,14 +453,30 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		node.add_child(lamp)
 		_lamps[id] = lamp
 		return
-	Building.make(p, pal, int(map.seed), state).instance(node, "Mesh")
+	Building.make(p, _look(p), int(map.seed), state).instance(node, "Mesh")
 	if state < 2: _sign(p, node)
 	if state == 1: _add_smoke(p, node)
 
 
+func _look(p: Dictionary) -> Dictionary: return _themes.get(int(p.get("district", 0)), pal)
+
+
+## The palette of the district a point lies in, or the nearest one.
+func _look_at(at: Vector2) -> Dictionary:
+	var best: Dictionary = pal
+	var near := INF
+	for i in _themes:
+		var r := Geo.rect(map.districts[i].rect)
+		var far := at.distance_to(at.clamp(r.position, r.end))
+		if far < near:
+			near = far
+			best = _themes[i]
+	return best
+
+
 func _sign(p: Dictionary, node: Node3D) -> void:
 	if p.group == "home": return
-	var words: String = {police = "POLICE", clinic = "CLINIC"}.get(p.style, p.name.trim_prefix("the ").to_upper())
+	var words: String = {police = "POLICE", clinic = "CLINIC", hospital = "HOSPITAL", firehouse = "FIRE STATION", school = "SCHOOL", cityhall = "CITY HALL"}.get(p.style, p.name.trim_prefix("the ").to_upper())
 	var text := TextMesh.new()
 	text.text = words
 	text.font_size = 64
@@ -459,7 +488,7 @@ func _sign(p: Dictionary, node: Node3D) -> void:
 	var long := text.get_aabb().size.x
 	if long > w - 1.6: text.pixel_size *= (w - 1.6) / long
 	var mat := StandardMaterial3D.new()
-	var tint: Color = {bank = Color("#7a5a1c"), police = Color("#ffffff"), bar = Color("#ff7fae"), clinic = Color("#c43a3a")}.get(p.style, Color("#fff3d0"))
+	var tint: Color = {bank = Color("#7a5a1c"), police = Color("#ffffff"), bar = Color("#ff7fae"), clinic = Color("#c43a3a"), hospital = Color("#c43a3a"), cityhall = Color("#7a5a1c"), lab = Color("#bff5ef")}.get(p.style, Color("#fff3d0"))
 	mat.albedo_color = tint
 	mat.emission_enabled = true
 	mat.emission = tint
@@ -468,12 +497,12 @@ func _sign(p: Dictionary, node: Node3D) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = text
 	var at := Vector3(0, 3.65, d / 2 + 0.22)
-	if p.style == "bank": at = Vector3(0, p.floors * Geo.FLOOR_H + 0.36, d / 2 + 1.12)
+	if p.style in ["bank", "cityhall"]: at = Vector3(0, p.floors * Geo.FLOOR_H + 0.36, d / 2 + 1.12)
 	elif p.style == "police": at.y = 4.2
 	elif p.floors == 1: at.y = 2.85
-	if p.style != "bank":
+	if not p.style in ["bank", "cityhall"]:
 		var board := Mesher.new()
-		var back: Color = {police = Palettes.POLICE, bar = Color("#2c1c2a"), clinic = Color("#ffffff")}.get(p.style, Color("#3a4250"))
+		var back: Color = {police = Palettes.POLICE, bar = Color("#2c1c2a"), clinic = Color("#ffffff"), hospital = Color("#ffffff"), firehouse = Color("#7f221c"), garage = Palettes.DARK, lab = Color("#1f5f6a")}.get(p.style, Color("#3a4250"))
 		board.xf = Building.frame(p)
 		board.box(at - Vector3(0, 0, 0.1), Vector3(minf(long, w - 1.6) + 0.7, 1.05, 0.12), back, 1.0, 0.0, true)
 		board.instance(node, "Board")
@@ -484,7 +513,7 @@ func _sign(p: Dictionary, node: Node3D) -> void:
 func _add_smoke(p: Dictionary, node: Node3D) -> void:
 	var b := Building.new()
 	b.p = p
-	b.pal = pal
+	b.pal = _look(p)
 	b.state = Building.DAMAGED
 	b.rng.seed = hash([int(map.seed), int(p.id), "look"])
 	b._run()

@@ -24,11 +24,11 @@ const EVERYWHERE := ["police", "bar", "grocery", "diner"]
 const CHARACTER := {
 	"downtown": {"kinds": ["bank", "newspaper", "office", "office", "cityhall"], "homes": 12, "theme": "lab_boom"},
 	"science": {"kinds": ["lab", "school", "clinic", "hardware"], "homes": 14, "theme": "lab_boom"},
-	"harbor": {"kinds": ["factory", "firehouse", "pawnshop", "hardware"], "homes": 14, "theme": "port"},
+	"harbor": {"kinds": ["factory", "firehouse", "garage", "hardware"], "homes": 14, "theme": "port"},
 	"old_quarter": {"kinds": ["hospital", "bank", "pawnshop", "office"], "homes": 14, "theme": "old_town"},
-	"suburb": {"kinds": ["clinic", "school", "hardware"], "homes": 17, "theme": "old_town"},
-	"midtown": {"kinds": ["office", "office", "bank", "lab"], "homes": 13, "theme": "port"}}
-const FLOORS := {"office": [7, 14], "newspaper": [4, 6], "lab": [3, 4], "hospital": [4, 6], "firehouse": [2, 2], "school": [2, 3], "factory": [2, 2], "cityhall": [3, 3]}
+	"suburb": {"kinds": ["clinic", "school", "garage"], "homes": 17, "theme": "old_town"},
+	"midtown": {"kinds": ["office", "garage", "bank", "lab"], "homes": 13, "theme": "port"}}
+const FLOORS := {"office": [9, 18], "newspaper": [4, 6], "lab": [3, 4], "hospital": [4, 6], "firehouse": [2, 2], "school": [2, 3], "factory": [2, 2], "cityhall": [3, 3], "garage": [1, 2]}
 const WIDE := {"home": [6, 7], "factory": [14, 16], "hospital": [13, 15], "school": [13, 15], "cityhall": [13, 14], "lab": [11, 13]}
 const DISTRICT_NAMES := {
 	"downtown": ["Downtown", "the Exchange", "Civic Center"], "science": ["Kepler Heights", "the Institute", "Meridian Park"],
@@ -340,7 +340,7 @@ func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGene
 ## Every kind of building this size of city must have.
 func kinds_wanted() -> Array:
 	var out: Array = BUSINESSES + ["home"]
-	if size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall"]
+	if size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
 	return out
 
 
@@ -487,7 +487,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 	var out := {"format": "im-map", "version": 1, "city": city_name, "districts": districts.map(func(d): return {"id": d.id, "name": d.name, "kind": d.kind,
 			"theme": theme if size == "small" else CHARACTER[d.kind].theme, "rect": [d.rect.position.x * M, d.rect.position.y * M, d.rect.size.x * M, d.rect.size.y * M]}),
 		 "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
-		"blocks": [], "roads": [], "water": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
+		"blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
 		"tiles": {"w": W, "h": H, "metres": M, "data": Array(tiles), "key": ["outside", "wall", "window", "door", "floor", "road", "crossing", "grass", "solid"]}}
 	if theme == "port":
 		out.water = [0.0, H * M, W * M, 26.0]
@@ -500,6 +500,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 		out.blocks.append({"rect": [b.position.x * M, b.position.y * M, b.size.x * M, b.size.y * M], "kind": "park" if park else "built"})
 	for l in lots: _place_out(l, places, out, M, rng)
 	_props_out(out, M, rng)
+	if size != "small": _yards_out(out, M, rng)
 	return out
 
 
@@ -520,7 +521,7 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 			var kind: String = districts[l.district].kind
 			if kind in ["downtown", "midtown"] and rng.randf() < 0.75:
 				style = "flats"
-				floors = rng.randi_range(6, 12) if kind == "downtown" else rng.randi_range(4, 8)
+				floors = rng.randi_range(7, 14) if kind == "downtown" else rng.randi_range(4, 8)
 			elif kind == "suburb" and rng.randf() < 0.8:
 				style = "house"
 				floors = rng.randi_range(1, 2)
@@ -539,7 +540,7 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 				if i % 2 == (1 if side % 2 == 0 else 0) and (side != 0 or i < wide): windows.append({"side": side, "floor": f, "bay": i, "width": 1.3, "room": -1})
 	var ids := [l.id * 2, l.id * 2 + 1] if shop else [l.id * 2]
 	out.places.append({"id": l.id, "kind": l.kind, "group": "home" if not shop else (l.kind if l.kind in ["bank", "bar", "police"] else ("civic" if WIDE.has(l.kind) or l.kind in ["office", "newspaper", "firehouse"] else "shop")), "style": style,
-		"district": l.district,
+		"district": l.district, "theme": out.districts[l.district].theme,
 		"name": places[l.id].name if l.id < places.size() else l.address, "address": l.address,
 		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": floors, "facing": 2 if south else 0,
 		"door_node": points.front, "door_x": ((l.door.x + 0.5) - (r.position.x + r.size.x / 2.0)) * M * (1 if south else -1),
@@ -555,6 +556,26 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		for x in range(r.position.x, r.end.x):
 			if tile(Vector2i(x, y)) == DOOR and Vector2i(x, y) != l.door:
 				out.doors.append({"a": l.id * 2, "b": l.id * 2 + 1, "floor": 0, "kind": "door", "pos": [(x + 0.5) * M, (y + 0.5) * M]})
+
+
+## Wide gaps between buildings become little gardens. People may still cut across them.
+func _yards_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
+	for i in COLS * ROWS:
+		var b := block_rect(i)
+		if tile(b.position + Vector2i(1, 1)) == GRASS: continue
+		for top: int in [b.position.y + 1, b.end.y - 1 - DEPTH]:
+			var row := lots.filter(func(l): return l.rect.position.y == top and b.encloses(l.rect))
+			row.sort_custom(func(p, q): return p.rect.position.x < q.rect.position.x)
+			var from := b.position.x + 1
+			for l in row + [null]:
+				var to: int = l.rect.position.x if l else b.end.x - 1
+				if to - from >= 4:
+					var r := Rect2i(from, top, to - from, DEPTH).grow(-1) if to - from > 5 else Rect2i(from, top + 1, to - from, DEPTH - 2)
+					out.yards.append({"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M]})
+					for x in range(r.position.x + 1, r.end.x, 2):   # on tile corners, so nobody walks through a trunk
+						for y in range(r.position.y + 1, r.end.y, 2):
+							if rng.randf() < 0.5: out.props.append({"kind": "tree", "pos": [x * M, y * M], "facing": 0, "variant": rng.randi_range(0, 999)})
+				if l: from = l.rect.end.x
 
 
 func _props_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
