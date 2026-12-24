@@ -32,6 +32,7 @@ func _go() -> void:
 	cam.frame_map(im)
 	cam.look(cam.focus, maxf(im.size[0], im.size[1]) * (1.05 if a[2] != "small" else 1.2), 0.6, 0.5)
 	await _snap(city, cam, "%s/%s_%s.png" % [a[0], a[2], a[1]])
+	if "cars" in a: await _cars(m, im, city, cam, a[0])
 	for k in a.slice(4):
 		for p in im.places:
 			if p.kind != k: continue
@@ -40,6 +41,32 @@ func _go() -> void:
 			await _snap(city, cam, "%s/%s.png" % [a[0], k])
 			break
 	quit()
+
+## Sends cars along real routes, one tile at a time, to see that they keep their lane and turn well.
+func _cars(m: Map, im: Dictionary, city: CityView, cam: GodCamera, folder: String) -> void:
+	var trips := []
+	for i in 24:
+		var from: int = m.spot_near(Vector2i(m.W * (i % 6 + 1) / 8, m.H * (i / 6 + 1) / 6))
+		var to: int = m.spot_near(Vector2i(m.W * ((i * 5) % 6 + 1) / 8, m.H * ((i * 3) % 4 + 1) / 6))
+		trips.append([m.drive(from, to), from])
+	city.tick_seconds = 0.5
+	cam.look(Vector3(m.W * 0.9, 0, m.H * 0.95), 70, 0.6, 0.9)
+	for t in 12:
+		var cars := []
+		for i in trips.size():
+			var way: Array = trips[i][0]
+			var q: Dictionary = m.spots[trips[i][1]]
+			if i % 4 == 0 or way.is_empty():
+				cars.append({"id": i, "owner": i, "driver": -1, "broken": i % 8 == 0, "heading": q.heading, "pos": [q.tile.x + q.tile2.x + 1.0, q.tile.y + q.tile2.y + 1.0]})
+				continue
+			var at := func(k: int): return [way[mini(k, way.size() - 1)].x * 2 + 1.0, way[mini(k, way.size() - 1)].y * 2 + 1.0]
+			cars.append({"id": i, "owner": i, "driver": 1000 + i, "broken": false, "heading": 1, "pos": at.call(t * 6), "way": range(maxi(t * 6 - 5, 0), t * 6 + 1).map(at)})
+		city.apply_snapshot({"minute_of_day": 1000, "cars": cars}, t > 0)
+		for i in 5: city._process(0.1)
+		if t == 7:
+			for i in 2: city._process(0.1)
+		if t in [4, 8]: await _snap(city, cam, "%s/cars%d.png" % [folder, t])
+
 
 func _snap(city: CityView, cam: GodCamera, path: String) -> void:
 	city.follow_camera(cam)

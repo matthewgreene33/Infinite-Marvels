@@ -1,0 +1,99 @@
+class_name Car
+extends Node3D
+## One car that belongs to somebody. The simulation says where it stands, who drives it and whether it is broken.
+
+const PAINTS := ["#d94f45", "#3f78c4", "#f0c04a", "#f1f1ec", "#4d5563", "#4fa07a", "#e88a3f"]
+
+var _way := PackedVector3Array()
+var _length := 0.0
+var _gone := 1.0
+var _state := -1
+var _smoke: Array = []
+var _beams: MeshInstance3D
+var moving := false
+
+
+static func shape(g: Mesher, look: int, open := false) -> void:
+	var y := -0.12
+	var col := Color(PAINTS[look % 7])
+	var long := 4.2 if look % 5 else 4.9
+	g.box(Vector3(0, y + 0.62, 0), Vector3(long, 0.65, 1.8), col, 1.0, 0.0, true)
+	g.box(Vector3(-0.2, y + 1.2, 0), Vector3(long * 0.52, 0.56, 1.55), Palettes.GLASS, Mesher.PLAIN)
+	g.box(Vector3(-0.2, y + 1.52, 0), Vector3(long * 0.48, 0.1, 1.6), col)
+	for x in [-1.0, 1.0]:
+		for z in [-0.82, 0.82]:
+			g.box(Vector3(x * long * 0.3, y + 0.33, z), Vector3(0.68, 0.62, 0.24), Palettes.DARK)
+		g.box(Vector3(x * long / 2, y + 0.68, 0), Vector3(0.06, 0.18, 1.5), Palettes.PAINT if x > 0 else Color("#c43a3a"))
+	if open:   # the bonnet is up, and a warning triangle stands behind
+		g.box(Vector3(long * 0.36, y + 0.97, 0), Vector3(1.0, 0.06, 1.5), Palettes.DARK)
+		g.box(Vector3(long * 0.27, y + 1.45, 0), Vector3(1.1, 0.07, 1.6), col, 1.0, 0.0, true, Basis(Vector3.BACK, 1.15))
+		g.tri(Vector3(-long * 0.5 - 1.2, 0.02, -0.4), Vector3(-long * 0.5 - 1.2, 0.02, 0.4), Vector3(-long * 0.5 - 1.2, 0.75, 0), Color("#ff5a2a"), Mesher.GLOW, 0.0, Vector3(-1, 0, 0))
+		g.tri(Vector3(-long * 0.5 - 1.19, 0.02, -0.4), Vector3(-long * 0.5 - 1.19, 0.02, 0.4), Vector3(-long * 0.5 - 1.19, 0.75, 0), Color("#ff5a2a"), Mesher.GLOW, 0.0, Vector3(1, 0, 0))
+
+
+## A picture of the car from the snapshot. `glide` is false when time has jumped.
+func update(q: Dictionary, glide: bool) -> void:
+	var broken: bool = q.get("broken", false)
+	if _state != int(broken):
+		_state = int(broken)
+		_dress(int(q.owner) * 3 + int(q.id), broken)
+	var to := Vector3(q.pos[0], 0.12, q.pos[1])
+	var was := position
+	moving = int(q.get("driver", -1)) >= 0
+	_beams.visible = moving
+	_way = PackedVector3Array([was])
+	for w in q.get("way", []): _way.append(Vector3(w[0], 0.12, w[1]))
+	if _way[-1].distance_to(to) > 0.01: _way.append(to)
+	_length = 0.0
+	for i in range(1, _way.size()): _length += _way[i - 1].distance_to(_way[i])
+	_gone = 0.0
+	if not glide or _length > 80.0 or _length < 0.01:
+		position = to
+		_gone = 1.0
+	if not moving and (_gone >= 1.0 or not glide): rotation.y = turn_of(int(q.get("heading", 1)))
+	set_meta("rest", turn_of(int(q.get("heading", 1))))
+
+
+static func turn_of(heading: int) -> float: return (1 - heading) * PI / 2
+
+
+func _dress(look: int, broken: bool) -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	_smoke.clear()
+	var g := Mesher.new()
+	shape(g, look, broken)
+	g.instance(self, "Shape")
+	var b := Mesher.new()
+	for z in [-0.6, 0.6]: b.box(Vector3(2.35, 0.56, z), Vector3(0.1, 0.22, 0.34), Color("#fff2c0"), Mesher.GLOW)
+	_beams = b.instance(self, "Lights")
+	if not broken: return
+	for i in 4:
+		var s := Mesher.new()
+		s.blob(Vector3.ZERO, Vector3.ONE, Color("#b9bcc4").darkened(i * 0.07), i)
+		var mi := s.instance(self, "Smoke%d" % i)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_smoke.append(mi)
+
+
+## Moves it on by a share of one tick.
+func advance(share: float, clock: float, dt: float) -> void:
+	for i in _smoke.size():
+		var k := fposmod(clock * 0.3 + i / 4.0, 1.0)
+		_smoke[i].position = Vector3(1.4 + sin(k * 5 + i) * 0.2, 1.1 + k * 2.6, k * 0.5)
+		_smoke[i].scale = Vector3.ONE * (0.12 + k * 0.5) * (1.0 - k * k)
+	if _gone >= 1.0:
+		if not moving and has_meta("rest"): rotation.y = lerp_angle(rotation.y, get_meta("rest"), 1.0 - exp(-8.0 * dt))
+		return
+	_gone = minf(_gone + share, 1.0)
+	var left := _gone * _length
+	for i in range(1, _way.size()):
+		var step := _way[i - 1].distance_to(_way[i])
+		if left <= step or i == _way.size() - 1:
+			position = _way[i - 1].lerp(_way[i], clampf(left / maxf(step, 0.001), 0.0, 1.0))
+			if step > 0.3:
+				var d := _way[i] - _way[i - 1]
+				rotation.y = lerp_angle(rotation.y, atan2(-d.z, d.x), 1.0 - exp(-(9.0 + 3.0 * share / maxf(dt, 0.001)) * dt))
+			return
+		left -= step

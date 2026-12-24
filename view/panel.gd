@@ -9,14 +9,15 @@ signal closed
 const INK := Color("#f3efe4")
 const SOFT := Color("#a9b2c8")
 const BACK := Color(0.07, 0.09, 0.16, 0.93)
-const TINT := {crime = Color("#ff5a4d"), police = Color("#5aa2ff"), money = Color("#f0bf3f"), hurt = Color("#ff9a4a"), talk = Color("#b48cff"), mask = Color("#ff7fc0"), power = Color("#4fe0d0"), other = Color("#a9b2c8")}
+const TINT := {crime = Color("#ff5a4d"), police = Color("#5aa2ff"), money = Color("#f0bf3f"), hurt = Color("#ff9a4a"), talk = Color("#b48cff"), mask = Color("#ff7fc0"), power = Color("#4fe0d0"), above = Color("#cfe6ff"), other = Color("#a9b2c8")}
 const KIND := {
-	crime = ["plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
+	crime = ["robbery", "arson", "plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
 	police = ["called", "arrived", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered"],
 	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired"],
 	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
-	power = ["power", "awakened", "marked"],
+	power = ["power", "awakened", "marked", "lab_accident", "crate", "crate_collected", "took_vial", "took_serum", "sold_vial", "teamed_up", "answers_call"],
+	above = ["weather", "dream", "stays_away"],
 	hurt = ["fight", "fight_start", "blow", "bystander", "breakage", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried"]}
 const DOING := {sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
 	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in",
@@ -160,6 +161,7 @@ func show_person(id: int) -> void:
 	for k in w.powers.powers_of(id):
 		var power: Dictionary = w.powers.state.powers[k]
 		_row("Can %s" % live.can(id, power), TINT.power, show_event.bind(power.from_event))
+	if p.status != "dead": _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
 	_note("Lives at %s. Has %s." % [w.places[p.home].address, live.story.money(p.cash)] + (" Hurt." if p.injury > 25 else "") + (" Arrested %s." % ("once" if p.record == 1 else "%d times" % p.record) if p.record > 0 else ""))
 	var close: Array = p.rel.keys()
 	close.sort_custom(func(a, b): return p.rel[a] > p.rel[b])
@@ -207,6 +209,81 @@ func show_place(id: int) -> void:
 		here.reverse()
 		for e in here.slice(0, 25): _event_row(e)
 	go_to.emit(id, -1)
+
+
+# --- influence from above. Nobody is told what to do; they decide what to make of it. ---
+
+const SKIES := [["clear", "Clear sky", "Everyone sees and hears as far as they can."], ["rain", "Rain", "Harder to see far, and to hear."],
+	["storm", "Storm", "Thunder covers a lot of noise. A good night for a break-in."], ["fog", "Fog", "Nobody can see across the street."], ["heat", "Heat wave", "Tempers run short."]]
+
+func show_above(said := "") -> void:
+	_start("From above")
+	if said != "": _note(said, TINT.above, 21)
+	_note("Change the sky for 12 hours. People react to it in their own way.")
+	for s in SKIES:
+		var on: bool = live.w.sky.kind == s[0]
+		_row("%s%s\n%s" % [s[1], ", now" if on else "", s[2]], TINT.above, func():
+			live.w.above.weather(s[0], 12)
+			show_above(), on)
+	_note("Send a dream", INK, 22)
+	_note("Pick a person here, or tap anyone in the city.")
+	for p in _worth_a_dream(): _row(p[1], TINT.above, show_dreams.bind(p[0]))
+
+
+## The people a dream could matter to most right now.
+func _worth_a_dream() -> Array:
+	var w := live.w
+	var out := []
+	var seen := {}
+	for q in w.plans:
+		if q.step in ["done", "dropped"] or seen.has(q.leader) or w.people[q.leader].status != "free": continue
+		seen[q.leader] = true
+		out.append([q.leader, "%s, who is planning something" % w.people[q.leader].name])
+	for p in w.people:
+		if p.role != "detective" or p.status != "free": continue
+		out.append([p.id, "%s, detective" % p.name])
+		break
+	var worst := []
+	for p in w.people:
+		if p.status != "free" or seen.has(p.id): continue
+		for q in p.rel:
+			if w.people[q].status != "dead" and (worst.is_empty() or p.rel[q] < worst[2]): worst = [p.id, q, p.rel[q]]
+	if not worst.is_empty() and worst[2] < -10: out.append([worst[0], "%s, who cannot stand %s" % [w.people[worst[0]].name, w.people[worst[1]].name]])
+	return out.slice(0, 5)
+
+
+func show_dreams(id: int) -> void:
+	var w := live.w
+	var p = w.people[id]
+	_start("A dream for %s" % p.name)
+	if w.dreams.has(id):
+		_note("One is already on its way. It comes the next time %s wakes." % live.story.he(id), INK)
+		return
+	_note("It comes when %s next wakes. What %s makes of it depends on who %s is." % [live.story.he(id), live.story.he(id), live.story.he(id)])
+	var alive: Array = p.rel.keys().filter(func(q): return w.people[q].status != "dead" and q != id)
+	alive.sort_custom(func(a, b): return p.rel[a] < p.rel[b])
+	if not alive.is_empty():
+		if p.rel[alive[0]] < 0: _dream_row(id, "Let it go with %s" % w.people[alive[0]].name, "peace", {"who": alive[0]})
+		_dream_row(id, "%s is against you" % w.people[alive[-1]].name, "anger", {"who": alive[-1]})
+	if p.job >= 0: _dream_row(id, "Something terrible will happen at %s" % w.places[p.job].name, "danger", {"place": p.job})
+	for q in w.plans:
+		if q.leader == id and not q.step in ["done", "dropped"] and q.target >= 0 and q.target != p.job: _dream_row(id, "Something terrible will happen at %s" % w.places[q.target].name, "danger", {"place": q.target})
+	_dream_row(id, "What you did", "guilt", {})
+	for i in range(w.plans.size() - 1, -1, -1):   # the latest robbery they had no part in
+		var q: Dictionary = w.plans[i]
+		if q.crime_ev < 0 or id in q.crew: continue
+		_dream_row(id, "%s robbed %s. This is true." % [w.people[q.leader].name, w.places[q.target].name], "who", {"crime": q.id, "who": q.leader})
+		for other in alive:
+			if other in q.crew: continue
+			_dream_row(id, "%s robbed %s. This is a lie." % [w.people[other].name, w.places[q.target].name], "who", {"crime": q.id, "who": other})
+			break
+		break
+
+
+func _dream_row(id: int, text: String, tells: String, about: Dictionary) -> void:
+	_row(text, TINT.above, func():
+		if live.w.above.dream(id, tells, about): show_above("%s will dream it when %s next wakes." % [live.w.people[id].name, live.story.he(id)])
+		else: show_above("That dream could not be sent."))
 
 
 func show_stories() -> void:

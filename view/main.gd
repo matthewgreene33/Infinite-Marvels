@@ -117,7 +117,7 @@ func _tell() -> void:
 			if live.speed <= 12.0: city.show_blow(e)
 			if e.d.small: continue
 		var tint := InfoPanel.tint_of(e.kind)
-		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power] else (2 if tint == InfoPanel.TINT.hurt else 1)])
+		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
 	if fresh.is_empty() or live.speed > 3000.0: return
 	if live.speed > 12.0:
@@ -373,6 +373,9 @@ func _build_ui() -> void:
 	_button("Stories", func():
 		_set_auto(false)
 		panel.show_stories())
+	_button("From above", func():
+		_set_auto(false)
+		panel.show_above(), Color("#3f6f9c"))
 	_button("New city", func(): open(live.w.seed_used + 1))
 	root.add_child(panel)
 	panel.hide()

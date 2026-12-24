@@ -47,6 +47,29 @@ func _play(seconds: float) -> void:
 func skyline() -> void: _until(14.0)
 func dusk() -> void: _until(17.4)
 func night() -> void: _until(21.5)
+func above() -> void:
+	_until(16.0)
+	main.panel.show_above()
+
+func dream() -> void:
+	main.live.run_to(main.live.next_crime() + 720 * 8)
+	_until(12.0)
+	for p in main.live.w.people:
+		if p.role == "detective": main.panel.show_dreams(p.id)
+
+func _sky(kind: String, hour: float) -> void:
+	_until(hour)
+	main.live.w.above.weather(kind, 12)
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main.city.weather.turn(kind, true)
+
+func rain() -> void:
+	_sky("rain", 15.0)
+	main.cam.look(Vector3(62, 0, 48), 60, 0.75, 0.6)
+func storm() -> void: _sky("storm", 19.0)
+func fog() -> void: _sky("fog", 9.0)
+func heat() -> void: _sky("heat", 14.0)
+
 func street() -> void:
 	_until(16.0)
 	main.cam.look(Vector3(66, 0, 50), 42, 0.5, 0.42)

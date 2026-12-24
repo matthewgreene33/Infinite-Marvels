@@ -9,6 +9,8 @@ var damage := {}            # place id -> state on screen
 var tick_seconds := 5.0      # how long one tick lasts on screen at the current speed
 var _houses := {}           # place id -> node
 var _people := {}           # person id -> {node, from, to}
+var _cars := {}             # car id -> Car
+var _riding := {}           # people inside a moving car
 var _alerts := {}
 var _tape := {}
 var _lamps := {}
@@ -23,6 +25,8 @@ var _far_mat := ShaderMaterial.new()
 var _pool_mat := ShaderMaterial.new()
 var _far_at := PackedVector2Array()
 var _people_scale := 1.0
+var weather := Weather.new()
+var _minute := 840.0
 
 
 func show_map(m: Dictionary) -> void:
@@ -35,6 +39,8 @@ func show_map(m: Dictionary) -> void:
 		c.queue_free()
 	_houses.clear()
 	_people.clear()
+	_cars.clear()
+	_riding.clear()
 	_alerts.clear()
 	_tape.clear()
 	_lamps.clear()
@@ -45,12 +51,14 @@ func show_map(m: Dictionary) -> void:
 	_draw_ground()
 	_draw_props()
 	for p in m.places: _draw_place(p, 0)
+	weather.turn("clear", true)
 	set_time(14 * 60)
 
 
 ## Takes a snapshot of the simulation: {tick, minute_of_day, people, damage, alerts, tape}.
 ## Each person may carry `way`, the points they really walked during the last tick.
 func apply_snapshot(s: Dictionary, smooth := true) -> void:
+	weather.turn(s.get("sky", "clear"), not smooth)
 	set_time(s.minute_of_day)
 	var now := {}
 	for id in s.get("damage", {}): now[int(id)] = int(s.damage[id])
@@ -59,6 +67,7 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		if want != damage.get(id, 0): set_damage(id, want)
 	_show_alerts(s.get("alerts", []))
 	_show_tape(s.get("tape", []))
+	_show_cars(s.get("cars", []), smooth)
 	var here := {}
 	for q in s.get("people", []): here[int(q.id)] = q
 	for id in _people.keys():
@@ -76,6 +85,25 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		_people[id].update(q, way, smooth and not q.get("jumped", false))
 		var foe: int = q.get("facing", -1)
 		_people[id].foe = _people.get(foe) if here.has(foe) else null
+
+
+func _show_cars(list: Array, smooth: bool) -> void:
+	_riding.clear()
+	var here := {}
+	for q in list:
+		var id := int(q.id)
+		here[id] = true
+		if int(q.get("driver", -1)) >= 0: _riding[int(q.driver)] = true
+		var fresh := not _cars.has(id)
+		if fresh:
+			_cars[id] = Car.new()
+			_cars[id].name = "Car%d" % id
+			_scene.add_child(_cars[id])
+		_cars[id].update(q, smooth and not fresh)
+	for id in _cars.keys():
+		if here.has(id): continue
+		_cars[id].queue_free()
+		_cars.erase(id)
 
 
 ## Draws a power the simulation says was used, with the effects from the powers thread.
@@ -197,6 +225,7 @@ func _init() -> void:
 	we.environment = _env
 	add_child(we)
 	add_child(_scene)
+	add_child(weather)
 	_far_mat.shader = load("res://view/skyline.gdshader")
 	_pool_mat.shader = load("res://view/pool.gdshader")
 
@@ -205,24 +234,33 @@ func lighter() -> void: _sun.directional_shadow_mode = DirectionalLight3D.SHADOW
 
 
 func set_time(minute: float) -> void:
+	_minute = minute
+	var air: Dictionary = weather.now
 	var hour := fposmod(minute / 60.0, 24.0)
 	var up := sin((hour - 6.0) / 12.0 * PI)      # 1 at noon, below 0 at night
 	var day := smoothstep(-0.16, 0.25, up)
 	var low := day * (1.0 - smoothstep(0.1, 0.6, up))
 	var sky := Color("#17203f").lerp(Color(pal.sky), day).lerp(Color("#eeb79c"), low * 0.7)
+	sky = sky.lerp(Color("#28303f").lerp(Color("#8d99a6"), day), maxf(air.gloom, air.haze) * 0.85).lerp(Color("#f0d9a8"), air.warm * day * 0.45)
+	sky = sky.lightened(weather.flash * 0.35)
 	_env.background_color = sky
 	_env.fog_light_color = sky
 	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#c79ab8"), low * 0.7)
 	_env.ambient_light_energy = lerpf(0.46, 0.58, day)
 	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffa35c"), low)
 	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.35
+	_sun.light_energy *= 1.0 - air.gloom * 0.62 - air.haze * 0.15
+	_sun.light_color = _sun.light_color.lerp(Color("#ffd48a"), air.warm * day * 0.6).lerp(Color("#c3d0e6"), air.gloom * 0.7)
+	_sun.shadow_opacity = 1.0 - air.gloom * 0.45 - air.haze * 0.3
+	_env.ambient_light_energy += weather.flash * 0.9 + air.haze * 0.12
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		_sun.light_energy *= lerpf(1.0, 0.56, day)   # this renderer adds light up differently
 	var swing := clampf((hour - 12.0) / 6.0, -1, 1) if up > -0.1 else 0.4
 	_sun.rotation = Vector3(-lerpf(0.45, 0.95, clampf(up, 0, 1) if up > -0.1 else 0.8), 0.6 + swing * 0.9, 0)
-	night = 1.0 - smoothstep(0.0, 0.45, up)
+	night = maxf(1.0 - smoothstep(0.0, 0.45, up), air.gloom * 0.7)   # lights come on under a dark sky
 	for mat in [Mesher.material(), _far_mat, _pool_mat]: mat.set_shader_parameter("night", night)
 	_far_mat.set_shader_parameter("sky", sky)
+	Mesher.material().set_shader_parameter("wet", air.wet)
 
 
 ## Keeps the scenery out of the way of the camera, and people easy to spot from high up.
@@ -230,8 +268,9 @@ func follow_camera(cam: GodCamera) -> void:
 	_far_mat.set_shader_parameter("focus", Vector2(cam.focus.x, cam.focus.z))
 	_far_mat.set_shader_parameter("toward_camera", Vector2(sin(cam.turn), cos(cam.turn)))
 	_sun.directional_shadow_max_distance = clampf(cam.reach * 2.2 + 30.0, 90.0, 400.0)   # sharp shadows up close
-	_env.fog_depth_begin = cam.reach + 110
-	_env.fog_depth_end = cam.reach + 620
+	_env.fog_depth_begin = lerpf(cam.reach + 110, cam.reach * 0.75, weather.now.haze)
+	_env.fog_depth_end = lerpf(cam.reach + 620, cam.reach * 1.35 + 75, weather.now.haze)
+	weather.follow(cam.focus, cam.reach)
 	_people_scale = clampf(cam.reach / 45.0, 1.0, 3.2)
 
 
@@ -381,7 +420,7 @@ func _draw_props() -> void:
 				g.box(Vector3(0, 0.45, 0), Vector3(1.7, 0.1, 0.5), Color("#a8744a"))
 				g.box(Vector3(0, 0.8, 0.24), Vector3(1.7, 0.5, 0.08), Color("#a8744a"))
 				for s in [-0.7, 0.7]: g.box(Vector3(s, 0.2, 0), Vector3(0.1, 0.45, 0.45), Palettes.DARK)
-			"car": _car(g, k)
+			"car": Car.shape(g, k)
 			"dumpster":
 				g.box(Vector3(0, 0.65, 0), Vector3(1.8, 1.2, 1.0), Color("#3f7a5a"))
 				g.box(Vector3(0, 1.3, 0), Vector3(1.9, 0.12, 1.1), Palettes.DARK)
@@ -412,19 +451,6 @@ func _draw_props() -> void:
 	mi.material_override = _pool_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_scene.add_child(mi)
-
-
-func _car(g: Mesher, k: int) -> void:
-	var y := -0.12
-	var col := Color(["#d94f45", "#3f78c4", "#f0c04a", "#f1f1ec", "#4d5563", "#4fa07a", "#e88a3f"][k % 7])
-	var long := 4.2 if k % 5 else 4.9
-	g.box(Vector3(0, y + 0.62, 0), Vector3(long, 0.65, 1.8), col, 1.0, 0.0, true)
-	g.box(Vector3(-0.2, y + 1.2, 0), Vector3(long * 0.52, 0.56, 1.55), Palettes.GLASS, Mesher.PLAIN)
-	g.box(Vector3(-0.2, y + 1.52, 0), Vector3(long * 0.48, 0.1, 1.6), col)
-	for x in [-1.0, 1.0]:
-		for z in [-0.82, 0.82]:
-			g.box(Vector3(x * long * 0.3, y + 0.33, z), Vector3(0.68, 0.62, 0.24), Palettes.DARK)
-		g.box(Vector3(x * long / 2, y + 0.68, 0), Vector3(0.06, 0.18, 1.5), Palettes.PAINT if x > 0 else Color("#c43a3a"))
 
 
 # --- buildings ---
@@ -573,9 +599,12 @@ func _show_alerts(list: Array) -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
+	weather.tick(dt)
+	set_time(_minute)
 	animate(_clock)
+	for c in _cars.values(): c.advance(dt / maxf(tick_seconds, 0.001), _clock, dt)
 	for f in _people.values():
-		f.visible = f.room < 0 or _open.has(f.room / 2)
+		f.visible = (f.room < 0 or _open.has(f.room / 2)) and not _riding.has(f.id)
 		f.advance(dt / maxf(tick_seconds, 0.001), _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
 
 
