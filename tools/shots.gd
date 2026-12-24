@@ -1,7 +1,7 @@
 extends SceneTree
 ## Takes pictures of the real running project.
 ## godot --path . -s tools/shots.gd -- <folder> <seed> <shot> [shot ...]
-## Shots: skyline dusk night crime inside why person stories rubble damaged rebuilding street
+## Shots: skyline dusk night crime inside why person stories rubble damaged rebuilding street power
 
 var main: Node3D
 
@@ -53,6 +53,24 @@ func crime() -> void:
 		var c: Dictionary = main.live.crime_now()
 		if not c.is_empty() and c.step == "act" and c.crime_ev >= 0: break
 	_play(3.0)
+
+## The first power anyone uses, as the director shows it.
+func power() -> void:
+	main._set_auto(true)
+	var copy = main.live.get_script().new()
+	copy.start(main.live.w.seed_used)
+	var at := -1
+	while at < 0 and copy.w.tick < 30 * copy.w.DAY:
+		copy.w.step()
+		if not copy.w.events.is_empty() and copy.w.events[-1].kind == "power" and copy.w.events[-1].d.flaw.is_empty(): at = copy.w.tick
+	copy.w.close()
+	main.live.run_to(at - 4)
+	main.story_time = main.live.w.events.size()
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	for i in 400:
+		main.tick_view(0.05)
+		if not main.marvel.is_empty() and main.marvel.left < 2.6: break
+	await create_timer(0.4).timeout
 
 func why() -> void:
 	var w = main.live.w

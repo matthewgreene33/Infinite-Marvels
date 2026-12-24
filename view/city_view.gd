@@ -64,13 +64,12 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			_scene.add_child(_people[id])
 		var way := PackedVector3Array()
 		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17, w[1]))
-		_people[id].update(q, way, smooth)
+		_people[id].update(q, way, smooth and not q.get("jumped", false))
 
 
 ## Draws a power the simulation says was used, with the effects from the powers thread.
-func show_power(fx: Dictionary) -> void:
-	const PATH := "res://powers/view/power_fx.gd"
-	if ResourceLoader.exists(PATH): _scene.add_child(load(PATH).from_event(fx))
+func show_power(fx: Dictionary, seconds := 1.6) -> void:
+	_scene.add_child(PowerFx.from_event(fx, seconds))
 
 
 func person_at(at: Vector3, near: float) -> int:

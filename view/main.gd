@@ -21,6 +21,7 @@ var follow := -1
 var scene_until := 0         # keep the camera on a crime until this tick
 var scene_place := -1
 var scene_turn := 0.0
+var marvel := {}             # the power or awakening the camera is showing: {ev, left, drawn}
 var caption_left := 0.0
 var waiting: Array = []      # event ids still to be captioned
 
@@ -83,6 +84,7 @@ func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
 func tick_view(dt: float) -> void:
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
+	live.halt_on = ["power", "awakened"] if auto and live.speed <= 3000.0 else []
 	var steps := live.advance(dt)
 	if steps > 0:
 		var s := live.snapshot()
@@ -105,9 +107,10 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
-		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
+		if e.kind in ["power", "awakened"] and auto and live.speed <= 3000.0: marvel = {ev = i, left = 6.0, drawn = false}
+		elif e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
 		var tint := InfoPanel.tint_of(e.kind)
-		fresh.append([i, 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask] else (2 if tint == InfoPanel.TINT.hurt else 1)])
+		fresh.append([i, 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
 	if fresh.is_empty() or live.speed > 3000.0: return
 	if live.speed > 12.0:
@@ -130,7 +133,31 @@ func _show_caption() -> void:
 
 # --- the director ---
 
+## Slows time for a few seconds beside someone using, or finding, a power.
+func _show_marvel(dt: float) -> void:
+	var e: Dictionary = live.w.events[marvel.ev]
+	var who: int = e.who[0]
+	marvel.left -= dt
+	_speed(1)
+	live.speed = 0.12   # nearly still, so they stay where the power left them
+	city.name_people({who: InfoPanel.TINT.power})
+	var inside: int = live.w.map.place_of(live.w.people[who].pos)   # a power can put them somewhere else
+	opened = [inside] if inside >= 0 else []
+	_glide(city.person_pos(who), 26, dt * 1.6, 0.75, PI if inside >= 0 and int(city.map.places[inside].facing) == 0 else 0.0)
+	if marvel.left < 4.2 and not marvel.drawn:
+		marvel.drawn = true
+		city.show_power(e.d.fx if e.d.has("fx") else live.first_glow(e), 4.0)
+	if marvel.left <= 0.0:
+		marvel = {}
+		city.name_people({})
+		opened = []
+	_open_places()
+
+
 func _direct(dt: float) -> void:
+	if not marvel.is_empty():
+		_show_marvel(dt)
+		return
 	var crime := live.crime_now()
 	if not crime.is_empty():
 		scene_place = crime.target
@@ -247,6 +274,7 @@ func _next_crime() -> void:
 
 func _set_auto(on: bool) -> void:
 	auto = on
+	marvel = {}
 	if on: follow = -1
 	InfoPanel.style_button(watch, on)
 	if not on and chosen > 2: _speed(2)
