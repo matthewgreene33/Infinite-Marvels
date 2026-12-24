@@ -778,6 +778,36 @@
    "fight": "threat"
   }
  },
+ "lab": {
+  "note": "Lab crates: where freak accidents and serums come from. breaks is the chance that each kind of event in the same building breaks a crate.",
+  "days_between": [
+   5,
+   14
+  ],
+  "days_kept": [
+   7,
+   13
+  ],
+  "places": [
+   "hardware",
+   "pawnshop",
+   "grocery",
+   "diner",
+   "bank",
+   "bar",
+   "clinic"
+  ],
+  "breaks": {
+   "fight_start": 0.6,
+   "fight": 0.6,
+   "holdup": 0.15,
+   "loot": 0.3,
+   "power": 0.3
+  },
+  "accident_chance": 0.6,
+  "serum_chance": 0.8,
+  "nerve_to_swallow": 0.55
+ },
  "starter": {
   "note": "What works on the city's fields as they are today. Add to these lists when the city gains the field.",
   "cells": [
@@ -1295,8 +1325,8 @@
    "does": "They survived an accident that should have killed them.",
    "adds": {
     "rage": 0.3,
-    "duty": 0.42,
-    "ambition": 0.38
+    "duty": 0.55,
+    "ambition": 0.3
    },
    "sources": [
     "lab_accident"

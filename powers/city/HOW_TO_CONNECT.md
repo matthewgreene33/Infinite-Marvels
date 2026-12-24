@@ -19,7 +19,7 @@ If a later stage changes a field listed here, change `sim_link.gd` or `power_hab
 
    # in close()
    powers.link.world = null
-   habits.w = null
+   habits.close()
 
    # in step(), after mask.step()
    habits.step()
@@ -37,17 +37,19 @@ If a later stage changes a field listed here, change `sim_link.gd` or `power_hab
 3. In `sim/story.gd`, first in `match e.kind`:
 
    ```gdscript
-   "power", "awakened": return w.powers.tell(e.id)
+   _ when e.kind in CityPowers.KINDS: return w.powers.tell(e.id)
    ```
 
-4. Run `--import` once so Godot learns the class names, then run `check.gd`. It needs no new root
-   kinds in `FIRST`: every power event names the event that woke the power or the crime it answers.
+4. Run `--import` once so Godot learns the class names, then run `check.gd`. Add `"crate"`
+   to `FIRST` there. Every other power event names what caused it.
 
 `powers.state` has int keys, so save it with `var_to_bytes` as the city already does, not as JSON.
 
 ## What each file does
 
 - `city_powers.gd`: gives powers, uses them, ends borrowed effects, tells the story line.
+- `lab_crates.gd`: accidents and serums.
+- `power_teams.gd`: teams.
 - `power_habits.gd`: decides who wakes a power and when they use it. It reads only events, plans, cases and beliefs.
 - `sim_link.gd`: the only file that knows how `world.gd` works.
 - How often powers wake, what can push someone and who gets which kind: `awaken` in `data/parts.json`.
@@ -77,14 +79,31 @@ which kind of power they get.
 
 ## Accidents and serums
 
-When the city has an event for one, log the event and then call:
+`lab_crates.gd` makes these from things the city already has. Tune them under `lab` in `data/parts.json`.
 
-```gdscript
-habits.expose(people_ids, "lab_accident", event_id)   # or "serum"
-```
+1. Every 5 to 14 days a courier leaves a lab crate at a shop that is open. The `crate` event is a first cause, so
+   it belongs in `FIRST` in `check.gd`.
+2. A fight, a robbery or a power used there can break it open. Everyone in the building breathes it in. Each has
+   a 60% chance to change, and the rest get sick enough to need the clinic.
+3. A greedy thief may pocket a vial instead. They swallow it, or sell it to someone with a grudge or a debt.
+4. If nobody touches the crate, the lab empties it after 7 to 13 days.
 
-Each person has a 50% chance to change (a fourth argument sets it). These powers come on top of the
-one in 1,000, so one accident can make a team, or a team and its enemy. Nothing calls this yet.
+These powers come on top of the one in 1,000. Police never change. To set one off from somewhere else, such as a
+lab, log an event and call `habits.expose(people_ids, "lab_accident", event_id)`, or `"serum"`.
+
+New item kinds: `lab crate`, `broken crate`, `opened crate`, `empty crate`, `vial`, `empty vial`.
+Money for a vial moves through `world.pay`.
+
+## Teams
+
+`power_teams.gd` joins two people with powers when they meet, want the same thing, and know about each other. They
+know if they were in the same accident, or if one saw the other use a power.
+
+- Heroes tell each other every name they have for a robbery, and run to help when a teammate sees one. The
+  action is called `backup`.
+- Crooks trust each other enough that the city's own planning picks them as partners.
+
+`powers.state.teams` is `[{side, members, ev}]`.
 
 ## Death
 

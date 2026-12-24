@@ -232,7 +232,7 @@ func finish(p, a: Dictionary) -> bool:
 			if w.plans[a.plan].step in ["act", "flee", "done", "dropped"]:
 				w.police.report(p, w.plans[a.plan], a.how)
 		"tip": _tip(p, a)
-		"own_up": w.police.owned_up(p, w.cases[a.case])
+		"own_up": w.police.owned_up(p, w.cases[a.case], a.get("ev", -1))
 		_: return false
 	return true
 
@@ -302,6 +302,11 @@ func step() -> void:
 		live = live or plan.step in ["act", "flee"]
 		if w.tick > plan.deadline and plan.step not in ["act", "flee"]:
 			_drop(plan, "ran out of time")
+		elif plan.step == "wait" and w.tick >= plan.go_at - 40 * MIN and w.sky.kind == "storm" and not plan.has("rained_off") and w.people[plan.leader].nerve < 0.6:
+			plan.rained_off = true
+			w.event("postponed", [plan.leader], plan.target, [plan.ev, w.sky.ev], {"why": "storm", "missing": []})
+			plan.go_at += DAY
+			plan.deadline = plan.go_at + 2 * HOUR
 		elif plan.step == "wait" and w.tick >= plan.go_at - 40 * MIN:
 			plan.step = "gather"
 			for id in plan.crew:
@@ -793,6 +798,12 @@ func _share_out(p) -> bool:
 		if b.get("wants_tip", false):
 			b.wants_tip = false
 			w.go(p, "tip", w.map.floor_tile(w.first_of("police"), false, w.rng), 10 * MIN, {"crime": b.crime})
+			return true
+	if not p.conscience.is_empty():
+		var todo: Dictionary = p.conscience
+		p.conscience = {}
+		if p.id not in w.cases[todo.case].arrested:
+			w.go(p, "own_up", w.map.floor_tile(w.police.desk(), false, w.rng), 5 * MIN, todo)
 			return true
 	for c in w.cases:            # someone else is in a cell for it
 		if p.id not in w.plans[c.crime].crew or p.id in c.arrested or c.has("weighed_%d" % p.id):

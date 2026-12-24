@@ -93,3 +93,16 @@ Stage 1 keeps its own generator. To replace it with another map later, that map 
 - **Plans.** A killing outside a robbery is a plan with `mode` "killing", already at `step` "done", with `killed` [ids] and `at` (tile). A robbery that killed someone has `killed` too.
 - **People** also have `marks` [{part, ev, until}] (a hurt leg slows them, and witnesses may notice the limp), `died_ev`, `buried`.
 - `world.fights`: one record per fight, `on` while it runs.
+
+## Added with influence from above
+
+Call these at any time; they take effect through the same rules as everything else.
+
+- `world.above.weather(kind, hours)`: kind is clear, rain, storm, fog or heat. The sky also changes by itself at midnight. Snapshot has `sky`.
+- `world.above.dream(person, tells, about)`: waits until that person next wakes. One dream a night each; returns false if it cannot be sent.
+  - `"who", {crime: plan id, who: person id}` a face for a crime, true or not
+  - `"danger", {place: place id}` something terrible will happen there
+  - `"peace", {who}` and `"anger", {who}` about someone
+  - `"guilt", {}` for someone who has done something
+- Events: `weather` (who [], d {kind, was, sent}), `dream` (who [dreamer, person if any], d {tells, place, crime, heeded}), `stays_away`. `heeded` says whether they believed it.
+- Lab crates, serums and teams come from powers/; see its own notes.

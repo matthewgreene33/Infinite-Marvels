@@ -82,7 +82,7 @@ func decide(p) -> bool:
 		w.go(p, "prowl", spot, w.rng.randi_range(8, 16) * MIN)
 		return true
 	var tonight: int = w.day() if h > 12.0 else w.day() - 1
-	if (h < 23.6 and h > 3.2) or x.last_night >= tonight or p.energy < 36.0 or p.hunger > 55.0 or p.injury > 22.0 or w.life.until_shift(p) < 6 * HOUR or w.map.place_of(p.pos) != p.home:
+	if (h < 23.6 and h > 3.2) or x.last_night >= tonight or w.sky.kind == "storm" or p.energy < 36.0 or p.hunger > 55.0 or p.injury > 22.0 or w.life.until_shift(p) < 6 * HOUR or w.map.place_of(p.pos) != p.home:
 		return false
 	x.last_night = tonight + (1 if w.rng.randf() < 0.2 else 0)
 	x.nights = 0

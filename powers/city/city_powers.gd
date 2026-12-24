@@ -8,10 +8,12 @@ extends RefCounted
 
 const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
+## Every event kind this module logs. The city's story text calls tell() for these.
+const KINDS := ["power", "awakened", "crate", "crate_collected", "lab_accident", "took_vial", "sold_vial", "took_serum", "teamed_up", "answers_call"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"secrets": {}, "traces": {}}
+		"secrets": {}, "traces": {}, "teams": [], "lab": {"next": -1, "crates": [], "vials": []}}
 
 
 func _init(city: CityLink) -> void:
@@ -188,6 +190,26 @@ func trace_on(person: int) -> Dictionary:
 func tell(event_id: int) -> String:
 	var ev: Dictionary = link.world.events[event_id]
 	var name := _first(link.world.people[ev.who[0]])
+	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
+	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	match ev.kind:
+		"crate":
+			return "A courier leaves a sealed crate at %s. %s signs for it. The label says only that a lab will send someone." % [place, name]
+		"crate_collected":
+			return "A driver from the lab empties the crate at %s and leaves." % place
+		"lab_accident":
+			return "The lab's crate breaks open at %s. %s %s it in." % [place, _list(ev.who), "breathes" if ev.who.size() == 1 and link.world.people[ev.who[0]].pro != 2 else "breathe"]
+		"took_vial":
+			return "%s finds the lab's crate at %s and pockets a vial." % [name, place]
+		"sold_vial":
+			return "%s sells %s the vial for $%d, no questions." % [name, other, ev.d.amt]
+		"took_serum":
+			return "%s swallows what is in the vial." % name
+		"teamed_up":
+			return "%s and %s %s. %s" % [name, other, "were both there when the crate broke" if ev.d.shared else "know about each other now",
+					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]
+		"answers_call":
+			return "%s drops everything and runs to help %s at %s." % [name, other, link.world.places[ev.d.target].name]
 	if ev.kind == "awakened":
 		var who: Object = link.world.people[ev.who[0]]
 		var can: String = PowerParts.data().short[ev.d.verb + "." + ev.d.target].replace("%s", _his(who))
@@ -205,6 +227,13 @@ func tell(event_id: int) -> String:
 	var says: Array = ev.d.changes.slice(0, 2).map(func(c: Dictionary) -> String: return c.says)
 	var more: int = ev.d.changes.size() - says.size()
 	return "%s %s%s." % [name, " and ".join(says), " and does the same to %d more" % more if more > 0 else ""]
+
+
+func _list(ids: Array) -> String:
+	var names: Array = ids.map(func(id: int) -> String: return _first(link.world.people[id]))
+	if names.size() == 1:
+		return names[0]
+	return ", ".join(names.slice(0, -1)) + " and " + names[-1]
 
 
 # --- the starter set ---

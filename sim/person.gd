@@ -66,4 +66,6 @@ var buried := -1             # the day of the funeral
 var replaced := false        # their bed has been let to someone new
 var came_ev := -1            # the event that brought a newcomer here
 var said_no := {}            # person id -> the day they last refused a loan
+var dread := {}              # {place, day}: somewhere a dream told them not to go
+var conscience := {}         # {case, ev}: something they have to own up to
 var scraps := 0              # fights they have been in; experience counts

@@ -27,7 +27,14 @@ func shift_at(p, t: int) -> bool:
 	if h + 24.0 < p.shift.y:   # the tail of last night's shift
 		d -= 1
 		h += 24.0
+	if not p.dread.is_empty() and p.dread.day == d and p.dread.place == p.job:
+		return false
 	return h >= p.shift.x and h < p.shift.y and (not (d % 7 in p.days_off) or p.extra_day == d)
+
+
+## Are they rostered for a shift that starts on this day?
+func shift_on(p, d: int) -> bool:
+	return p.job >= 0 and (not (d % 7 in p.days_off) or p.extra_day == d)
 
 
 func staff_of(place: int) -> Array:
@@ -88,13 +95,13 @@ func decide(p) -> void:
 		return
 	if w.places[p.home].pantry < 3 and p.cash >= 40:
 		var g: int = w.first_of("grocery")
-		if w.is_open(g) and w.hour() < 20.5:
+		if w.is_open(g) and not w.above.dreads(p, g) and w.hour() < 20.5:
 			w.go(p, "shop", w.map.floor_tile(g, false, w.rng), 15 * MIN)
 			return
 	var bar: int = w.first_of("bar")
-	if p.fun < 55.0 and p.cash > 45 and w.is_open(bar) and until_shift(p) > 3 * HOUR and p.job != bar and w.hour() > 16.5:
+	if p.fun < 55.0 and p.cash > 45 and w.sky.kind != "storm" and not w.above.dreads(p, bar) and w.is_open(bar) and until_shift(p) > 3 * HOUR and p.job != bar and w.hour() > 16.5:
 		w.go(p, "drink", w.map.floor_tile(bar, false, w.rng), w.rng.randi_range(40, 110) * MIN)
-	elif p.fun < 45.0 and not night:
+	elif p.fun < 45.0 and not night and w.sky.kind not in ["rain", "storm"]:
 		w.go(p, "stroll", w.map.street_tile(w.rng), w.rng.randi_range(10, 30) * MIN)
 	elif here != p.home:
 		w.go(p, "home", w.map.floor_tile(p.home, false, w.rng), 30 * MIN)
@@ -119,7 +126,7 @@ func _sleep(p) -> void:
 
 func _eat(p) -> void:
 	var diner: int = w.first_of("diner")
-	if p.cash > 70 and w.is_open(diner) and w.hour() < 20.4 and p.job != diner and w.rng.randf() < 0.45:
+	if p.cash > 70 and w.sky.kind != "storm" and not w.above.dreads(p, diner) and w.is_open(diner) and w.hour() < 20.4 and p.job != diner and w.rng.randf() < 0.45:
 		w.go(p, "dine", w.map.floor_tile(diner, false, w.rng), 30 * MIN)
 	else:
 		w.go(p, "eat", w.map.floor_tile(p.home, false, w.rng), 25 * MIN)
@@ -140,6 +147,7 @@ func finish(p, a: Dictionary) -> void:
 			elif p.hunger > 70.0:
 				p.hunger = 25.0    # eats a packed lunch on the job
 		"sleep":
+			w.above.woke(p)
 			if p.energy < 34.0 and until_shift(p) > 2 * HOUR:
 				_sleep(p)
 		"eat":
@@ -476,7 +484,9 @@ func after_debt_fight(_a, _b, after: Dictionary, ev: int) -> void:
 
 ## Some people cannot leave it alone.
 func _score_to_settle(p) -> bool:
-	if p.injury > 20.0 or p.temper + p.nerve < 1.15 or p.role in ["officer", "detective"]:
+	var short: float = p.temper + p.nerve
+	var hot: bool = w.sky.kind == "heat" and short < 1.15       # the heat gets to people who would have let it lie
+	if p.injury > 20.0 or short < (0.95 if hot else 1.15) or p.role in ["officer", "detective"]:
 		return false
 	for g in p.grudges:
 		if g.done or g.who < 0 or g.who == p.id or g.heat < 0.6 or w.people[g.who].status != "free":
@@ -495,7 +505,7 @@ func _score_to_settle(p) -> bool:
 		elif arm.is_empty() and w.map.place_of(p.pos) == p.home and p.temper > 0.6:
 			arm = w.lying(p.home, ["kitchen knife"])
 			if not arm.is_empty(): w.give(arm, p.id, -1, g.ev)
-		w.go(p, "confront", w.look_for(p, w.people[g.who]), MIN, {"who": g.who, "ev": g.ev, "tool": arm.get("id", -1)})
+		w.go(p, "confront", w.look_for(p, w.people[g.who]), MIN, {"who": g.who, "ev": g.ev, "heat": w.sky.ev if hot else -1, "tool": arm.get("id", -1)})
 		return true
 	return false
 
@@ -507,7 +517,7 @@ func _confront(p, a: Dictionary) -> void:
 	for g in p.grudges:
 		if g.who == a.who:
 			g.done = true
-	w.brawl.start(p, q, [a.ev], "grudge", {}, a.get("tool", -1) if w.items[a.get("tool", 0)].holder == p.id else -1)
+	w.brawl.start(p, q, [a.ev, a.get("heat", -1)], "grudge", {}, a.get("tool", -1) if w.items[a.get("tool", 0)].holder == p.id else -1)
 
 
 func after_grudge(p, q, ev: int) -> void:
@@ -573,6 +583,7 @@ func midnight() -> void:
 	_overdue(today)
 	_hire()
 	w.death.midnight()
+	w.above.midnight()
 	w.police.midnight()
 	w.mask.midnight()
 	w.talk.midnight()
