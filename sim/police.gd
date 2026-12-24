@@ -49,18 +49,20 @@ func report(p, plan: Dictionary, how: String) -> void:
 	if plan.crime_ev < 0:
 		return            # a noise, but nothing had happened yet
 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
-	if how == "saw" or how == "victim":
+	if how in ["saw", "victim", "witness"]:
 		_statement(p, case_for(plan, ev), ev)
 	dispatch(plan, ev)
 
 
 func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 	var c := case_for(plan, ev)
+	if at.x < 0 and plan.has("at"):
+		at = plan.at
 	if c.sent:
 		return
 	var best = null
 	for o in on_duty():
-		if o.act.get("k", "") in ["chase", "escort", "respond"]:
+		if o.act.get("k", "") in ["chase", "escort", "respond", "fight"]:
 			continue
 		if best == null or (o.pos - w.places[plan.target].front).length_squared() < (best.pos - w.places[plan.target].front).length_squared():
 			best = o
@@ -133,7 +135,7 @@ func _statement(p, c: Dictionary, ev: int) -> void:
 		b.given = true
 		var who: int = b.who
 		if who >= 0 and w.crime._protects(p, b):
-			w.event("kept_quiet", [p.id, who], w.map.place_of(p.pos), [b.get("rec_ev", ev)], {})
+			w.event("kept_quiet", [p.id, who], w.map.place_of(p.pos), [b.get("rec_ev", ev)], {"killing": w.plans[c.crime].mode == "killing"})
 			who = -1
 		c.clues.append({"by": p.id, "who": who, "looks": b.looks, "sure": b.sure, "ev": ev})
 		if who >= 0:
@@ -211,7 +213,11 @@ func _work_case(o, c: Dictionary) -> bool:
 			told.append(id)
 		for cl in c.clues:
 			if cl.by not in told and cl.by not in plan.crew and w.people[cl.by].role not in ["officer", "detective"]: told.append(cl.by)
-		var ev: int = w.event("cold", [o.id], plan.target, [c.last_ev, plan.crime_ev], {"told": told})
+		for dead in plan.get("killed", []):
+			for q in w.people:
+				if w.death.close(q, w.people[dead]) and q.id not in plan.crew and q.id not in told: told.push_front(q.id)
+		told = told.filter(func(id): return id != o.id and w.people[id].status == "free")
+		var ev: int = w.event("cold", [o.id], plan.target, [c.last_ev, plan.crime_ev], {"told": told, "victim": plan.killed[0] if plan.mode == "killing" else -1})
 		w.mask.failed_by_police(told, ev, plan)
 	return false
 
@@ -244,6 +250,7 @@ func _best_match(c: Dictionary) -> int:
 				continue
 			for k in ["height", "build", "coat"]:
 				if cl.looks.has(k): s += (1.0 if cl.looks[k] == p.get(k) else -0.8) / seen
+			if cl.looks.has("limp"): s += (1.5 if w.brawl.has_mark(p, "leg") else -0.5) / seen
 		s += 0.5 * mini(p.record, 2)
 		if s > top + 0.01:
 			top = s
@@ -315,7 +322,7 @@ func _arrive(o, c: Dictionary, why: int) -> void:
 		if it.kind == "bag of cash" and it.id == plan.bag and it.place == c.place and it.cash > 0:
 			_recover(it, c.place, ev)
 	for p in w.people:
-		if p.id != o.id and w.map.place_of(p.pos) == c.place and not w.crime.belief(p, c.crime).is_empty() and p.id not in plan.crew:
+		if p.id != o.id and (w.map.place_of(p.pos) == c.place or plan.mode == "killing" and w.can_see(o, p.pos)) and not w.crime.belief(p, c.crime).is_empty() and p.id not in plan.crew and p.status == "free":
 			c.tasks.append({"k": "interview", "who": p.id, "tries": 0})
 	for id in w.staff_in(c.place):
 		if not w.crime.belief(w.people[id], c.crime).is_empty():
@@ -388,7 +395,18 @@ func _chase(o) -> void:
 	else:
 		o.act.lost += 1
 	w.move(o, 5)
-	var gone: bool = q.status != "free" or q.act.get("k", "") != "flee"
+	var k: String = q.act.get("k", "")
+	var here: bool = (o.pos - q.pos).length_squared() <= 2
+	if q.status != "free":        # someone else got there first
+		w.go(o, "respond", w.places[c.place].counter, MIN, {"case": c.id, "ev": c.ev})
+		return
+	if k == "down" and here:
+		w.stop(o)
+		_arrest(o, q, c, "scene", [w.plans[c.crime].end_ev])
+		return
+	if k == "fight" and here or k == "down" and o.act.lost <= 18:
+		return
+	var gone: bool = k not in ["flee", "fight", "down"]
 	if not gone and (o.pos - q.pos).length_squared() <= 2:
 		_catch(o, q, c)
 	elif o.act.lost > 18 or gone:
@@ -403,13 +421,21 @@ func _catch(o, q, c: Dictionary) -> void:
 	w.stop(o)
 	var causes := [w.plans[c.crime].crime_ev]
 	if q.nerve + w.rng.randf() * 0.5 > 1.05:
-		var ev: int = w.life.fight(q, o, causes, w.map.place_of(q.pos), "arrest", "", -0.25)
-		causes = [ev]
-		if w.events[ev].d.winner == q.id:
-			if o.injury >= 60.0:
-				o.act = {}
-			return
+		var plan: Dictionary = w.plans[c.crime]
+		w.brawl.start(q, o, causes, "arrest", {"case": c.id, "plan": plan.id}, plan.tool if plan.tool >= 0 and w.items[plan.tool].holder == q.id else -1)
+		return
 	_arrest(o, q, c, "chase", causes)
+
+
+func after_fight(q, o, after: Dictionary, ev: int) -> void:
+	var c: Dictionary = w.cases[after.case]
+	if w.events[ev].d.winner == o.id and q.status == "free":
+		_arrest(o, q, c, "chase", [ev])
+		return
+	if q.status == "free" and q.act.is_empty() and q.plan >= 0:
+		w.crime._send(q, w.places[q.home].safe, "flee", 5)
+	if o.status == "free" and o.act.is_empty() and o.injury < 60.0:
+		w.go(o, "respond", w.places[c.place].counter, MIN, {"case": c.id, "ev": c.ev})
 
 
 # ---- suspects
@@ -437,7 +463,7 @@ func _question(o, c: Dictionary, q) -> void:
 	var at: int = w.was_at(q, t)
 	var friend := -1
 	for p in w.people:
-		if p.id == q.id or p.id in plan.crew:
+		if p.id == q.id or p.id in plan.crew or p.status == "dead":
 			continue
 		if not did and at >= 0 and w.was_at(p, t) == at:
 			friend = p.id
@@ -552,9 +578,13 @@ func midnight() -> void:
 		for e in w.events:
 			if e.kind == "fight" and e.who[0] == p.id and e.d.over in ["robbery", "arrest"] and e.d.winner == p.id:
 				hurt += 1
-		var days := 12 + 6 * hurt
+		var killed := false
+		for c in w.cases:
+			if p.arrest_ev in c.get("arrest_evs", []) and not w.plans[c.crime].get("killed", []).is_empty():
+				killed = true
+		var days := 75 if killed else 12 + 6 * hurt
 		p.release_day = w.day() + days
-		var ev: int = w.event("jailed", [p.id], desk(), [p.arrest_ev], {"days": days, "hurt": hurt > 0})
+		var ev: int = w.event("jailed", [p.id], desk(), [p.arrest_ev], {"days": days, "hurt": hurt > 0, "killed": killed})
 		p.plan = -1
 		if p.job >= 0:
 			w.life.lose_job(p, "fired", [ev])
@@ -573,7 +603,7 @@ func midnight() -> void:
 			c.open = false
 			c.end = "solved"
 			w.event("solved", c.arrested.duplicate(), c.place, [c.last_ev], {"days": w.day() - c.since,
-				"wrong": c.arrested.filter(func(id): return id not in plan.crew), "missed": plan.crew.filter(func(id): return id not in c.arrested)})
+				"wrong": c.arrested.filter(func(id): return id not in plan.crew), "missed": plan.crew.filter(func(id): return id not in c.arrested), "victim": plan.killed[0] if plan.mode == "killing" else -1})
 	for plan in w.plans:           # a bag left on the premises is found when the lights come on
 		if plan.step == "done" and plan.bag >= 0 and w.items[plan.bag].place == plan.target and w.items[plan.bag].cash > 0:
 			_recover(w.items[plan.bag], plan.target, plan.end_ev)

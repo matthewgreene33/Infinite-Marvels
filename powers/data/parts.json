@@ -469,13 +469,24 @@
    "costs": []
   },
   "lab_accident": {
-   "name": "Lab accident",
-   "weight": 20,
+   "name": "Freak accident",
+   "weight": 14,
    "max_rank": 4,
    "held_as": "body",
    "inherit": 0.1,
-   "gained": "Exposed during a real accident at a lab.",
+   "gained": "Caught in a real accident, such as one at a lab. Everyone nearby may change at once.",
    "lost": "A cure made in a lab, which someone must fund.",
+   "targets": [],
+   "costs": []
+  },
+  "serum": {
+   "name": "Serum",
+   "weight": 10,
+   "max_rank": 3,
+   "held_as": "body",
+   "inherit": 0,
+   "gained": "Injected or swallowed. Someone made it, and someone sold or stole it.",
+   "lost": "An antidote from whoever made it.",
    "targets": [],
    "costs": []
   },
@@ -754,7 +765,7 @@
     "change.memory"
    ]
   },
-  "max_share": 0.14,
+  "people_per_power": 1000,
   "first_day": 1,
   "events": {
    "overdue": "debt",
@@ -1281,7 +1292,7 @@
   },
   "accident": {
    "name": "An accident",
-   "does": "They survived something at a lab that should have killed them.",
+   "does": "They survived an accident that should have killed them.",
    "adds": {
     "rage": 0.3,
     "duty": 0.42,
@@ -1302,7 +1313,8 @@
    "sources": [
     "gadget",
     "magic",
-    "training"
+    "training",
+    "serum"
    ]
   },
   "injustice": {
@@ -1367,7 +1379,8 @@
    "sources": [
     "mutation",
     "gadget",
-    "magic"
+    "magic",
+    "serum"
    ]
   }
  },

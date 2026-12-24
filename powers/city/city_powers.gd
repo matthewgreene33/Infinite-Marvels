@@ -87,6 +87,8 @@ func why_not(power_id: int, user: int, aim: Dictionary) -> String:
 		return "it is not their power"
 	if u.injury >= DOWN:
 		return "they are down"
+	if u.status == "dead":
+		return "they are dead"
 	if u.status == "jailed":
 		return "they are in a cell"
 	if p.item != -1 and link.world.items[p.item].holder != user:
@@ -333,7 +335,7 @@ func _people_for(p: Dictionary, u: Object, aim: Dictionary, reach: int) -> Array
 	if p.verb == "copy" and p.target == "people":
 		max_targets = 1  # a face can only be worn one at a time
 	var found: Array = link.world.people.filter(func(o: Object) -> bool:
-		if o.id == u.id or (p.shape != "aura" and o.id != aim.get("person", -1)):
+		if o.id == u.id or o.status == "dead" or o.id in aim.get("spare", []) or (p.shape != "aura" and o.id != aim.get("person", -1)):
 			return false
 		return _reaches(p, u.pos, o.pos, reach))
 	found.sort_custom(func(a: Object, b: Object) -> bool:

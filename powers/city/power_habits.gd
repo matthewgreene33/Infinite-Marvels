@@ -56,7 +56,7 @@ func _pushed_by(e: Dictionary) -> Array:
 		"holdup":
 			return e.d.staff + e.d.others
 		"fight":
-			return [e.d.loser]
+			return [e.d.loser] if e.d.loser >= 0 else []
 		"let_go":
 			return [] if e.d.guilty else [e.who[1]]
 		"shortchanged", "cut_out":
@@ -67,14 +67,49 @@ func _pushed_by(e: Dictionary) -> Array:
 func _maybe_wake(who: int, push: String, cause: int) -> void:
 	var rules: Dictionary = PowerParts.data().awaken
 	var p: Object = w.people[who]
-	if powers.state.roles.has(who) or p.role in ["officer", "detective"]:
+	if powers.state.roles.has(who) or p.role in ["officer", "detective"] or p.status == "dead":
 		return
-	if powers.state.held.size() >= int(w.people.size() * float(rules.max_share)) or w.rng.randf() >= float(rules.chance):
+	if _living_holders() >= _room_for(rules) or w.rng.randf() >= float(rules.chance):
 		return
 	# Holding a power makes it harder to go back to normal life. The power itself takes the shape
 	# of what they wanted at that moment.
 	var decision := OriginMaker.choose(p, push, float(rules.holding_power_pulls))
-	var fixed := {"source": "mutation"}
+	if decision.choice == "carry_on":
+		return  # powers this rare go to someone who will do something with them
+	_wake(who, push, decision, "mutation", cause)
+
+
+## Call this when an accident or a serum reaches people, with the event that did it. Each of them may
+## change, so one accident can make several people with powers: a team, or a team and its enemy.
+## It ignores the one-in-a-thousand limit, because that limit is for powers that wake by themselves.
+## Returns the ids of those who changed. source is "lab_accident" or "serum".
+func expose(who: Array, source: String, cause: int, chance := 0.5) -> Array:
+	var changed: Array = []
+	for id: int in who:
+		var p: Object = w.people[id]
+		if powers.state.roles.has(id) or p.status == "dead" or w.rng.randf() >= chance:
+			continue
+		_wake(id, "accident", OriginMaker.choose(p, "accident", float(PowerParts.data().awaken.holding_power_pulls)), source, cause)
+		changed.append(id)
+	due = 0
+	w.wake = 0
+	return changed
+
+
+func _living_holders() -> int:
+	return powers.state.held.keys().filter(func(id: int) -> bool: return w.people[id].status != "dead").size()
+
+
+## About one person in a thousand. A town too small for that can still have one.
+func _room_for(rules: Dictionary) -> int:
+	var living: int = w.people.filter(func(p: Object) -> bool: return p.status != "dead").size()
+	return maxi(1, roundi(living / float(rules.people_per_power)))
+
+
+func _wake(who: int, push: String, decision: Dictionary, source: String, cause: int) -> void:
+	var rules: Dictionary = PowerParts.data().awaken
+	var p: Object = w.people[who]
+	var fixed := {"source": source}
 	if rules.suits.has(decision.choice):
 		var cell: String = PowerParts.pick(w.rng, rules.suits[decision.choice])
 		fixed.merge({"verb": cell.get_slice(".", 0), "target": cell.get_slice(".", 1)})
@@ -82,7 +117,7 @@ func _maybe_wake(who: int, push: String, cause: int) -> void:
 	var ev: int = w.event("awakened", [who], w.map.place_of(p.pos), [cause], {"push": push, "choice": decision.choice,
 			"scores": decision.scores, "verb": power.verb, "target": power.target})
 	powers.give(who, power, ev)
-	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "uses": {}, "worked_on": {}}
+	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}}
 
 
 # --- when they use it ---
@@ -152,11 +187,14 @@ func _cover_up(id: int, cell: String, p: Object, role: Dictionary) -> void:
 				return b.crime == plan.id and b.get("of", -1) == p.id and b.who == p.id and not b.get("given", false)))
 		if witness == -1:
 			continue
-		var aim := {"person": witness, "ev": plan.crime_ev}
+		# An aura reaches everyone near the witness, so people already done today are left out of it.
+		var done: Array = role.worked_on.keys().filter(func(o: int) -> bool: return role.worked_on[o] == w.day())
+		var aim := {"person": witness, "ev": plan.crime_ev, "spare": done}
 		if cell == "change.memory":
 			aim.blame = _most_disliked(p, plan.crew + [witness])
 		if _try(id, p, aim, [plan.crime_ev], role, true):
-			role.worked_on[witness] = w.day()  # one try on each witness a day
+			for change: Dictionary in w.events[role.last_ev].d.changes:
+				role.worked_on[change.person] = w.day()  # each witness at most once a day
 		return
 
 
@@ -210,6 +248,7 @@ func _try(id: int, p: Object, aim: Dictionary, causes: Array, role: Dictionary, 
 		return false
 	role.uses[about] = role.uses.get(about, 0) + 1
 	role.last = w.tick
+	role.last_ev = ev
 	return not w.events[ev].d.changes.is_empty()
 
 
@@ -218,7 +257,7 @@ func _nearest(p: Object, fits: Callable) -> int:
 	var gap := 1 << 30
 	for o: Object in w.people:
 		var d: int = (o.pos - p.pos).length_squared()
-		if o.id != p.id and d < gap and d < 400 and fits.call(o) and w.map.between(p.pos, o.pos).x == 0:
+		if o.id != p.id and o.status != "dead" and d < gap and d < 400 and fits.call(o) and w.map.between(p.pos, o.pos).x == 0:
 			gap = d
 			best = o.id
 	return best
@@ -229,7 +268,7 @@ func _most_disliked(p: Object, not_these: Array) -> int:
 	var low := 1e9
 	for o: Object in w.people:
 		var warmth: float = p.rel.get(o.id, 0.0)
-		if o.id != p.id and o.id not in not_these and warmth < low:
+		if o.id != p.id and o.status != "dead" and o.id not in not_these and warmth < low:
 			low = warmth
 			best = o.id
 	return best

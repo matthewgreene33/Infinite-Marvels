@@ -9,6 +9,8 @@ const Crime := preload("res://sim/crime.gd")
 const Police := preload("res://sim/police.gd")
 const Talk := preload("res://sim/talk.gd")
 const Mask := preload("res://sim/mask.gd")
+const Brawl := preload("res://sim/brawl.gd")
+const Death := preload("res://sim/death.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -30,6 +32,7 @@ var debts: Array = []
 var plans: Array = []
 var cases: Array = []
 var personas: Array = []     # masks: {id, wearer, name, coat, active, deeds, ...}
+var fights: Array = []       # one record per fight, blow by blow in the events
 var slots: Array = []        # {place, role, shift, off, wage}
 var outside := 0             # money held by the rest of the world; goes negative
 var faults: Array = []       # what the checker reads: {t, kind, who, note}
@@ -40,6 +43,8 @@ var crime: Crime
 var police: Police
 var talk: Talk
 var mask: Mask
+var brawl: Brawl
+var death: Death
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -50,6 +55,8 @@ func _init() -> void:
 	police = Police.new(self)
 	talk = Talk.new(self)
 	mask = Mask.new(self)
+	brawl = Brawl.new(self)
+	death = Death.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -61,6 +68,8 @@ func close() -> void:
 	police.w = null
 	talk.w = null
 	mask.w = null
+	brawl.w = null
+	death.w = null
 	powers.link.world = null
 	habits.w = null
 
@@ -83,9 +92,10 @@ func step() -> void:
 	crime.step()
 	police.step()
 	mask.step()
+	brawl.step()
 	habits.step()
 	wake = tick + 1
-	if not crime.live and not police.chasing and not mask.busy:
+	if not crime.live and not police.chasing and not mask.busy and not brawl.any():
 		wake = maxi(tick + 1, mini(crime.due, habits.due))
 		for p in people:
 			if p.next < wake:
@@ -139,18 +149,23 @@ func go(p: Person, kind: String, to: Vector2i, dur: int, extra := {}, speed := 3
 			fault("no path", p.id, kind)
 		p.next = tick + maxi(1, dur)
 	else:
-		p.act.deadline = tick + p.path.size() / speed + 2 * MIN
+		p.act.deadline = tick + p.path.size() / maxi(1, speed - 1) + 2 * MIN
 		p.next = tick + 1
 
 
 func stop(p: Person) -> void:
+	if p.status == "dead":
+		return
 	settle(p)
 	p.act = {}
 	p.path = []
 	p.next = tick + 1
 
 
+## A bad leg costs a tile a tick.
 func move(p: Person, tiles: int) -> void:
+	if tiles > 1 and not p.marks.is_empty() and brawl.has_mark(p, "leg"):
+		tiles -= 1
 	for i in mini(tiles, p.path.size()):
 		var was := map.place_of(p.pos)
 		p.pos = p.path.pop_front()
@@ -164,7 +179,7 @@ func move(p: Person, tiles: int) -> void:
 ## Bring hunger, energy and healing up to the present.
 func settle(p: Person) -> void:
 	var h := float(tick - p.settled) / HOUR
-	if h <= 0.0:
+	if h <= 0.0 or p.status == "dead":
 		return
 	p.settled = tick
 	if p.act.get("k", "") == "sleep" or p.status != "free":
@@ -179,6 +194,7 @@ func settle(p: Person) -> void:
 	p.injury = maxf(0.0, p.injury - 0.3 * h)
 	if p.injury <= 0.0:
 		p.hurt_ev = -1
+		p.marks = []
 	if p.energy > 0.0:
 		p.low_since = -1
 	elif p.low_since < 0:
@@ -293,7 +309,7 @@ func asleep(p: Person) -> bool:
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
-	if asleep(p):
+	if asleep(p) or p.status == "dead":
 		return false
 	var far := 20
 	if night() and map.place_of(at) < 0:
@@ -315,6 +331,8 @@ func who_sees(at: Vector2i) -> Array:
 func who_hears(at: Vector2i, loud: int) -> Array:
 	var out := []
 	for p in people:
+		if p.status == "dead":
+			continue
 		var reach := loud / 2 if asleep(p) else loud
 		var far := Vector2(p.pos - at).length()
 		if far <= reach:
@@ -326,6 +344,8 @@ func who_hears(at: Vector2i, loud: int) -> Array:
 
 ## Is q close enough to p to talk? Same building, plain sight nearby, or answering their own door.
 func reached(p: Person, q: Person) -> bool:
+	if p.status == "dead" or q.status == "dead":
+		return false
 	var a := map.place_of(p.pos)
 	var b := map.place_of(q.pos)
 	if a >= 0 and a == b:
@@ -353,7 +373,7 @@ func staff_in(place: int) -> Array:
 func inside(place: int) -> Array:
 	var out := []
 	for p in people:
-		if map.place_of(p.pos) == place:
+		if map.place_of(p.pos) == place and p.status != "dead":
 			out.append(p.id)
 	return out
 
@@ -388,7 +408,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "slots", "outside", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "slots", "outside", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -442,10 +462,17 @@ func to_im_map() -> Dictionary:
 
 
 func snapshot() -> Dictionary:
+	var foe := {}
+	for f in fights:
+		if f.on:
+			foe[f.a] = f.b
+			foe[f.b] = f.a
 	var ps := []
 	for p in people:
+		if p.status == "dead" and p.buried >= 0:
+			continue
 		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
-			"room": map.room_of(p.pos), "act": p.act.get("k", ""), "status": p.status, "hidden": p.hidden,
+			"room": map.room_of(p.pos), "act": p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
 	var al := []
 	for q in plans:

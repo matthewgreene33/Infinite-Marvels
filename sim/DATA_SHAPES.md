@@ -26,7 +26,7 @@ Godot 4.8 stable, plain GDScript, no nodes. If code and this file disagree, the 
 | `rel` | `{person_id: warmth}`, -100 to 100 |
 | `grudges` | `[{who, ev, heat, done}]` |
 | `beliefs` | see below |
-| `status` | `free`, `held` or `jailed` |
+| `status` | `free`, `held`, `jailed` or `dead` (permanent) |
 | `pos, path, act` | tile, remaining tiles, current action |
 | `plan` | plan id or -1 |
 | `hidden` | face covered |
@@ -79,3 +79,17 @@ Stage 1 keeps its own generator. To replace it with another map later, that map 
 - **Why**: `Story.new(w).why(event_id)` gives the straight line of event ids back to a first cause, newest first. `roots(event_id)` gives every first cause.
 - New modules: `sim/talk.gd` (rumors) and `sim/mask.gd` (the vigilante). The world has `wake`, a speed shortcut that skips idle ticks. If you change a person from outside `step()`, set `world.wake = 0`.
 - Nothing listed above version 1 was renamed or dropped.
+
+## Added with fights and death
+
+- **People list grows.** Someone new can move in days after a death. Ids never change and are never reused.
+- **Snapshot.** Each person also has `facing`: the id of the person they are fighting, or -1. A dead person stays in the snapshot with `status` "dead" and `act` "dead" where they fell, until midnight, and then leaves it. `act` "fight" is someone in a fight, "down" is someone on the ground.
+- **A fight is several events.** The fighters walk up to each other first, then trade one exchange per tick.
+  - `fight_start`: who [a, b], place (-1 in the street), d {over: debt/grudge/robbery/arrest/stop/visit, tool}
+  - `blow`: who [the one acting, the other], causes [fight_start id, previous event], d {move, hit, part, dmg, tool, from:[x,y], to:[x,y], small, over}. Moves: strike, dodge, shove, throw, grab, disarm, draw, shoot, flee, surrender. from and to are tiles. `small` ones are left out of printed stories.
+  - `bystander`: who [the one hurt, who did it]. `breakage`: d {what, cost}. `broken_up`: who [officer, a, b].
+  - `fight`: the result. d {winner, loser, how, hurt, state, blows, big, shot, bystanders}. **winner and loser are -1 when it ended with nothing settled.** `how`: gave_up, fled, pinned, down, made_point, worn_out, dead, broken_off, broken_up.
+- **Death.** `death`: who [dead, killer], causes [the blow]. Then as they apply: `unmasked`, `found_body`, `blames` (who [mourner, blamed, dead]), `funeral`, `buried`, `debt_dies`, `moved_in`.
+- **Plans.** A killing outside a robbery is a plan with `mode` "killing", already at `step` "done", with `killed` [ids] and `at` (tile). A robbery that killed someone has `killed` too.
+- **People** also have `marks` [{part, ev, until}] (a hurt leg slows them, and witnesses may notice the limp), `died_ev`, `buried`.
+- `world.fights`: one record per fight, `on` while it runs.

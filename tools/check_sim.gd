@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay"]
+const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay", "crate"]
 
 
 class Ears extends Logger:
@@ -78,7 +78,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if story.line(e) == "": bad.append("no words for " + e.kind)
 		if e.kind in ["interviewed", "questioned", "arrest"] and e.who[0] == e.who[1]: bad.append("does it to themselves: " + story.line(e))
 		if e.causes.is_empty() and e.kind not in FIRST: bad.append("no reason given for: " + story.line(e))
-		if e.kind != "debt_paid" and e.kind != "treated":
+		if e.kind not in ["debt_paid", "blow", "breakage"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
 			said[key] = said.get(key, 0) + 1

@@ -9,7 +9,7 @@ var _checks := 0
 
 func _init() -> void:
 	for test: String in ["_starter_powers_are_valid", "_every_starter_cell_changes_the_city", "_borrowed_effects_end",
-			"_costs_and_flaws", "_ownership", "_saves", "_replays", "_never_touches_money"]:
+			"_costs_and_flaws", "_ownership", "_saves", "_replays", "_never_touches_money", "_the_dead_are_left_alone", "_spared_people_are_missed"]:
 		var before := _failed
 		call(test)
 		print("%s %s" % ["ok  " if _failed == before else "FAIL", test.trim_prefix("_").replace("_", " ")])
@@ -170,3 +170,28 @@ func _never_touches_money() -> void:
 		var id := powers.give(0, CityPowers.make_starter(_rng(i)), 0)
 		powers.use(id, 0, AIM)
 		_check(city.world.people.all(func(p: FakeCity.Person) -> bool: return p.cash == 40), "seed %d moved money" % i)
+
+
+func _the_dead_are_left_alone() -> void:
+	for cell: String in ["break.people", "heal.people", "copy.people", "break.memory", "change.memory", "copy.memory", "sense.memory"]:
+		var city := FakeCity.new()
+		var powers := CityPowers.new(city)
+		var id := powers.give(0, _power(cell), 0)
+		_check(powers.why_not(id, 0, AIM) == "", "%s does not work on the living" % cell)
+		city.world.people[1].status = "dead"
+		_check(powers.use(id, 0, AIM) == -1, "%s worked on someone dead" % cell)
+	var after := FakeCity.new()
+	var held := CityPowers.new(after)
+	var mine := held.give(0, _power("break.people"), 0)
+	after.world.people[0].status = "dead"
+	_check(held.use(mine, 0, AIM) == -1, "a dead person used a power")
+
+
+func _spared_people_are_missed() -> void:
+	var city := FakeCity.new()
+	var powers := CityPowers.new(city)
+	var id := powers.give(0, _power("break.people", "aura"), 0)
+	var aim := AIM.duplicate()
+	aim.spare = [1]
+	var ev := powers.use(id, 0, aim)
+	_check(ev != -1 and city.world.events[ev].d.changes.all(func(c: Dictionary) -> bool: return c.person != 1), "an aura hit someone it should leave out")

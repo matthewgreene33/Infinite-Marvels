@@ -19,6 +19,10 @@ Run from the top folder of the repository. Run `--import` once first, so Godot l
     godot --headless --path . -s powers/tests/run_city_tests.gd
     godot --headless --path . -s powers/tools/show.gd -- --seed 7 --count 10
 
+`tests/check_in_city.gd` runs from the city's project instead, because it needs the real city:
+
+    godot --headless --path . -s powers/tests/check_in_city.gd -- 1 25
+
 The full set is 8 verbs and 7 targets. It runs only in the test world, because the city has no
 fire, darkness, power supply or item material yet. The city module uses the 12 pairs that work on the
 city's fields today. When the city gains a field, move that pair into `city/city_powers.gd` and add it

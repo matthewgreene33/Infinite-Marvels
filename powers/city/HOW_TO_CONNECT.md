@@ -68,10 +68,31 @@ If a later stage changes a field listed here, change `sim_link.gd` or `power_hab
 
 `forced` alone changes nothing in the city yet, which is why break metal also moves the plan along.
 
+## How rare powers are
+
+A power that wakes by itself goes to one living person in `awaken.people_per_power` (1,000), and never to
+fewer than one per city. So a block of 30 has at most one, and a city of 5,000 has about five. When a
+holder dies, another person can wake one. Heroes and villains follow the same rule: what a person wants decides
+which kind of power they get.
+
+## Accidents and serums
+
+When the city has an event for one, log the event and then call:
+
+```gdscript
+habits.expose(people_ids, "lab_accident", event_id)   # or "serum"
+```
+
+Each person has a 50% chance to change (a fourth argument sets it). These powers come on top of the
+one in 1,000, so one accident can make a team, or a team and its enemy. Nothing calls this yet.
+
+## Death
+
+A person with `status == "dead"` is skipped as a user and as a target. This module never kills anyone.
+
 ## Ready to use, but nothing reads them yet
 
 - `powers.secrets_about(who, about)`: flaws this person has learned, and the event that taught them.
-- `powers.trace_on(person)`: the visible clue a cost leaves for a day.
 - `event.d.harmed`: people hurt besides the target.
 
 These are for rivals, unmasking and blamed heroes in `tropes/STORY_ENGINES.md`.
