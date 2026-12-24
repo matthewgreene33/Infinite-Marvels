@@ -24,6 +24,7 @@ The first import takes a moment. To get new work later, pull in GitHub Desktop a
 |---|---|
 | `sim/` | The simulation, and the only copy of it. `DATA_SHAPES.md` describes every field |
 | `powers/` | Superpowers and who gets them. Tune them in `powers/data/parts.json` |
+| `force/` | Test scene for throws, punches and blasts that break buildings. Open `force/main.tscn` and press F6 |
 | `map/` | Builds the district from a seed |
 | `view/` | The 3D view. It reads the simulation and never changes it |
 | `tools/` | Checks and camera scripts |
@@ -41,6 +42,7 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s tools/check_sim.gd -- --from 1 --to 100 --days 30
     godot --headless --path . -s powers/tests/run_tests.gd
     godot --headless --path . -s powers/tests/run_city_tests.gd
+    godot --headless --path . -s force/tests/run_tests.gd
 
 Write one city's story to a file: `godot --headless --path . -s tools/run_sim.gd -- --seed 7 --days 30 --out log.txt`
 
