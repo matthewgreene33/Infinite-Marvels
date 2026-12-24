@@ -490,6 +490,31 @@
    "targets": [],
    "costs": []
   },
+  "alien_body": {
+   "name": "Born elsewhere",
+   "weight": 0,
+   "max_rank": 4,
+   "held_as": "body",
+   "inherit": 0.5,
+   "gained": "Everyone has it where they come from.",
+   "lost": "Whatever this planet has and theirs did not.",
+   "targets": [],
+   "costs": []
+  },
+  "machine": {
+   "name": "Built",
+   "weight": 0,
+   "max_rank": 4,
+   "held_as": "body",
+   "inherit": 0,
+   "gained": "Part of how they were built.",
+   "lost": "Damage, or whoever holds the plans.",
+   "targets": [],
+   "costs": [
+    "overheats",
+    "needs_fuel"
+   ]
+  },
   "training": {
    "name": "Training",
    "weight": 14,
@@ -997,6 +1022,38 @@
    "max_targets": 30,
    "flaws": 2
   }
+ },
+ "strength": {
+  "note": "One scale from 0 to 100, shared with force/. 2 is a 20 foot throw, 100 goes through three buildings. Each rank covers a band, and practice moves a power up inside it.",
+  "bands": {
+   "1": [
+    10,
+    25
+   ],
+   "2": [
+    25,
+    50
+   ],
+   "3": [
+    50,
+    75
+   ],
+   "4": [
+    75,
+    100
+   ]
+  },
+  "practice_at_top": 240,
+  "toughest": 60,
+  "hits": {
+   "break.self": "throw",
+   "break.people": "blast",
+   "move.people": "blast"
+  },
+  "toughens": [
+   "change.self",
+   "shield.self"
+  ]
  },
  "limits": {
   "start_rank_weights": {
