@@ -11,6 +11,9 @@ func _init() -> void:
 	var json_path := _option(args, "--json", "")
 	if json_path != "":
 		FileAccess.open(json_path, FileAccess.WRITE).store_string(JSON.stringify(_page_data(rng)))
+	elif _option(args, "--heroes", "") != "":
+		for i in int(_option(args, "--heroes", "12")):
+			print(describe_hero(HeroMaker.make(rng)), "\n")
 	else:
 		for i in int(_option(args, "--count", "10")):
 			print(describe(OriginMaker.make_example(rng)), "\n")
@@ -56,7 +59,31 @@ func _page_data(rng: RandomNumberGenerator) -> Dictionary:
 		shown[e.choice] = shown.get(e.choice, 0) + 1
 		used.append_array([e.person.name, e.street_name])
 		out.people.append(e)
+	out.heroes = _heroes()
 	return out
+
+
+## Twenty of every kind, with every side in turn so the page can always show one. Each has their own try at the same bank robbery.
+func _heroes() -> Array:
+	var out: Array = []
+	var used: Array = []
+	for kind: String in HeroWorld.data().kinds:
+		for i in 20:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash(kind) + i
+			var h := HeroMaker.make(rng, {"kind": kind, "side": ["hero", "vigilante", "villain"][i % 3]}, used)
+			used.append(h.alias)
+			h.job = BankJob.run(h)
+			out.append(h)
+	return out
+
+
+## godot --headless --path . -s tools/show.gd -- --heroes 12
+static func describe_hero(h: Dictionary) -> String:
+	var name := func(a: Dictionary) -> String: return HeroWorld.ability(a.id).name
+	var can: Array = (h.powers + h.gear + h.skills).map(name)
+	return "%s (%s, %s)\n%s, %d, %s. %s\nCan do: %s\nThe bank job: %s" % [h.alias, HeroWorld.data().kinds[h.kind].name.to_lower(), h.side,
+			h.person.name, h.person.age, h.person.job, h.why, ", ".join(can), " ".join(BankJob.run(h).lines)]
 
 
 func _option(args: PackedStringArray, name: String, fallback: String) -> String:

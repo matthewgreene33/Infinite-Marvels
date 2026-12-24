@@ -1,0 +1,2704 @@
+{
+ "version": 1,
+ "note": "Classic powers, gear, skills and kinds of heroes. Lists of four numbers are for tiers 1 to 4. Made to be tuned here, not in code.",
+ "tiers": [
+  "Street",
+  "Organized",
+  "Enhanced",
+  "World"
+ ],
+ "vigilante": [
+  "wants the one who did it to pay",
+  "has a list of names, and is halfway down it",
+  "will stop when the last of them is behind bars",
+  "gave the police a year, and the year is up"
+ ],
+ "classics": {
+  "flight": {
+   "name": "Flight",
+   "does": "Flies over walls, roofs and blocked streets.",
+   "icon": "wing",
+   "words": [
+    "Kestrel",
+    "Updraft",
+    "Swallow",
+    "Gannet"
+   ],
+   "acts": [],
+   "stats": {
+    "fly": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "speed": [
+     2,
+     4,
+     8,
+     16
+    ]
+   },
+   "special": []
+  },
+  "strength": {
+   "name": "Super strength",
+   "does": "Hits hard, and tears locked doors open.",
+   "icon": "fist",
+   "words": [
+    "Anvil",
+    "Girder",
+    "Haymaker",
+    "Stevedore"
+   ],
+   "acts": [],
+   "stats": {
+    "strength": [
+     12,
+     35,
+     60,
+     90
+    ]
+   },
+   "special": []
+  },
+  "tough": {
+   "name": "Hard to hurt",
+   "does": "Shrugs off blows and bullets.",
+   "icon": "shield",
+   "words": [
+    "Cobble",
+    "Ironwood"
+   ],
+   "acts": [],
+   "stats": {
+    "tough": [
+     3,
+     8,
+     20,
+     60
+    ]
+   },
+   "special": []
+  },
+  "speed": {
+   "name": "Super speed",
+   "does": "Crosses the city in moments and always moves first.",
+   "icon": "bolt",
+   "words": [
+    "Express",
+    "Quickstep",
+    "Overnight"
+   ],
+   "acts": [],
+   "stats": {
+    "speed": [
+     5,
+     12,
+     30,
+     80
+    ]
+   },
+   "special": []
+  },
+  "regrow": {
+   "name": "Fast healing",
+   "does": "Wounds close by themselves within hours.",
+   "icon": "plus",
+   "words": [
+    "Evergreen",
+    "Salve",
+    "Perennial"
+   ],
+   "acts": [],
+   "stats": {
+    "heal": [
+     0.05,
+     0.12,
+     0.3,
+     1.0
+    ]
+   },
+   "special": []
+  },
+  "climb": {
+   "name": "Wall crawling",
+   "does": "Walks up walls and across ceilings.",
+   "icon": "claw",
+   "words": [
+    "Gecko"
+   ],
+   "acts": [],
+   "stats": {
+    "climb": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": []
+  },
+  "lines": {
+   "name": "Sticky lines",
+   "does": "Shoots lines that tie people up and swing the user over streets.",
+   "icon": "web",
+   "words": [
+    "Spindle",
+    "Trapeze",
+    "Weaver"
+   ],
+   "acts": [],
+   "stats": {
+    "climb": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "speed": [
+     2,
+     2,
+     3,
+     4
+    ]
+   },
+   "special": [
+    "bind"
+   ]
+  },
+  "danger": {
+   "name": "Danger sense",
+   "does": "Feels an attack coming before it lands.",
+   "icon": "eye",
+   "words": [
+    "Foresight"
+   ],
+   "acts": [
+    [
+     "sense.self",
+     "touch"
+    ]
+   ],
+   "stats": {
+    "dodge": [
+     0.3,
+     0.45,
+     0.6,
+     0.75
+    ]
+   },
+   "special": []
+  },
+  "heat_eyes": {
+   "name": "Heat beams",
+   "does": "Fires beams from the eyes that burn people and start fires.",
+   "icon": "eye",
+   "words": [
+    "Glare",
+    "Searchlight",
+    "Beacon"
+   ],
+   "acts": [
+    [
+     "break.people",
+     "beam"
+    ],
+    [
+     "heal.fire",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "see_through": {
+   "name": "X-ray sight",
+   "does": "Sees through walls and knows who carries metal.",
+   "icon": "eye",
+   "words": [
+    "Lens",
+    "Watchglass",
+    "Spyglass"
+   ],
+   "acts": [
+    [
+     "sense.people",
+     "area"
+    ],
+    [
+     "sense.metal",
+     "area"
+    ]
+   ],
+   "stats": {
+    "sight": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "night": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": []
+  },
+  "cold": {
+   "name": "Ice",
+   "does": "Freezes people where they stand and kills fires.",
+   "icon": "flake",
+   "words": [
+    "Sleet",
+    "Icebox",
+    "January"
+   ],
+   "acts": [
+    [
+     "break.fire",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": [
+    "bind"
+   ]
+  },
+  "fire": {
+   "name": "Fire",
+   "does": "Throws fire, feeds it, and can call it off.",
+   "icon": "flame",
+   "words": [
+    "Bonfire",
+    "Kiln",
+    "Matchstick",
+    "Furnace"
+   ],
+   "acts": [
+    [
+     "break.people",
+     "beam"
+    ],
+    [
+     "heal.fire",
+     "beam"
+    ],
+    [
+     "control.fire",
+     "aura"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "lightning": {
+   "name": "Lightning",
+   "does": "Shocks people and burns out alarms and lights.",
+   "icon": "bolt",
+   "words": [
+    "Voltage",
+    "Fusebox",
+    "Breaker"
+   ],
+   "acts": [
+    [
+     "break.people",
+     "beam"
+    ],
+    [
+     "break.electricity",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "weather": {
+   "name": "Weather",
+   "does": "Calls fog, wind and lightning.",
+   "icon": "cloud",
+   "words": [
+    "Squall",
+    "Barometer",
+    "Nor'easter",
+    "Drizzle"
+   ],
+   "acts": [
+    [
+     "heal.shadows",
+     "area"
+    ],
+    [
+     "break.electricity",
+     "area"
+    ],
+    [
+     "move.people",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "mind_read": {
+   "name": "Mind reading",
+   "does": "Reads what people remember.",
+   "icon": "spiral",
+   "words": [
+    "Listener",
+    "Confidant",
+    "Overheard"
+   ],
+   "acts": [
+    [
+     "sense.memory",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "mind_control": {
+   "name": "Mind control",
+   "does": "Makes people do one simple thing.",
+   "icon": "spiral",
+   "words": [
+    "Conductor",
+    "Suggestion",
+    "Metronome"
+   ],
+   "acts": [
+    [
+     "control.people",
+     "beam"
+    ],
+    [
+     "control.memory",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "telekinesis": {
+   "name": "Moving things by thought",
+   "does": "Pulls weapons away and pushes people back.",
+   "icon": "ring",
+   "words": [
+    "Juggler",
+    "Undertow"
+   ],
+   "acts": [
+    [
+     "move.metal",
+     "beam"
+    ],
+    [
+     "move.people",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "magnet": {
+   "name": "Magnetism",
+   "does": "Pulls, bends and commands metal.",
+   "icon": "magnet",
+   "words": [
+    "Lodestone",
+    "Compass",
+    "Scrapyard"
+   ],
+   "acts": [
+    [
+     "move.metal",
+     "area"
+    ],
+    [
+     "control.metal",
+     "area"
+    ],
+    [
+     "change.metal",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "force_field": {
+   "name": "Force fields",
+   "does": "Puts a wall of force around people.",
+   "icon": "ring",
+   "words": [
+    "Awning",
+    "Parasol",
+    "Bell Jar"
+   ],
+   "acts": [
+    [
+     "shield.people",
+     "aura"
+    ],
+    [
+     "shield.self",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "invisible": {
+   "name": "Invisibility",
+   "does": "Cannot be seen.",
+   "icon": "moon",
+   "words": [
+    "Hush",
+    "Vacancy"
+   ],
+   "acts": [
+    [
+     "control.shadows",
+     "aura"
+    ]
+   ],
+   "stats": {
+    "hide": [
+     0.6,
+     0.8,
+     0.95,
+     1.0
+    ]
+   },
+   "special": []
+  },
+  "phase": {
+   "name": "Walking through walls",
+   "does": "Passes through doors, walls and fists.",
+   "icon": "moon",
+   "words": [
+    "Threshold",
+    "Draft",
+    "Keyhole"
+   ],
+   "acts": [],
+   "stats": {
+    "phase": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "dodge": [
+     0.3,
+     0.5,
+     0.7,
+     0.9
+    ]
+   },
+   "special": []
+  },
+  "teleport": {
+   "name": "Teleporting",
+   "does": "Is somewhere else at once.",
+   "icon": "ring",
+   "words": [
+    "Shortcut",
+    "Elsewhere",
+    "Detour"
+   ],
+   "acts": [
+    [
+     "move.self",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "shapeshift": {
+   "name": "Shapeshifting",
+   "does": "Takes on anyone's face.",
+   "icon": "mask",
+   "words": [
+    "Understudy",
+    "Lookalike"
+   ],
+   "acts": [
+    [
+     "copy.people",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "doubles": {
+   "name": "Making doubles",
+   "does": "Splits off copies that everyone takes for the real one.",
+   "icon": "mask",
+   "words": [
+    "Quorum",
+    "Encore",
+    "Carbon"
+   ],
+   "acts": [
+    [
+     "copy.self",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "heal_touch": {
+   "name": "Healing touch",
+   "does": "Closes other people's wounds.",
+   "icon": "plus",
+   "words": [
+    "Mender",
+    "Poultice",
+    "Second Chance"
+   ],
+   "acts": [
+    [
+     "heal.people",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "stretch": {
+   "name": "Stretching",
+   "does": "Reaches across a street and squeezes under a door.",
+   "icon": "spiral",
+   "words": [
+    "Taffy",
+    "Slack"
+   ],
+   "acts": [],
+   "stats": {
+    "stretch": [
+     1,
+     1,
+     2,
+     3
+    ],
+    "phase": [
+     0,
+     1,
+     1,
+     1
+    ],
+    "tough": [
+     2,
+     3,
+     5,
+     10
+    ]
+   },
+   "special": []
+  },
+  "giant": {
+   "name": "Growing huge",
+   "does": "Grows as tall as a building and hits like one.",
+   "icon": "fist",
+   "words": [
+    "Steeple",
+    "Skyline",
+    "Overpass"
+   ],
+   "acts": [],
+   "stats": {
+    "strength": [
+     25,
+     50,
+     75,
+     100
+    ],
+    "tough": [
+     3,
+     8,
+     20,
+     40
+    ]
+   },
+   "special": []
+  },
+  "tiny": {
+   "name": "Shrinking",
+   "does": "Shrinks to the size of a coin and gets in anywhere.",
+   "icon": "dot",
+   "words": [
+    "Thimble",
+    "Button",
+    "Pocket"
+   ],
+   "acts": [],
+   "stats": {
+    "hide": [
+     0.7,
+     0.85,
+     0.95,
+     1.0
+    ],
+    "phase": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": []
+  },
+  "claws": {
+   "name": "Claws",
+   "does": "Cuts through people and metal up close.",
+   "icon": "claw",
+   "words": [
+    "Bramble",
+    "Thresher"
+   ],
+   "acts": [
+    [
+     "break.people",
+     "touch"
+    ],
+    [
+     "break.metal",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "senses": {
+   "name": "Animal senses",
+   "does": "Tracks anyone by smell and sees at night.",
+   "icon": "paw",
+   "words": [
+    "Whisker"
+   ],
+   "acts": [
+    [
+     "sense.people",
+     "area"
+    ],
+    [
+     "sense.shadows",
+     "area"
+    ]
+   ],
+   "stats": {
+    "night": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": []
+  },
+  "scream": {
+   "name": "Sonic scream",
+   "does": "A scream that knocks people down and cracks metal.",
+   "icon": "wave",
+   "words": [
+    "Foghorn",
+    "Soprano",
+    "Feedback"
+   ],
+   "acts": [
+    [
+     "break.people",
+     "area"
+    ],
+    [
+     "break.metal",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "plants": {
+   "name": "Plants",
+   "does": "Vines hold people and lift the user over walls.",
+   "icon": "leaf",
+   "words": [
+    "Hedgerow",
+    "Kudzu",
+    "Greenhouse"
+   ],
+   "acts": [],
+   "stats": {
+    "climb": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": [
+    "bind"
+   ]
+  },
+  "water": {
+   "name": "Water",
+   "does": "Lives under water and puts out fires.",
+   "icon": "wave",
+   "words": [
+    "Undertide",
+    "Harbor",
+    "Breakwater"
+   ],
+   "acts": [
+    [
+     "break.fire",
+     "area"
+    ],
+    [
+     "move.people",
+     "beam"
+    ]
+   ],
+   "stats": {
+    "swim": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "strength": [
+     10,
+     25,
+     45,
+     70
+    ]
+   },
+   "special": []
+  },
+  "light": {
+   "name": "Light",
+   "does": "Blinds a street or lights it up.",
+   "icon": "star",
+   "words": [
+    "Lantern Row",
+    "Daybreak"
+   ],
+   "acts": [
+    [
+     "break.shadows",
+     "area"
+    ],
+    [
+     "change.people",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "shadow": {
+   "name": "Darkness",
+   "does": "Fills a place with darkness that nobody can walk through.",
+   "icon": "moon",
+   "words": [
+    "Curfew",
+    "Cellar"
+   ],
+   "acts": [
+    [
+     "heal.shadows",
+     "area"
+    ],
+    [
+     "change.shadows",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "fear": {
+   "name": "Causing fear",
+   "does": "People near them panic and run.",
+   "icon": "mask",
+   "words": [
+    "Nightlight",
+    "Goosebump"
+   ],
+   "acts": [
+    [
+     "change.people",
+     "aura"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  },
+  "drain": {
+   "name": "Stealing powers",
+   "does": "A touch takes someone's powers for a while.",
+   "icon": "ring",
+   "words": [
+    "Pickpocket",
+    "Borrower",
+    "Tollkeeper"
+   ],
+   "acts": [],
+   "stats": {},
+   "special": [
+    "drain"
+   ]
+  },
+  "future": {
+   "name": "Seeing plans",
+   "does": "Knows who is planning something against them.",
+   "icon": "eye",
+   "words": [
+    "Almanac",
+    "Forecast",
+    "Tuesday"
+   ],
+   "acts": [
+    [
+     "sense.self",
+     "touch"
+    ],
+    [
+     "sense.memory",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": []
+  }
+ },
+ "gear": {
+  "powered_armor": {
+   "name": "Powered armor",
+   "does": "A suit that flies, hits hard and stops bullets until the battery runs down.",
+   "price": 60000,
+   "icon": "gear",
+   "acts": [
+    [
+     "break.people",
+     "beam"
+    ]
+   ],
+   "stats": {
+    "strength": [
+     15,
+     40,
+     60,
+     80
+    ],
+    "tough": [
+     4,
+     10,
+     20,
+     40
+    ],
+    "fly": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "speed": [
+     2,
+     4,
+     8,
+     12
+    ]
+   },
+   "special": [],
+   "words": [
+    "Foundry",
+    "Rivet",
+    "Chassis"
+   ]
+  },
+  "work_rig": {
+   "name": "Lifting rig",
+   "does": "A homemade frame that lets one person lift a car.",
+   "price": 9000,
+   "icon": "gear",
+   "acts": [],
+   "stats": {
+    "strength": [
+     25,
+     30,
+     40,
+     50
+    ]
+   },
+   "special": [],
+   "words": [
+    "Forklift",
+    "Winch",
+    "Scaffold"
+   ]
+  },
+  "body_armor": {
+   "name": "Armored suit",
+   "does": "Plates under cloth. Stops knives and slows bullets.",
+   "price": 3000,
+   "icon": "shield",
+   "acts": [],
+   "stats": {
+    "tough": [
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   "special": [],
+   "words": []
+  },
+  "grapple": {
+   "name": "Grapple line",
+   "does": "Pulls the user up to a rooftop.",
+   "price": 1200,
+   "icon": "hook",
+   "acts": [],
+   "stats": {
+    "climb": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "speed": [
+     2,
+     2,
+     2,
+     2
+    ]
+   },
+   "special": [],
+   "words": [
+    "Rafter",
+    "Cornice"
+   ]
+  },
+  "smoke": {
+   "name": "Smoke pellets",
+   "does": "Fills a room so that nobody can see.",
+   "price": 150,
+   "icon": "cloud",
+   "acts": [
+    [
+     "heal.shadows",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Chimney",
+    "Soot"
+   ]
+  },
+  "baton": {
+   "name": "Shock baton",
+   "does": "Drops someone at arm's length.",
+   "price": 400,
+   "icon": "bolt",
+   "acts": [
+    [
+     "break.people",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": []
+  },
+  "emp": {
+   "name": "Pulse device",
+   "does": "Kills every alarm and light in a building.",
+   "price": 5000,
+   "icon": "bolt",
+   "acts": [
+    [
+     "break.electricity",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Blackout",
+    "Outage"
+   ]
+  },
+  "drones": {
+   "name": "Camera drones",
+   "does": "Watch several streets at once.",
+   "price": 4000,
+   "icon": "eye",
+   "acts": [
+    [
+     "sense.people",
+     "area"
+    ]
+   ],
+   "stats": {
+    "sight": [
+     1,
+     2,
+     3,
+     3
+    ]
+   },
+   "special": [],
+   "words": [
+    "Rooftop",
+    "Switchboard"
+   ]
+  },
+  "picks": {
+   "name": "Lock tools",
+   "does": "Open any ordinary lock.",
+   "price": 250,
+   "icon": "key",
+   "acts": [
+    [
+     "control.metal",
+     "touch"
+    ]
+   ],
+   "stats": {
+    "locks": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": [],
+   "words": [
+    "Latch",
+    "Keyring"
+   ]
+  },
+  "goggles": {
+   "name": "Night goggles",
+   "does": "See in the dark.",
+   "price": 900,
+   "icon": "eye",
+   "acts": [],
+   "stats": {
+    "night": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "special": [],
+   "words": []
+  },
+  "disguise": {
+   "name": "Disguise kit",
+   "does": "Passes for someone else for a few minutes.",
+   "price": 600,
+   "icon": "mask",
+   "acts": [
+    [
+     "copy.people",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Greasepaint",
+    "Stand-In"
+   ]
+  },
+  "hologram": {
+   "name": "Decoy projector",
+   "does": "Shows a copy of the user somewhere else.",
+   "price": 7000,
+   "icon": "mask",
+   "acts": [
+    [
+     "copy.self",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Matinee",
+    "Projection"
+   ]
+  },
+  "foam": {
+   "name": "Foam gun",
+   "does": "Glues people to the floor.",
+   "price": 2500,
+   "icon": "web",
+   "acts": [],
+   "stats": {},
+   "special": [
+    "bind"
+   ],
+   "words": [
+    "Plaster",
+    "Mortar"
+   ]
+  },
+  "medkit": {
+   "name": "Field medicine",
+   "does": "Closes wounds on the spot.",
+   "price": 800,
+   "icon": "plus",
+   "acts": [
+    [
+     "heal.people",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Triage",
+    "Housecall"
+   ]
+  },
+  "gas_mask_fear": {
+   "name": "Panic gas",
+   "does": "Makes a crowd run.",
+   "price": 2000,
+   "icon": "mask",
+   "acts": [
+    [
+     "change.people",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Miasma",
+    "Whisper"
+   ]
+  },
+  "magnet_glove": {
+   "name": "Magnet glove",
+   "does": "Pulls a weapon out of someone's hand.",
+   "price": 3500,
+   "icon": "magnet",
+   "acts": [
+    [
+     "move.metal",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Gauntlet",
+    "Polarity"
+   ]
+  },
+  "flame_unit": {
+   "name": "Flame thrower",
+   "does": "Sets a building alight.",
+   "price": 1500,
+   "icon": "flame",
+   "acts": [
+    [
+     "heal.fire",
+     "beam"
+    ],
+    [
+     "break.people",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Pilot Light",
+    "Boiler"
+   ]
+  },
+  "freeze_unit": {
+   "name": "Freeze gun",
+   "does": "Freezes people in place and puts fires out.",
+   "price": 8000,
+   "icon": "flake",
+   "acts": [
+    [
+     "break.fire",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": [
+    "bind"
+   ],
+   "words": [
+    "Permafrost",
+    "Cold Snap"
+   ]
+  },
+  "shield_gen": {
+   "name": "Shield generator",
+   "does": "Protects everyone nearby for a few minutes.",
+   "price": 15000,
+   "icon": "ring",
+   "acts": [
+    [
+     "shield.people",
+     "aura"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Umbrella",
+    "Firebreak"
+   ]
+  }
+ },
+ "skills": {
+  "fighter": {
+   "name": "Trained fighter",
+   "does": "Hits harder and dodges more, with no power at all.",
+   "price": 0,
+   "icon": "fist",
+   "acts": [],
+   "stats": {
+    "strength": [
+     1,
+     1.2,
+     1.5,
+     2
+    ],
+    "dodge": [
+     0.25,
+     0.35,
+     0.45,
+     0.55
+    ]
+   },
+   "special": [],
+   "words": [
+    "Southpaw",
+    "Knuckle",
+    "Sparrow"
+   ]
+  },
+  "detective": {
+   "name": "Detective",
+   "does": "Works out who did it from what was left behind.",
+   "price": 0,
+   "icon": "eye",
+   "acts": [],
+   "stats": {},
+   "special": [
+    "deduce"
+   ],
+   "words": [
+    "Footnote",
+    "Loose End"
+   ]
+  },
+  "ghost": {
+   "name": "Stealth",
+   "does": "Hides in half-light, and later in plain sight.",
+   "price": 0,
+   "icon": "moon",
+   "acts": [],
+   "stats": {
+    "hide": [
+     0.45,
+     0.55,
+     0.7,
+     0.8
+    ]
+   },
+   "special": [],
+   "words": [
+    "Hush",
+    "Attic",
+    "Nightwatch"
+   ]
+  },
+  "acrobat": {
+   "name": "Acrobat",
+   "does": "Climbs, jumps and lands like a cat.",
+   "price": 0,
+   "icon": "wing",
+   "acts": [],
+   "stats": {
+    "climb": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "dodge": [
+     0.2,
+     0.3,
+     0.4,
+     0.5
+    ]
+   },
+   "special": [],
+   "words": [
+    "Tumbler",
+    "Catwalk"
+   ]
+  },
+  "terror": {
+   "name": "Fear as a weapon",
+   "does": "Knows exactly how to make a crook panic.",
+   "price": 0,
+   "icon": "mask",
+   "acts": [
+    [
+     "change.people",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Bogeyman",
+    "Knock"
+   ]
+  },
+  "engineer": {
+   "name": "Engineer",
+   "does": "Repairs broken locks, weapons and machines.",
+   "price": 0,
+   "icon": "gear",
+   "acts": [
+    [
+     "heal.metal",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Tinker",
+    "Blueprint"
+   ]
+  },
+  "hacker": {
+   "name": "Hacker",
+   "does": "Takes over cameras, lights and alarms.",
+   "price": 0,
+   "icon": "dot",
+   "acts": [
+    [
+     "control.electricity",
+     "area"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Backdoor",
+    "Dial Tone"
+   ]
+  },
+  "marksman": {
+   "name": "Marksman",
+   "does": "Hits what they aim at.",
+   "price": 0,
+   "icon": "ring",
+   "acts": [
+    [
+     "break.people",
+     "beam"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Bullseye Lane",
+    "Plumb",
+    "Fletcher"
+   ]
+  },
+  "medic": {
+   "name": "Surgeon",
+   "does": "Patches people up mid-fight.",
+   "price": 0,
+   "icon": "plus",
+   "acts": [
+    [
+     "heal.people",
+     "touch"
+    ]
+   ],
+   "stats": {},
+   "special": [],
+   "words": [
+    "Suture",
+    "Scalpel"
+   ]
+  }
+ },
+ "sets": {
+  "powerhouse": {
+   "name": "Flying powerhouse",
+   "must": [
+    "flight",
+    "strength",
+    "tough"
+   ],
+   "maybe": [
+    "heat_eyes",
+    "see_through",
+    "regrow",
+    "cold"
+   ]
+  },
+  "bruiser": {
+   "name": "Bruiser",
+   "must": [
+    "strength",
+    "tough"
+   ],
+   "maybe": [
+    "regrow",
+    "giant"
+   ]
+  },
+  "speedster": {
+   "name": "Speedster",
+   "must": [
+    "speed"
+   ],
+   "maybe": [
+    "regrow",
+    "phase",
+    "lightning"
+   ]
+  },
+  "crawler": {
+   "name": "Wall crawler",
+   "must": [
+    "climb",
+    "lines"
+   ],
+   "maybe": [
+    "danger",
+    "strength",
+    "senses"
+   ]
+  },
+  "beast": {
+   "name": "Beast",
+   "must": [
+    "claws",
+    "senses"
+   ],
+   "maybe": [
+    "regrow",
+    "climb",
+    "strength",
+    "fear"
+   ]
+  },
+  "burner": {
+   "name": "Fire flier",
+   "must": [
+    "fire"
+   ],
+   "maybe": [
+    "flight",
+    "light"
+   ]
+  },
+  "freezer": {
+   "name": "Ice maker",
+   "must": [
+    "cold"
+   ],
+   "maybe": [
+    "water",
+    "tough"
+   ]
+  },
+  "storm": {
+   "name": "Storm caller",
+   "must": [
+    "weather"
+   ],
+   "maybe": [
+    "flight",
+    "lightning"
+   ]
+  },
+  "shocker": {
+   "name": "Live wire",
+   "must": [
+    "lightning"
+   ],
+   "maybe": [
+    "speed",
+    "force_field"
+   ]
+  },
+  "mind": {
+   "name": "Mind bender",
+   "must": [
+    "mind_read"
+   ],
+   "maybe": [
+    "telekinesis",
+    "mind_control",
+    "fear"
+   ]
+  },
+  "mover": {
+   "name": "Mover",
+   "must": [
+    "telekinesis"
+   ],
+   "maybe": [
+    "force_field",
+    "flight",
+    "mind_read"
+   ]
+  },
+  "magnet": {
+   "name": "Metal master",
+   "must": [
+    "magnet"
+   ],
+   "maybe": [
+    "flight",
+    "force_field"
+   ]
+  },
+  "phantom": {
+   "name": "Phantom",
+   "must": [
+    "invisible"
+   ],
+   "maybe": [
+    "phase",
+    "force_field",
+    "fear"
+   ]
+  },
+  "walker": {
+   "name": "Wall walker",
+   "must": [
+    "phase"
+   ],
+   "maybe": [
+    "shadow",
+    "fear"
+   ]
+  },
+  "jumper": {
+   "name": "Jumper",
+   "must": [
+    "teleport"
+   ],
+   "maybe": [
+    "claws",
+    "shadow",
+    "doubles"
+   ]
+  },
+  "shifter": {
+   "name": "Shapeshifter",
+   "must": [
+    "shapeshift"
+   ],
+   "maybe": [
+    "claws",
+    "regrow",
+    "stretch"
+   ]
+  },
+  "crowd": {
+   "name": "One-person crowd",
+   "must": [
+    "doubles"
+   ],
+   "maybe": [
+    "shapeshift",
+    "speed"
+   ]
+  },
+  "giant": {
+   "name": "Giant",
+   "must": [
+    "giant"
+   ],
+   "maybe": [
+    "regrow",
+    "scream"
+   ]
+  },
+  "tiny": {
+   "name": "Tiny",
+   "must": [
+    "tiny"
+   ],
+   "maybe": [
+    "flight",
+    "strength",
+    "senses"
+   ]
+  },
+  "stretch": {
+   "name": "Stretcher",
+   "must": [
+    "stretch"
+   ],
+   "maybe": [
+    "shapeshift",
+    "tough"
+   ]
+  },
+  "siren": {
+   "name": "Screamer",
+   "must": [
+    "scream"
+   ],
+   "maybe": [
+    "flight",
+    "mind_control"
+   ]
+  },
+  "garden": {
+   "name": "Green thumb",
+   "must": [
+    "plants"
+   ],
+   "maybe": [
+    "regrow",
+    "mind_control"
+   ]
+  },
+  "tide": {
+   "name": "Deep swimmer",
+   "must": [
+    "water"
+   ],
+   "maybe": [
+    "tough",
+    "senses",
+    "weather"
+   ]
+  },
+  "lamp": {
+   "name": "Light bearer",
+   "must": [
+    "light"
+   ],
+   "maybe": [
+    "flight",
+    "force_field",
+    "heal_touch"
+   ]
+  },
+  "dark": {
+   "name": "Night bringer",
+   "must": [
+    "shadow"
+   ],
+   "maybe": [
+    "fear",
+    "teleport",
+    "invisible"
+   ]
+  },
+  "healer": {
+   "name": "Healer",
+   "must": [
+    "heal_touch"
+   ],
+   "maybe": [
+    "regrow",
+    "mind_read"
+   ]
+  },
+  "seer": {
+   "name": "Seer",
+   "must": [
+    "future"
+   ],
+   "maybe": [
+    "mind_read",
+    "teleport"
+   ]
+  },
+  "thief": {
+   "name": "Power thief",
+   "must": [
+    "drain"
+   ],
+   "maybe": [
+    "strength",
+    "shapeshift"
+   ]
+  }
+ },
+ "kinds": {
+  "mutant": {
+   "name": "Mutant",
+   "about": "Born different. It showed itself on the worst day of their life.",
+   "source": "mutation",
+   "sets": [
+    "powerhouse",
+    "bruiser",
+    "speedster",
+    "crawler",
+    "beast",
+    "burner",
+    "freezer",
+    "storm",
+    "shocker",
+    "mind",
+    "mover",
+    "magnet",
+    "phantom",
+    "walker",
+    "jumper",
+    "shifter",
+    "crowd",
+    "giant",
+    "tiny",
+    "stretch",
+    "siren",
+    "garden",
+    "tide",
+    "dark",
+    "healer",
+    "seer",
+    "thief"
+   ],
+   "powers": [
+    1,
+    3
+   ],
+   "gear": [
+    0,
+    0
+   ],
+   "gear_from": [],
+   "skills": [
+    0,
+    1
+   ],
+   "skills_from": [
+    "fighter",
+    "detective",
+    "ghost",
+    "acrobat",
+    "terror",
+    "engineer",
+    "hacker",
+    "marksman",
+    "medic"
+   ],
+   "tiers": [
+    50,
+    32,
+    14,
+    4
+   ],
+   "hero": [
+    "wants a street where people like them can walk without a mask",
+    "found others like them and will not let them be hunted",
+    "hid it for years, until hiding got someone hurt"
+   ],
+   "villain": [
+    "was hunted first, and has decided to do the hunting",
+    "thinks ordinary people have had their turn"
+   ],
+   "heads": [
+    "domino",
+    "bare",
+    "hood"
+   ],
+   "fronts": [
+    "Wild",
+    "Second",
+    "Odd",
+    "Crooked"
+   ],
+   "pushes": [
+    "injustice",
+    "threat",
+    "loss"
+   ],
+   "money": [
+    50,
+    900
+   ],
+   "jobs": [],
+   "body": [
+    "skin",
+    "strange"
+   ]
+  },
+  "accident": {
+   "name": "Freak accident",
+   "about": "Was in the wrong place when something broke open.",
+   "source": "lab_accident",
+   "sets": [
+    "powerhouse",
+    "bruiser",
+    "speedster",
+    "burner",
+    "freezer",
+    "shocker",
+    "magnet",
+    "phantom",
+    "walker",
+    "stretch",
+    "giant",
+    "tiny",
+    "storm",
+    "crowd",
+    "siren"
+   ],
+   "powers": [
+    1,
+    3
+   ],
+   "gear": [
+    0,
+    0
+   ],
+   "gear_from": [],
+   "skills": [
+    0,
+    0
+   ],
+   "skills_from": [
+    "fighter",
+    "detective",
+    "ghost",
+    "acrobat",
+    "terror",
+    "engineer",
+    "hacker",
+    "marksman",
+    "medic"
+   ],
+   "tiers": [
+    48,
+    32,
+    16,
+    4
+   ],
+   "hero": [
+    "survived when others did not, and is trying to deserve it",
+    "owes their life to the stranger who pulled them out"
+   ],
+   "villain": [
+    "wants everyone at that lab to feel what they felt",
+    "can never go back to normal, so nobody else gets to"
+   ],
+   "heads": [
+    "domino",
+    "mask",
+    "bare"
+   ],
+   "fronts": [
+    "Sudden",
+    "Faulty",
+    "Live",
+    "Spilled"
+   ],
+   "pushes": [
+    "accident"
+   ],
+   "money": [
+    50,
+    1500
+   ],
+   "jobs": [],
+   "body": [
+    "skin",
+    "strange"
+   ]
+  },
+  "alien": {
+   "name": "From another planet",
+   "about": "Came from far away. What is ordinary there is not ordinary here.",
+   "source": "alien_body",
+   "sets": [
+    "powerhouse",
+    "mind",
+    "shifter",
+    "mover",
+    "tide",
+    "beast",
+    "lamp",
+    "seer",
+    "garden",
+    "magnet"
+   ],
+   "powers": [
+    2,
+    4
+   ],
+   "gear": [
+    0,
+    1
+   ],
+   "gear_from": [
+    "hologram",
+    "shield_gen",
+    "drones"
+   ],
+   "skills": [
+    0,
+    0
+   ],
+   "skills_from": [],
+   "tiers": [
+    15,
+    35,
+    35,
+    15
+   ],
+   "hero": [
+    "was sent away as a child, and this city took them in",
+    "was told to study this planet, and grew fond of it",
+    "is the last one left, and will not watch another world go"
+   ],
+   "villain": [
+    "came ahead of the others to see how hard this will be",
+    "finds this planet badly run"
+   ],
+   "heads": [
+    "antennae",
+    "crest",
+    "bare"
+   ],
+   "fronts": [
+    "Distant",
+    "Far",
+    "Seventh",
+    "Orbiting"
+   ],
+   "pushes": [
+    "find",
+    "rescue",
+    "injustice"
+   ],
+   "money": [
+    0,
+    300
+   ],
+   "jobs": [
+    "night clerk who never sleeps",
+    "new arrival nobody can place",
+    "farmhand",
+    "exchange student with no papers"
+   ],
+   "body": [
+    "strange"
+   ]
+  },
+  "armor": {
+   "name": "Armored inventor",
+   "about": "No powers at all. Built a suit that does the job.",
+   "source": "gadget",
+   "sets": [],
+   "powers": [
+    0,
+    0
+   ],
+   "gear": [
+    2,
+    3
+   ],
+   "gear_from": [
+    "powered_armor",
+    "drones",
+    "emp",
+    "shield_gen",
+    "hologram",
+    "flame_unit",
+    "magnet_glove"
+   ],
+   "skills": [
+    1,
+    1
+   ],
+   "skills_from": [
+    "engineer",
+    "hacker"
+   ],
+   "tiers": [
+    25,
+    40,
+    28,
+    7
+   ],
+   "hero": [
+    "found their own invention in the wrong hands, and is taking it back",
+    "could have sold the suit, and chose to wear it"
+   ],
+   "villain": [
+    "was laughed out of the company, and has come back in the suit",
+    "thinks a city needs an owner, and has one in mind"
+   ],
+   "heads": [
+    "helmet",
+    "visor"
+   ],
+   "fronts": [
+    "Bolted",
+    "Patent",
+    "Copper",
+    "Riveted"
+   ],
+   "pushes": [
+    "injustice",
+    "betrayal",
+    "debt"
+   ],
+   "money": [
+    90000,
+    900000
+   ],
+   "jobs": [
+    "factory owner",
+    "weapons designer who quit",
+    "robotics engineer",
+    "aircraft mechanic"
+   ],
+   "body": [
+    "skin"
+   ]
+  },
+  "scientist": {
+   "name": "Scientist with a calling",
+   "about": "No powers. A mind, a laboratory and a reason.",
+   "source": "gadget",
+   "sets": [],
+   "powers": [
+    0,
+    0
+   ],
+   "gear": [
+    3,
+    4
+   ],
+   "gear_from": [
+    "foam",
+    "freeze_unit",
+    "magnet_glove",
+    "medkit",
+    "drones",
+    "emp",
+    "hologram",
+    "shield_gen",
+    "work_rig",
+    "gas_mask_fear"
+   ],
+   "skills": [
+    1,
+    2
+   ],
+   "skills_from": [
+    "engineer",
+    "medic",
+    "detective",
+    "hacker"
+   ],
+   "tiers": [
+    40,
+    40,
+    18,
+    2
+   ],
+   "hero": [
+    "could cure one person slowly in a lab, or save ten tonight",
+    "lost a patient to something science should have stopped",
+    "believes knowledge that only sits in a drawer is a crime"
+   ],
+   "villain": [
+    "ran out of volunteers, and stopped asking",
+    "is right about everything, and will prove it on the city"
+   ],
+   "heads": [
+    "goggles",
+    "visor"
+   ],
+   "fronts": [
+    "Applied",
+    "Marginal",
+    "Field",
+    "Control-Group"
+   ],
+   "pushes": [
+    "loss",
+    "accident",
+    "injustice"
+   ],
+   "money": [
+    15000,
+    120000
+   ],
+   "jobs": [
+    "chemist",
+    "surgeon",
+    "physics teacher",
+    "epidemiologist",
+    "botanist"
+   ],
+   "body": [
+    "skin"
+   ]
+  },
+  "trained": {
+   "name": "Trained, no powers",
+   "about": "Only human. Years of work, a plan and good equipment.",
+   "source": "training",
+   "sets": [],
+   "powers": [
+    0,
+    0
+   ],
+   "gear": [
+    3,
+    5
+   ],
+   "gear_from": [
+    "body_armor",
+    "grapple",
+    "smoke",
+    "goggles",
+    "picks",
+    "disguise",
+    "baton",
+    "drones"
+   ],
+   "skills": [
+    3,
+    4
+   ],
+   "skills_from": [
+    "fighter",
+    "detective",
+    "ghost",
+    "acrobat",
+    "terror",
+    "marksman"
+   ],
+   "tiers": [
+    45,
+    40,
+    15,
+    0
+   ],
+   "hero": [
+    "lost someone in an alley, and has not slept a whole night since",
+    "has money, time and no patience left",
+    "was failed by the law, and still believes in it"
+   ],
+   "villain": [
+    "learned everything the heroes know, and went to work for the other side",
+    "keeps the streets quiet, and charges for it"
+   ],
+   "heads": [
+    "cowl",
+    "hood",
+    "domino"
+   ],
+   "fronts": [
+    "Midnight",
+    "Quiet",
+    "Last",
+    "Patient"
+   ],
+   "pushes": [
+    "loss",
+    "injustice",
+    "threat"
+   ],
+   "money": [
+    20000,
+    2000000
+   ],
+   "jobs": [
+    "heir to a shipping firm",
+    "former circus acrobat",
+    "retired boxer",
+    "night-shift detective",
+    "locksmith's child"
+   ],
+   "body": [
+    "skin"
+   ]
+  },
+  "soldier": {
+   "name": "Serum soldier",
+   "about": "Someone was paid to make a better soldier. It worked.",
+   "source": "serum",
+   "sets": [
+    "bruiser",
+    "speedster",
+    "crawler"
+   ],
+   "powers": [
+    1,
+    2
+   ],
+   "gear": [
+    1,
+    2
+   ],
+   "gear_from": [
+    "body_armor",
+    "grapple",
+    "baton",
+    "goggles"
+   ],
+   "skills": [
+    1,
+    2
+   ],
+   "skills_from": [
+    "fighter",
+    "marksman",
+    "acrobat"
+   ],
+   "tiers": [
+    30,
+    45,
+    25,
+    0
+   ],
+   "hero": [
+    "volunteered to save people, and still means it",
+    "found out what the serum was really for"
+   ],
+   "villain": [
+    "was made to follow orders, and now gives them",
+    "needs another dose, and knows who has it"
+   ],
+   "heads": [
+    "helmet",
+    "cowl",
+    "domino"
+   ],
+   "fronts": [
+    "Reserve",
+    "Standing",
+    "Volunteer",
+    "Unlisted"
+   ],
+   "pushes": [
+    "debt",
+    "injustice",
+    "betrayal"
+   ],
+   "money": [
+    100,
+    4000
+   ],
+   "jobs": [
+    "army medic",
+    "discharged corporal",
+    "test subject who walked out"
+   ],
+   "body": [
+    "skin"
+   ]
+  },
+  "magic": {
+   "name": "Magic user",
+   "about": "Made a promise, and gets power for as long as it is kept.",
+   "source": "magic",
+   "sets": [
+    "jumper",
+    "seer",
+    "dark",
+    "lamp",
+    "phantom",
+    "healer",
+    "storm",
+    "shifter",
+    "garden",
+    "burner",
+    "thief"
+   ],
+   "powers": [
+    2,
+    3
+   ],
+   "gear": [
+    0,
+    0
+   ],
+   "gear_from": [],
+   "skills": [
+    0,
+    1
+   ],
+   "skills_from": [
+    "terror",
+    "detective"
+   ],
+   "tiers": [
+    30,
+    38,
+    25,
+    7
+   ],
+   "hero": [
+    "took over a debt that was not theirs, and pays it in good deeds",
+    "guards a door that must stay shut"
+   ],
+   "villain": [
+    "promised away something that was not theirs to give",
+    "wants the promise broken without paying for it"
+   ],
+   "heads": [
+    "hood",
+    "crest",
+    "tallhat"
+   ],
+   "fronts": [
+    "Thirteenth",
+    "Hollow",
+    "Candlelit",
+    "Sworn"
+   ],
+   "pushes": [
+    "find",
+    "debt",
+    "betrayal"
+   ],
+   "money": [
+    20,
+    3000
+   ],
+   "jobs": [
+    "antique dealer",
+    "stage magician",
+    "librarian",
+    "fortune teller who was usually wrong"
+   ],
+   "body": [
+    "skin"
+   ]
+  },
+  "android": {
+   "name": "Machine that woke up",
+   "about": "Built for one job. Started asking why.",
+   "source": "machine",
+   "sets": [
+    "powerhouse",
+    "bruiser",
+    "magnet",
+    "shocker",
+    "shifter",
+    "mover"
+   ],
+   "powers": [
+    2,
+    3
+   ],
+   "gear": [
+    1,
+    1
+   ],
+   "gear_from": [
+    "drones",
+    "shield_gen",
+    "hologram",
+    "work_rig"
+   ],
+   "skills": [
+    0,
+    1
+   ],
+   "skills_from": [
+    "hacker",
+    "engineer"
+   ],
+   "tiers": [
+    20,
+    42,
+    30,
+    8
+   ],
+   "hero": [
+    "was built to guard one person, and widened the definition",
+    "wants to find out if it can choose to be good"
+   ],
+   "villain": [
+    "did the sums, and people are the problem",
+    "is only finishing the job it was given"
+   ],
+   "heads": [
+    "visor",
+    "helmet"
+   ],
+   "fronts": [
+    "Unit",
+    "Spare",
+    "Model",
+    "Second-Hand"
+   ],
+   "pushes": [
+    "accident",
+    "injustice",
+    "rescue"
+   ],
+   "money": [
+    0,
+    0
+   ],
+   "jobs": [
+    "warehouse machine",
+    "museum exhibit",
+    "prototype listed as scrapped"
+   ],
+   "body": [
+    "metal"
+   ]
+  },
+  "freak": {
+   "name": "Freak of nature",
+   "about": "Nobody made them. Nature just did something once.",
+   "source": "mutation",
+   "sets": [
+    "beast",
+    "giant",
+    "tide",
+    "garden",
+    "shifter",
+    "bruiser",
+    "stretch",
+    "crawler",
+    "siren"
+   ],
+   "powers": [
+    2,
+    3
+   ],
+   "gear": [
+    0,
+    0
+   ],
+   "gear_from": [],
+   "skills": [
+    0,
+    0
+   ],
+   "skills_from": [],
+   "tiers": [
+    35,
+    38,
+    22,
+    5
+   ],
+   "hero": [
+    "scares children, and pulls them out of rivers anyway",
+    "only wants the woods, the river or the sewer left alone"
+   ],
+   "villain": [
+    "was put in a cage once",
+    "has stopped trying to look friendly"
+   ],
+   "heads": [
+    "horns",
+    "crest",
+    "ears"
+   ],
+   "fronts": [
+    "Mossy",
+    "Tall",
+    "Hungry",
+    "Low-Tide"
+   ],
+   "pushes": [
+    "injustice",
+    "threat",
+    "rescue"
+   ],
+   "money": [
+    0,
+    60
+   ],
+   "jobs": [
+    "nobody has a name for it",
+    "sewer worker who stayed down there",
+    "carnival act",
+    "forest hermit"
+   ],
+   "body": [
+    "strange"
+   ]
+  },
+  "relic": {
+   "name": "Bearer of a relic",
+   "about": "The object has the power. They only happen to be holding it.",
+   "source": "alien_relic",
+   "sets": [
+    "powerhouse",
+    "lamp",
+    "storm",
+    "mover",
+    "burner",
+    "dark",
+    "magnet"
+   ],
+   "powers": [
+    2,
+    3
+   ],
+   "gear": [
+    0,
+    0
+   ],
+   "gear_from": [],
+   "skills": [
+    0,
+    1
+   ],
+   "skills_from": [
+    "fighter"
+   ],
+   "tiers": [
+    20,
+    40,
+    30,
+    10
+   ],
+   "hero": [
+    "picked it up by chance, and is trying to be worth it",
+    "inherited it from a hero, along with the enemies"
+   ],
+   "villain": [
+    "stole it, and is not giving it back",
+    "hears it talking, and has started to agree"
+   ],
+   "heads": [
+    "crest",
+    "domino",
+    "helmet"
+   ],
+   "fronts": [
+    "Borrowed",
+    "Inherited",
+    "Heavy",
+    "Lent"
+   ],
+   "pushes": [
+    "find"
+   ],
+   "money": [
+    50,
+    2500
+   ],
+   "jobs": [],
+   "body": [
+    "skin"
+   ]
+  },
+  "wild": {
+   "name": "One of a kind",
+   "about": "A mix nobody has seen before, built from random parts.",
+   "source": "mutation",
+   "sets": [
+    "*"
+   ],
+   "powers": [
+    1,
+    2
+   ],
+   "gear": [
+    0,
+    0
+   ],
+   "gear_from": [],
+   "skills": [
+    0,
+    1
+   ],
+   "skills_from": [
+    "fighter",
+    "detective",
+    "ghost",
+    "acrobat",
+    "terror",
+    "engineer",
+    "hacker",
+    "marksman",
+    "medic"
+   ],
+   "tiers": [
+    60,
+    28,
+    10,
+    2
+   ],
+   "hero": [
+    "is still working out what it does, and helps where it fits",
+    "tells nobody, and turns up when it matters"
+   ],
+   "villain": [
+    "found a use for it that nobody has a law against",
+    "tried it once for fun, and liked it"
+   ],
+   "heads": [
+    "domino",
+    "mask",
+    "hood",
+    "bare"
+   ],
+   "fronts": [
+    "Unlikely",
+    "Stray",
+    "Peculiar",
+    "Misfiled"
+   ],
+   "pushes": [
+    "accident",
+    "loss",
+    "debt",
+    "find"
+   ],
+   "money": [
+    40,
+    900
+   ],
+   "jobs": [],
+   "body": [
+    "skin",
+    "strange"
+   ]
+  }
+ },
+ "taken": [
+  "Silver Surfer",
+  "Iron Man",
+  "Night Thrasher",
+  "Midnight Sparrow",
+  "Wild Dog"
+ ]
+}

@@ -27,3 +27,16 @@ The full set is 8 verbs and 7 targets. It runs only in the test world, because t
 fire, darkness, power supply or item material yet. The city module uses the 12 pairs that work on the
 city's fields today. When the city gains a field, move that pair into `city/city_powers.gd` and add it
 to `starter.cells` in `data/parts.json`. Once every pair has moved, delete the test world.
+
+## Classic powers, gear, skills and whole heroes
+
+- `data/heroes.json` holds 38 classic powers, 19 pieces of gear, 9 skills, 28 themed sets and 12 kinds of hero. Lists of four numbers are for tiers 1 to 4. Strength is on the 0 to 100 scale shared with `force/`.
+- `src/hero_maker.gd`: `HeroMaker.make(rng, {kind, set, tier, side}, used_names)` returns a whole hero or villain. `problems(h)` says why one is not allowed.
+- `src/hero_world.gd` extends the test world with travel, locks, roofs, water, sight, dodging, armor wear, charge, tying up and power theft.
+- `src/bank_job.gd` runs the same small robbery for anyone and reports what changed.
+- `tests/run_hero_tests.gd` removes each number, act and special in turn and checks that the world comes out different.
+- Print some: `godot --headless --path . -s powers/tools/show.gd -- --heroes 12 --seed 7`
+
+Rules: armored inventors, scientists and trained heroes never have powers. They buy gear with their own money, and it loses charge, breaks when hit, costs money to mend and works for whoever steals it. Weaknesses switch off powers but not gear or training.
+
+**Not in the city yet.** All of this runs only in the test world. `city/` still uses the parts-based powers.
