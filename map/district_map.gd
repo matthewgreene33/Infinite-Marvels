@@ -512,21 +512,13 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		points[spot[0]] = out.nodes.size()
 		out.nodes.append({"id": out.nodes.size(), "kind": spot[0], "pos": [(spot[1].x + 0.5) * M, (spot[1].y + 0.5) * M], "floor": 0, "place": -1 if spot[0] == "front" else l.id, "room": room_of(spot[1])})
 	var style: String = l.kind
-	var floors := 2
+	# A building is only as big as the people in it. A tower with one household would promise neighbours who do not exist.
+	var floors := 1
 	if l.kind == "home":
-		style = "flats" if rng.randf() < 0.42 else "house"
-		floors = rng.randi_range(3, 7) if style == "flats" else rng.randi_range(1, 2)
-		if size != "small":   # towers downtown, houses with gardens in the suburbs
-			var kind: String = districts[l.district].kind
-			if kind in ["downtown", "midtown"] and rng.randf() < 0.75:
-				style = "flats"
-				floors = rng.randi_range(7, 14) if kind == "downtown" else rng.randi_range(4, 8)
-			elif kind == "suburb" and rng.randf() < 0.8:
-				style = "house"
-				floors = rng.randi_range(1, 2)
-	elif l.kind == "police": floors = 3
+		style = "house"
+		floors = rng.randi_range(1, 2)
+	elif l.kind in ["police", "bank"]: floors = 2
 	elif FLOORS.has(l.kind): floors = rng.randi_range(FLOORS[l.kind][0], FLOORS[l.kind][1])
-	elif l.kind in ["grocery", "hardware", "diner"]: floors = rng.randi_range(1, 3)
 	# Windows on the ground floor are the simulation's own. Those above are facade.
 	var windows := []
 	var wide := r.size.x
@@ -617,9 +609,7 @@ func _props_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
 		else:
 			for t in 7:
 				var x := rng.randi_range(b.position.x + 2, b.end.x - 2)
-				add.call("dumpster" if t < 3 else "crate", x, b.position.y + 9.0 + (0.32 if t % 2 else 2 - 0.32), 0)
-	if not out.water.is_empty():
-		for i in 9 * SIZES[size].x: add.call("container", rng.randf_range(4, W - 4), H + rng.randf_range(1.6, 3.0), 0)
+				if t < 3: add.call("dumpster", x, b.position.y + 9.0 + (0.32 if t % 2 else 2 - 0.32), 0)
 
 
 static func length_x(b: Rect2i) -> float: return b.size.x

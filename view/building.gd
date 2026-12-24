@@ -274,10 +274,7 @@ func _extras() -> void:
 			for s in [-1.0, 1.0]:
 				g.box(Vector3(s * 1.7, 3.0, z + 0.3), Vector3(0.5, 0.5, 0.5), Color("#4fa3ff"), Mesher.GLOW)
 			g.box(Vector3(0, FH, z + 0.1), Vector3(w, 0.5, 0.25), Palettes.POLICE)
-			if not _gone(Vector3(0, h, 0), 0.8):
-				g.drum(Vector3(0, h + 0.1, -0.5), 3.0, 3.0, 0.2, 16, Color("#56607a"))
-				for q in [[-0.7, 0.0, 0.35, 2.2], [0.7, 0.0, 0.35, 2.2], [0.0, 0.0, 1.1, 0.35]]:
-					g.box(Vector3(q[0], h + 0.33, q[1] - 0.5), Vector3(q[2], 0.08, q[3]), Palettes.PAINT)
+			_roof_junk(2)
 			_mast(Vector3(-signf(hit.x) * w * 0.4, h, -d * 0.38), 5.0)
 		"bar":
 			_awning(Color("#8f2f4f"))

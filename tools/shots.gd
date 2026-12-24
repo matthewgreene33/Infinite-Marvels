@@ -159,7 +159,7 @@ func _state(i: int) -> void:
 	main.caption.text = "Staged picture. Nothing in the simulation damages buildings yet."
 	main.caption_left = 30.0
 	for p in main.city.map.places:
-		if p.style == "flats":
+		if p.kind == "pawnshop":
 			main.city.set_damage(int(p.id), i)
 			main.city.animate(3.0)
 			main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 5, p.rect[1] + p.rect[3] / 2), 58, 0.6 + (PI if int(p.facing) == 0 else 0.0), 0.5)

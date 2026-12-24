@@ -84,7 +84,7 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 		["back", "bank"]:
 			for i in 7:
 				var x := -hw + 0.8 + i * (hw * 2 - 1.6) / 6
-				for k in 1 + i % 3: g.box(Vector3(x, 0.15 + k * 0.26, -hd + 0.5), Vector3(0.9, 0.24, 0.5), Palettes.GOLD)
+				for k in 3: g.box(Vector3(x, 0.3 + k * 0.52, -hd + 0.5), Vector3(0.95, 0.48, 0.5), Palettes.STEEL.lightened(0.1 * (k % 2)))   # deposit boxes
 			for s in [-1.0, 1.0]: g.box(Vector3(s * (hw - 0.35), 0.8, 0.4), Vector3(0.5, 1.6, 1.8), Palettes.STEEL)
 		["back", "police"]:
 			for i in int(w / 0.5):

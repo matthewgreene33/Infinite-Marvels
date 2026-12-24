@@ -22,9 +22,7 @@ var _env := Environment.new()
 var night := 0.0
 var _scene := Node3D.new()  # everything that belongs to the current map
 var _open := {}             # place ids shown with their walls down
-var _far_mat := ShaderMaterial.new()
 var _pool_mat := ShaderMaterial.new()
-var _far_at := PackedVector2Array()
 var _people_scale := 1.0
 var weather := Weather.new()
 var _minute := 840.0
@@ -232,7 +230,6 @@ func _init() -> void:
 	add_child(we)
 	add_child(_scene)
 	add_child(weather)
-	_far_mat.shader = load("res://view/skyline.gdshader")
 	_pool_mat.shader = load("res://view/pool.gdshader")
 
 
@@ -264,15 +261,12 @@ func set_time(minute: float) -> void:
 	var swing := clampf((hour - 12.0) / 6.0, -1, 1) if up > -0.1 else 0.4
 	_sun.rotation = Vector3(-lerpf(0.45, 0.95, clampf(up, 0, 1) if up > -0.1 else 0.8), 0.6 + swing * 0.9, 0)
 	night = maxf(1.0 - smoothstep(0.0, 0.45, up), air.gloom * 0.7)   # lights come on under a dark sky
-	for mat in [Mesher.material(), _far_mat, _pool_mat]: mat.set_shader_parameter("night", night)
-	_far_mat.set_shader_parameter("sky", sky)
+	for mat in [Mesher.material(), _pool_mat]: mat.set_shader_parameter("night", night)
 	Mesher.material().set_shader_parameter("wet", air.wet)
 
 
 ## Keeps the scenery out of the way of the camera, and people easy to spot from high up.
 func follow_camera(cam: GodCamera) -> void:
-	_far_mat.set_shader_parameter("focus", Vector2(cam.focus.x, cam.focus.z))
-	_far_mat.set_shader_parameter("toward_camera", Vector2(sin(cam.turn), cos(cam.turn)))
 	_sun.directional_shadow_max_distance = clampf(cam.reach * 2.2 + 30.0, 90.0, 400.0)   # sharp shadows up close
 	_env.fog_depth_begin = lerpf(cam.reach + 110, cam.reach * 0.75, weather.now.haze)
 	_env.fog_depth_end = lerpf(cam.reach + 620, cam.reach * 1.35 + 75, weather.now.haze)
@@ -280,40 +274,33 @@ func follow_camera(cam: GodCamera) -> void:
 	_people_scale = clampf(cam.reach / 45.0, 1.0, 3.2)
 
 
-# --- the city beyond, scenery only ---
+# --- the land around the city. Nobody lives out here, so there are no buildings. ---
 
 func _draw_beyond() -> void:
 	var w: float = map.size[0]
 	var land: float = map.water[1] if not map.water.is_empty() else float(map.size[1])
 	var g := Mesher.new()
-	var tint := Color(pal.sky).lerp(Color("#5b6478"), 0.42)
-	var across := 9 + int(w / 108.0)
-	var deep := 9 + int(land / 96.0)
-	var edge := maxf(w, land) / 2 - 90.0   # the far towers keep their distance from a wider city
-	for i in range(-across, across + 1):
-		for j in range(-deep, deep + 1):
-			for k in 4:
-				var luck := float(hash([map.seed, i, j, k]) % 1000) / 1000.0
-				var x := w / 2 + i * 54.0 + (13 if k % 2 else -13)
-				var z := land / 2 + j * 48.0 + (11 if k > 1 else -11)
-				if Rect2(-15, -15, w + 30, land + 30).has_point(Vector2(x, z)): continue
-				if not map.water.is_empty() and z > land - 8: continue
-				var away := Vector2(x - w / 2, z - land / 2).length()
-				var tall := 6.0 + luck * 12.0 + maxf(0, 1.0 - absf(away - 260 - edge) / 170.0) * luck * luck * 85.0
-				g.box(Vector3(x, tall / 2, z), Vector3(17 + luck * 6, tall, 15 + luck * 4), tint.lightened(luck * 0.25), 1.0, luck)
-				for q in g.v.size() - _far_at.size(): _far_at.append(Vector2(x, z))
-	var mesh := g.build(_far_at)
-	_far_at = PackedVector2Array()
-	mesh.surface_set_material(0, _far_mat)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_scene.add_child(mi)
-	var plain := Mesher.new()
+	var grass := Color(pal.ground).lerp(Color(pal.sky), 0.18)
 	var south := land if not map.water.is_empty() else land + 900
-	plain.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), Color(pal.sky).lerp(Color("#6b7280"), 0.55))
-	if not map.water.is_empty(): plain.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
-	plain.instance(_scene, "Beyond")
+	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass)
+	if not map.water.is_empty(): g.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
+	var edge := maxf(w, land) / 2
+	for i in 46:   # hills and trees
+		var luck := float(hash([map.seed, i]) % 1000) / 1000.0
+		var turn := TAU * i / 46.0
+		var at := Vector3(w / 2 + cos(turn) * (edge + 190 + luck * 170), -4, land / 2 + sin(turn) * (edge + 190 + luck * 170))
+		if not map.water.is_empty() and at.z > land - 75: continue
+		g.blob(at, Vector3(60 + luck * 50, 18 + luck * 34, 60 + luck * 40), grass.darkened(0.06 + luck * 0.1), i)
+	for i in 260:
+		var a := float(hash([map.seed, i, "x"]) % 10000) / 10000.0
+		var b := float(hash([map.seed, i, "z"]) % 10000) / 10000.0
+		var at := Vector3(w / 2 + (a - 0.5) * (w + 330), -0.15, land / 2 + (b - 0.5) * (land + 330))
+		if Rect2(-9, -9, w + 18, land + 18).has_point(Vector2(at.x, at.z)): continue
+		if not map.water.is_empty() and at.z > land - 6: continue
+		var leaf := Color(pal.leaf[i % 3])
+		g.drum(at, 0.3, 0.2, 2.4, 5, Color("#7a5a44"))
+		g.blob(at + Vector3(0, 3.8, 0), Vector3(1.9, 2.2, 1.9) * (0.8 + a * 0.5), leaf, i)
+	g.instance(_scene, "Beyond")
 
 
 # --- ground ---
@@ -329,11 +316,6 @@ func _draw_ground() -> void:
 		for i in 40:  # little waves
 			var r := float(hash([map.seed, i]) % 1000) / 1000.0
 			g.box(Vector3(fmod(i * 7.3 + r * 9, w), -1.43, land + 9 + r * (depth - land - 11)), Vector3(1.5 + r * 2, 0.04, 0.22), Color("#8fd0d8"))
-		for i in 3:
-			var x := w * (0.2 + i * 0.3)
-			g.box(Vector3(x, -0.05, land + 9), Vector3(4, 0.3, 17), Color("#a9825a"), Mesher.PLAIN, 0.0, true)
-			for k in 8: g.drum(Vector3(x + (1.8 if k % 2 else -1.8), -2, land + 2 + (k / 2) * 4.6), 0.22, 0.22, 2.6, 6, Color("#6e5238"))
-			_boat(g, Vector3(x + 5.2, -1.4, land + 10.5), i)
 		g.box(Vector3(w / 2, 0.05, land + 4), Vector3(w, 0.1, 8), Palettes.CONCRETE)
 	for b in map.blocks:
 		var r := Geo.rect(b.rect)
@@ -383,16 +365,6 @@ func _draw_ground() -> void:
 	g.instance(_scene, "Ground")
 
 
-func _boat(g: Mesher, at: Vector3, i: int) -> void:
-	var col := Color(Palettes.AWNINGS[(int(map.seed) + i) % 5])
-	g.box(at + Vector3(0, 0.5, 0), Vector3(2.6, 1.2, 6.5), col)
-	g.tri(at + Vector3(-1.3, 1.1, -3.25), at + Vector3(1.3, 1.1, -3.25), at + Vector3(0, 1.1, -5.4), col, 1.0, 0.0, Vector3.UP)
-	g.tri(at + Vector3(-1.3, 1.1, -3.25), at + Vector3(0, 1.1, -5.4), at + Vector3(0, -0.1, -4.4), col, 1.0, 0.0, Vector3(-1, 0, -1))
-	g.tri(at + Vector3(1.3, 1.1, -3.25), at + Vector3(0, 1.1, -5.4), at + Vector3(0, -0.1, -4.4), col, 1.0, 0.0, Vector3(1, 0, -1))
-	g.box(at + Vector3(0, 1.9, 0.8), Vector3(1.8, 1.7, 2.2), Palettes.PAINT)
-	g.box(at + Vector3(0, 2.1, -0.32), Vector3(1.5, 0.7, 0.08), Palettes.GLASS, Mesher.WINDOW, 0.2)
-
-
 # --- street furniture ---
 
 func _draw_props() -> void:
@@ -430,12 +402,6 @@ func _draw_props() -> void:
 			"dumpster":
 				g.box(Vector3(0, 0.65, 0), Vector3(1.8, 1.2, 1.0), Color("#3f7a5a"))
 				g.box(Vector3(0, 1.3, 0), Vector3(1.9, 0.12, 1.1), Palettes.DARK)
-			"crate": g.box(Vector3(0, 0.4, 0), Vector3(0.8, 0.8, 0.8), Color("#b98a55"), 1.0, 0.0, false, Basis(Vector3.UP, k))
-			"container":
-				for i in 1 + k % 2:
-					var col := Color(Palettes.AWNINGS[(k + i) % 5])
-					g.box(Vector3(0, 1.25 + i * 2.5, 0), Vector3(6, 2.45, 2.4), col)
-					for x in 8: g.box(Vector3(-2.6 + x * 0.75, 1.25 + i * 2.5, 0), Vector3(0.2, 2.2, 2.5), col.darkened(0.12))
 			"fountain":
 				g.drum(Vector3.ZERO, 2.6, 2.5, 0.6, 12, Palettes.CONCRETE)
 				g.drum(Vector3(0, 0.55, 0), 2.2, 2.2, 0.08, 12, Color("#5fb8d0"))

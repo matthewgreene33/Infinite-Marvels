@@ -29,7 +29,7 @@ void fragment() {
 	} else if (kind < 0.75) {
 		ROUGHNESS = 0.35;
 		SPECULAR = 0.5;
-		float lit = step(UV.x, 0.55) * step(0.001, UV.x);
+		float lit = step(0.001, UV.x);
 		vec3 warm = mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.8, 0.5), fract(UV.x * 17.0));
 		EMISSION = warm * lit * night * awake * 1.5;
 	}
