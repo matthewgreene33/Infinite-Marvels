@@ -24,7 +24,7 @@ const DOING := {sleep = "asleep", work = "at work", eat = "eating at home", dine
 	recruit = "looking for a partner", buy_tool = "buying a tool", tip = "talking to the police", collect = "collecting a debt", confront = "looking for a fight", ask = "asking for a loan", pawn = "at the pawnshop",
 	repay = "paying a debt back", bank_loan = "asking the bank for money",
 	call = "calling the police", take_knife = "picking up a knife", interview = "asking a witness what they saw", question = "questioning a suspect", ask_shop = "asking around at the shop", chase = "chasing someone",
-	share = "after their share of the money", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
+	share = "taking a partner their cut", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
 	fight = "in a fight", down = "on the ground, hurt",
 	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
 
@@ -160,6 +160,7 @@ func show_person(id: int) -> void:
 	_start(p.name)
 	_note(live.story.about(id).split(". ", true, 1)[1], INK)
 	var now: String = DOING.get(p.act.get("k", ""), "between things")
+	if p.act.get("k", "") == "gather" and w.crime.plan_of(p).get("crew", []).size() < 2: now = "waiting near the place they mean to rob"
 	if p.status == "dead": now = "dead"
 	elif p.status != "free": now = "in the cells"
 	elif not p.path.is_empty() and p.act.get("k", "") not in ["flee", "patrol", "stroll"]: now = "on the way (%s)" % now

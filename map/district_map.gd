@@ -11,7 +11,7 @@ const LOTS_W := 24       # tiles of building space along one side of a block
 const DEPTH := 8
 const BLOCK_W := LOTS_W + 2
 const BLOCK_H := DEPTH * 2 + 4
-## From ROAD on, tiles are outdoors. SOLID is a parked car or the fountain: it blocks feet, not eyes.
+## From ROAD on, tiles are outdoors. SOLID is the fountain: it blocks feet, not eyes.
 enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID }
 const COST := {ROAD: 5.0, GRASS: 1.4}
 
@@ -46,7 +46,7 @@ var city_name := ""
 var tiles := PackedByteArray()
 var place_at := PackedInt32Array()   # place id per tile, -1 outdoors
 var room_at := PackedInt32Array()    # room id per tile, -1 outdoors
-var spots: Array = []                # parking: {id, tile, tile2, kerb, heading, taken}
+var spots: Array = []                # parking: {id, tile, tile2, kerb, heading}
 var lots: Array = []                 # what the generator decided, one Dictionary per building
 var attempts := 0
 var astar: AStarGrid2D
@@ -89,7 +89,7 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 				done = true
 				break
 		if not done: return false
-	_park_cars(rng)
+	_mark_parking(rng)
 	return true
 
 
@@ -191,26 +191,25 @@ func _crossings(b: Rect2i) -> void:
 			_put(b.end.x - 1, b.end.y + k - 1, CROSSING)
 
 
-## A parked car fills two tiles beside the kerb, away from the corners. Spots left empty are for people's own cars.
-func _park_cars(rng: RandomNumberGenerator) -> void:
+## Parking beside the kerb, two tiles each and away from the corners. Every car in the city belongs to somebody,
+## so the simulation decides which of these are full.
+func _mark_parking(rng: RandomNumberGenerator) -> void:
 	spots = []
 	for i in COLS * ROWS:
 		var b := block_rect(i)
 		for y in [b.position.y - 1, b.end.y]:
 			for x in range(b.position.x + 3, b.end.x - 4, 3):
 				var above: bool = y < b.position.y   # the road is above the block, so this is its south kerb
-				_spot(Vector2i(x, y), Vector2i(x + 1, y), Vector2i(0, 1 if above else -1), 1 if above else 3, rng.randf() < 0.34)
+				_spot(Vector2i(x, y), Vector2i(x + 1, y), Vector2i(0, 1 if above else -1), 1 if above else 3, rng)
 		for x in [b.position.x - 1, b.end.x]:
 			for y in range(b.position.y + 3, b.end.y - 4, 3):
 				var left: bool = x < b.position.x
-				_spot(Vector2i(x, y), Vector2i(x, y + 1), Vector2i(1 if left else -1, 0), 0 if left else 2, rng.randf() < 0.34)
+				_spot(Vector2i(x, y), Vector2i(x, y + 1), Vector2i(1 if left else -1, 0), 0 if left else 2, rng)
 
 
-func _spot(a: Vector2i, b: Vector2i, to_kerb: Vector2i, heading: int, taken: bool) -> void:
-	if taken:
-		_put(a.x, a.y, SOLID)
-		_put(b.x, b.y, SOLID)
-	spots.append({"id": spots.size(), "tile": a, "tile2": b, "kerb": a + to_kerb, "heading": heading, "taken": taken})
+func _spot(a: Vector2i, b: Vector2i, to_kerb: Vector2i, heading: int, rng: RandomNumberGenerator) -> void:
+	rng.randf()   # once chose a parked car that belonged to nobody; still drawn so that old seeds keep their cities
+	spots.append({"id": spots.size(), "tile": a, "tile2": b, "kerb": a + to_kerb, "heading": heading})
 
 
 ## The nearest parking spot that is free. `used` holds the ids that people's own cars stand in.
@@ -218,7 +217,7 @@ func spot_near(c: Vector2i, used := {}) -> int:
 	var best := -1
 	var near := 1 << 30
 	for q in spots:
-		if q.taken or used.has(q.id): continue
+		if used.has(q.id): continue
 		var far: int = absi(q.kerb.x - c.x) + absi(q.kerb.y - c.y)
 		if far < near:
 			near = far
@@ -581,15 +580,6 @@ func _yards_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
 func _props_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
 	var add := func(kind: String, x: float, y: float, facing: int) -> void:
 		out.props.append({"kind": kind, "pos": [x * M, y * M], "facing": facing, "variant": rng.randi_range(0, 999)})
-	# Cars exactly where the solid tiles are.
-	for y in H:
-		for x in W:
-			if tile(Vector2i(x, y)) != SOLID or place_at[x + y * W] >= 0: continue
-			var kerb := tile(Vector2i(x, y - 1)) in [ROAD, OUT] if y > 0 else true
-			if inside(Vector2i(x + 1, y)) and tile(Vector2i(x + 1, y)) == SOLID and tile(Vector2i(x - 1, y)) != SOLID and kerb and tile(Vector2i(x, y + 1)) != SOLID:
-				add.call("car", x + 1.0, y + 0.5, 0 if rng.randf() < 0.5 else 2)
-			elif inside(Vector2i(x, y + 1)) and tile(Vector2i(x, y + 1)) == SOLID and tile(Vector2i(x, y - 1)) != SOLID and tile(Vector2i(x + 1, y)) != SOLID and tile(Vector2i(x - 1, y)) != SOLID:
-				add.call("car", x + 0.5, y + 1.0, 1 if rng.randf() < 0.5 else 3)
 	for i in COLS * ROWS:
 		var b := block_rect(i)
 		var from: int = out.props.size()
