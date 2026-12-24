@@ -1,6 +1,6 @@
 class_name LabCrates
 extends RefCounted
-## Where freak accidents and serums come from. A courier leaves a lab crate in a shop for a few days.
+## Where freak accidents and serums come from. A lab crate from out of town sits in a shop for a few days.
 ## A robbery or a fight there can break it open over everyone present, or a thief can take a vial from it.
 ## So every power gained this way leads back to a delivery and to whatever people did around it.
 
@@ -29,7 +29,7 @@ func step() -> void:
 	for crate: Dictionary in state.crates:
 		if not crate.open and w.tick >= crate.until:
 			crate.open = true
-			w.items[crate.item].kind = "empty crate"
+			w.items[crate.item].kind = "expired crate"
 			w.event("crate_collected", [_someone_at(crate.place)], crate.place, [crate.ev], {})
 	for vial: Dictionary in state.vials.duplicate():
 		_use_vial(vial)

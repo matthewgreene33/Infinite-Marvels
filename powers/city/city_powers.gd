@@ -194,15 +194,15 @@ func tell(event_id: int) -> String:
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
 	match ev.kind:
 		"crate":
-			return "A courier leaves a sealed crate at %s. %s signs for it. The label says only that a lab will send someone." % [place, name]
+			return "A sealed lab crate from out of town arrives at %s while %s is working." % [place, name]
 		"crate_collected":
-			return "A driver from the lab empties the crate at %s and leaves." % place
+			return "Nobody opened the lab crate at %s. What is inside no longer works." % place
 		"lab_accident":
 			return "The lab's crate breaks open at %s. %s %s it in." % [place, _list(ev.who), "breathes" if ev.who.size() == 1 and link.world.people[ev.who[0]].pro != 2 else "breathe"]
 		"took_vial":
 			return "%s finds the lab's crate at %s and pockets a vial." % [name, place]
 		"sold_vial":
-			return "%s sells %s the vial for $%d, no questions." % [name, other, ev.d.amt]
+			return "%s sells %s the vial for $%d." % [name, other, ev.d.amt]
 		"took_serum":
 			return "%s swallows what is in the vial." % name
 		"teamed_up":
