@@ -604,8 +604,14 @@ func _process(dt: float) -> void:
 	animate(_clock)
 	for c in _cars.values(): c.advance(dt / maxf(tick_seconds, 0.001), _clock, dt)
 	for f in _people.values():
-		f.visible = (f.room < 0 or _open.has(f.room / 2)) and not _riding.has(f.id)
-		f.advance(dt / maxf(tick_seconds, 0.001), _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
+		var seen: bool = (f.room < 0 or _open.has(f.room / 2)) and not _riding.has(f.id)
+		if f.visible != seen: f.visible = seen
+		var share := dt / maxf(tick_seconds, 0.001)
+		if not seen:   # out of sight, so only remember how far they have come
+			f.owed += share
+			continue
+		f.advance(share + f.owed, _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
+		f.owed = 0.0
 
 
 func animate(t: float) -> void:

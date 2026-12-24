@@ -18,6 +18,7 @@ var _mask: MeshInstance3D
 var _tag := Label3D.new()
 var _wearing := []
 var _nudge := Vector3.ZERO
+var owed := 0.0              # movement not drawn yet, because nobody could see it
 var foe: Figure = null       # the person they are fighting
 var _move := ""              # the blow being shown
 var _move_left := 0.0
@@ -112,6 +113,10 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	_act = q.act
 	if _wearing != [q.look.coat, q.get("persona", -1)]: _dress(q)
 	_mask.visible = q.hidden
+	if visible: owed = 0.0
+	elif owed > 0.0:   # catch up before setting off again
+		if not _way.is_empty(): position = _way[-1] + _nudge
+		owed = 0.0
 	if not smooth or _way.is_empty():
 		position = way[way.size() - 1] + _nudge
 		_way = PackedVector3Array([way[way.size() - 1]])

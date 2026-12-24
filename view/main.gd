@@ -66,7 +66,7 @@ func open(s: int) -> void:
 	live.run_to(live.w.HOUR * 7)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
-	cam.look(cam.focus, 190, 0.6, 0.66)
+	cam.look(cam.focus, maxf(190.0, city.map.size[0] * 0.85), 0.6, 0.66)
 	story_time = live.w.events.size()
 	opened = []
 	follow = -1
@@ -238,7 +238,7 @@ func _direct(dt: float) -> void:
 			opened = []
 			city.name_people({})
 		_speed(3 if live.crime_near() else 4)
-		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), 175, dt, 0.62, NAN)
+		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), maxf(175.0, city.map.size[0] * 0.8), dt, 0.62, NAN)
 	_open_places()
 
 
