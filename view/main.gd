@@ -101,6 +101,7 @@ func tick_view(dt: float) -> void:
 	caption_left -= dt
 	_show_caption()
 	caption.get_parent().modulate.a = clampf(caption_left, 0.0, 1.0)
+	if panel.visible and get_viewport().get_visible_rect().size.x < get_viewport().get_visible_rect().size.y: caption.get_parent().modulate.a = 0.0   # the panel covers it on a phone
 
 
 ## New events wait their turn as captions. When time runs fast, only the weightiest one is shown.
