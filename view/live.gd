@@ -90,6 +90,13 @@ func crime_now() -> Dictionary:
 	return {}
 
 
+## The fight going on now. Empty when there is none.
+func fight_now() -> Dictionary:
+	for f in w.fights:
+		if f.on: return f
+	return {}
+
+
 ## The vigilante, while they are out in the mask and after somebody. -1 when nobody is.
 func hero_now() -> int:
 	for x in w.personas:

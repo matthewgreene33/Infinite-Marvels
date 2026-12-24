@@ -70,12 +70,7 @@ func fill(w) -> bool:
 		p.name = first + " " + last[i]  if i < homes.size() else first
 		if i >= homes.size():
 			p.name += " " + (w.people[i - homes.size()].name.split(" ")[1] if rng.randf() < 0.65 else last[i - homes.size() + 8] if i - homes.size() + 8 < 15 else last[rng.randi_range(15, 23)])
-		p.age = rng.randi_range(20, 62)
-		for t in ["honesty", "nerve", "greed", "temper", "loyalty", "sharp"]:
-			p.set(t, clampf(rng.randfn(0.5, 0.23), 0.02, 0.98))
-		p.height = _pick(["short", "average", "tall"], rng)
-		p.build = _pick(["slim", "medium", "heavy"], rng)
-		p.coat = _pick(COATS, rng)
+		_nature(p, rng)
 		p.cash = rng.randi_range(40, 480)
 		p.pos = w.places[p.home].safe
 		p.trail = [[0, p.home]]
@@ -120,6 +115,45 @@ func fill(w) -> bool:
 			w.new_item(_pick(KEEPSAKES, rng), ["p", p.id], p.id, -1)
 	w.outside = 1000000 - w.money_in_world()
 	return true
+
+
+## Someone new takes an empty bed. Null if the block has run out of names.
+static func newcomer(w, home: int):
+	var rng: RandomNumberGenerator = w.rng
+	var used := {}
+	for q in w.people:
+		used[q.name.split(" ")[0]] = true
+	var free := []
+	for g in 3:
+		for n in NAMES[g]:
+			if not used.has(n): free.append([n, g])
+	if free.is_empty():
+		return null
+	var pick: Array = free[rng.randi_range(0, free.size() - 1)]
+	var p = w.Person.new()
+	p.id = w.people.size()
+	p.pro = pick[1]
+	p.name = pick[0] + " " + _pick(LAST, rng)
+	p.home = home
+	p.began = "new to the block"
+	p.pos = w.places[home].safe
+	p.trail = [[w.tick, home]]
+	p.settled = w.tick
+	p.last_done = w.tick
+	p.next = w.tick + 1
+	_nature(p, rng)
+	w.people.append(p)
+	w.pay(["o", 0], ["p", p.id], rng.randi_range(120, 600))
+	return p
+
+
+static func _nature(p, rng: RandomNumberGenerator) -> void:
+	p.age = rng.randi_range(20, 62)
+	for t in ["honesty", "nerve", "greed", "temper", "loyalty", "sharp"]:
+		p.set(t, clampf(rng.randfn(0.5, 0.23), 0.02, 0.98))
+	p.height = _pick(["short", "average", "tall"], rng)
+	p.build = _pick(["slim", "medium", "heavy"], rng)
+	p.coat = _pick(COATS, rng)
 
 
 static func take_job(w, p, i: int) -> void:

@@ -314,7 +314,7 @@ func _money(p) -> bool:
 		var best = null
 		for id in p.rel:
 			var q = w.people[id]
-			if p.rel[id] >= 40.0 and q.status == "free" and q.role != "pawnbroker" and (best == null or p.rel[id] > p.rel[best.id]):
+			if p.rel[id] >= 40.0 and q.status == "free" and q.role != "pawnbroker" and w.day() - p.said_no.get(id, -99) > 6 and (best == null or p.rel[id] > p.rel[best.id]):
 				best = q
 		if best != null and short >= 40:
 			if d.get("friend_tries", 0) >= 4:
@@ -325,7 +325,7 @@ func _money(p) -> bool:
 		d.tried.append("friend")
 	if short < 60:
 		return false           # wait for payday
-	if "bank" not in d.tried and p.job < 0 and w.day() - p.bank_no_day < 12:
+	if "bank" not in d.tried and w.day() - p.bank_no_day < (12 if p.job < 0 else 7):
 		d.tried.append("bank")
 	if "bank" not in d.tried:
 		var bank: int = w.first_of("bank")
@@ -363,6 +363,7 @@ func _asked(p, a: Dictionary) -> void:
 	else:
 		var ev: int = w.event("friend_refused", [p.id, q.id], w.map.place_of(p.pos), [d.ev], {"amt": a.amt, "broke": spare < a.amt, "owes": owes})
 		d.why.append(ev)
+		p.said_no[q.id] = w.day()
 		p.rel[q.id] = p.rel.get(q.id, 0.0) - (3.0 if spare < a.amt else 14.0)
 
 
@@ -441,7 +442,7 @@ func _collect_round(p) -> bool:
 func _collect(p, a: Dictionary) -> void:
 	var d: Dictionary = w.debts[a.debt]
 	var q = w.people[d.who]
-	if not d.open or not w.reached(p, q):
+	if not d.open or not w.reached(p, q) or w.brawl.busy(q):
 		return
 	var here: int = w.map.place_of(q.pos)
 	if q.cash >= d.amt:
@@ -457,11 +458,7 @@ func _collect(p, a: Dictionary) -> void:
 			d.ev = ev
 			d.tried = []
 		2:
-			var ev: int = fight(p, q, [d.ev], here, "debt")
-			d.why.append(ev)
-			d.ev = ev
-			d.tried = ["friend", "bank", "shark"]
-			d.visit = w.day() + 3
+			w.brawl.start(p, q, [d.ev], "debt", {"debt": d.id})
 		_:
 			var got: int = w.pay(["p", q.id], ["p", p.id], q.cash)
 			d.open = false
@@ -469,34 +466,12 @@ func _collect(p, a: Dictionary) -> void:
 			q.grudges.append({"who": p.id, "place": -1, "ev": ev, "heat": 0.5 + 0.5 * q.temper, "done": false})
 
 
-## Two people come to blows. Both can lose. Returns the event.
-func fight(a, b, causes: Array, place: int, over: String, tool := "", bonus := 0.0) -> int:
-	var sa: float = _might(a) + bonus + w.rng.randf()
-	var sb: float = _might(b) + w.rng.randf()
-	var won := sa >= sb
-	var win = a if won else b
-	var lose = b if won else a
-	var hurt: float = w.rng.randf_range(22, 48) + (25.0 if tool == "pistol" and won else 10.0 if tool != "" and won else 0.0)
-	var ev: int = w.event("fight", [a.id, b.id], place, causes, {"winner": win.id, "loser": lose.id, "hurt": int(hurt), "over": over, "tool": tool})
-	for pair in [[lose, hurt], [win, w.rng.randf_range(0, 16)]]:
-		pair[0].injury = minf(90.0, pair[0].injury + pair[1])
-		if pair[1] > 14.0 or pair[0].hurt_ev < 0:   # small knocks add up, so the first one counts
-			pair[0].hurt_ev = ev
-	w.events[ev].seen = w.who_sees(b.pos)
-	for id in w.who_hears(b.pos, 14):
-		if id not in w.events[ev].seen:
-			w.events[ev].seen.append(id)
-		if w.asleep(w.people[id]) and id != a.id and id != b.id:
-			w.stop(w.people[id])
-	if not b.hidden and not a.hidden and over != "arrest":
-		b.rel[a.id] = b.rel.get(a.id, 0.0) - 45.0
-		if not won or b.temper > 0.5:
-			b.grudges.append({"who": a.id, "place": -1, "ev": ev, "heat": 0.3 + 0.6 * b.temper, "done": false})
-	return ev
-
-
-func _might(p) -> float:
-	return p.nerve * 0.6 + p.temper * 0.3 + {"slim": 0.0, "medium": 0.15, "heavy": 0.35}[p.build] - p.injury / 100.0 - maxf(0.0, p.age - 45) * 0.01
+func after_debt_fight(_a, _b, after: Dictionary, ev: int) -> void:
+	var d: Dictionary = w.debts[after.debt]
+	d.why.append(ev)
+	d.ev = ev
+	d.tried = ["friend", "bank", "shark"]
+	d.visit = w.day() + 3
 
 
 ## Some people cannot leave it alone.
@@ -513,19 +488,29 @@ func _score_to_settle(p) -> bool:
 			continue
 		g.day = w.day()
 		g.tries = g.get("tries", 0) + 1
-		w.go(p, "confront", w.look_for(p, w.people[g.who]), MIN, {"who": g.who, "ev": g.ev})
+		# Someone who has lost a person they loved may not go with empty hands.
+		var arm: Dictionary = w.held(p.id, ["pistol", "crowbar", "kitchen knife"])
+		if g.heat < 0.85:
+			arm = {}
+		elif arm.is_empty() and w.map.place_of(p.pos) == p.home and p.temper > 0.6:
+			arm = w.lying(p.home, ["kitchen knife"])
+			if not arm.is_empty(): w.give(arm, p.id, -1, g.ev)
+		w.go(p, "confront", w.look_for(p, w.people[g.who]), MIN, {"who": g.who, "ev": g.ev, "tool": arm.get("id", -1)})
 		return true
 	return false
 
 
 func _confront(p, a: Dictionary) -> void:
 	var q = w.people[a.who]
-	if q.status != "free" or not w.reached(p, q) or q.act.get("k", "") == "rob":
+	if q.status != "free" or not w.reached(p, q) or q.act.get("k", "") in ["rob", "flee", "fight", "down"]:
 		return
 	for g in p.grudges:
 		if g.who == a.who:
 			g.done = true
-	var ev := fight(p, q, [a.ev], w.map.place_of(q.pos), "grudge")
+	w.brawl.start(p, q, [a.ev], "grudge", {}, a.get("tool", -1) if w.items[a.get("tool", 0)].holder == p.id else -1)
+
+
+func after_grudge(p, q, ev: int) -> void:
 	# One round of payback each way. After that it is only bad blood.
 	var rounds := 0
 	for e in w.events:
@@ -546,7 +531,7 @@ func _treated(p, clinic: int) -> void:
 	var paid: int = w.pay(["p", p.id], ["l", clinic], mini(bill, maxi(0, p.cash - 40)))
 	p.injury = maxf(0.0, p.injury - 45.0)
 	var ev: int = w.event("treated", [p.id, staff[0]], clinic, [p.hurt_ev], {"amt": bill, "paid": paid})
-	if p.persona >= 0 and p.hurt_ev >= 0 and w.events[p.hurt_ev].d.over in ["stop", "visit"] and w.people[staff[0]].sharp > 0.4:
+	if p.persona >= 0 and p.hurt_ev >= 0 and w.events[p.hurt_ev].d.get("over", "") in ["stop", "visit"] and w.people[staff[0]].sharp > 0.4:
 		w.mask.suspect(w.people[staff[0]], p, w.personas[p.persona], ev, "clinic")
 	if paid < bill:
 		owe(p, "clinic", ["l", clinic], bill - paid, 5, [ev], "the clinic bill")
@@ -575,9 +560,9 @@ func midnight() -> void:
 		if today % 7 == 1 and p.status == "free":
 			var rent := owe(p, "rent", ["o", 0], 190 if p.job >= 0 else 95, 2, [], "rent")
 			for q in w.people:         # one of two gone means both halves
-				if q.home == p.home and q.id != p.id and q.status == "jailed":
+				if q.home == p.home and q.id != p.id and (q.status == "jailed" or q.status == "dead" and not q.replaced):
 					rent.amt += 95
-					rent.extra_ev = q.arrest_ev
+					rent.extra_ev = q.arrest_ev if q.status == "jailed" else q.died_ev
 		if p.job < 0 and p.status == "free":
 			w.pay(["o", 0], ["p", p.id], 26)    # benefits
 		if p.role != "pawnbroker" and p.status == "free" and today >= 1 and w.rng.randf() < 0.011:
@@ -587,6 +572,7 @@ func midnight() -> void:
 			owe(p, "bill", ["o", 0], amt, 4, [ev], b[0])
 	_overdue(today)
 	_hire()
+	w.death.midnight()
 	w.police.midnight()
 	w.mask.midnight()
 	w.talk.midnight()
@@ -649,17 +635,21 @@ func _hire() -> void:
 		if p.slot >= 0:
 			filled[p.slot] = true
 	for i in w.slots.size():
-		if filled.has(i) or w.slots[i].role in ["officer", "detective", "doctor"] or w.rng.randf() > 0.3:
+		var skilled: bool = w.slots[i].role in ["officer", "detective", "doctor"]
+		if filled.has(i) or skilled and not w.slots[i].has("after") or w.rng.randf() > 0.3:
 			continue
 		var l = w.places[w.slots[i].place]
 		if l.cash < 400:
 			continue
 		var pool := []
 		for p in w.people:
-			if p.job < 0 and p.status == "free" and p.injury < 30.0 and p.plan < 0:
+			if p.job < 0 and p.status == "free" and p.injury < 30.0 and p.plan < 0 and not (skilled and (p.record > 0 or p.persona >= 0)):
 				pool.append(p)
 		if not pool.is_empty():
 			var p = pool[w.rng.randi_range(0, pool.size() - 1)]
 			w.Setup.take_job(w, p, i)
-			w.event("hired", [p.id], l.id, [w.slots[i].get("ev", -1), p.lost_job_ev], {"role": p.role, "record": p.record})
+			w.event("hired", [p.id], l.id, [w.slots[i].get("ev", -1), p.lost_job_ev, p.came_ev], {"role": p.role, "record": p.record, "after": w.slots[i].get("after", -1)})
+			w.slots[i].erase("after")
+			if l.owner >= 0 and w.people[l.owner].status == "dead" and (p.role.ends_with("owner") or p.role in ["pawnbroker", "grocer"]):
+				l.owner = p.id
 			p.lost_job_ev = -1

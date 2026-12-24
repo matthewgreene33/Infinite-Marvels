@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films one scene of the real project. Godot's movie writer keeps the frame rate steady.
 ## godot --path . --write-movie out.avi --fixed-fps 24 -s tools/film.gd -- <seed> <scene>
-## Scenes: day, crime, mask, why, power
+## Scenes: day, crime, mask, why, power, fight
 
 const FPS := 24.0
 var main: Node3D
@@ -62,6 +62,10 @@ func mask() -> void:
 func power() -> void:
 	_before("power", 5)
 	await _roll(8.0)
+
+func fight() -> void:
+	_before("fight_start", 6)
+	await _roll(14.0)
 
 func why() -> void:
 	_before("mask_named", 14)

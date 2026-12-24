@@ -385,6 +385,9 @@ func _act(plan: Dictionary) -> void:
 					_run(plan)
 					return
 		_witness(plan)
+	for id in plan.crew:
+		if w.brawl.busy(w.people[id]):
+			return
 	if plan.mode == "holdup":
 		_holdup(plan, l, lead)
 	else:
@@ -429,20 +432,8 @@ func _holdup(plan: Dictionary, l, lead) -> void:
 				break
 	var grit: float = c.nerve * 0.75 + c.temper * 0.2 + (0.2 if c.role == "bank guard" else 0.0) + w.rng.randf() * 0.5 - press
 	if grit > 0.4 and plan.rounds <= 3:
-		var tool := _tool_kind(plan)
-		var ev: int = w.life.fight(lead, c, [plan.crime_ev], l.id, "robbery", tool, THREAT[tool] * 0.6 + 0.15 * (plan.crew.size() - 1))
-		plan.fight_ev = ev
-		plan.end_ev = ev
-		if tool == "pistol" and w.events[ev].d.winner == lead.id:
-			plan.loud = true
-			w.events[ev].d.shot = true
-			_noise(plan, l.counter, 60, "shot")
-		if w.events[ev].d.winner != lead.id:
-			_leave_tool(plan, l, ev)
-			if lead.injury >= 60.0:
-				plan.down.append(lead.id)
-			_run(plan)
-			return
+		w.brawl.start(lead, c, [plan.crime_ev], "robbery", {"plan": plan.id}, plan.tool)
+		return
 	elif grit > 0.22 and plan.rounds <= 3:
 		if plan.rounds == 1:
 			plan.stall_ev = w.event("stalled", [c.id], l.id, [plan.crime_ev], {})
@@ -452,6 +443,55 @@ func _holdup(plan: Dictionary, l, lead) -> void:
 	if plan.step == "act" and plan.rounds > 6:
 		plan.end_ev = w.event("panicked", [lead.id], l.id, [plan.crime_ev], {})
 		_run(plan)
+
+
+## The fight at the counter is over. The robbery carries on, or it does not.
+func after_fight(after: Dictionary, ev: int, lead, c) -> void:
+	var plan: Dictionary = w.plans[after.plan]
+	var d: Dictionary = w.events[ev].d
+	if plan.step != "act":
+		return
+	plan.fight_ev = ev
+	plan.end_ev = ev
+	plan.loud = plan.loud or d.shot
+	var l = w.places[plan.target]
+	if c.status == "free" and c.act.is_empty():       # nobody walks out from behind the counter yet
+		c.act = {"k": "work", "dur": 1}
+		c.next = w.tick + 8 * MIN
+	if d.winner >= 0 and d.winner != lead.id or lead.status == "dead":
+		_leave_tool(plan, l, ev)
+		if d.how in ["down", "pinned"] and lead.id not in plan.down:
+			plan.down.append(lead.id)
+		_run(plan)
+		return
+	lead.act = {"k": "rob", "speed": 4, "dur": w.NEVER, "deadline": w.NEVER}
+	lead.next = w.NEVER
+	if plan.tool >= 0:                    # whatever was knocked loose is picked up again
+		w.give(w.items[plan.tool], lead.id, -1, ev)
+	if not plan.get("killed", []).is_empty() and lead.temper + lead.greed < 1.1:
+		plan.end_ev = w.event("panicked", [lead.id], l.id, [w.people[plan.killed[0]].died_ev], {})
+		_run(plan)
+
+
+## A killing outside a robbery, kept in the same form so the police, witnesses and gossip treat it alike.
+func open_killing(killer, victim, ev: int) -> Dictionary:
+	var here: int = w.map.place_of(victim.pos)
+	if here < 0:                          # in the street: known by the nearest door
+		for l in w.places:
+			if here < 0 or (l.front - victim.pos).length_squared() < (w.places[here].front - victim.pos).length_squared():
+				here = l.id
+	var plan := {"id": w.plans.size(), "kind": "killing", "leader": killer.id, "crew": [killer.id], "motive": w.events[ev].d.over, "why": [], "need": 0,
+		"target": here, "mode": "killing", "step": "done", "deadline": w.tick, "tries": 0, "asked": [], "tool": -1, "go_at": w.tick,
+		"ev": ev, "crime_ev": ev, "loot_ev": -1, "end_ev": ev, "bag": -1, "next": 0, "phase": "", "until": 0, "rounds": 0, "alarm": false,
+		"calls": 0, "loud": false, "split": true, "down": [], "killed": [victim.id], "at": victim.pos}
+	w.plans.append(plan)
+	return plan
+
+
+## Would this person look the other way, for the killer's sake?
+func is_guarding(p, plan: Dictionary) -> bool:
+	var b := belief(p, plan.id)
+	return not b.is_empty() and _protects(p, b)
 
 
 func _break_in(plan: Dictionary, l, lead) -> void:
@@ -520,6 +560,8 @@ func _run(plan: Dictionary) -> void:
 	_witness(plan)
 	for id in plan.crew:
 		var p = w.people[id]
+		if p.status != "free":
+			continue
 		if id in plan.down:
 			p.act = {"k": "down"}
 			p.path = []
@@ -535,7 +577,7 @@ func _flee(plan: Dictionary) -> void:
 	for id in plan.crew:
 		var p = w.people[id]
 		var k: String = p.act.get("k", "")
-		if k == "flee" or k == "down":
+		if k in ["flee", "down", "fight"]:
 			out = true
 			if p.hidden and k == "flee" and w.map.place_of(p.pos) != plan.target:
 				_glimpse(plan, p)
@@ -570,7 +612,7 @@ func _home_safe(p) -> void:
 func _noise(plan: Dictionary, at: Vector2i, loud: int, what: String) -> void:
 	for id in w.who_hears(at, loud):
 		var p = w.people[id]
-		if id in plan.crew or p.status != "free" or p.act.get("k", "") in ["rob", "down"]:
+		if id in plan.crew or p.status != "free" or p.act.get("k", "") in ["rob", "down", "fight"]:
 			continue
 		if w.mask.out(p):
 			if p.act.get("k", "") == "prowl":
@@ -611,7 +653,14 @@ func _glimpse(plan: Dictionary, r) -> void:
 			for k in ["height", "build", "coat"]:
 				if w.rng.randf() < 0.3 + 0.012 * far - 0.25 * p.sharp:
 					b.looks.erase(k)
+			if w.brawl.has_mark(r, "leg") and p.sharp + w.rng.randf() * 0.6 > 0.5 + 0.02 * far:
+				b.looks.limp = true
 			p.beliefs.append(b)
+			if r.status == "dead":
+				b.who = r.id
+				b.sure = 0.95
+				b.rec_ev = r.died_ev
+				continue
 			var knows: float = p.rel.get(r.id, 0.0)
 			var tell: float = 0.0 if absf(knows) < 15.0 else absf(knows) / 260.0 + 0.2 * p.sharp - far * 0.012
 			if p.home == r.home: tell += 0.25
@@ -619,16 +668,17 @@ func _glimpse(plan: Dictionary, r) -> void:
 			if w.rng.randf() < tell:
 				b.who = r.id
 				b.sure = clampf(0.45 + tell, 0.0, 0.95)
-				var ev: int = w.event("recognised", [id, r.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure})
+				var ev: int = w.event("recognised", [id, r.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden})
 				b.rec_ev = ev
+				w.death.learned(p, r.id, plan.id, ev)
 				p.rel[r.id] = p.rel.get(r.id, 0.0) - 20.0
 		# Bystanders at a safe distance phone it in.
 		var at: int = w.map.place_of(p.pos)
-		if at != plan.target and plan.calls < 2 and not b.has("called") and p.role not in ["officer", "detective"] and p.act.get("k", "") != "call":
+		if (at != plan.target or plan.mode == "killing") and plan.calls < 2 and not b.has("called") and p.role not in ["officer", "detective"] and p.act.get("k", "") not in ["call", "fight"] and p.status == "free":
 			b.called = true
 			if w.rng.randf() < 0.25 + 0.6 * p.honesty and not _protects(p, b):
 				plan.calls += 1
-				p.act = {"k": "call", "plan": plan.id, "how": "saw"}
+				p.act = {"k": "call", "plan": plan.id, "how": "witness" if plan.mode == "killing" else "saw"}
 				p.path = []
 				p.next = w.tick + MIN
 
@@ -658,7 +708,7 @@ func _aftermath(plan: Dictionary) -> void:
 		var b := belief(p, plan.id)
 		if b.is_empty():
 			continue
-		if plan.calls == 0 or not plan.alarm:
+		if plan.calls < (1 if plan.alarm else 2):
 			plan.calls += 1
 			p.act = {"k": "call", "plan": plan.id, "how": "victim"}
 			p.path = []
