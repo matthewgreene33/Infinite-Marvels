@@ -96,7 +96,6 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 		["front", "bar"]:
 			for s in [-1.0, 1.0]:
 				for z in [-0.35, 0.4]: _table(Vector3(s * (hw - 0.8), 0, z * d))
-			for i in 8: g.box(Vector3(-hw + 1.2 + i * (w - 2.8) / 7, 1.0, -hd + 0.2), Vector3(0.14, 0.4, 0.14), Color(["#4fa07a", "#e59a2f", "#d64545"][i % 3]))
 			g.box(Vector3(0, 0.45, -hd + 0.2), Vector3(w - 2.4, 0.9, 0.35), wood)
 		["front", "diner"]:
 			for s in [-1.0, 1.0]:
@@ -110,11 +109,6 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 			for z in [-0.28, 0.12]:
 				var at := Vector3(hw - 0.8, 0, z * d)
 				_top(at, Vector3(1.0, 0.9, 2.2), Color("#e6eef2"), Palettes.PAINT)
-				for i in 3: g.drum(at + Vector3(0, 0.95, -0.7 + i * 0.65), 0.16, 0.08, 0.4, 6, Color(["#59e0d0", "#ff8a5a", "#a35bff"][i]), Mesher.GLOW)
-			for z in [-0.25, 0.2]:   # specimen tanks
-				g.drum(Vector3(-hw + 0.8, 0, z * d), 0.6, 0.6, 0.25, 10, Palettes.STEEL)
-				g.drum(Vector3(-hw + 0.8, 0.25, z * d), 0.5, 0.5, 1.4, 10, Color("#6fe8d0"), Mesher.GLOW)
-				g.drum(Vector3(-hw + 0.8, 1.65, z * d), 0.6, 0.6, 0.2, 10, Palettes.STEEL)
 		["front", "hospital"], ["back", "hospital"]:
 			var n := maxi(2, int(w / 4.0))
 			for i in n:
@@ -130,24 +124,17 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 			for i in 3:
 				var x := (i - 1) * w * 0.28
 				g.box(Vector3(x, 0.5, -hd + 0.8), Vector3(2.2, 1.0, 1.0), Palettes.STEEL)
-				g.box(Vector3(x, 1.1, -hd + 0.8), Vector3(1.9, 0.25, 0.8), Color("#f6f0dc"))
 		["front", "school"]:
 			for s in [-1.0, 1.0]:
 				for z in [-0.3, 0.0, 0.3]:
 					for k in 2: _top(Vector3(s * (hw - 0.6 - k * 1.3), 0, z * d), Vector3(0.9, 0.6, 0.6), Color("#a8744a"), Color("#e8c08a"))
 			g.box(Vector3(0, 0.9, -hd + 0.15), Vector3(w * 0.4, 1.1, 0.1), Color("#2f5f4a"))
 		["front", "firehouse"]:
-			var s := 1.0 if float(p.door_x) < 0 else -1.0
-			var at := Vector3(s * (hw - 1.4), 0, 0)
-			g.box(at + Vector3(0, 0.75, 0), Vector3(2.0, 1.2, 5.0), Color("#d6382f"))
-			g.box(at + Vector3(0, 1.45, -0.4), Vector3(0.7, 0.2, 4.6), Palettes.PAINT)
-			for z in [-1.6, 1.6]: g.box(at + Vector3(0, 0.3, z), Vector3(2.15, 0.65, 0.7), Palettes.DARK)
-			for i in 5: g.box(Vector3(-s * (hw - 0.3), 0.8, -hd + 0.8 + i * 0.8), Vector3(0.35, 1.5, 0.6), Color("#c9a24a"))
+			for z in [-0.25, 0.25]: _table(Vector3(-hw + 0.9, 0, z * d))
 		["front", "garage"]:
 			var s := 1.0 if float(p.door_x) < 0 else -1.0
 			var at := Vector3(s * (hw - 1.3), 0, 0)   # a lift, with room for a car
 			for z in [-1.4, 1.4]: g.box(at + Vector3(0, 0.12, z), Vector3(2.0, 0.24, 0.5), Palettes.GOLD)
-			for i in 3: g.drum(Vector3(-s * (hw - 0.6), i * 0.3, -hd + 0.8), 0.5, 0.5, 0.27, 10, Palettes.DARK)
 			_top(Vector3(-s * (hw - 0.5), 0, 0.4), Vector3(0.8, 0.95, 2.4), Color("#c43a3a"), Palettes.STEEL)
 		["front", "factory"], ["back", "factory"]:
 			for z in ([-0.25, 0.25] if r.kind == "front" else [-0.1]):
@@ -158,7 +145,7 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 			for s in [-1.0, 1.0]: _shelf(Vector3(s * (hw - 0.35), 0, 0), d * 0.8)
 			_shelf(Vector3(float(p.door_x) - w * 0.27, 0, hd - 0.7), 0.9)
 		["back", _]:
-			for i in 7: g.box(Vector3(-hw + 0.7 + i * (hw * 2 - 1.4) / 6, 0.4, -hd + 0.6), Vector3(0.9, 0.7 + (i % 2) * 0.6, 0.9), Color("#b98a55").darkened(0.06 * (i % 3)))
+			pass   # empty until the simulation has stock to put here
 		_:
 			_top(Vector3(0, 0, -hd + 0.45), Vector3(w * 0.55, 0.95, 0.65), Color("#e9e4d6"), Palettes.STEEL)
 			g.box(Vector3(hw - 0.5, 0.8, -hd + 0.5), Vector3(0.75, 1.6, 0.75), Color("#f1f1ec"))
@@ -195,5 +182,4 @@ func _desk(at: Vector3) -> void:
 
 func _shelf(at: Vector3, length: float) -> void:
 	g.box(at + Vector3(0, 0.6, 0), Vector3(0.4, 1.2, length), Color("#8a5f3f"))
-	var n := int(length / 0.42)
-	for i in n: g.box(at + Vector3(0, 1.3, (i + 0.5) * length / n - length / 2), Vector3(0.3, 0.25, 0.3), Color(Palettes.AWNINGS[i % 5]))
+	for y in [0.45, 0.85]: g.box(at + Vector3(0, y, 0), Vector3(0.46, 0.05, length - 0.1), Color("#c98a55"))   # bare boards
