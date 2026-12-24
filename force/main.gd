@@ -4,18 +4,16 @@ extends Node3D
 const ForceSim = preload("sim/force_sim.gd")
 const Show = preload("view/show.gd")
 
-const NAMES := ["Ordinary", "Super strength", "Breaks 1 building", "Breaks 2 buildings", "Breaks 3 buildings"]
-
 var show: Show
 var cam := Camera3D.new()
 var info := Label.new()
 var kind := "throw"
-var rank := 1
+var strength := 10.0
 var seed_value := 7
 
 
 func _ready() -> void:
-	Engine.physics_ticks_per_second = 120   # set here, not in the project, so the city view is not affected
+	Engine.physics_ticks_per_second = 120
 	get_tree().physics_interpolation = true
 	if "--reel" in OS.get_cmdline_user_args():
 		add_child(preload("reel.gd").new())
@@ -34,8 +32,16 @@ func _ready() -> void:
 	_button(top, "New seed", func() -> void: seed_value += 1; go())
 	var low := HBoxContainer.new()
 	rows.add_child(low)
-	for i in NAMES.size():
-		_button(low, NAMES[i], func() -> void: rank = i; go())
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(500, 52)
+	slider.value = strength
+	var says := Label.new()
+	says.add_theme_font_size_override("font_size", 26)
+	says.text = "Strength 10"
+	slider.value_changed.connect(func(v: float) -> void: strength = v; says.text = "Strength %d" % v)
+	slider.drag_ended.connect(func(_changed: bool) -> void: go())
+	low.add_child(slider)
+	low.add_child(says)
 	info.add_theme_font_size_override("font_size", 26)
 	info.add_theme_constant_override("outline_size", 8)
 	info.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -57,8 +63,8 @@ func go() -> void:
 		show.queue_free()
 	show = Show.new()
 	add_child(show)
-	var aim := Vector3(1, 0.7, 0) if rank < 2 else Vector3(1, 0.02 if kind == "throw" else 0.06, 0)
-	show.begin(seed_value, kind, ForceSim.PUSH[rank], aim, [{"at": Vector3(0.95, 0, 0), "tough": 60.0 if rank > 1 else 1.0, "look": Show.BRUTE}])
+	var aim := Vector3(1, ForceSim.lift_for(strength), 0)
+	show.begin(seed_value, kind, ForceSim.push_for(strength), aim, [{"at": Vector3(0.95, 0, 0), "tough": 60.0 if strength > 20.0 else 1.0, "look": Show.BRUTE}])
 	cam.position = Vector3(-7, 4, 9)
 	cam.look_at(Vector3(2, 1.3, 0))
 
@@ -71,5 +77,5 @@ func _process(dt: float) -> void:
 	cam.position = cam.position.lerp(at + Vector3(-9, 4.5, 11), 1.0 - exp(-dt * 3.0))
 	cam.look_at(at + Vector3(1, 0, 0))
 	var r := show.sim.result(0)
-	info.text = "%s, %s, seed %d\n%.0f feet, %d walls, %d buildings, injury %.0f" % [kind.capitalize(), NAMES[rank], seed_value,
+	info.text = "%s, strength %d, seed %d\n%.0f feet, %d walls, %d buildings, injury %.0f" % [kind.capitalize(), strength, seed_value,
 			r.distance * 3.28084, r.walls, r.buildings, r.injury] if show.finished() else ""

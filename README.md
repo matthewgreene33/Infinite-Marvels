@@ -40,9 +40,12 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . --import
     godot --headless --path . -s tools/check_map.gd -- 1000
     godot --headless --path . -s tools/check_sim.gd -- --from 1 --to 100 --days 30
+    godot --headless --path . -s tools/check_sim.gd -- --from 1 --to 100 --days 30 --above 1
     godot --headless --path . -s powers/tests/run_tests.gd
     godot --headless --path . -s powers/tests/run_city_tests.gd
     godot --headless --path . -s force/tests/run_tests.gd
+
+`--above 1` sends dreams every night and changes the weather at random.
 
 Write one city's story to a file: `godot --headless --path . -s tools/run_sim.gd -- --seed 7 --days 30 --out log.txt`
 

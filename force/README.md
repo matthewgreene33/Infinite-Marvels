@@ -16,16 +16,19 @@ A test scene for now. Owned by the thread "Prototype hits that smash through bui
 
 Launch speed = push / body weight. Everything the body goes through costs energy; it stops where the energy runs out.
 
-| Strength | Push (kg m/s) | A flat throw at the test street, 80 kg person, seed 7 |
-|---|---|---|
-| 0 ordinary | 120 | 5 feet |
-| 1 super strength | 405 | 20 feet when thrown upward |
-| 2 | 1700 | into 1 building |
-| 3 | 3300 | into 2 buildings |
-| 4 | 5300 | through 3 buildings |
+Strength runs from 0 to 100, and `ForceSim.push_for(strength)` turns it into a push. The powers folder decides how strong a power is.
 
-Which building stops ranks 2 and 3 was only looked at on seed 7. Ranks 1 and 4 are checked on 40 seeds.
-Punches add injury at once. Blasts weaken with distance and also hit walls. A flying body knocks over people it hits.
+| Strength | What a throw does to an ordinary 80 kg person | Checked on |
+|---|---|---|
+| 0 | an ordinary shove, about 5 feet | 1 seed |
+| 2 | 20 feet | 40 seeds |
+| 10 | slams them into a wall 9 metres away: it cracks and holds, they go down | 40 seeds |
+| 30 to 40 | through the wall, stops in building 1 | 20 seeds |
+| 60 to 70 | stops in building 2 | 20 seeds |
+| 90 | reaches building 3 | 20 seeds |
+| 100 | through all 3 buildings | 40 seeds |
+
+In between, the seed decides. Punches add injury at once. Blasts weaken with distance and also hit walls. A flying body knocks over people it hits.
 
 ## Using it from the simulation
 
@@ -33,7 +36,7 @@ Punches add injury at once. Blasts weaken with distance and also hit walls. A fl
 var f = ForceSim.new(world.rng.randi())
 f.building_chunks.append([])                  # building 0; then f.add_chunk(0, middle, size, "brick", wall_id)
 var id = f.add_body(feet_in_metres, 80.0, 1.0)  # weight kg, tough: 1 ordinary, 60 for a brute
-f.throw(id, ForceSim.PUSH[4], Vector3(1, 0.02, 0))   # or punch(...), or blast(origin, aim, push)
+f.throw(id, ForceSim.push_for(100), Vector3(1, ForceSim.lift_for(100), 0))   # or punch(...), or blast(origin, aim, push)
 f.resolve()                                   # the whole flight, inside one city tick
 f.result(id)     # {feet, distance, injury, down, dead, walls, buildings}
 f.events         # what happened, in order, with chunk ids; the view plays these back
@@ -52,5 +55,5 @@ Injury uses the city's scale: 90 is down. Past 250 `dead` is true; that number i
 - A chunk falls only when nothing joins it to the ground. Weight is not worked out, so a building on one brick stands.
 - A blast goes through walls: it does not check what is in the way.
 - Walls must line up with x, y or z.
-- A fall is worked out for one attack at a time. Resolving a rank 4 throw took about 55 ms on the test machine.
+- A fall is worked out for one attack at a time. Resolving a strength 100 throw took about 55 ms on the test machine.
 - Cars, trees and the background cannot break. Speed on the target laptop has not been measured.

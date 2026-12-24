@@ -15,8 +15,7 @@ const MAX_SECONDS := 20.0
 const DEADLY := 250.0           # my guess: past this, the hit kills
 const DOWN := 90.0             # same scale as person.injury in the city
 
-## Push by strength. Index 0 is an ordinary person, 1 to 4 are power ranks.
-const PUSH := [120.0, 405.0, 1700.0, 3300.0, 5300.0]
+# Strength runs from 0, an ordinary person, to 100. See push_for. The powers folder decides how strong a power is.
 
 ## hp is the energy in joules that one full-size chunk takes to break. weight is kg.
 const MATERIALS := {
@@ -54,6 +53,16 @@ var _shaken := {}                      # buildings to check for loose parts
 
 func _init(seed_value: int) -> void:
 	rng.seed = seed_value
+
+
+## Strength 2 throws someone 20 feet, 10 slams them into a wall, 100 sends them through 3 buildings.
+static func push_for(strength: float) -> float:
+	return 120.0 + 170.5 * pow(clampf(strength, 0.0, 100.0), 0.7413)
+
+
+## A good upward aim: weak throws need an arc to carry, strong ones fly flat.
+static func lift_for(strength: float) -> float:
+	return 0.7 if strength < 5.0 else (0.2 if strength < 20.0 else 0.02)
 
 
 # --- setting up ---
@@ -209,6 +218,12 @@ func _hit_chunks(b: Dictionary) -> void:
 			cost += c_hp[id]
 	if hit.is_empty():
 		return
+	# The whole body meets the wall, not just the first brick it touches
+	var ahead: Vector3 = b.pos + b.vel.normalized() * 0.3
+	for id in _near(ahead, BODY_RADIUS):
+		if id not in hit and (_closest(id, b.pos) - b.pos).dot(b.vel) > 0.0:
+			hit.append(id)
+			cost += c_hp[id]
 	var speed: float = b.vel.length()
 	var energy: float = 0.5 * b.weight * speed * speed
 	if energy <= cost:

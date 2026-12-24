@@ -117,9 +117,19 @@ func _show(e: Dictionary) -> void:
 			play("thud", e.pos, -3.0)
 		"stopped":
 			for id: int in e.chunks:
-				_tint(id, 0.6)
-			dust(e.pos, Vector3.ZERO, 6, 0.6)
+				var thin := sim.c_half[id].min_axis_index()
+				var inward := Vector3.ZERO
+				inward[thin] = signf(sim.c_pos[id][thin] - e.pos[thin])
+				_tint(id, _fx.randf_range(0.72, 0.9))
+				if e.speed > 6.0:
+					_dent(id, inward * 0.07)
+					_chips(id, inward * -2.0, 4)
+			dust(e.pos, Vector3.ZERO, 6 if e.speed < 6.0 else 14, 0.6)
 			play("thud", e.pos, 0.0)
+			if e.speed > 6.0:
+				shake = maxf(shake, 0.45)
+				play("boom", e.pos, -3.0)
+				play("crack", e.pos, -6.0)
 	if on_event.is_valid():
 		on_event.call(e)
 
@@ -192,6 +202,19 @@ func _tint(id: int, how: float) -> void:
 	_slot[id][0].set_instance_color(_slot[id][1], color_of(id).darkened(1.0 - how))
 
 
+## Pushes a cracked chunk in and leaves it crooked. Only drawn: the simulation keeps it in place.
+func _dent(id: int, push_in: Vector3) -> void:
+	var turn := Basis.from_euler(Vector3(_fx.randf_range(-0.07, 0.07), _fx.randf_range(-0.07, 0.07), _fx.randf_range(-0.05, 0.05)))
+	_slot[id][0].set_instance_transform(_slot[id][1], Transform3D(turn * Basis.from_scale(sim.c_half[id] * 1.94), sim.c_pos[id] + push_in * _fx.randf_range(0.5, 1.4)))
+
+
+func _chips(id: int, vel: Vector3, count: int) -> void:
+	for i in count:
+		var s := Vector3.ONE * _fx.randf_range(0.05, 0.14)
+		var at := sim.c_pos[id] + vel.normalized() * 0.3 + Vector3(0, _fx.randf_range(-0.25, 0.25), _fx.randf_range(-0.4, 0.4))
+		_piece(id, at, s, vel * _fx.randf_range(0.3, 1.4) + Vector3(0, _fx.randf_range(0, 2), _fx.randf_range(-1.5, 1.5)), false)
+
+
 func _burst(id: int, vel: Vector3, pieces: int) -> void:
 	_slot[id][0].set_instance_transform(_slot[id][1], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0)))
 	PhysicsServer3D.body_set_space(_static[id], RID())
@@ -200,29 +223,35 @@ func _burst(id: int, vel: Vector3, pieces: int) -> void:
 	if glass:
 		pieces = 6
 	for i in pieces:
-		var r := RigidBody3D.new()
 		var s := Vector3(size.x * _fx.randf_range(0.5, 0.9), size.y * _fx.randf_range(0.5, 0.9), size.z * _fx.randf_range(0.5, 0.9))
 		if pieces > 1:
 			s[size.max_axis_index()] /= pieces * 0.6
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = s
-		shape.shape = box
-		r.add_child(shape)
-		var m := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = s
-		m.mesh = mesh
-		m.material_override = _mat("%s%d" % [sim.c_mat[id], sim.c_building[id]], color_of(id).darkened(0.08), glass)
-		r.add_child(m)
-		r.position = sim.c_pos[id] + Vector3(_fx.randf_range(-0.3, 0.3) * size.x, _fx.randf_range(-0.3, 0.3) * size.y, _fx.randf_range(-0.3, 0.3) * size.z)
-		r.collision_layer = 2
-		r.collision_mask = 1
-		add_child(r)
+		var at := sim.c_pos[id] + Vector3(_fx.randf_range(-0.3, 0.3) * size.x, _fx.randf_range(-0.3, 0.3) * size.y, _fx.randf_range(-0.3, 0.3) * size.z)
 		var fan := Vector3(_fx.randf_range(-1, 1), _fx.randf_range(-0.5, 1.2), _fx.randf_range(-1, 1))
-		r.linear_velocity = vel * _fx.randf_range(0.25, 1.0) + fan * (0.5 + vel.length() * 0.14)
-		r.angular_velocity = Vector3(_fx.randf_range(-9, 9), _fx.randf_range(-9, 9), _fx.randf_range(-9, 9))
-		_rubble.append(r)
+		_piece(id, at, s, vel * _fx.randf_range(0.25, 1.0) + fan * (0.5 + vel.length() * 0.14), glass)
+
+
+## One loose bit of a chunk that falls and bounces.
+func _piece(id: int, at: Vector3, s: Vector3, vel: Vector3, glass: bool) -> void:
+	var r := RigidBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = s
+	shape.shape = box_shape
+	r.add_child(shape)
+	var m := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = s
+	m.mesh = mesh
+	m.material_override = _mat("%s%d" % [sim.c_mat[id], sim.c_building[id]], color_of(id).darkened(0.08), glass)
+	r.add_child(m)
+	r.position = at
+	r.collision_layer = 2
+	r.collision_mask = 1
+	add_child(r)
+	r.linear_velocity = vel
+	r.angular_velocity = Vector3(_fx.randf_range(-9, 9), _fx.randf_range(-9, 9), _fx.randf_range(-9, 9))
+	_rubble.append(r)
 	while _rubble.size() > 900:
 		_rubble.pop_front().queue_free()
 
