@@ -1,0 +1,235 @@
+class_name PowerHabits
+extends RefCounted
+## Decides who wakes a power and when they use it. Everything it reacts to is something the city did.
+## Call step() on every tick the city does not skip, after the rest of it. `due` is the next tick it
+## needs, like crime.due. It looks more often while a crime is under way.
+
+const NEVER := 1 << 60
+const LIVE := 6  # ticks between looks during a crime
+const QUIET := 60  # and the rest of the time
+const MAX_PER_CAUSE := 3  # uses one person makes over one event
+const REST := 17280 * 3  # a helper leaves the same kind of errand alone for three days
+
+var powers: CityPowers
+var w: Object
+var due := 0  # never saved: it follows from the rest
+
+
+func _init(city_powers: CityPowers) -> void:
+	powers = city_powers
+	w = city_powers.link.world
+
+
+func step() -> void:
+	var every := LIVE if w.crime.live or w.police.chasing else QUIET
+	if w.tick % every == 0:
+		powers.tick()
+		if w.events.size() > powers.state.read_to:
+			_look_for_pushes()
+		for id: int in powers.state.held:
+			_consider(w.people[id])
+	var waiting: bool = not powers.state.held.is_empty() or w.events.size() > powers.state.read_to
+	due = (w.tick / every + 1) * every if waiting else NEVER
+
+
+# --- who gets a power ---
+
+func _look_for_pushes() -> void:
+	var rules: Dictionary = PowerParts.data().awaken
+	var from: int = powers.state.read_to
+	powers.state.read_to = w.events.size()
+	for i in range(from, powers.state.read_to):
+		var e: Dictionary = w.events[i]
+		if e.t / w.DAY < int(rules.first_day):
+			continue
+		if rules.events.has(e.kind):
+			for who: int in _pushed_by(e):
+				_maybe_wake(who, rules.events[e.kind], e.id)
+		elif e.kind == "power" and e.d.verb == "heal" and e.d.target == "people":
+			for change: Dictionary in e.d.changes:
+				_maybe_wake(change.person, "rescue", e.id)
+	powers.state.read_to = w.events.size()
+
+
+func _pushed_by(e: Dictionary) -> Array:
+	match e.kind:
+		"holdup":
+			return e.d.staff + e.d.others
+		"fight":
+			return [e.d.loser]
+		"let_go":
+			return [] if e.d.guilty else [e.who[1]]
+		"shortchanged", "cut_out":
+			return [e.who[1]]
+	return [e.who[0]]
+
+
+func _maybe_wake(who: int, push: String, cause: int) -> void:
+	var rules: Dictionary = PowerParts.data().awaken
+	var p: Object = w.people[who]
+	if powers.state.roles.has(who) or p.role in ["officer", "detective"]:
+		return
+	if powers.state.held.size() >= int(w.people.size() * float(rules.max_share)) or w.rng.randf() >= float(rules.chance):
+		return
+	# Holding a power makes it harder to go back to normal life. The power itself takes the shape
+	# of what they wanted at that moment.
+	var decision := OriginMaker.choose(p, push, float(rules.holding_power_pulls))
+	var fixed := {"source": "mutation"}
+	if rules.suits.has(decision.choice):
+		var cell: String = PowerParts.pick(w.rng, rules.suits[decision.choice])
+		fixed.merge({"verb": cell.get_slice(".", 0), "target": cell.get_slice(".", 1)})
+	var power := CityPowers.make_starter(w.rng, fixed)
+	var ev: int = w.event("awakened", [who], w.map.place_of(p.pos), [cause], {"push": push, "choice": decision.choice,
+			"scores": decision.scores, "verb": power.verb, "target": power.target})
+	powers.give(who, power, ev)
+	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "uses": {}, "worked_on": {}}
+
+
+# --- when they use it ---
+
+func _consider(p: Object) -> void:
+	var role: Dictionary = powers.state.roles.get(p.id, {})
+	if role.is_empty() or role.choice == "carry_on" or p.status != "free" or w.asleep(p):
+		return
+	for id: int in powers.powers_of(p.id):
+		var pw: Dictionary = powers.state.powers[id]
+		var cell: String = pw.verb + "." + pw.target
+		var plan: Dictionary = w.plans[p.plan] if p.plan >= 0 else {}
+		if cell == "heal.self":
+			if p.injury > 25.0:
+				_try(id, p, {}, [p.hurt_ev], role)
+		elif not plan.is_empty():
+			_help_own_crime(id, cell, p, plan, role)
+		elif cell in ["break.memory", "change.memory"]:
+			_cover_up(id, cell, p, role)
+		elif role.choice == "protect":
+			_help_others(id, cell, p, role)
+		elif role.choice == "revenge" and cell == "break.people":
+			_settle_scores(id, p, role)
+		elif role.choice in ["profit", "rule"] and not role.schemed:
+			_scheme(p, role)
+
+
+## Greed or ambition with a power behind it starts an ordinary robbery plan. The city runs the rest.
+func _scheme(p: Object, role: Dictionary) -> void:
+	if w.day() <= w.events[role.ev].t / w.DAY or w.day() < p.quiet_until or p.injury > 25.0 or p.role == "pawnbroker":
+		return
+	role.schemed = true
+	w.crime._make_plan(p, "greed", [role.ev], 400, -1)
+
+
+func _help_own_crime(id: int, cell: String, p: Object, plan: Dictionary, role: Dictionary) -> void:
+	var why := [plan.crime_ev if plan.crime_ev >= 0 else plan.ev]
+	var aim := {"place": plan.target}
+	match cell:
+		"break.electricity":
+			if plan.step == "act" and w.places[plan.target].alarm and not plan.alarm:
+				_try(id, p, aim, why, role, true)
+		"break.metal":
+			# The lock simply gives way: no two minutes on the doorstep, and no crowbar noise if it opens before they start.
+			if plan.step == "act" and plan.mode == "break-in" and plan.phase in ["enter", "force"] and _try(id, p, aim, why, role, true):
+				plan.phase = "force"
+				plan.next = w.tick + 1
+		"copy.people":
+			if plan.step == "act" and p.act.get("k", "") == "rob" and not role.get("masked", -1) == plan.id:
+				var face := _nearest(p, func(o: Object) -> bool: return o.id not in plan.crew)
+				if face != -1 and _try(id, p, {"person": face}, why, role, true):
+					role.masked = plan.id
+		"move.self":
+			if plan.step == "flee" and p.act.get("k", "") == "flee" and w.map.place_of(p.pos) != p.home:
+				_try(id, p, {"place": p.home}, why, role, true)
+		"break.memory", "change.memory":
+			_cover_up(id, cell, p, role)
+
+
+## Look for someone who saw one of their crimes and has not told the police yet.
+func _cover_up(id: int, cell: String, p: Object, role: Dictionary) -> void:
+	for plan: Dictionary in w.plans:
+		if plan.crime_ev < 0 or p.id not in plan.crew:
+			continue
+		var witness := _nearest(p, func(o: Object) -> bool:
+			return o.id not in plan.crew and role.worked_on.get(o.id, -1) != w.day() and o.beliefs.any(func(b: Dictionary) -> bool:
+				return b.crime == plan.id and b.get("of", -1) == p.id and b.who == p.id and not b.get("given", false)))
+		if witness == -1:
+			continue
+		var aim := {"person": witness, "ev": plan.crime_ev}
+		if cell == "change.memory":
+			aim.blame = _most_disliked(p, plan.crew + [witness])
+		if _try(id, p, aim, [plan.crime_ev], role, true):
+			role.worked_on[witness] = w.day()  # one try on each witness a day
+		return
+
+
+func _help_others(id: int, cell: String, p: Object, role: Dictionary) -> void:
+	match cell:
+		"heal.people":
+			var hurt := _nearest(p, func(o: Object) -> bool: return o.injury > 30.0)
+			if hurt != -1:
+				_try(id, p, {"person": hurt}, [w.people[hurt].hurt_ev], role)
+		"break.people", "move.metal":
+			for plan: Dictionary in w.plans:
+				if plan.step != "act" or plan.crime_ev < 0 or not w.can_see(p, w.people[plan.leader].pos):
+					continue
+				if cell == "break.people":
+					_try(id, p, {"person": plan.leader}, [plan.crime_ev], role, true)
+				elif plan.tool >= 0:
+					_try(id, p, {"item": plan.tool}, [plan.crime_ev], role, true)
+		"sense.memory", "copy.memory":
+			for c: Dictionary in w.cases:
+				if not c.open:
+					continue
+				var crime: int = w.plans[c.crime].crime_ev
+				var mind := _nearest(p, func(o: Object) -> bool: return o.beliefs.any(func(b: Dictionary) -> bool:
+					return b.crime == c.crime and b.who >= 0 and b.who != p.id))
+				if mind != -1 and not p.beliefs.any(func(b: Dictionary) -> bool: return b.crime == c.crime and b.who >= 0):
+					_try(id, p, {"person": mind, "ev": crime}, [crime], role, true)
+					return
+
+
+func _settle_scores(id: int, p: Object, role: Dictionary) -> void:
+	for g: Dictionary in p.grudges:
+		if g.done or g.who < 0 or g.heat < 0.5 or w.people[g.who].status != "free":
+			continue
+		if _try(id, p, {"person": g.who}, [g.ev], role):
+			g.done = true
+			return
+
+
+## Uses the power if it can. Errands with no crime under way wait three days between tries.
+func _try(id: int, p: Object, aim: Dictionary, causes: Array, role: Dictionary, urgent := false) -> bool:
+	if not urgent and w.tick - role.last < REST:
+		return false
+	if urgent and w.tick - role.last < w.MIN:
+		return false
+	var why := causes.filter(func(c: int) -> bool: return c >= 0)
+	var about: int = why[0] if not why.is_empty() else role.ev
+	if role.uses.get(about, 0) >= MAX_PER_CAUSE:
+		return false
+	var ev := powers.use(id, p.id, aim, why)
+	if ev == -1:
+		return false
+	role.uses[about] = role.uses.get(about, 0) + 1
+	role.last = w.tick
+	return not w.events[ev].d.changes.is_empty()
+
+
+func _nearest(p: Object, fits: Callable) -> int:
+	var best := -1
+	var gap := 1 << 30
+	for o: Object in w.people:
+		var d: int = (o.pos - p.pos).length_squared()
+		if o.id != p.id and d < gap and d < 400 and fits.call(o) and w.map.between(p.pos, o.pos).x == 0:
+			gap = d
+			best = o.id
+	return best
+
+
+func _most_disliked(p: Object, not_these: Array) -> int:
+	var best := -1
+	var low := 1e9
+	for o: Object in w.people:
+		var warmth: float = p.rel.get(o.id, 0.0)
+		if o.id != p.id and o.id not in not_these and warmth < low:
+			low = warmth
+			best = o.id
+	return best

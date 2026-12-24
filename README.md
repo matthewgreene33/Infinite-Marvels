@@ -1,0 +1,51 @@
+# Infinite Marvels
+
+A living low poly city. People have jobs, debts, secrets and grudges, some of them get superpowers,
+and every event remembers what caused it. You watch from above.
+
+![The district by day](screenshots/port_day.jpg)
+
+## Play it on Windows
+1. Get Godot 4.8 (the standard version, not .NET) from https://godotengine.org/download/windows/ and unzip it.
+2. Clone this repository, for example with GitHub Desktop.
+3. In Godot, choose **Import**, pick `project.godot` in the cloned folder, then press **F5**.
+
+The first import takes a moment. To get new work later, pull in GitHub Desktop and press F5 again.
+
+## Controls
+- Mouse: left drag moves, right drag turns and tilts, the wheel zooms. Keys: WASD, Q, E.
+- Touch: drag to move, pinch to zoom, twist to turn, two fingers up or down to tilt.
+- Click a person, a building or a caption. Every event opens the chain of causes behind it.
+- **Director** plays by itself. **Next crime** jumps to the next crime. **New city** starts another city.
+- A chosen city: add `-- --seed 21` to the command line.
+
+## Folders
+| Folder | What it is |
+|---|---|
+| `sim/` | The simulation, and the only copy of it. `DATA_SHAPES.md` describes every field |
+| `powers/` | Superpowers and who gets them. Tune them in `powers/data/parts.json` |
+| `map/` | Builds the district from a seed |
+| `view/` | The 3D view. It reads the simulation and never changes it |
+| `tools/` | Checks and camera scripts |
+| `web/` | Loading page of the browser version |
+| `docs/` | Ideas and plans |
+
+`sim/block_map.gd` is one line that points the simulation at `map/district_map.gd`.
+Only the top folder may have a `project.godot`: Godot skips any folder that has its own.
+
+## Checks
+Run from the top folder. Run the import once first, so Godot learns the class names.
+
+    godot --headless --path . --import
+    godot --headless --path . -s tools/check_map.gd -- 1000
+    godot --headless --path . -s tools/check_sim.gd -- --from 1 --to 100 --days 30
+    godot --headless --path . -s powers/tests/run_tests.gd
+    godot --headless --path . -s powers/tests/run_city_tests.gd
+
+Write one city's story to a file: `godot --headless --path . -s tools/run_sim.gd -- --seed 7 --days 30 --out log.txt`
+
+Take pictures: `godot --path . -s tools/shots.gd -- <folder> 12 skyline crime why`
+
+## Changing things
+Keep each change inside the folder it belongs to, on its own branch, and run the checks before it goes in.
+Commit the `.uid` files. `.godot/` and `build/` stay out.

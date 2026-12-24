@@ -1,0 +1,1529 @@
+{
+ "version": 1,
+ "verbs": {
+  "move": {
+   "does": "changes where it is"
+  },
+  "break": {
+   "does": "lowers its level"
+  },
+  "shield": {
+   "does": "guards it against every other verb"
+  },
+  "heal": {
+   "does": "raises its level"
+  },
+  "copy": {
+   "does": "makes a second one"
+  },
+  "control": {
+   "does": "makes it obey the user"
+  },
+  "sense": {
+   "does": "gives the user true beliefs about it"
+  },
+  "change": {
+   "does": "switches it to another form"
+  }
+ },
+ "targets": {
+  "self": {
+   "name": "self",
+   "level": "health"
+  },
+  "people": {
+   "name": "people",
+   "level": "health"
+  },
+  "metal": {
+   "name": "metal",
+   "level": "condition"
+  },
+  "fire": {
+   "name": "fire",
+   "level": "heat"
+  },
+  "shadows": {
+   "name": "shadows",
+   "level": "darkness"
+  },
+  "electricity": {
+   "name": "electricity",
+   "level": "current"
+  },
+  "memory": {
+   "name": "memory",
+   "level": "clarity"
+  }
+ },
+ "cells": {
+  "move.self": {
+   "does": "Goes straight to another place, past locked doors and blocked streets.",
+   "uses": [
+    "escape",
+    "theft",
+    "rescue"
+   ]
+  },
+  "move.people": {
+   "does": "Shifts other people to a different place, willing or not.",
+   "uses": [
+    "kidnap",
+    "rescue"
+   ]
+  },
+  "move.metal": {
+   "does": "Pulls a metal object into the user's hands. It still legally belongs to its owner.",
+   "uses": [
+    "theft",
+    "disarm"
+   ]
+  },
+  "move.fire": {
+   "does": "Lifts a fire out of one place and sets it down in another.",
+   "uses": [
+    "sabotage",
+    "rescue"
+   ]
+  },
+  "move.shadows": {
+   "does": "Takes the darkness from one place and drops it on another.",
+   "uses": [
+    "escape",
+    "theft"
+   ]
+  },
+  "move.electricity": {
+   "does": "Drains the current from one building into another. The first one goes dead.",
+   "uses": [
+    "sabotage",
+    "theft"
+   ]
+  },
+  "move.memory": {
+   "does": "Takes a memory out of someone's head. The user has it now and they do not.",
+   "uses": [
+    "spy",
+    "blackmail"
+   ]
+  },
+  "break.self": {
+   "does": "Breaks the user's own limits: shakes off any control and hits harder, at the price of some health.",
+   "uses": [
+    "assault",
+    "escape"
+   ]
+  },
+  "break.people": {
+   "does": "Injures people.",
+   "uses": [
+    "assault"
+   ]
+  },
+  "break.metal": {
+   "does": "Cracks metal. Locks and vault doors give way, weapons stop working.",
+   "uses": [
+    "theft",
+    "disarm"
+   ]
+  },
+  "break.fire": {
+   "does": "Beats a fire down or puts it out.",
+   "uses": [
+    "rescue"
+   ]
+  },
+  "break.shadows": {
+   "does": "Floods a dark place with light. Anyone hiding there can be seen.",
+   "uses": [
+    "guard",
+    "investigate"
+   ]
+  },
+  "break.electricity": {
+   "does": "Kills the current. Lights, cameras and alarms stop.",
+   "uses": [
+    "theft",
+    "sabotage"
+   ]
+  },
+  "break.memory": {
+   "does": "Wipes a memory. That person can no longer be a witness to it.",
+   "uses": [
+    "hide",
+    "blackmail"
+   ]
+  },
+  "shield.self": {
+   "does": "Guards the user's own body against blows and other powers.",
+   "uses": [
+    "assault",
+    "guard"
+   ]
+  },
+  "shield.people": {
+   "does": "Guards other people against blows and other powers.",
+   "uses": [
+    "guard",
+    "rescue"
+   ]
+  },
+  "shield.metal": {
+   "does": "Makes a metal object hard to break, bend, pull away or take over.",
+   "uses": [
+    "guard"
+   ]
+  },
+  "shield.fire": {
+   "does": "Protects a fire so that it is hard to put out.",
+   "uses": [
+    "sabotage",
+    "extort"
+   ]
+  },
+  "shield.shadows": {
+   "does": "Protects a patch of darkness so that light barely touches it.",
+   "uses": [
+    "escape",
+    "theft"
+   ]
+  },
+  "shield.electricity": {
+   "does": "Keeps the current on through cuts and blackouts, so alarms still ring.",
+   "uses": [
+    "guard"
+   ]
+  },
+  "shield.memory": {
+   "does": "Locks a memory in, so that it is hard to steal, wipe or twist.",
+   "uses": [
+    "investigate",
+    "guard"
+   ]
+  },
+  "heal.self": {
+   "does": "Closes the user's own wounds.",
+   "uses": [
+    "assault",
+    "guard"
+   ]
+  },
+  "heal.people": {
+   "does": "Closes other people's wounds.",
+   "uses": [
+    "rescue"
+   ]
+  },
+  "heal.metal": {
+   "does": "Mends broken metal: locks lock again, tools work again.",
+   "uses": [
+    "guard",
+    "repair"
+   ]
+  },
+  "heal.fire": {
+   "does": "Feeds a weak fire until it roars.",
+   "uses": [
+    "sabotage",
+    "extort"
+   ]
+  },
+  "heal.shadows": {
+   "does": "Brings darkness back into a lit place.",
+   "uses": [
+    "escape",
+    "theft"
+   ]
+  },
+  "heal.electricity": {
+   "does": "Brings current back to a dead building.",
+   "uses": [
+    "rescue",
+    "repair"
+   ]
+  },
+  "heal.memory": {
+   "does": "Brings back a memory that was faded or wiped.",
+   "uses": [
+    "investigate"
+   ]
+  },
+  "copy.self": {
+   "does": "Makes a double of the user somewhere else. People who see it swear the user was there.",
+   "uses": [
+    "escape",
+    "spy"
+   ]
+  },
+  "copy.people": {
+   "does": "Wears another person's face. Witnesses name that person instead.",
+   "uses": [
+    "theft",
+    "spy",
+    "hide"
+   ]
+  },
+  "copy.metal": {
+   "does": "Makes a second metal object that passes for the first until it crumbles.",
+   "uses": [
+    "theft",
+    "fraud"
+   ]
+  },
+  "copy.fire": {
+   "does": "Starts a twin of a fire in another place.",
+   "uses": [
+    "sabotage",
+    "extort"
+   ]
+  },
+  "copy.shadows": {
+   "does": "Spreads the same darkness to another place.",
+   "uses": [
+    "escape",
+    "theft"
+   ]
+  },
+  "copy.electricity": {
+   "does": "Gives a dead building the same current as a live one.",
+   "uses": [
+    "rescue",
+    "repair"
+   ]
+  },
+  "copy.memory": {
+   "does": "Copies a memory. Now both of them know it.",
+   "uses": [
+    "spy",
+    "blackmail",
+    "investigate"
+   ]
+  },
+  "control.self": {
+   "does": "Total command of the user's own body: pain, anger and outside control cannot take hold.",
+   "uses": [
+    "guard",
+    "assault"
+   ]
+  },
+  "control.people": {
+   "does": "Makes someone follow one simple order. Strong wills shrug it off, and nobody can be ordered to kill.",
+   "uses": [
+    "theft",
+    "kidnap"
+   ]
+  },
+  "control.metal": {
+   "does": "Metal obeys: locks open, and weapons work only for the user.",
+   "uses": [
+    "theft",
+    "disarm"
+   ]
+  },
+  "control.fire": {
+   "does": "A fire harms only what the user lets it harm.",
+   "uses": [
+    "rescue",
+    "extort"
+   ]
+  },
+  "control.shadows": {
+   "does": "Shadows hide the user from everyone in that place.",
+   "uses": [
+    "escape",
+    "theft",
+    "spy"
+   ]
+  },
+  "control.electricity": {
+   "does": "Lights, cameras and alarms answer to the user and nobody else.",
+   "uses": [
+    "theft",
+    "spy"
+   ]
+  },
+  "control.memory": {
+   "does": "Decides whether a person can recall something. The memory is held back, not gone.",
+   "uses": [
+    "blackmail",
+    "hide"
+   ]
+  },
+  "sense.self": {
+   "does": "Feels plans aimed at the user before they arrive.",
+   "uses": [
+    "escape",
+    "guard"
+   ]
+  },
+  "sense.people": {
+   "does": "Knows who is where, even behind walls.",
+   "uses": [
+    "investigate",
+    "spy",
+    "rescue"
+   ]
+  },
+  "sense.metal": {
+   "does": "Knows where metal is and who carries it: guns, keys, vaults.",
+   "uses": [
+    "theft",
+    "investigate"
+   ]
+  },
+  "sense.fire": {
+   "does": "Knows where every nearby fire is and what started it.",
+   "uses": [
+    "investigate",
+    "rescue"
+   ]
+  },
+  "sense.shadows": {
+   "does": "Sees who and what is hidden in the dark.",
+   "uses": [
+    "investigate",
+    "guard"
+   ]
+  },
+  "sense.electricity": {
+   "does": "Reads the current: which alarms and cameras are live.",
+   "uses": [
+    "theft",
+    "investigate"
+   ]
+  },
+  "sense.memory": {
+   "does": "Reads what someone remembers. It is true to their memory, even if the memory is wrong.",
+   "uses": [
+    "investigate",
+    "spy",
+    "blackmail"
+   ]
+  },
+  "change.self": {
+   "does": "Hardens the user's body, so that blows do half the harm.",
+   "uses": [
+    "assault",
+    "guard"
+   ],
+   "form": "hardened"
+  },
+  "change.people": {
+   "does": "Fills people with fear. They run instead of acting.",
+   "uses": [
+    "assault",
+    "extort"
+   ],
+   "form": "afraid"
+  },
+  "change.metal": {
+   "does": "Turns metal soft as clay. Locks and weapons are useless.",
+   "uses": [
+    "theft",
+    "disarm"
+   ],
+   "form": "soft"
+  },
+  "change.fire": {
+   "does": "Turns a fire cold. It still glows but burns nothing.",
+   "uses": [
+    "rescue"
+   ],
+   "form": "cold"
+  },
+  "change.shadows": {
+   "does": "Makes shadows solid. Nobody can walk in or out.",
+   "uses": [
+    "kidnap",
+    "guard"
+   ],
+   "form": "solid"
+  },
+  "change.electricity": {
+   "does": "Makes the wiring dangerous. It shocks everyone in the building.",
+   "uses": [
+    "sabotage",
+    "extort"
+   ],
+   "form": "live"
+  },
+  "change.memory": {
+   "does": "Twists a memory, so the person honestly names the wrong culprit.",
+   "uses": [
+    "hide",
+    "blackmail"
+   ],
+   "form": "false"
+  }
+ },
+ "sources": {
+  "mutation": {
+   "name": "Mutation",
+   "weight": 22,
+   "max_rank": 4,
+   "held_as": "body",
+   "inherit": 0.35,
+   "gained": "Born with it. It wakes under great stress.",
+   "lost": "Only by severe injury to the body.",
+   "targets": [],
+   "costs": []
+  },
+  "lab_accident": {
+   "name": "Lab accident",
+   "weight": 20,
+   "max_rank": 4,
+   "held_as": "body",
+   "inherit": 0.1,
+   "gained": "Exposed during a real accident at a lab.",
+   "lost": "A cure made in a lab, which someone must fund.",
+   "targets": [],
+   "costs": []
+  },
+  "training": {
+   "name": "Training",
+   "weight": 14,
+   "max_rank": 2,
+   "held_as": "skill",
+   "inherit": 0,
+   "gained": "Years of practice with a teacher.",
+   "lost": "Fades if unused. Injury sets it back.",
+   "targets": [
+    "self",
+    "people",
+    "memory"
+   ],
+   "costs": [
+    "tires",
+    "hurts_user"
+   ]
+  },
+  "gadget": {
+   "name": "Gadget",
+   "weight": 22,
+   "max_rank": 3,
+   "held_as": "item",
+   "inherit": 0,
+   "gained": "Built with money, parts and a lab. The lab can be raided.",
+   "lost": "Stolen, broken or seized as evidence.",
+   "targets": [],
+   "costs": [
+    "overheats",
+    "needs_fuel"
+   ],
+   "money_per_rank": [
+    0,
+    2000,
+    12000,
+    60000
+   ],
+   "days_per_rank": [
+    0,
+    10,
+    40,
+    120
+   ]
+  },
+  "magic": {
+   "name": "Magic",
+   "weight": 12,
+   "max_rank": 4,
+   "held_as": "oath",
+   "inherit": 0,
+   "gained": "Taught or bargained for, with a promise attached.",
+   "lost": "Breaking the promise ends it at once.",
+   "targets": [],
+   "costs": [
+    "tires",
+    "hurts_user",
+    "forgets"
+   ]
+  },
+  "alien_relic": {
+   "name": "Alien relic",
+   "weight": 10,
+   "max_rank": 4,
+   "held_as": "item",
+   "inherit": 0,
+   "gained": "Whoever holds the object has the power.",
+   "lost": "Dropped, stolen or destroyed. There is only one of it.",
+   "targets": [],
+   "costs": []
+  }
+ },
+ "shapes": {
+  "touch": {
+   "name": "Touch",
+   "weight": 26,
+   "power": 1.0,
+   "cost": 0.8,
+   "many": false,
+   "reach": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "does": "One target the user can physically reach. Strongest, but the user must get close."
+  },
+  "beam": {
+   "name": "Beam",
+   "weight": 24,
+   "power": 0.9,
+   "cost": 1.0,
+   "many": false,
+   "reach": [
+    0,
+    0,
+    1,
+    1,
+    1
+   ],
+   "does": "One target in a straight line. Anyone can see where it came from."
+  },
+  "aura": {
+   "name": "Aura",
+   "weight": 20,
+   "power": 0.7,
+   "cost": 1.2,
+   "many": true,
+   "reach": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "does": "Everything near the user, friends included."
+  },
+  "area": {
+   "name": "Area",
+   "weight": 16,
+   "power": 0.6,
+   "cost": 1.5,
+   "many": true,
+   "reach": [
+    0,
+    0,
+    1,
+    2,
+    3
+   ],
+   "does": "Everything in one chosen place, bystanders included."
+  },
+  "summon": {
+   "name": "Summon",
+   "weight": 14,
+   "power": 0.75,
+   "cost": 1.2,
+   "many": false,
+   "reach": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "does": "A helper carries the power to one target somewhere else. Blocked streets stop it."
+  }
+ },
+ "costs": {
+  "tires": {
+   "name": "Tires",
+   "weight": 30,
+   "meter": "energy",
+   "trace": "moves like someone who has not slept",
+   "does": "Drains the user's energy. At zero they must rest."
+  },
+  "overheats": {
+   "name": "Overheats",
+   "weight": 22,
+   "meter": "cool",
+   "trace": "has red, blistered hands",
+   "does": "Heat builds up. Too hot, and it stops until it cools."
+  },
+  "needs_fuel": {
+   "name": "Needs fuel",
+   "weight": 18,
+   "meter": "fuel",
+   "trace": "smells of fuel",
+   "does": "Burns a supply that must be bought, made or stolen."
+  },
+  "hurts_user": {
+   "name": "Hurts the user",
+   "weight": 18,
+   "meter": "level",
+   "trace": "is limping",
+   "does": "Each use costs the user some health."
+  },
+  "forgets": {
+   "name": "Forgets their own",
+   "weight": 12,
+   "meter": "memories",
+   "trace": "loses track of what they were just doing",
+   "does": "Each use costs the user one of their own memories, oldest first."
+  }
+ },
+ "flaws": {
+  "weak_material": {
+   "name": "Weak material",
+   "weight": 26,
+   "does": "Fails when a certain material is in the same place.",
+   "clue": "It failed near the material.",
+   "counter": "Buy or steal some and carry it."
+  },
+  "needs_sight": {
+   "name": "Needs sight",
+   "weight": 18,
+   "does": "Fails in the dark.",
+   "clue": "It failed when the lights went out.",
+   "counter": "Cut the power first."
+  },
+  "fails_angry": {
+   "name": "Fails when angry",
+   "weight": 18,
+   "does": "Fails while the user is furious.",
+   "clue": "It failed during an argument.",
+   "counter": "Provoke them."
+  },
+  "needs_hands": {
+   "name": "Needs free hands",
+   "weight": 14,
+   "does": "Fails while the user's hands are bound or full.",
+   "clue": "It failed when their hands were tied.",
+   "counter": "Use handcuffs."
+  },
+  "fails_hurt": {
+   "name": "Fails when hurt",
+   "weight": 12,
+   "does": "Fails below half health.",
+   "clue": "It failed after they were hit.",
+   "counter": "Strike first."
+  },
+  "fails_crowd": {
+   "name": "Fails in a crowd",
+   "weight": 12,
+   "does": "Fails when more than five people are in the same place.",
+   "clue": "It never works in busy streets.",
+   "counter": "Stay in public."
+  }
+ },
+ "short": {
+  "move.self": "be somewhere else at once",
+  "move.metal": "pull metal through the air",
+  "break.people": "strike without touching",
+  "break.metal": "make locks give way",
+  "break.electricity": "kill the current",
+  "break.memory": "wipe a memory",
+  "heal.self": "close %s own wounds",
+  "heal.people": "close other people's wounds",
+  "copy.people": "wear another face",
+  "copy.memory": "copy a memory",
+  "sense.memory": "read a memory",
+  "change.memory": "twist a memory"
+ },
+ "awaken": {
+  "note": "Which city events can push someone, and how often a push wakes a power. Everything here is a number to tune.",
+  "chance": 0.3,
+  "holding_power_pulls": 0.2,
+  "suits": {
+   "protect": [
+    "break.people",
+    "move.metal",
+    "heal.people",
+    "sense.memory",
+    "copy.memory"
+   ],
+   "revenge": [
+    "break.people",
+    "heal.self"
+   ],
+   "profit": [
+    "break.electricity",
+    "break.metal",
+    "copy.people",
+    "move.self",
+    "break.memory",
+    "change.memory"
+   ],
+   "rule": [
+    "break.electricity",
+    "break.metal",
+    "copy.people",
+    "move.self",
+    "change.memory"
+   ]
+  },
+  "max_share": 0.14,
+  "first_day": 1,
+  "events": {
+   "overdue": "debt",
+   "bank_refused": "debt",
+   "laid_off": "debt",
+   "shortchanged": "betrayal",
+   "cut_out": "betrayal",
+   "let_go": "injustice",
+   "holdup": "threat",
+   "fight": "threat"
+  }
+ },
+ "starter": {
+  "note": "What works on the city's fields as they are today. Add to these lists when the city gains the field.",
+  "cells": [
+   "move.self",
+   "move.metal",
+   "break.people",
+   "break.metal",
+   "break.electricity",
+   "break.memory",
+   "heal.self",
+   "heal.people",
+   "copy.people",
+   "copy.memory",
+   "sense.memory",
+   "change.memory"
+  ],
+  "shapes": [
+   "touch",
+   "beam",
+   "aura"
+  ],
+  "costs": [
+   "tires",
+   "overheats",
+   "hurts_user",
+   "forgets"
+  ],
+  "flaws": [
+   "fails_angry",
+   "needs_hands",
+   "fails_hurt",
+   "fails_crowd"
+  ],
+  "max_rank": 2,
+  "trace_minutes": 1440,
+  "range_tiles": {
+   "touch": [
+    0,
+    2,
+    2
+   ],
+   "beam": [
+    0,
+    10,
+    18
+   ],
+   "aura": [
+    0,
+    4,
+    6
+   ],
+   "travel": [
+    0,
+    20,
+    45
+   ]
+  }
+ },
+ "materials": [
+  "iron",
+  "copper",
+  "lead",
+  "silver",
+  "glass",
+  "salt",
+  "rubber",
+  "oak"
+ ],
+ "metals": [
+  "iron",
+  "copper",
+  "lead",
+  "silver"
+ ],
+ "look": {
+  "colors": [
+   "amber",
+   "crimson",
+   "teal",
+   "violet",
+   "chalk",
+   "jade",
+   "cobalt",
+   "rust",
+   "gold",
+   "ash",
+   "rose",
+   "indigo"
+  ],
+  "effects": {
+   "sparks": {
+    "glows": true,
+    "trace": "scorch marks"
+   },
+   "mist": {
+    "glows": false,
+    "trace": "damp walls"
+   },
+   "glass petals": {
+    "glows": true,
+    "trace": "fine splinters"
+   },
+   "ribbons of light": {
+    "glows": true,
+    "trace": "faded paint"
+   },
+   "falling dust": {
+    "glows": false,
+    "trace": "a ring of dust"
+   },
+   "ripples in the air": {
+    "glows": false,
+    "trace": "cracked paint"
+   },
+   "drifting ink": {
+    "glows": false,
+    "trace": "ink stains"
+   },
+   "frost lace": {
+    "glows": false,
+    "trace": "meltwater"
+   },
+   "slow embers": {
+    "glows": true,
+    "trace": "cinders"
+   },
+   "moth shapes": {
+    "glows": false,
+    "trace": "grey powder"
+   }
+  },
+  "bodies": [
+   "eyes lose their pupils",
+   "hair lifts as if underwater",
+   "skin shows fine circuit lines",
+   "veins glow through the skin",
+   "hands turn to smoke at the edges",
+   "shadow points the wrong way",
+   "breath comes out as fog",
+   "nothing about the body changes"
+  ],
+  "sounds": [
+   "a low hum",
+   "a struck bell",
+   "tearing paper",
+   "distant rain",
+   "a record skipping",
+   "total silence",
+   "a purr",
+   "glass singing"
+  ]
+ },
+ "ranks": {
+  "1": {
+   "tier": "Street",
+   "strength": 0.55,
+   "cost": 0.14,
+   "minutes": 10,
+   "travel": 1,
+   "max_targets": 3,
+   "flaws": 1
+  },
+  "2": {
+   "tier": "Organized",
+   "strength": 0.7,
+   "cost": 0.2,
+   "minutes": 30,
+   "travel": 2,
+   "max_targets": 6,
+   "flaws": 1
+  },
+  "3": {
+   "tier": "Enhanced",
+   "strength": 0.85,
+   "cost": 0.3,
+   "minutes": 120,
+   "travel": 4,
+   "max_targets": 12,
+   "flaws": 2
+  },
+  "4": {
+   "tier": "World",
+   "strength": 1.0,
+   "cost": 0.45,
+   "minutes": 360,
+   "travel": 8,
+   "max_targets": 30,
+   "flaws": 2
+  }
+ },
+ "limits": {
+  "start_rank_weights": {
+   "1": 78,
+   "2": 19,
+   "3": 3
+  },
+  "max_powers_per_person": 3,
+  "max_total_rank": 5,
+  "repeat_factor": 0.6,
+  "repeat_minutes": 1440,
+  "recover_per_hour": 0.1,
+  "practice_to_rank": [
+   0,
+   0,
+   12,
+   40,
+   120
+  ]
+ },
+ "banned": [
+  {
+   "target": "self",
+   "shape": "beam",
+   "why": "The user is already there."
+  },
+  {
+   "target": "self",
+   "shape": "area",
+   "why": "The user is already there."
+  },
+  {
+   "target": "self",
+   "shape": "summon",
+   "why": "The user is already there."
+  },
+  {
+   "target": "shadows",
+   "flaw": "needs_sight",
+   "why": "It would fail in the dark it needs."
+  },
+  {
+   "verb": "control",
+   "target": "self",
+   "flaw": "fails_angry",
+   "why": "This power switches anger off."
+  },
+  {
+   "verb": "heal",
+   "target": "self",
+   "flaw": "fails_hurt",
+   "why": "It would only work when not needed."
+  },
+  {
+   "verb": "heal",
+   "target": "self",
+   "cost": "hurts_user",
+   "why": "The cost would cancel the healing."
+  }
+ ],
+ "hex": {
+  "amber": "ffb000",
+  "crimson": "c8143c",
+  "teal": "0f8b8d",
+  "violet": "7b3fc4",
+  "chalk": "e9e6da",
+  "jade": "1fa36b",
+  "cobalt": "1f4fd1",
+  "rust": "b4491f",
+  "gold": "d9a520",
+  "ash": "8a8a8a",
+  "rose": "e8618c",
+  "indigo": "39308f"
+ },
+ "names": {
+  "color": {
+   "amber": "Amber",
+   "crimson": "Crimson",
+   "teal": "Teal",
+   "violet": "Violet",
+   "chalk": "Chalk",
+   "jade": "Jade",
+   "cobalt": "Cobalt",
+   "rust": "Rust",
+   "gold": "Gilt",
+   "ash": "Ashen",
+   "rose": "Rose",
+   "indigo": "Indigo"
+  },
+  "effect": {
+   "sparks": [
+    "Spark",
+    "Flint"
+   ],
+   "mist": [
+    "Mist",
+    "Haze"
+   ],
+   "glass petals": [
+    "Petal",
+    "Splinter"
+   ],
+   "ribbons of light": [
+    "Ribbon",
+    "Streamer"
+   ],
+   "falling dust": [
+    "Dust",
+    "Chalkfall"
+   ],
+   "ripples in the air": [
+    "Ripple",
+    "Shimmer"
+   ],
+   "drifting ink": [
+    "Ink",
+    "Blot"
+   ],
+   "frost lace": [
+    "Frost",
+    "Lace"
+   ],
+   "slow embers": [
+    "Ember",
+    "Cinder"
+   ],
+   "moth shapes": [
+    "Moth",
+    "Flutter"
+   ]
+  },
+  "sound": {
+   "a low hum": "Hum",
+   "a struck bell": "Bell",
+   "tearing paper": "Tatter",
+   "distant rain": "Rainfall",
+   "a record skipping": "Skip",
+   "total silence": "Hush",
+   "a purr": "Purr",
+   "glass singing": "Chime"
+  },
+  "verb": {
+   "move": [
+    "Courier",
+    "Porter",
+    "Ferryman"
+   ],
+   "break": [
+    "Hammer",
+    "Breaker",
+    "Wrecker"
+   ],
+   "shield": [
+    "Warden",
+    "Bulwark",
+    "Awning"
+   ],
+   "heal": [
+    "Mender",
+    "Stitcher",
+    "Tinker"
+   ],
+   "copy": [
+    "Echo",
+    "Twin",
+    "Forger"
+   ],
+   "control": [
+    "Conductor",
+    "Marshal",
+    "Puppeteer"
+   ],
+   "sense": [
+    "Listener",
+    "Lookout",
+    "Needle"
+   ],
+   "change": [
+    "Alchemist",
+    "Tailor",
+    "Turncoat"
+   ]
+  },
+  "target": {
+   "self": [
+    "Body"
+   ],
+   "people": [
+    "Crowd",
+    "Neighbor"
+   ],
+   "metal": [
+    "Rivet",
+    "Girder"
+   ],
+   "fire": [
+    "Hearth",
+    "Bonfire"
+   ],
+   "shadows": [
+    "Dusk",
+    "Cellar"
+   ],
+   "electricity": [
+    "Fusebox",
+    "Voltage"
+   ],
+   "memory": [
+    "Yesterday",
+    "Keepsake"
+   ]
+  },
+  "taken": [
+   "Crimson Fox",
+   "Crimson Avenger",
+   "Crimson Cowl",
+   "Crimson Dynamo",
+   "Crimson Bolt",
+   "Cobalt Man",
+   "Jade Fox",
+   "Rose Tattoo",
+   "Frost Giant",
+   "Dust Devil",
+   "Amber Alert",
+   "Ember Twin",
+   "Cinder Block",
+   "Bell Tower"
+  ]
+ },
+ "people": {
+  "first": [
+   "Imani",
+   "Tomasz",
+   "Leocadia",
+   "Desh",
+   "Marguerite",
+   "Oren",
+   "Farida",
+   "Cassius",
+   "Yuna",
+   "Wendell",
+   "Pilar",
+   "Anton",
+   "Sunniva",
+   "Kofi",
+   "Bettina",
+   "Rahul",
+   "Odalys",
+   "Emeka",
+   "Greta",
+   "Hollis",
+   "Noor",
+   "Matteo",
+   "Ludmila",
+   "Terrence"
+  ],
+  "last": [
+   "Okafor",
+   "Brandt",
+   "Quill",
+   "Vasquez",
+   "Lindqvist",
+   "Rao",
+   "Petrakis",
+   "Mbeki",
+   "Harrow",
+   "Delacroix",
+   "Sato",
+   "Novak",
+   "Ferreira",
+   "Whitlock",
+   "Adeyemi",
+   "Castellan",
+   "Dunmore",
+   "Ibarra",
+   "Kowalczyk",
+   "Farrow",
+   "Haddad",
+   "Moreau",
+   "Teague",
+   "Zielinski"
+  ],
+  "jobs": [
+   "bank teller",
+   "bartender",
+   "welder",
+   "night nurse",
+   "bus driver",
+   "lab technician",
+   "locksmith",
+   "teacher",
+   "paramedic",
+   "courier",
+   "cook",
+   "electrician",
+   "janitor",
+   "security guard",
+   "reporter",
+   "pawnbroker"
+  ],
+  "traits": [
+   "honesty",
+   "nerve",
+   "greed",
+   "temper",
+   "loyalty",
+   "sharp"
+  ]
+ },
+ "pushes": {
+  "loss": {
+   "name": "A loss",
+   "does": "Someone they loved was killed or badly hurt.",
+   "adds": {
+    "rage": 0.45,
+    "duty": 0.35
+   },
+   "sources": [
+    "mutation",
+    "training",
+    "gadget"
+   ]
+  },
+  "accident": {
+   "name": "An accident",
+   "does": "They survived something at a lab that should have killed them.",
+   "adds": {
+    "rage": 0.3,
+    "duty": 0.42,
+    "ambition": 0.38
+   },
+   "sources": [
+    "lab_accident"
+   ]
+  },
+  "debt": {
+   "name": "A debt",
+   "does": "They owe more money than their job can repay.",
+   "adds": {
+    "need": 0.6,
+    "rage": 0.3,
+    "ambition": 0.1
+   },
+   "sources": [
+    "gadget",
+    "magic",
+    "training"
+   ]
+  },
+  "injustice": {
+   "name": "An injustice",
+   "does": "They were blamed or cheated, and nobody was punished.",
+   "adds": {
+    "rage": 0.5,
+    "duty": 0.35,
+    "ambition": 0.25
+   },
+   "sources": [
+    "gadget",
+    "training",
+    "mutation"
+   ]
+  },
+  "betrayal": {
+   "name": "A betrayal",
+   "does": "A friend sold them out.",
+   "adds": {
+    "rage": 0.5,
+    "ambition": 0.35,
+    "duty": 0.2
+   },
+   "sources": [
+    "mutation",
+    "training",
+    "magic"
+   ]
+  },
+  "find": {
+   "name": "A find",
+   "does": "They picked up an object that nobody can explain.",
+   "adds": {
+    "ambition": 0.5,
+    "duty": 0.4
+   },
+   "sources": [
+    "alien_relic"
+   ]
+  },
+  "rescue": {
+   "name": "Being rescued",
+   "does": "A stranger saved them and paid for it.",
+   "adds": {
+    "duty": 0.6
+   },
+   "sources": [
+    "training",
+    "gadget",
+    "magic"
+   ]
+  },
+  "threat": {
+   "name": "A threat",
+   "does": "Someone dangerous is coming for them or their family.",
+   "adds": {
+    "need": 0.4,
+    "duty": 0.5,
+    "rage": 0.35
+   },
+   "sources": [
+    "mutation",
+    "gadget",
+    "magic"
+   ]
+  }
+ },
+ "choices": {
+  "protect": {
+   "from": {
+    "duty": 1.0,
+    "rage": 0.15
+   },
+   "traits": {
+    "honesty": 0.4,
+    "loyalty": 0.35,
+    "nerve": 0.4,
+    "greed": -0.3
+   },
+   "base": -0.55,
+   "motive": "protect others"
+  },
+  "revenge": {
+   "from": {
+    "rage": 1.0
+   },
+   "traits": {
+    "temper": 0.65,
+    "nerve": 0.25,
+    "honesty": -0.3
+   },
+   "base": -0.4,
+   "motive": "revenge"
+  },
+  "profit": {
+   "from": {
+    "need": 0.8,
+    "ambition": 0.25
+   },
+   "traits": {
+    "greed": 0.65,
+    "nerve": 0.2,
+    "honesty": -0.45
+   },
+   "base": -0.25,
+   "motive": "money"
+  },
+  "rule": {
+   "from": {
+    "ambition": 1.0,
+    "rage": 0.1
+   },
+   "traits": {
+    "greed": 0.4,
+    "nerve": 0.35,
+    "sharp": 0.2,
+    "honesty": -0.4
+   },
+   "base": -0.3,
+   "motive": "ambition"
+  },
+  "carry_on": {
+   "from": {},
+   "traits": {
+    "nerve": -0.25,
+    "loyalty": 0.1
+   },
+   "base": 0.6,
+   "motive": "a normal life"
+  }
+ },
+ "schemes": {
+  "protect": {
+   "hide": "hide people the gangs are hunting",
+   "rescue": "pull people out of danger",
+   "guard": "stand watch over one street",
+   "investigate": "find out who did it",
+   "disarm": "take weapons off the street",
+   "repair": "get broken buildings running",
+   "assault": "step between a victim and an attacker",
+   "escape": "lead people out of places they are trapped in",
+   "spy": "learn what the gangs are planning",
+   "theft": "take stolen goods back",
+   "blackmail": "make guilty people confess",
+   "sabotage": "wreck a gang's hideout",
+   "extort": "scare a gang off the block",
+   "kidnap": "drag a culprit to the police"
+  },
+  "revenge": {
+   "hide": "strike and leave nobody able to name them",
+   "assault": "go after the one who did it",
+   "sabotage": "ruin the culprit's business",
+   "kidnap": "make the culprit disappear",
+   "blackmail": "destroy the culprit's name",
+   "spy": "collect the culprit's secrets",
+   "investigate": "find out who did it",
+   "extort": "make the culprit live in fear",
+   "theft": "take everything the culprit owns",
+   "disarm": "leave the culprit defenseless",
+   "escape": "get to the culprit and leave no trail",
+   "guard": "outlast the culprit's friends",
+   "rescue": "turn the culprit's own crew against them",
+   "fraud": "ruin the culprit with fakes",
+   "repair": "rebuild what the culprit wrecked and expose them"
+  },
+  "profit": {
+   "hide": "make witnesses useless for paying crooks",
+   "theft": "rob a bank or a jeweler",
+   "extort": "sell protection to shops",
+   "blackmail": "sell people's secrets back to them",
+   "fraud": "pass off fakes as the real thing",
+   "kidnap": "take a hostage for ransom",
+   "sabotage": "get paid to wreck a rival's building",
+   "spy": "sell secrets to the highest bidder",
+   "assault": "work as muscle for a crew",
+   "guard": "hire out as a bodyguard for crooks",
+   "escape": "run stolen goods across town",
+   "disarm": "steal weapons and sell them",
+   "investigate": "find hidden valuables",
+   "rescue": "charge desperate people for help",
+   "repair": "fix up stolen goods to sell"
+  },
+  "rule": {
+   "hide": "make the city blame someone else",
+   "extort": "make a whole district pay",
+   "blackmail": "own the people who run the city",
+   "sabotage": "switch the city off until it obeys",
+   "kidnap": "hold a public building hostage",
+   "assault": "beat every gang boss in turn",
+   "spy": "know every secret in the district",
+   "theft": "steal what a bigger plan needs",
+   "disarm": "leave the police without weapons",
+   "guard": "build a fortress nobody can enter",
+   "investigate": "find the city's weak points",
+   "escape": "take what they want and never be caught",
+   "rescue": "make a district depend on them",
+   "fraud": "swap the city's treasures for fakes",
+   "repair": "control who gets power and repairs"
+  }
+ },
+ "costumes": {
+  "base": [
+   "long work coat",
+   "motorcycle leathers",
+   "boiler suit",
+   "hooded raincoat",
+   "old stage suit",
+   "padded courier jacket",
+   "tailored three-piece",
+   "patched flight suit"
+  ],
+  "mask": [
+   "welding mask",
+   "knotted scarf",
+   "painted dust mask",
+   "mirrored visor",
+   "porcelain half-mask",
+   "hood and goggles",
+   "veil",
+   "cracked theater mask"
+  ]
+ }
+}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Infinite Marvels</title>
+<meta name="claude:search" content="A living low poly 3D city district to watch and explore. Thirty residents work, borrow, quarrel and sometimes rob a shop, all simulated. Drag to move, pinch to zoom, tap a person, building or caption to see why something happened. A god-view city simulator, like a tiny SimCity crossed with Dwarf Fortress.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#141b33;color:#f3efe4;font:17px/1.5 system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;outline:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:24px;background:#141b33}
+#load b{font-size:34px;line-height:1.1}
+#load progress{width:min(300px,70vw);height:12px;margin:auto;accent-color:#f0bf3f}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="load"><b>Infinite Marvels</b><span id="say" role="status">Waking up the district. The first visit loads about 32 MB.</span><progress id="bar" max="1" value="0" aria-label="Loading"></progress></div>
+<script src="$GODOT_URL"></script>
+<script>
+{
+  const say = document.getElementById('say'), bar = document.getElementById('bar'), load = document.getElementById('load');
+  const fail = e => { say.textContent = 'This browser could not start the city: ' + (e && e.message || e); bar.remove(); };
+  const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+  if (missing.length) fail(missing.join(', '));
+  else {
+    // The game's own data travels as text in city.txt, because the page host does not serve .pck files to everyone.
+    const config = $GODOT_CONFIG;
+    config.onProgress = (now, all) => {
+      if (all > 0) bar.value = now / all; else bar.removeAttribute('value');
+      if (all > 0 && now >= all) say.textContent = 'Building the streets...';
+    };
+    const engine = new Engine(config);
+    Promise.all([
+      engine.init('index'),
+      fetch('city.txt').then(r => { if (!r.ok) throw new Error('city.txt did not load'); return r.text(); })
+    ]).then(([, text]) => engine.preloadFile(Uint8Array.from(atob(text.trim()), c => c.charCodeAt(0)).buffer, 'index.pck'))
+      .then(() => engine.start({ args: ['--main-pack', 'index.pck'] }))
+      .then(() => load.remove(), fail);
+  }
+}
+</script>
+</body>
+</html>

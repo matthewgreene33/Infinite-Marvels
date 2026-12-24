@@ -1,0 +1,72 @@
+class_name SimLink
+extends CityLink
+## Connects powers to city-sim/sim/world.gd, stage 2.
+
+
+func now() -> int:
+	return world.tick
+
+
+func log_event(kind: String, who: Array, place: int, causes: Array, facts: Dictionary, visible: float, loud: float) -> int:
+	var id: int = world.event(kind, who, place, causes, facts)
+	var user: Object = world.people[who[0]]
+	var seen: Array = world.who_sees(user.pos) if visible >= 0.5 else []
+	for other: Object in world.people:
+		# A glowing power can be seen at night from as far as anything else by day.
+		var glow_seen: bool = visible > 0.9 and not world.asleep(other) and (other.pos - user.pos).length_squared() <= 400 \
+				and world.map.between(other.pos, user.pos).x == 0
+		if glow_seen and other.id not in seen:
+			seen.append(other.id)
+	for other: int in world.who_hears(user.pos, int(loud * 25.0)):
+		if other not in seen:
+			seen.append(other)
+	seen.erase(user.id)
+	world.events[id].seen = seen
+	world.wake = 0
+	return id
+
+
+func place_at(tile: Vector2i) -> int:
+	return world.map.place_of(tile)
+
+
+func can_see(from: Vector2i, to: Vector2i) -> bool:
+	return world.map.between(from, to).x == 0
+
+
+func arrival_tile(place: int) -> Vector2i:
+	return world.places[place].safe
+
+
+func settle(person: Object) -> void:
+	world.settle(person)
+
+
+func coat_of(person: Object) -> String:
+	return world.coat_of(person)
+
+
+func put_at(person: Object, place: int) -> void:
+	person.pos = arrival_tile(place)
+	person.path = []
+	person.next = world.tick + 1
+	person.trail.append([world.tick, place])
+
+
+func struck(person: Object, by: Object, event_id: int) -> void:
+	person.hurt_ev = event_id
+	if not by.hidden and can_see(person.pos, by.pos):
+		person.rel[by.id] = person.rel.get(by.id, 0.0) - 45.0
+		person.grudges.append({"who": by.id, "place": -1, "ev": event_id, "heat": 0.3 + 0.6 * person.temper, "done": false})
+	for plan: Dictionary in world.plans:
+		if plan.step == "act" and person.id in plan.crew and person.injury >= 60.0 and person.id not in plan.down:
+			plan.down.append(person.id)
+			if person.id == plan.leader:
+				plan.end_ev = event_id
+				world.crime._run(plan)
+
+
+func lost_item(_from: int, item: int) -> void:
+	for plan: Dictionary in world.plans:
+		if plan.step not in ["done", "dropped"] and plan.get("tool", -1) == item:
+			plan.tool = -1

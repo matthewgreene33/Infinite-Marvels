@@ -1,0 +1,331 @@
+extends Node3D
+## The living district. Watch it, fly around it, tap anyone or anything to ask why.
+## On its own it plays director: calm days pass quickly from above, and it drops to the street for a robbery.
+
+const SPEEDS := [["Pause", 0.0], ["Live", 0.2], ["x10", 2.0], ["x300", 60.0], ["Days", 900.0], ["Years", 1000000.0]]
+
+var live := Live.new()
+var city := CityView.new()
+var cam := GodCamera.new()
+var panel := InfoPanel.new()
+var clock := Label.new()
+var caption := Label.new()
+var bar := HFlowContainer.new()
+var watch := Button.new()
+var buttons: Array = []
+var auto := true
+var chosen := 2
+var story_time := 0          # events already shown
+var opened: Array = []       # places the viewer opened
+var follow := -1
+var scene_until := 0         # keep the camera on a crime until this tick
+var scene_place := -1
+var scene_turn := 0.0
+var caption_left := 0.0
+var waiting: Array = []      # event ids still to be captioned
+
+
+func _ready() -> void:
+	add_child(city)
+	add_child(cam)
+	cam.current = true
+	cam.tapped.connect(_on_tap)
+	cam.touched.connect(func(): if auto: _set_auto(false))
+	panel.live = live
+	panel.closed.connect(_close_panel)
+	panel.go_to.connect(_go_to)
+	_suit_screen()
+	get_window().size_changed.connect(_suit_screen)
+	_build_ui()
+	open(int(_arg("--seed", "12")))
+
+
+## Bigger buttons and lighter drawing on a phone, in an app or a browser.
+func _suit_screen() -> void:
+	var win := get_window()
+	var dots := Vector2(win.size) / maxf(DisplayServer.screen_get_scale(), 1.0)
+	var small := minf(dots.x, dots.y) < 600.0
+	win.content_scale_size = Vector2i(dots * 1.45) if small else Vector2i(1280, 720)
+	cam.keep_aspect = Camera3D.KEEP_WIDTH if dots.y > dots.x else Camera3D.KEEP_HEIGHT
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		win.scaling_3d_scale = 0.75 if small else 1.0
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
+		city.lighter()
+
+
+func _arg(key: String, otherwise: String) -> String:
+	var a := OS.get_cmdline_user_args()
+	var i := a.find(key)
+	return a[i + 1] if i >= 0 and i + 1 < a.size() else otherwise
+
+
+func open(s: int) -> void:
+	live.start(s)
+	live.run_to(live.w.HOUR * 7)
+	city.show_map(live.w.to_im_map())
+	cam.frame_map(city.map)
+	cam.look(cam.focus, 190, 0.6, 0.66)
+	story_time = live.w.events.size()
+	opened = []
+	follow = -1
+	scene_place = -1
+	waiting.clear()
+	panel.hide()
+	_set_auto(true)
+	city.apply_snapshot(live.snapshot(), false)
+
+
+# --- time ---
+
+func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
+
+
+func tick_view(dt: float) -> void:
+	if auto: _direct(dt)
+	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
+	var steps := live.advance(dt)
+	if steps > 0:
+		var s := live.snapshot()
+		if live.speed > 3000.0: s.minute_of_day = 12 * 60   # no strobe light when years fly by
+		city.apply_snapshot(s, live.speed <= 12.0)
+		_tell()
+	if follow >= 0:
+		cam.focus = cam.focus.lerp(city.person_pos(follow), 1.0 - exp(-4.0 * dt))
+		_open_places()
+	cam.h_offset = lerpf(cam.h_offset, cam.reach * 0.13 if panel.visible and get_viewport().get_visible_rect().size.x > 900 else 0.0, 1.0 - exp(-4.0 * dt))
+	city.follow_camera(cam)
+	clock.text = "Day %d   %s" % [live.w.day() + 1, live.story.clock(live.w.tick)]
+	caption_left -= dt
+	_show_caption()
+	caption.get_parent().modulate.a = clampf(caption_left, 0.0, 1.0)
+
+
+## New events wait their turn as captions. When time runs fast, only the weightiest one is shown.
+func _tell() -> void:
+	var fresh := []
+	for i in range(story_time, live.w.events.size()):
+		var e: Dictionary = live.w.events[i]
+		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
+		var tint := InfoPanel.tint_of(e.kind)
+		fresh.append([i, 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask] else (2 if tint == InfoPanel.TINT.hurt else 1)])
+	story_time = live.w.events.size()
+	if fresh.is_empty() or live.speed > 3000.0: return
+	if live.speed > 12.0:
+		fresh.sort_custom(func(a, b): return a[1] > b[1])
+		waiting = [fresh[0][0]] if fresh[0][1] > 1 or caption_left < 1.5 else waiting
+		if fresh[0][1] > 1: caption_left = minf(caption_left, 0.0)
+	else:
+		for f in fresh: waiting.append(f[0])
+		while waiting.size() > 5: waiting.pop_front()
+
+
+func _show_caption() -> void:
+	if waiting.is_empty() or caption_left > 3.0: return
+	var id: int = waiting.pop_front()
+	caption.text = live.story.line(live.w.events[id])
+	caption.set_meta("event", id)
+	(caption.get_parent().get_theme_stylebox("panel") as StyleBoxFlat).border_color = InfoPanel.tint_of(live.w.events[id].kind)
+	caption_left = 3.0 + clampf(caption.text.length() * 0.035, 1.6, 4.0)   # the last 3 seconds may be cut short
+
+
+# --- the director ---
+
+func _direct(dt: float) -> void:
+	var crime := live.crime_now()
+	if not crime.is_empty():
+		scene_place = crime.target
+		scene_until = live.w.tick + 40
+	var runner := -1
+	for p in live.w.people:
+		if p.act.get("k", "") == "flee" and not p.path.is_empty() and (runner < 0 or (not crime.is_empty() and p.id == crime.leader)): runner = p.id
+	var hero := live.hero_now()
+	if hero >= 0 and crime.is_empty():
+		_speed(2)
+		city.name_people({hero: InfoPanel.TINT.mask})
+		var near := city.place_at(city.person_pos(hero))
+		opened = [int(near.id)] if live.w.map.place_of(live.w.people[hero].pos) >= 0 and not near.is_empty() else []
+		if not near.is_empty(): scene_turn = PI if int(near.facing) == 0 else 0.0
+		_glide(city.person_pos(hero), 30, dt, 0.7, scene_turn)
+		scene_place = maxi(scene_place, 0)
+		scene_until = 0
+	elif scene_place >= 0 and live.w.tick >= scene_until and (not waiting.is_empty() or caption_left > 2.5):
+		_speed(1)   # let the viewer finish reading before time runs on
+	elif live.w.tick < scene_until and scene_place >= 0:
+		_speed(2)
+		var who := {}
+		var at: Dictionary = city.map.places[scene_place]
+		var look := Vector3(at.rect[0] + at.rect[2] / 2, 0, at.rect[1] + at.rect[3] / 2)
+		if not crime.is_empty():
+			for id in crime.crew: who[id] = InfoPanel.TINT.crime
+			if crime.step in ["wait", "gather"]: look = look.lerp(city.person_pos(crime.leader), 0.5)
+		if runner >= 0:
+			look = city.person_pos(runner)
+			who[runner] = InfoPanel.TINT.crime
+			scene_until = maxi(scene_until, live.w.tick + 30)
+		for p in live.w.people:
+			if p.act.get("k", "") in ["respond", "chase", "escort"]: who[p.id] = InfoPanel.TINT.police
+		city.name_people(who)
+		_glide(look, 40, dt, 0.92, PI if int(at.facing) == 0 else 0.0)
+		opened = [scene_place]
+	else:
+		if scene_place >= 0:
+			scene_place = -1
+			opened = []
+			city.name_people({})
+		_speed(3 if live.crime_near() else 4)
+		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), 175, dt, 0.62, NAN)
+	_open_places()
+
+
+func _glide(at: Vector3, far: float, dt: float, tilt: float, turn: float) -> void:
+	var k := 1.0 - exp(-1.6 * dt)
+	cam.focus = cam.focus.lerp(at, k)
+	cam.zoom_to(lerpf(cam.reach, far, k))
+	cam.tilt = lerpf(cam.tilt, tilt, k)
+	if is_nan(turn): cam.turn += dt * 0.035
+	else: cam.turn = lerp_angle(cam.turn, turn + 0.35, k)
+
+
+func _open_places() -> void:
+	var want := opened.duplicate()
+	if follow >= 0:
+		var at := live.w.map.place_of(live.w.people[follow].pos)
+		if at >= 0 and not at in want: want.append(at)
+	city.open_places(want)
+
+
+# --- what the viewer can do ---
+
+func _on_tap(at: Vector3) -> void:
+	var who := city.person_at(at, clampf(cam.reach * 0.03, 1.5, 5.0))
+	if who >= 0:
+		panel.show_person(who)
+		return
+	var p := city.place_at(at)
+	if not p.is_empty(): panel.show_place(int(p.id))
+
+
+func _go_to(place: int, person: int) -> void:
+	_set_auto(false)
+	follow = person
+	opened = [place] if place >= 0 else []
+	city.name_people({person: InfoPanel.TINT.money} if person >= 0 else {})
+	if place >= 0:
+		var r: Array = city.map.places[place].rect
+		cam.fly(Vector3(r[0] + r[2] / 2, 0, r[1] + r[3] / 2), 48)
+	elif person >= 0: cam.fly(city.person_pos(person), 34)
+	_open_places()
+
+
+func _close_panel() -> void:
+	panel.hide()
+	follow = -1
+	opened = []
+	city.name_people({})
+	_open_places()
+
+
+func _next_crime() -> void:
+	_close_panel()
+	caption.text = "Looking ahead for the next robbery..."
+	caption_left = 3.0
+	caption.get_parent().modulate.a = 1.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var at := live.next_crime()
+	if at < 0:
+		caption.text = "No robbery in the next 25 days."
+		caption_left = 4.0
+		return
+	live.run_to(maxi(live.w.tick, at - 24))
+	story_time = live.w.events.size()
+	caption_left = 0.0
+	waiting.clear()
+	city.apply_snapshot(live.snapshot(), false)
+	_set_auto(true)
+
+
+func _set_auto(on: bool) -> void:
+	auto = on
+	if on: follow = -1
+	InfoPanel.style_button(watch, on)
+	if not on and chosen > 2: _speed(2)
+
+
+func _speed(i: int) -> void:
+	if chosen == i and live.speed == SPEEDS[i][1]: return
+	chosen = i
+	live.speed = SPEEDS[i][1]
+	for k in buttons.size(): InfoPanel.style_button(buttons[k], k == i)
+
+
+# --- layout, for wide and tall screens ---
+
+func _build_ui() -> void:
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(root)
+	clock.position = Vector2(26, 16)
+	clock.add_theme_font_size_override("font_size", 34)
+	clock.add_theme_constant_override("outline_size", 10)
+	clock.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13, 0.75))
+	root.add_child(clock)
+	var low := VBoxContainer.new()
+	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 20)
+	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	low.add_theme_constant_override("separation", 12)
+	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(low)
+	var box := PanelContainer.new()
+	var look := InfoPanel.flat(InfoPanel.BACK, 12, 14)
+	look.border_width_left = 8
+	look.content_margin_left = 22
+	box.add_theme_stylebox_override("panel", look)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.modulate.a = 0.0
+	box.gui_input.connect(func(e):
+		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed and caption_left > 0 and caption.has_meta("event"): panel.show_event(caption.get_meta("event")))
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.add_theme_font_size_override("font_size", 25)
+	caption.add_theme_color_override("font_color", InfoPanel.INK)
+	box.add_child(caption)
+	low.add_child(box)
+	bar.add_theme_constant_override("h_separation", 8)
+	bar.add_theme_constant_override("v_separation", 8)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	low.add_child(bar)
+	for i in SPEEDS.size():
+		var b := _button(SPEEDS[i][0], func():
+			_set_auto(false)
+			_speed(i))
+		buttons.append(b)
+	watch = _button("Director", func(): _set_auto(not auto))
+	_button("Next crime", _next_crime, Color("#a8323a"))
+	_button("Stories", func():
+		_set_auto(false)
+		panel.show_stories())
+	_button("New city", func(): open(live.w.seed_used + 1))
+	root.add_child(panel)
+	panel.hide()
+	var fit := func() -> void:
+		var size := root.size
+		var tall := size.y > size.x
+		panel.position = Vector2(16, size.y * 0.42) if tall else Vector2(size.x - 456, 16)
+		panel.size = Vector2(size.x - 32, size.y * 0.58 - 235) if tall else Vector2(440, size.y - 116)
+		caption.custom_minimum_size.x = size.x - 90 if tall else minf(720, size.x - 520)
+	root.resized.connect(fit)
+	fit.call()
+
+
+func _button(text: String, on_tap: Callable, col := Color("#2c3550")) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(74, 54)
+	b.focus_mode = Control.FOCUS_NONE
+	InfoPanel.style_button(b, false, col)
+	b.pressed.connect(on_tap)
+	bar.add_child(b)
+	return b

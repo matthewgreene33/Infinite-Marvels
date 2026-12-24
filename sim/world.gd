@@ -1,0 +1,454 @@
+extends RefCounted
+## Owns everything that is true. Time moves only in step(), one fixed tick at a time.
+
+const BlockMap := preload("res://sim/block_map.gd")
+const Person := preload("res://sim/person.gd")
+const Place := preload("res://sim/place.gd")
+const Life := preload("res://sim/life.gd")
+const Crime := preload("res://sim/crime.gd")
+const Police := preload("res://sim/police.gd")
+const Talk := preload("res://sim/talk.gd")
+const Mask := preload("res://sim/mask.gd")
+const Setup := preload("res://sim/setup.gd")
+
+const TICK_SECONDS := 5
+const MIN := 12
+const HOUR := 720
+const DAY := 17280
+const NEVER := 1 << 60
+const TILE_METRES := 2
+
+var seed_used := 0
+var rng := RandomNumberGenerator.new()
+var tick := 0
+var map := BlockMap.new()
+var people: Array = []
+var places: Array = []
+var items: Array = []
+var events: Array = []
+var debts: Array = []
+var plans: Array = []
+var cases: Array = []
+var personas: Array = []     # masks: {id, wearer, name, coat, active, deeds, ...}
+var slots: Array = []        # {place, role, shift, off, wage}
+var outside := 0             # money held by the rest of the world; goes negative
+var faults: Array = []       # what the checker reads: {t, kind, who, note}
+
+var wake := 0                # nothing happens before this tick; a pure speed-up, never saved
+var life: Life
+var crime: Crime
+var police: Police
+var talk: Talk
+var mask: Mask
+var powers: CityPowers
+var habits: PowerHabits
+
+
+func _init() -> void:
+	life = Life.new(self)
+	crime = Crime.new(self)
+	police = Police.new(self)
+	talk = Talk.new(self)
+	mask = Mask.new(self)
+	powers = CityPowers.new(SimLink.new(self))
+	habits = PowerHabits.new(powers)
+
+
+## Modules point back at the world, so break the loop when finished with it.
+func close() -> void:
+	life.w = null
+	crime.w = null
+	police.w = null
+	talk.w = null
+	mask.w = null
+	powers.link.world = null
+	habits.w = null
+
+
+func start(s: int) -> bool:
+	seed_used = s
+	rng.seed = s
+	return Setup.new().fill(self)
+
+
+func step() -> void:
+	tick += 1
+	if tick % DAY == 0:
+		life.midnight()
+	elif tick < wake:
+		return                   # nobody is due and no crime is in motion
+	for p in people:
+		if p.next <= tick:
+			_update(p)
+	crime.step()
+	police.step()
+	mask.step()
+	habits.step()
+	wake = tick + 1
+	if not crime.live and not police.chasing and not mask.busy:
+		wake = maxi(tick + 1, mini(crime.due, habits.due))
+		for p in people:
+			if p.next < wake:
+				wake = p.next
+
+
+func run_days(n: int) -> void:
+	for i in n * DAY:
+		step()
+
+
+func _update(p: Person) -> void:
+	if not p.path.is_empty():
+		move(p, p.act.get("speed", 3))
+		if p.path.is_empty() and not p.act.is_empty():
+			p.next = tick + maxi(1, p.act.get("dur", 1))
+		elif tick > p.act.get("deadline", NEVER):
+			fault("timeout", p.id, p.act.k)
+			stop(p)
+		return
+	if p.act.is_empty():
+		decide(p)
+		return
+	settle(p)
+	var a: Dictionary = p.act
+	p.act = {}
+	p.next = tick + 1
+	p.last_done = tick
+	if not (police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+		life.finish(p, a)
+	if p.act.is_empty() and p.next == tick + 1:
+		decide(p)
+
+
+func decide(p: Person) -> void:
+	settle(p)
+	if p.status != "free":
+		p.act = {"k": "wait"}
+		p.next = tick + HOUR
+	elif not (police.decide(p) or crime.decide(p) or mask.decide(p)):
+		life.decide(p)
+
+
+## Start an action: walk to a tile, then spend `dur` ticks there.
+func go(p: Person, kind: String, to: Vector2i, dur: int, extra := {}, speed := 3) -> void:
+	p.act = {"k": kind, "dur": dur, "speed": speed}
+	p.act.merge(extra, true)
+	p.path = map.path(p.pos, to)
+	if p.path.is_empty():
+		if p.pos != to:
+			fault("no path", p.id, kind)
+		p.next = tick + maxi(1, dur)
+	else:
+		p.act.deadline = tick + p.path.size() / speed + 2 * MIN
+		p.next = tick + 1
+
+
+func stop(p: Person) -> void:
+	settle(p)
+	p.act = {}
+	p.path = []
+	p.next = tick + 1
+
+
+func move(p: Person, tiles: int) -> void:
+	for i in mini(tiles, p.path.size()):
+		var was := map.place_of(p.pos)
+		p.pos = p.path.pop_front()
+		var now_in := map.place_of(p.pos)
+		if now_in != was:
+			p.trail.append([tick, now_in])
+			if p.trail.size() > 120:
+				p.trail = p.trail.slice(40)
+
+
+## Bring hunger, energy and healing up to the present.
+func settle(p: Person) -> void:
+	var h := float(tick - p.settled) / HOUR
+	if h <= 0.0:
+		return
+	p.settled = tick
+	if p.act.get("k", "") == "sleep" or p.status != "free":
+		p.energy = minf(100.0, p.energy + 12.0 * h)
+		p.hunger = minf(100.0, p.hunger + 2.5 * h)
+		if p.status != "free":
+			p.hunger = minf(p.hunger, 60.0)   # cells are fed
+	else:
+		p.energy = maxf(0.0, p.energy - 4.8 * h)
+		p.hunger = minf(100.0, p.hunger + 6.0 * h)
+	p.fun = maxf(0.0, p.fun - 2.0 * h)
+	p.injury = maxf(0.0, p.injury - 0.3 * h)
+	if p.injury <= 0.0:
+		p.hurt_ev = -1
+	if p.energy > 0.0:
+		p.low_since = -1
+	elif p.low_since < 0:
+		p.low_since = tick
+
+
+# ---- time
+
+func day() -> int:
+	return tick / DAY
+
+
+func hour() -> float:
+	return float(tick % DAY) / HOUR
+
+
+func night() -> bool:
+	return hour() < 6.5 or hour() >= 20.0
+
+
+# ---- money: one path in and out
+
+func balance(acct: Array) -> int:
+	match acct[0]:
+		"p": return people[acct[1]].cash
+		"l": return places[acct[1]].cash
+		"i": return items[acct[1]].cash
+	return NEVER
+
+
+func _add(acct: Array, n: int) -> void:
+	match acct[0]:
+		"p": people[acct[1]].cash += n
+		"l": places[acct[1]].cash += n
+		"i": items[acct[1]].cash += n
+		_: outside += n
+
+
+## Moves at most what the payer has. Returns what really moved.
+func pay(from: Array, to: Array, amount: int) -> int:
+	var n := clampi(amount, 0, maxi(0, balance(from)))
+	_add(from, -n)
+	_add(to, n)
+	if from[0] == "p" and people[from[1]].dirty > people[from[1]].cash:
+		people[from[1]].dirty = people[from[1]].cash
+	return n
+
+
+func money_in_world() -> int:
+	var t := outside
+	for p in people: t += p.cash
+	for l in places: t += l.cash
+	for i in items: t += i.cash
+	return t
+
+
+# ---- things
+
+func new_item(kind: String, owner: Array, holder: int, place: int) -> Dictionary:
+	var it := {"id": items.size(), "kind": kind, "holder": holder, "place": place, "owner": owner, "cash": 0, "history": []}
+	items.append(it)
+	return it
+
+
+func give(it: Dictionary, holder: int, place: int, ev := -1) -> void:
+	it.holder = holder
+	it.place = place
+	if ev >= 0:
+		it.history.append(ev)
+
+
+func held(p: int, kinds: Array) -> Dictionary:
+	for it in items:
+		if it.holder == p and it.kind in kinds:
+			return it
+	return {}
+
+
+func lying(place: int, kinds: Array) -> Dictionary:
+	for it in items:
+		if it.place == place and it.kind in kinds:
+			return it
+	return {}
+
+
+# ---- events
+
+func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
+	var c := []
+	for x in causes:
+		if x >= 0 and x not in c:
+			c.append(x)
+	if kind == "power":
+		d.masked = people[who[0]].hidden
+	events.append({"id": events.size(), "t": tick, "kind": kind, "who": who, "place": place, "causes": c, "seen": [], "d": d})
+	return events.size() - 1
+
+
+func fault(kind: String, who: int, note: String) -> void:
+	faults.append({"t": tick, "kind": kind, "who": who, "note": note})
+
+
+# ---- senses
+
+## What someone is wearing now. A mask comes with its own coat.
+func coat_of(p: Person) -> String:
+	return personas[p.persona].coat if p.hidden and p.persona >= 0 and p.plan < 0 else p.coat
+
+
+func asleep(p: Person) -> bool:
+	return p.act.get("k", "") == "sleep" and p.path.is_empty()
+
+
+func can_see(p: Person, at: Vector2i) -> bool:
+	if asleep(p):
+		return false
+	var far := 20
+	if night() and map.place_of(at) < 0:
+		far = 9
+	if (p.pos - at).length_squared() > far * far:
+		return false
+	return map.between(p.pos, at).x == 0
+
+
+func who_sees(at: Vector2i) -> Array:
+	var out := []
+	for p in people:
+		if can_see(p, at):
+			out.append(p.id)
+	return out
+
+
+## Loudness is the range in tiles on open ground. Walls eat 7 tiles each, glass 3.
+func who_hears(at: Vector2i, loud: int) -> Array:
+	var out := []
+	for p in people:
+		var reach := loud / 2 if asleep(p) else loud
+		var far := Vector2(p.pos - at).length()
+		if far <= reach:
+			var b := map.between(p.pos, at)
+			if far + b.x * 7 + b.y * 3 <= reach:
+				out.append(p.id)
+	return out
+
+
+## Is q close enough to p to talk? Same building, plain sight nearby, or answering their own door.
+func reached(p: Person, q: Person) -> bool:
+	var a := map.place_of(p.pos)
+	var b := map.place_of(q.pos)
+	if a >= 0 and a == b:
+		return true
+	if b == q.home and b >= 0 and p.pos == places[b].front:
+		return true
+	return (p.pos - q.pos).length_squared() <= 36 and map.between(p.pos, q.pos).x == 0
+
+
+## Where p would look for q: at work during their shift, otherwise at home.
+func look_for(p: Person, q: Person) -> Vector2i:
+	if q.job >= 0 and life.shift_at(q, tick + 5 * MIN) and is_open(q.job):
+		return places[q.job].counter
+	return places[q.home].safe if p.home == q.home else places[q.home].front
+
+
+func staff_in(place: int) -> Array:
+	var out := []
+	for p in people:
+		if p.job == place and p.status == "free" and map.place_of(p.pos) == place and p.act.get("k", "") == "work":
+			out.append(p.id)
+	return out
+
+
+func inside(place: int) -> Array:
+	var out := []
+	for p in people:
+		if map.place_of(p.pos) == place:
+			out.append(p.id)
+	return out
+
+
+func is_open(place: int) -> bool:
+	var l: Place = places[place]
+	var h := hour()
+	if not ((h >= l.open and h < l.close) or h + 24.0 < l.close):
+		return false
+	for p in people:      # nobody rostered today means the door stays shut
+		if p.job == place and p.status == "free" and life.shift_at(p, tick):
+			return true
+	return false
+
+
+func first_of(kind: String) -> int:
+	for l in places:
+		if l.kind == kind:
+			return l.id
+	return -1
+
+
+## Where someone was at a past tick, from their own trail. -2 means it is no longer known.
+func was_at(p: Person, t: int) -> int:
+	var at := -2
+	for e in p.trail:
+		if e[0] > t:
+			break
+		at = e[1]
+	return at
+
+
+# ---- saving the world as it is
+
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "slots", "outside", "faults"]
+
+
+static func _fields(o: Object) -> Dictionary:
+	var d := {}
+	for q in o.get_property_list():
+		if q.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var v = o.get(q.name)
+			d[q.name] = v.duplicate(true) if v is Array or v is Dictionary else v
+	return d
+
+
+func save_state() -> PackedByteArray:
+	var s := {"rng_seed": rng.seed, "rng_state": rng.state, "people": [], "places": [],
+		"map": {"tiles": map.tiles, "place_at": map.place_at, "room_at": map.room_at, "lots": map.lots, "attempts": map.attempts}}
+	for k in PLAIN:
+		s[k] = get(k)
+	for p in people:
+		s.people.append(_fields(p))
+	for l in places:
+		s.places.append(_fields(l))
+	s.powers = powers.state.duplicate(true)
+	return var_to_bytes(s)
+
+
+func load_state(b: PackedByteArray) -> void:
+	var s: Dictionary = bytes_to_var(b)
+	rng.seed = s.rng_seed
+	rng.state = s.rng_state
+	for k in PLAIN:
+		set(k, s[k])
+	powers.state = s.powers
+	for k in s.map:
+		map.set(k, s.map[k])
+	map.astar = null
+	people = []
+	places = []
+	for d in s.people:
+		var p := Person.new()
+		for k in d: p.set(k, d[k])
+		people.append(p)
+	for d in s.places:
+		var l := Place.new()
+		for k in d: l.set(k, d[k])
+		places.append(l)
+
+
+# ---- hand-off to the 3D view
+
+func to_im_map() -> Dictionary:
+	return map.to_im_map(places, seed_used)
+
+
+func snapshot() -> Dictionary:
+	var ps := []
+	for p in people:
+		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
+			"room": map.room_of(p.pos), "act": p.act.get("k", ""), "status": p.status, "hidden": p.hidden,
+			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
+	var al := []
+	for q in plans:
+		if q.step == "act" and q.crime_ev >= 0:
+			al.append({"place": q.target, "kind": q.mode})
+	return {"tick": tick, "minute_of_day": (tick % DAY) / MIN, "people": ps, "damage": {}, "alerts": al}

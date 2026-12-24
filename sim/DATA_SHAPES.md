@@ -1,0 +1,81 @@
+# Simulation data shapes (stage 1)
+
+Owned by the thread "Build the first living city block". Version 1, 24 December 2026.
+Godot 4.8 stable, plain GDScript, no nodes. If code and this file disagree, the code in this folder wins.
+
+## Ground rules
+
+- All ids are ints and index into the world's arrays: `world.people[id]`, `world.places[id]`, and so on. `-1` means none.
+- Entities point at each other by id, never by object. That is what lets the world be saved as it is.
+- One tick is **5 seconds**. A day is 17,280 ticks. Day 0 starts at tick 0, midnight. All time is stored in ticks unless named `day`.
+- One tile is **2 metres**. Tile (x, y) covers metres x*2..x*2+2 east and y*2..y*2+2 south.
+- One seeded random generator, `world.rng`. Nobody else may call `randf()`.
+- Money is a whole number of dollars. It only moves through `world.pay(from, to, amount)`.
+
+## Person (`sim/person.gd`)
+
+| Field | Meaning |
+|---|---|
+| `id, name, pro, age` | `pro` picks pronouns: 0 she, 1 he, 2 they |
+| `honesty, nerve, greed, temper, loyalty, sharp` | traits, floats 0 to 1 |
+| `height, build, coat` | strings; what a witness can describe |
+| `cash` | money in pocket |
+| `home, job, role, shift, days_off, wage` | place ids; `shift` is start and end hour |
+| `hunger, energy, fun` | 0 to 100. High hunger is bad, low energy is bad |
+| `injury` | 0 (well) to 90 (down) |
+| `rel` | `{person_id: warmth}`, -100 to 100 |
+| `grudges` | `[{who, ev, heat, done}]` |
+| `beliefs` | see below |
+| `status` | `free`, `held` or `jailed` |
+| `pos, path, act` | tile, remaining tiles, current action |
+| `plan` | plan id or -1 |
+| `hidden` | face covered |
+
+There is no separate memory list: `beliefs` is what a person remembers.
+
+## Place (`sim/place.gd`)
+
+`id, kind, name, address, owner, cash, open, close, alarm, door, front, counter, safe`
+
+Kinds: `home bank bar police grocery diner clinic pawnshop hardware`. There is no damage state yet, only `forced` (lock broken). Damage 0 intact, 1 damaged, 2 rubble, 3 rebuilding is agreed for later.
+Rooms: `place_id * 2` is the front room, `place_id * 2 + 1` the back room (businesses only). -1 is outdoors.
+
+## Item (Dictionary)
+
+`{id, kind, holder, place, owner, cash, history}`. Exactly one of `holder` (person) and `place` is not -1. `owner` is the legal owner, `["p", person]`, `["l", place]` or `["o", 0]` for outside the block. `history` is a list of event ids. No material field yet.
+
+## Event (Dictionary)
+
+`{id, t, kind, who, place, causes, seen, d}`. `who` is person ids, main actor first. `causes` is ids of earlier events. `seen` is the ids of people who really saw or heard it. `d` holds facts for the text. Text is made from the event afterwards and never the other way round.
+
+## Belief (Dictionary, inside the person holding it)
+
+`{ev, crime, who, looks, sure, source, near}`. `ev` is the event it is about, `who` the person they think did it (-1 unknown), `looks` the description they noticed (may be wrong), `sure` 0 to 1, `source` is `saw`, `heard` or `told`.
+
+## Plan (Dictionary)
+
+`{id, kind, leader, crew, motive, target, mode, step, deadline, tries, ...}`. Every plan has a deadline and a fallback.
+
+## Sight and hearing
+
+Computed by tracing tiles: walls and closed doors block sight, windows do not. Each wall a sound crosses costs range.
+
+## For the 3D view
+
+The simulation moves people on tiles, not on a node graph, and will hand over:
+
+- `world.map.to_im_map()`: this block in the `im-map` version 1 shape, plus `tiles` (`w, h, metres, data`) for exact walls and windows.
+- `world.snapshot()`: `{tick, minute_of_day, people:[{id, pos:[x, z], room, act, status, hidden, look}], damage:{}, alerts:[{place, kind}]}`. Positions are metres. `pos` replaces `node/next_node/t`; interpolate between two snapshots.
+
+Stage 1 keeps its own generator. To replace it with another map later, that map must answer: path between two points, how many walls and windows stand between two points, room and place of a point, and each place's front, counter and safe.
+
+# Changes in stage 2 (24 December 2026)
+
+- **Persona** (`world.personas`, Dictionary): `{id, wearer, name, coat, active, since, deeds, wrongs, visited, ev}`. The mask is separate from the person. `person.persona` is an index or -1. Someone is out in costume when `person.persona >= 0 and person.hidden`.
+- **Beliefs** gained `by` (who told them), `rec_ev` (the event that gave them the belief) and `mask` (persona id, when the belief is about who is under a mask; `crime` is then -1). `source` is `saw` or `told`.
+- **Person** gained `dirty` (how much of their cash is stolen). **Case** gained `arrested`, `count` (how many robbers were reported) and `end` (`solved` or `cold`; solved can be wrong).
+- **Snapshot** people gained `persona` (-1 unless masked as one). `look.coat` is what they are wearing now.
+- New action names in `act`: `prowl`, `swoop`, `call_on`, `deliver`, `unmask`, `own_up`.
+- **Why**: `Story.new(w).why(event_id)` gives the straight line of event ids back to a first cause, newest first. `roots(event_id)` gives every first cause.
+- New modules: `sim/talk.gd` (rumors) and `sim/mask.gd` (the vigilante). The world has `wake`, a speed shortcut that skips idle ticks. If you change a person from outside `step()`, set `world.wake = 0`.
+- Nothing listed above version 1 was renamed or dropped.

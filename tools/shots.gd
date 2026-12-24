@@ -1,0 +1,93 @@
+extends SceneTree
+## Takes pictures of the real running project.
+## godot --path . -s tools/shots.gd -- <folder> <seed> <shot> [shot ...]
+## Shots: skyline dusk night crime inside why person stories rubble damaged rebuilding street
+
+var main: Node3D
+
+func _init() -> void: _go.call_deferred()
+
+func _go() -> void:
+	var args := OS.get_cmdline_user_args()
+	main = load("res://view/main.tscn").instantiate()
+	main.set_process(false)
+	root.add_child(main)
+	main.open(int(args[1]))
+	main.cam.set_process(false)
+	for s in args.slice(2):
+		await call(s)
+		await _snap(args[0], s)
+	quit()
+
+func _snap(folder: String, shot: String) -> void:
+	main.city.follow_camera(main.cam)
+	main.cam.settle()
+	for i in 3: await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [folder, shot])
+	print("%s: %d triangles, %d draws, day %d" % [shot, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), main.live.w.day() + 1])
+
+func _until(hour: float) -> void:
+	main._set_auto(false)
+	main._close_panel()
+	var w = main.live.w
+	main.live.run_to(w.tick + int(fposmod(hour * w.HOUR - w.tick % w.DAY, w.DAY)))
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main.tick_view(0.0)
+	main.cam.look(Vector3(main.city.map.size[0] / 2, 0, main.city.map.size[1] * 0.5), 165, 0.5, 0.6)
+
+func _play(seconds: float) -> void:
+	for i in int(seconds * 20): main.tick_view(0.05)
+
+func skyline() -> void: _until(14.0)
+func dusk() -> void: _until(17.4)
+func night() -> void: _until(21.5)
+func street() -> void:
+	_until(16.0)
+	main.cam.look(Vector3(66, 0, 50), 42, 0.5, 0.42)
+
+func crime() -> void:
+	await main._next_crime()
+	for i in 2000:
+		main.tick_view(0.05)
+		var c: Dictionary = main.live.crime_now()
+		if not c.is_empty() and c.step == "act" and c.crime_ev >= 0: break
+	_play(3.0)
+
+func why() -> void:
+	var w = main.live.w
+	for e in range(w.events.size() - 1, -1, -1):
+		if w.events[e].kind in ["holdup", "broke_in"]:
+			main.panel.show_event(e)
+			break
+	for i in 60: main.cam.move(0.05)
+	_play(0.5)
+
+func person() -> void:
+	var w = main.live.w
+	main.panel.show_person(w.plans[-1].leader)
+	for i in 60:
+		main.tick_view(0.05)
+		main.cam.move(0.05)
+
+func stories() -> void:
+	main.live.run_to(main.live.w.tick + main.live.w.DAY * 12)
+	main.panel.show_stories()
+
+func _state(i: int) -> void:
+	_until(13.0)
+	for p in main.city.map.places:
+		if p.style == "flats":
+			main.city.set_damage(int(p.id), i)
+			main.city.animate(3.0)
+			main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 5, p.rect[1] + p.rect[3] / 2), 58, 0.6 + (PI if int(p.facing) == 0 else 0.0), 0.5)
+			break
+func damaged() -> void: _state(1)
+func rubble() -> void: _state(2)
+func rebuilding() -> void: _state(3)
+
+func inside() -> void:
+	_until(12.5)
+	main.city.open_places(main.city.map.places.map(func(p): return int(p.id)))
+	main.tick_view(0.0)
+	main.cam.look(Vector3(66, 0, 34), 75, 0.35, 0.95)

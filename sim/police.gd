@@ -1,0 +1,592 @@
+extends RefCounted
+## Police act only on what reaches them: an alarm, a call, a tip, or their own eyes.
+## The case file holds what they were told, which can be wrong.
+
+const MIN := 12
+const HOUR := 720
+const DAY := 17280
+
+var w
+var station := -1
+var chasing := true          # recomputed on the first step after a load
+
+
+func _init(world) -> void:
+	w = world
+
+
+func desk() -> int:
+	if station < 0:
+		station = w.first_of("police")
+	return station
+
+
+func on_duty() -> Array:
+	var out := []
+	for p in w.people:
+		if p.role in ["officer", "detective"] and p.status == "free" and p.injury < 60.0 and w.life.shift_at(p, w.tick):
+			out.append(p)
+	return out
+
+
+func case_for(plan: Dictionary, ev: int) -> Dictionary:
+	for c in w.cases:
+		if c.crime == plan.id:
+			return c
+	var c := {"id": w.cases.size(), "crime": plan.id, "place": plan.target, "open": true, "since": w.day(), "clues": [], "tasks": [], "busy": -1,
+		"busy_until": 0, "done": [], "sent": false, "ev": ev, "tool_asked": false, "last_ev": ev, "arrested": [], "count": 1, "waiting": -1, "end": ""}
+	w.cases.append(c)
+	return c
+
+
+# ---- how they hear about it
+
+func alarm(plan: Dictionary, ev: int) -> void:
+	dispatch(plan, ev)
+
+
+func report(p, plan: Dictionary, how: String) -> void:
+	if plan.crime_ev < 0:
+		return            # a noise, but nothing had happened yet
+	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
+	if how == "saw" or how == "victim":
+		_statement(p, case_for(plan, ev), ev)
+	dispatch(plan, ev)
+
+
+func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
+	var c := case_for(plan, ev)
+	if c.sent:
+		return
+	var best = null
+	for o in on_duty():
+		if o.act.get("k", "") in ["chase", "escort", "respond"]:
+			continue
+		if best == null or (o.pos - w.places[plan.target].front).length_squared() < (best.pos - w.places[plan.target].front).length_squared():
+			best = o
+	if best == null:
+		c.waiting = ev
+		return
+	c.sent = true
+	c.waiting = -1
+	w.go(best, "respond", w.places[plan.target].counter if at.x < 0 else at, MIN, {"case": c.id, "ev": ev}, 5)
+
+
+func tipped(p, plan: Dictionary, b: Dictionary) -> void:
+	var ev: int = w.event("tipped", [p.id, b.who], desk(), [b.get("rec_ev", -1)], {})
+	var c := case_for(plan, ev)
+	c.clues.append({"by": p.id, "who": b.who, "looks": {}, "sure": b.sure, "ev": ev})
+	c.done.erase(b.who)
+	if not c.open and b.who not in c.arrested:
+		c.open = true
+		c.end = ""
+		c.since = w.day()
+
+
+## Bar talk reaches an officer. It is written down as talk.
+func heard_rumor(_o, b: Dictionary) -> void:
+	for c in w.cases:
+		if c.crime == b.crime and c.open:
+			for cl in c.clues:
+				if cl.who == b.who: return
+			c.clues.append({"by": b.by, "who": b.who, "looks": {}, "sure": minf(b.sure, 0.5), "ev": b.rec_ev})
+
+
+## The guilty one walks in. Anyone held in their place walks out.
+func owned_up(p, c: Dictionary) -> void:
+	var o = null
+	for x in on_duty():
+		if w.map.place_of(x.pos) == desk() or o == null:
+			o = x
+	if o == null or p.status != "free":
+		c.erase("weighed_%d" % p.id)
+		return
+	var inno := -1
+	for id in c.arrested:
+		if id not in w.plans[c.crime].crew: inno = id
+	var ev: int = w.event("owned_up", [p.id, o.id, inno], desk(), [w.people[inno].arrest_ev, w.plans[c.crime].crime_ev], {})
+	_arrest(o, p, c, "confession", [ev])
+
+
+func _clear_innocent(c: Dictionary, by, ev: int) -> void:
+	for id in c.arrested.duplicate():
+		var x = w.people[id]
+		if id not in w.plans[c.crime].crew and x.status in ["held", "jailed"] and x.arrest_ev in c.arrest_evs:
+			c.arrested.erase(id)
+			x.record = maxi(0, x.record - 1)
+			w.event("cleared", [id, by.id], desk(), [ev, x.arrest_ev], {"days": w.day() - w.events[x.arrest_ev].t / DAY, "job": x.job >= 0})
+			x.status = "free"
+			x.release_day = -1
+			x.arrest_ev = -1
+			w.stop(x)
+
+
+## Take down what one person says they saw. They may hold something back.
+func _statement(p, c: Dictionary, ev: int) -> void:
+	var n := 0
+	for b in p.beliefs:
+		if b.crime == c.crime and b.source == "saw": n += 1
+	c.count = maxi(c.count, n)
+	for b in p.beliefs:
+		if b.crime != c.crime or b.get("given", false):
+			continue
+		b.given = true
+		var who: int = b.who
+		if who >= 0 and w.crime._protects(p, b):
+			w.event("kept_quiet", [p.id, who], w.map.place_of(p.pos), [b.get("rec_ev", ev)], {})
+			who = -1
+		c.clues.append({"by": p.id, "who": who, "looks": b.looks, "sure": b.sure, "ev": ev})
+		if who >= 0:
+			var e: int = w.event("named", [p.id, who], c.place, [b.get("rec_ev", ev), ev], {"sure": b.sure})
+			c.clues[-1].ev = e
+			c.done.erase(who)
+
+
+# ---- what an officer does next
+
+func decide(o) -> bool:
+	if o.role not in ["officer", "detective"] or not w.life.shift_at(o, w.tick) or o.energy < 8.0 or o.injury >= 60.0:
+		return false
+	for c in w.cases:
+		if c.waiting >= 0 and not c.sent:
+			c.sent = true
+			w.go(o, "respond", w.places[c.place].counter, MIN, {"case": c.id, "ev": c.waiting}, 5)
+			c.waiting = -1
+			return true
+	if w.hour() >= 7.5 and w.hour() < 21.5:
+		for c in w.cases:
+			if c.open and (c.busy < 0 or w.tick > c.busy_until) and _work_case(o, c):
+				c.busy = o.id
+				c.busy_until = w.tick + 2 * HOUR
+				return true
+	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < 0.6:
+		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)
+		o.worked += 15 * MIN
+		return true
+	return false
+
+
+func _work_case(o, c: Dictionary) -> bool:
+	if not c.sent and c.clues.is_empty():
+		return false
+	while not c.tasks.is_empty():
+		var t: Dictionary = c.tasks[0]
+		var q = w.people[t.who]
+		if q.id == o.id:         # they were there themselves, so they just write it down
+			c.tasks.pop_front()
+			if t.k == "interview": _statement(o, c, c.last_ev)
+			continue
+		if t.tries >= 5 or q.status != "free":
+			c.tasks.pop_front()
+			continue
+		if t.get("wait", 0) > w.tick:
+			return false
+		t.tries += 1
+		t.wait = w.tick + 90 * MIN
+		w.go(o, t.k, w.look_for(o, q), 5 * MIN, {"case": c.id, "who": q.id})
+		return true
+	# Out of errands: think.
+	for cl in c.clues:
+		if cl.who >= 0 and cl.who not in c.done and cl.sure >= 0.4:
+			_add_suspect(c, cl.who, cl.ev, "named" if cl.sure > 0.55 else "rumor")
+			return _work_case(o, c)
+	var plan: Dictionary = w.plans[c.crime]
+	if not c.tool_asked and c.get("tool", -1) >= 0:
+		c.tool_asked = true
+		var sold: int = w.items[c.tool].get("sold", -1)
+		if sold >= 0:
+			c.tasks.append({"k": "ask_shop", "who": w.events[sold].who[1], "tries": 0})
+			return _work_case(o, c)
+	# Going door to door on a description takes a day of thinking first.
+	if c.done.size() < 3 and w.tick > w.events[c.ev].t + (14 + 10 * c.done.size()) * HOUR:
+		var s := _best_match(c)
+		if s >= 0:
+			_add_suspect(c, s, c.clues[0].ev, "looks")
+			return _work_case(o, c)
+	if w.day() > c.since + 4:
+		c.open = false
+		c.end = "cold"
+		var told := []
+		for id in w.life.staff_of(plan.target):
+			told.append(id)
+		for cl in c.clues:
+			if cl.by not in told and cl.by not in plan.crew and w.people[cl.by].role not in ["officer", "detective"]: told.append(cl.by)
+		var ev: int = w.event("cold", [o.id], plan.target, [c.last_ev, plan.crime_ev], {"told": told})
+		w.mask.failed_by_police(told, ev, plan)
+	return false
+
+
+func _add_suspect(c: Dictionary, who: int, ev: int, basis: String) -> void:
+	c.done.append(who)
+	c.tasks.append({"k": "question", "who": who, "tries": 0})
+	c["why_%d" % who] = {"ev": ev, "basis": basis}
+
+
+## Compare the descriptions with everyone on the block. The best fit is not always the right one.
+func _best_match(c: Dictionary) -> int:
+	var by := {}
+	var seen := 0
+	for cl in c.clues:
+		if cl.looks.is_empty():
+			continue
+		seen += 1
+		by[cl.by] = true
+	if seen == 0:
+		return -1
+	var top := 0.0
+	var best := -1
+	for p in w.people:
+		if by.has(p.id) or p.role in ["officer", "detective"] or p.id in c.done or p.status != "free" or p.job == c.place:
+			continue
+		var s := 0.0
+		for cl in c.clues:
+			if cl.looks.is_empty():
+				continue
+			for k in ["height", "build", "coat"]:
+				if cl.looks.has(k): s += (1.0 if cl.looks[k] == p.get(k) else -0.8) / seen
+		s += 0.5 * mini(p.record, 2)
+		if s > top + 0.01:
+			top = s
+			best = p.id
+	return best if top >= 1.4 else -1
+
+
+func finish(o, a: Dictionary) -> bool:
+	match a.k:
+		"respond": _arrive(o, w.cases[a.case], a.ev)
+		"patrol", "chase": pass
+		"interview":
+			var c: Dictionary = w.cases[a.case]
+			c.busy = -1
+			if w.reached(o, w.people[a.who]):
+				_drop_task(c, "interview", a.who)
+				_statement(w.people[a.who], c, w.event("interviewed", [o.id, a.who], w.map.place_of(o.pos), [c.ev], {}))
+		"ask_shop":
+			var c: Dictionary = w.cases[a.case]
+			c.busy = -1
+			if w.reached(o, w.people[a.who]):
+				_drop_task(c, "ask_shop", a.who)
+				_ask_shop(o, c, w.people[a.who])
+		"question":
+			var c: Dictionary = w.cases[a.case]
+			c.busy = -1
+			var q = w.people[a.who]
+			if q.status == "free" and w.reached(o, q) and q.act.get("k", "") != "rob":
+				_drop_task(c, "question", a.who)
+				_question(o, c, q)
+		"escort":
+			_booked(o, a)
+		_: return false
+	return true
+
+
+func _drop_task(c: Dictionary, k: String, who: int) -> void:
+	for t in c.tasks:
+		if t.k == k and t.who == who:
+			c.tasks.erase(t)
+			return
+
+
+# ---- at the scene
+
+func _arrive(o, c: Dictionary, why: int) -> void:
+	var plan: Dictionary = w.plans[c.crime]
+	c.arrived = true
+	if plan.step == "act" and o.pos != w.places[c.place].safe and not _spot(o):
+		w.go(o, "respond", w.places[c.place].safe, 1, {"case": c.id, "ev": why}, 4)
+		return
+	if o.act.get("k", "") == "chase":
+		return
+	var down: Array = plan.crew.filter(func(id): return w.people[id].status == "free" and w.people[id].act.get("k", "") == "down" and w.can_see(o, w.people[id].pos))
+	if down.is_empty() and _spot(o):
+		return
+	var ev: int = w.event("arrived", [o.id], c.place, [why], {"late": plan.step != "act", "minutes": (w.tick - w.events[why].t) / MIN, "down": down})
+	c.last_ev = ev
+	var l = w.places[c.place]
+	if plan.mode == "break-in" and l.unfound >= 0 and plan.step != "act":
+		l.unfound = -1
+		l.forced = false
+	for it in w.items:
+		if it.place == c.place and not it.history.is_empty() and it.id == plan.tool:
+			c.tool = it.id
+			w.give(it, -1, desk(), w.event("found_tool", [o.id], c.place, [plan.get("left_tool", ev), ev], {"item": it.kind}))
+			c.tool_ev = it.history[-1]
+	for it in w.items:
+		if it.kind == "bag of cash" and it.id == plan.bag and it.place == c.place and it.cash > 0:
+			_recover(it, c.place, ev)
+	for p in w.people:
+		if p.id != o.id and w.map.place_of(p.pos) == c.place and not w.crime.belief(p, c.crime).is_empty() and p.id not in plan.crew:
+			c.tasks.append({"k": "interview", "who": p.id, "tries": 0})
+	for id in w.staff_in(c.place):
+		if not w.crime.belief(w.people[id], c.crime).is_empty():
+			_statement(w.people[id], c, ev)
+	for id in down:
+		_arrest(o, w.people[id], c, "scene", [plan.end_ev, ev])
+
+
+## Does this officer see someone running with a mask on?
+func _spot(o) -> bool:
+	for q in w.people:
+		if q.hidden and q.status == "free" and q.id != o.id and w.can_see(o, q.pos):
+			for c in w.cases:
+				if c.crime == q.plan:
+					w.event("chase", [o.id, q.id], w.map.place_of(q.pos), [w.plans[q.plan].crime_ev, c.ev], {})
+					o.act = {"k": "chase", "who": q.id, "case": c.id, "lost": 0}
+					chasing = true
+					o.path = []
+					o.next = w.NEVER
+					c.sent = true
+					return true
+	return false
+
+
+## Runs every tick: officers notice masked runners, and chases move.
+func step() -> void:
+	if not w.crime.live and not chasing:
+		return
+	chasing = _chasing()
+	var masked := false
+	for q in w.people:
+		masked = masked or (q.hidden and q.act.get("k", "") == "flee")
+	for o in w.people:
+		if o.role not in ["officer", "detective"] or o.status != "free":
+			continue
+		chasing = chasing or o.act.get("k", "") == "chase"
+		var k: String = o.act.get("k", "")
+		if k == "chase":
+			_chase(o)
+		elif masked and k in ["patrol", "respond", "work"] and w.tick % 2 == 0:
+			for q in w.people:
+				if q.hidden and q.act.get("k", "") == "flee" and w.can_see(o, q.pos):
+					var plan: Dictionary = w.crime.plan_of(q)
+					if plan.is_empty() or plan.crime_ev < 0:
+						continue
+					var c := case_for(plan, plan.crime_ev)
+					c.sent = true
+					w.event("chase", [o.id, q.id], w.map.place_of(q.pos), [plan.crime_ev, c.ev], {})
+					o.act = {"k": "chase", "who": q.id, "case": c.id, "lost": 0}
+					chasing = true
+					o.path = []
+					o.next = w.NEVER
+					break
+
+
+func _chasing() -> bool:
+	for o in w.people:
+		if o.act.get("k", "") == "chase":
+			return true
+	return false
+
+
+func _chase(o) -> void:
+	var q = w.people[o.act.who]
+	var c: Dictionary = w.cases[o.act.case]
+	if w.can_see(o, q.pos):
+		o.act.lost = 0
+		o.act.last = q.pos
+		o.path = w.map.path(o.pos, q.pos)
+	else:
+		o.act.lost += 1
+	w.move(o, 5)
+	var gone: bool = q.status != "free" or q.act.get("k", "") != "flee"
+	if not gone and (o.pos - q.pos).length_squared() <= 2:
+		_catch(o, q, c)
+	elif o.act.lost > 18 or gone:
+		w.event("lost_chase", [o.id, q.id], w.map.place_of(o.pos), [w.plans[c.crime].crime_ev], {})
+		o.beliefs.append({"ev": w.plans[c.crime].crime_ev, "crime": c.crime, "of": q.id, "who": -1, "sure": 0.0, "source": "saw", "near": 6,
+			"looks": {"height": q.height, "build": q.build, "coat": q.coat}, "given": true})
+		c.clues.append({"by": o.id, "who": -1, "looks": {"height": q.height, "build": q.build, "coat": q.coat}, "sure": 0.0, "ev": w.events.size() - 1})
+		w.go(o, "respond", w.places[c.place].counter, MIN, {"case": c.id, "ev": c.ev})
+
+
+func _catch(o, q, c: Dictionary) -> void:
+	w.stop(o)
+	var causes := [w.plans[c.crime].crime_ev]
+	if q.nerve + w.rng.randf() * 0.5 > 1.05:
+		var ev: int = w.life.fight(q, o, causes, w.map.place_of(q.pos), "arrest", "", -0.25)
+		causes = [ev]
+		if w.events[ev].d.winner == q.id:
+			if o.injury >= 60.0:
+				o.act = {}
+			return
+	_arrest(o, q, c, "chase", causes)
+
+
+# ---- suspects
+
+func _ask_shop(o, c: Dictionary, seller) -> void:
+	var it: Dictionary = w.items[c.tool]
+	var buyer: int = w.events[it.sold].who[0]
+	var tells: bool = seller.honesty > 0.3
+	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "tells": tells})
+	c.last_ev = ev
+	if tells:
+		c.done.erase(buyer)
+		c.clues.append({"by": seller.id, "who": buyer, "looks": {}, "sure": 0.75, "ev": ev})
+
+
+func _question(o, c: Dictionary, q) -> void:
+	var plan: Dictionary = w.plans[c.crime]
+	var why: Dictionary = c["why_%d" % q.id]
+	var did: bool = q.id in plan.crew
+	var here: int = w.map.place_of(q.pos)
+	var ask: int = w.event("questioned", [o.id, q.id], here, [why.ev, c.ev], {"basis": why.basis, "guilty": did})
+	c.last_ev = ask
+	var t: int = w.events[plan.crime_ev].t
+	# A real alibi: someone whose own trail puts them in the same building at that minute.
+	var at: int = w.was_at(q, t)
+	var friend := -1
+	for p in w.people:
+		if p.id == q.id or p.id in plan.crew:
+			continue
+		if not did and at >= 0 and w.was_at(p, t) == at:
+			friend = p.id
+			break
+		if did and p.home == q.home and p.status == "free" and w.was_at(p, t) == p.home and p.loyalty > 0.62 and p.rel.get(q.id, 0.0) > 55.0 and p.honesty < 0.6:
+			friend = p.id
+			break
+	if friend >= 0 and why.basis != "named":
+		w.event("alibi", [friend, q.id, o.id], at if not did else q.home, [ask], {"lie": did})
+		return
+	# A name is enough to look through the home. A description alone usually is not.
+	var bag: Dictionary = {}
+	for it in w.items if why.basis == "named" or w.rng.randf() < 0.3 * o.sharp else []:
+		if it.kind == "bag of cash" and it.place == q.home and it.cash > 0 and plan.bag == it.id:
+			bag = it
+	if not bag.is_empty():
+		var ev: int = w.event("search_hit", [o.id, q.id], q.home, [ask, plan.loot_ev], {"amt": bag.cash})
+		_recover(bag, c.place, ev)
+		_arrest(o, q, c, "search", [ev])
+		return
+	var press: float = o.sharp * 0.6 + (0.35 if why.basis == "named" else 0.0) + w.rng.randf() * 0.4
+	if why.basis == "rumor": press += 0.12
+	# Someone described a power at the scene, and using one leaves a mark for a day.
+	var mark: Dictionary = w.powers.trace_on(q.id)
+	if not mark.is_empty() and mark.text != "":
+		var told := {}
+		for cl in c.clues: told[cl.by] = true
+		for e in w.events.slice(plan.crime_ev):
+			if e.kind == "power" and e.who[0] == q.id and plan.crime_ev in e.causes and e.seen.any(func(id): return told.has(id) or id == o.id):
+				ask = w.event("marked", [o.id, q.id], here, [ask, mark.ev], {"trace": mark.text})
+				press += 0.4
+				break
+	if did and press > 0.45 + q.nerve * 0.6:
+		var ev: int = w.event("confessed", [q.id, o.id], here, [ask], {})
+		_arrest(o, q, c, "confession", [ev])
+		return
+	# Tired of the case, short on doubt. This is how the wrong person gets a cell.
+	if friend < 0 and w.rng.randf() < 0.55 * (1.0 - o.sharp) + 0.15 * mini(q.record, 1):
+		var hunch: int = w.event("hunch", [o.id, q.id], here, [ask], {"guilty": did, "basis": why.basis})
+		_arrest(o, q, c, "hunch", [hunch])
+		return
+	var ev: int = w.event("let_go", [o.id, q.id], here, [ask], {"guilty": did})
+	if not did:
+		q.grudges.append({"who": o.id, "place": -1, "ev": ev, "heat": 0.3 * q.temper, "done": false})
+		for cl in c.clues:
+			if cl.who == q.id and cl.by != o.id:
+				q.rel[cl.by] = q.rel.get(cl.by, 0.0) - 30.0
+
+
+func _recover(bag: Dictionary, to: int, ev: int) -> void:
+	var amt: int = w.pay(["i", bag.id], ["l", to], bag.cash)
+	w.give(bag, -1, desk(), ev)
+	if amt > 0:
+		w.event("recovered", [], to, [ev], {"amt": amt})
+
+
+func _arrest(o, q, c: Dictionary, how: String, causes: Array) -> void:
+	var ev: int = w.event("arrest", [o.id, q.id], w.map.place_of(q.pos), causes, {"how": how, "home": o.home == q.home})
+	c.last_ev = ev
+	c.arrested.append(q.id)
+	if not c.has("arrest_evs"): c.arrest_evs = []
+	c.arrest_evs.append(ev)
+	if q.persona >= 0: w.personas[q.persona].active = false
+	for it in w.items:
+		if it.holder == q.id and it.kind == "bag of cash":
+			_recover(it, c.place, ev)
+		elif it.holder == q.id and it.id == w.plans[c.crime].tool:
+			w.give(it, -1, desk(), ev)
+	var cell: Vector2i = w.places[desk()].safe
+	w.stop(q)
+	q.status = "held"
+	q.hidden = false
+	q.arrest_ev = ev
+	q.release_day = w.day() + 2
+	q.act = {"k": "escorted", "speed": 3, "dur": 1}
+	q.path = w.map.path(q.pos, cell)
+	q.next = w.tick + 1
+	w.go(o, "escort", cell, 5 * MIN, {"who": q.id, "case": c.id, "ev": ev})
+
+
+## At the station. People who feel no loyalty give up their partners.
+func _booked(o, a: Dictionary) -> void:
+	var q = w.people[a.who]
+	var c: Dictionary = w.cases[a.case]
+	var plan: Dictionary = w.plans[c.crime]
+	if q.id not in plan.crew:
+		w.event("says_innocent", [q.id, o.id], desk(), [a.ev], {})
+		return
+	_clear_innocent(c, q, a.ev)
+	for id in plan.crew:
+		var r = w.people[id]
+		if id == q.id or r.status != "free" or c.has("gave_%d" % q.id):
+			continue
+		c["gave_%d" % q.id] = true
+		if q.loyalty + q.rel.get(id, 0.0) / 250.0 + w.rng.randf() * 0.3 < 0.75:
+			var ev: int = w.event("gave_up", [q.id, id, o.id], desk(), [a.ev], {})
+			r.rel[q.id] = r.rel.get(q.id, 0.0) - 60.0
+			r.grudges.append({"who": q.id, "place": -1, "ev": ev, "heat": 0.4 + 0.5 * r.temper, "done": false})
+			c.done.erase(id)
+			c.clues.append({"by": q.id, "who": id, "looks": {}, "sure": 0.95, "ev": ev})
+		else:
+			w.event("held_tongue", [q.id, id], desk(), [a.ev], {})
+
+
+func midnight() -> void:
+	for p in w.people:
+		if p.status != "held":
+			continue
+		p.status = "jailed"
+		p.record += 1
+		var hurt := 0
+		for e in w.events:
+			if e.kind == "fight" and e.who[0] == p.id and e.d.over in ["robbery", "arrest"] and e.d.winner == p.id:
+				hurt += 1
+		var days := 12 + 6 * hurt
+		p.release_day = w.day() + days
+		var ev: int = w.event("jailed", [p.id], desk(), [p.arrest_ev], {"days": days, "hurt": hurt > 0})
+		p.plan = -1
+		if p.job >= 0:
+			w.life.lose_job(p, "fired", [ev])
+		for q in w.people:
+			if q.home == p.home and q.id != p.id and q.status == "free":
+				w.event("left_alone", [q.id, p.id], q.home, [ev], {"rel": int(q.rel.get(p.id, 0.0))})
+	for c in w.cases:
+		if not c.open:
+			continue
+		# Closed when they have as many people as anyone reported seeing. That can be wrong.
+		var left := false
+		for cl in c.clues:
+			left = left or (cl.who >= 0 and cl.sure > 0.55 and cl.who not in c.done)
+		if c.arrested.size() >= c.count and not left and c.tasks.is_empty():
+			var plan: Dictionary = w.plans[c.crime]
+			c.open = false
+			c.end = "solved"
+			w.event("solved", c.arrested.duplicate(), c.place, [c.last_ev], {"days": w.day() - c.since,
+				"wrong": c.arrested.filter(func(id): return id not in plan.crew), "missed": plan.crew.filter(func(id): return id not in c.arrested)})
+	for plan in w.plans:           # a bag left on the premises is found when the lights come on
+		if plan.step == "done" and plan.bag >= 0 and w.items[plan.bag].place == plan.target and w.items[plan.bag].cash > 0:
+			_recover(w.items[plan.bag], plan.target, plan.end_ev)
+
+
+func release(p, _why: String) -> void:
+	p.status = "free"
+	p.release_day = -1
+	p.arrest_ev = -1
+	p.quiet_until = w.day() + 6
+	var last := -1
+	for e in w.events:
+		if e.kind == "jailed" and e.who[0] == p.id:
+			last = e.id
+	w.event("released", [p.id], desk(), [last], {})
+	w.stop(p)
