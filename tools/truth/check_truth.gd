@@ -1,0 +1,100 @@
+extends SceneTree
+## Does the game ever say something that did not happen? Runs many cities, compares every line with the world at that
+## moment, follows every dollar, and checks that the side panel has honest words for what people are doing.
+## godot --headless --path . -s tools/truth/check_truth.gd -- --from 1 --to 100 --days 30 --out truth.json
+
+const HERE := "truth_world.gd"
+const World := preload("res://sim/world.gd")
+const Story := preload("res://sim/story.gd")
+
+var opt := {"from": 1, "to": 25, "days": 30, "out": ""}
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	for i in range(0, args.size() - 1, 2):
+		var k := args[i].trim_prefix("--")
+		opt[k] = args[i + 1] if k == "out" else int(args[i + 1])
+	var Watched: GDScript = load((get_script() as Script).resource_path.get_base_dir().path_join(HERE))
+	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}}
+	for s in range(opt.from, opt.to + 1):
+		_one(Watched, s, t)
+	_panel(t)
+	var bad := 0
+	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
+	print("\nLINES THAT ARE NOT TRUE")
+	var keys: Array = t.wrong.keys()
+	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
+	for k in keys:
+		bad += 1
+		print("  %d of %d  %s\n        %s" % [t.wrong[k], t.said.get(k.split(":")[0], t.wrong[k]), k, t.example.get(k, "")])
+	print("\nMONEY FROM OR TO NOWHERE")
+	for k in t.nowhere:
+		bad += 1
+		print("  $%d  %s" % [t.nowhere[k], k])
+	for b in t.books:
+		bad += 1
+		print("  " + b)
+	if opt.out != "": FileAccess.open(opt.out, FileAccess.WRITE).store_string(JSON.stringify(t, "  "))
+	print("\n%d kinds of problem" % bad)
+	quit(1 if bad else 0)
+
+
+func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
+	var w = Watched.new()
+	w.story = Story.new(w)
+	if not w.start(s):
+		w.close()
+		return
+	for d in opt.days:
+		for i in w.DAY:
+			w.step()
+			if i % 180 == 0: w.sample_acts()
+	w.look_back()
+	t.seeds += 1
+	t.books.append_array(w.books().map(func(b): return "seed %d: %s" % [s, b]))
+	if s % 25 == 0:          # the witness must not change what it watches
+		var plain = World.new()
+		plain.start(s)
+		plain.run_days(opt.days)
+		if hash(plain.save_state()) != hash(w.save_state()): t.books.append("seed %d played out differently because it was watched" % s)
+		plain.close()
+	var bad := {}
+	for k in w.wrong:
+		t.wrong[k] = t.wrong.get(k, 0) + w.wrong[k].size()
+		if not t.example.has(k): t.example[k] = "seed %d, day %d: %s" % [s, w.events[w.wrong[k][0]].t / w.DAY + 1, w.story.line(w.events[w.wrong[k][0]])]
+		for id in w.wrong[k]: bad[id] = true
+	var cited := {}
+	for e in w.events:
+		for c in e.causes: cited[c] = true
+		if e.causes.size() > 0:
+			var c: Dictionary = w.events[e.causes[0]]
+			if e.place != c.place and not e.who.any(func(x): return x in c.who):
+				var k := "%s < %s" % [e.kind, c.kind]
+				t.loose[k] = t.loose.get(k, 0) + 1
+	for e in w.events:
+		if w.story.minor(e): continue
+		t.lines += 1
+		if bad.has(e.id): t.false_lines += 1
+		if e.d.get("kind", "") == "bill" or e.kind == "bill": t.bill_lines += 1
+		t.said[e.kind] = t.said.get(e.kind, 0) + 1
+		if not t.kinds_that_lead_nowhere.has(e.kind): t.kinds_that_lead_nowhere[e.kind] = 0
+		if cited.has(e.id): t.kinds_that_lead_nowhere[e.kind] += 1
+	for plan in w.plans:
+		if plan.crime_ev < 0 or plan.mode == "killing": continue
+		t.crimes += 1
+		if w.story.roots(plan.ev).any(func(x): return w.events[x].kind == "bill"): t.crimes_from_empty_bills += 1
+	for k in w.flows:
+		t.flows[k] = t.flows.get(k, 0) + w.flows[k][1]
+		if "NOWHERE" in k: t.nowhere[k] = t.nowhere.get(k, 0) + w.flows[k][1]
+	for k in w.far: t.away[k] = t.away.get(k, 0) + w.far[k][1]
+	t.acts.merge(w.acts)
+	w.close()
+
+
+## The side panel names what each person is doing. Anything it has no words for shows as "between things".
+func _panel(t: Dictionary) -> void:
+	if not ResourceLoader.exists("res://view/panel.gd"): return
+	var words: Dictionary = load("res://view/panel.gd").get_script_constant_map()
+	for k in t.acts:
+		if k not in ["", "dead", "escorted"] and not words.DOING.has(k): t.wrong["panel: '%s' is shown as 'between things'" % k] = 1
