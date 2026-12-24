@@ -123,7 +123,8 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 		if v.distance_to(_way[_way.size() - 1]) > 0.02: _way.append(v)
 	_length = 0.0
 	for i in _way.size() - 1: _length += _way[i].distance_to(_way[i + 1])
-	_gone = 0.0 if _length > 0.02 else 1.0
+	# Someone fallen or fighting has only been pushed a step by the drawing, so they do not walk back.
+	_gone = 0.0 if _length > (3.0 if _act in ["fight", "down", "dead"] else 0.02) else 1.0
 
 
 func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
