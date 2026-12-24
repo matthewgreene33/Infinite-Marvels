@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay", "crate"]
+const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay", "crate", "weather", "dream"]
 
 
 class Ears extends Logger:
@@ -16,7 +16,7 @@ class Ears extends Logger:
 		errors.append("%s:%d %s %s" % [_file, _line, code, rationale])
 
 
-var opt := {"from": 1, "to": 100, "days": 30, "out": "", "replay": 5}
+var opt := {"from": 1, "to": 100, "days": 30, "out": "", "replay": 5, "above": 0}
 
 
 func _initialize() -> void:
@@ -52,6 +52,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 	var slow_ticks := 0
 	var half: PackedByteArray
 	for d in opt.days:
+		_nudge(w, s)
 		for i in w.DAY:
 			var a := Time.get_ticks_usec()
 			w.step()
@@ -78,7 +79,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if story.line(e) == "": bad.append("no words for " + e.kind)
 		if e.kind in ["interviewed", "questioned", "arrest"] and e.who[0] == e.who[1]: bad.append("does it to themselves: " + story.line(e))
 		if e.causes.is_empty() and e.kind not in FIRST: bad.append("no reason given for: " + story.line(e))
-		if e.kind not in ["debt_paid", "blow", "breakage"] and e.kind != "treated":
+		if e.kind not in ["debt_paid", "blow", "breakage", "weather", "dream"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
 			said[key] = said.get(key, 0) + 1
@@ -89,12 +90,12 @@ func check(s: int, ears: Ears) -> Dictionary:
 	if s % opt.replay == 0:
 		var b = World.new()
 		b.start(s)
-		b.run_days(opt.days)
+		_run(b, s, opt.days)
 		if hash(b.save_state()) != ending: bad.append("the same seed played out differently")
 		b.close()
 		var c = World.new()
 		c.load_state(half)
-		c.run_days(opt.days - opt.days / 2)
+		_run(c, s, opt.days - opt.days / 2)
 		if hash(c.save_state()) != ending: bad.append("a loaded save played out differently")
 		c.close()
 	for e in ears.errors:
@@ -111,6 +112,28 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if e.causes.is_empty(): out.last_start = e.t / w.DAY
 	w.close()
 	return out
+
+
+func _run(w, s: int, days: int) -> void:
+	for d in days:
+		_nudge(w, s)
+		w.run_days(1)
+
+
+## Someone above who will not leave the block alone: dreams every night, and odd weather.
+func _nudge(w, s: int) -> void:
+	if opt.above == 0:
+		return
+	var r := RandomNumberGenerator.new()          # its own dice, so the block's are untouched
+	r.seed = s * 1000 + w.day()
+	if r.randf() < 0.4:
+		w.above.weather(["clear", "rain", "fog", "heat", "storm"][r.randi_range(0, 4)], r.randi_range(2, 30))
+	for i in 3:
+		var about := {"who": r.randi_range(0, w.people.size() - 1), "place": r.randi_range(0, w.places.size() - 1)}
+		var tells: String = w.above.DREAMS[r.randi_range(0, 4)]
+		if not w.plans.is_empty(): about.crime = r.randi_range(0, w.plans.size() - 1)
+		if tells in ["guilt", "danger"]: about.erase("who")
+		w.above.dream(r.randi_range(0, w.people.size() - 1), tells, about)
 
 
 ## Anyone stuck, exhausted, starving, inside a wall?

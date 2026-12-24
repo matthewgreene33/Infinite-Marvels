@@ -70,7 +70,7 @@ func line(e: Dictionary) -> String:
 	var j: int = e.who[1] if e.who.size() > 1 else 0
 	var pl := at(e.place)
 	match e.kind:
-		"power", "awakened": return w.powers.tell(e.id)
+		_ when e.kind in CityPowers.KINDS: return w.powers.tell(e.id)
 		"marked": return "%s notices that %s %s." % [a, b, d.trace]
 		"bill": return "%s has to pay for %s: %s. %s in %s pocket." % [a, d.label, money(d.amt), ("There is %s" % money(d.cash)) if d.cash > 0 else "There is nothing", his(i)]
 		"cards":
@@ -96,6 +96,11 @@ func line(e: Dictionary) -> String:
 		"broken_up": return "%s, on patrol, pulls %s and %s apart." % [a, b, n(e.who[2])]
 		"death": return _killed(e, d)
 		"unmasked": return "The mask comes off. It was %s%s." % [a, " all along: %s" % d.name if d.name != "" else ""]
+		"weather": return {"clear": "The sky clears.", "rain": "It starts to rain.", "storm": "A storm breaks over the block.", "fog": "Fog comes down. Nobody can see across the street.", "heat": "The heat settles in, and stays."}[d.kind]
+		"stays_away": return "%s does not go in to %s today." % [a, pl]
+		"dream":
+			var of: String = {"who": "%s's face, and what happened to %s" % [b, _crime(d.crime)], "danger": "something terrible at " + at(d.place), "peace": "making it up with " + b, "anger": "%s laughing at %s" % [b, him(i)], "guilt": "a door that will not close"}[d.tells]
+			return "%s dreams of %s. %s" % [a, of, "It stays with %s." % him(i) if d.heeded else "By breakfast it is gone."]
 		"blames": return "%s holds %s to blame for %s's death.%s" % [a, b, n(e.who[2]), "" if d.right else " %s had no part in it." % b]
 		"found_body": return "%s finds %s's body and calls the police." % [a, b]
 		"debt_dies":
@@ -121,11 +126,11 @@ func line(e: Dictionary) -> String:
 		"joined": return "%s asks %s to come in on it. %s says yes%s." % [a, b, b, ", being broke too" if d.broke else ""]
 		"refused_job": return "%s asks %s to come in on it. %s says no, and now knows." % [a, b, b]
 		"bought_tool": return "%s buys a %s from %s at %s for %s." % [a, d.item, b, pl, money(d.amt)]
-		"postponed": return "%s puts it off: %s." % [a, "an officer is on the street" if d.why == "police around" else "%s has not turned up" % names(d.missing)]
+		"postponed": return "%s puts it off: %s." % [a, "nobody goes out in this storm" if d.why == "storm" else "an officer is on the street" if d.why == "police around" else "%s has not turned up" % names(d.missing)]
 		"no_show": return "%s never turns up. %s goes ahead without %s." % [b, a, him(j)]
 		"dropped":
 			var end: String = {"too risky": "does not like the odds, and lets the idea go", "no free hour": "cannot find an hour to do it, and lets the idea go", "ran out of time": "keeps putting it off until it is no longer a plan",
-				"never showed up": "does not turn up for %s own robbery" % his(i), "police around": "gives up after finding police on the street again", "partner missing": "will not do it alone, and gives up", "money turned up": "does not need to do it any more, and lets the idea go", "closed": "finds the door shut, and goes home", "dead": "will not be robbing anyone now"}[d.why]
+				"never showed up": "does not turn up for %s own robbery" % his(i), "police around": "gives up after finding police on the street again", "partner missing": "will not do it alone, and gives up", "money turned up": "does not need to do it any more, and lets the idea go", "closed": "finds the door shut, and goes home", "dream": "wakes from a dream about it, and lets the idea go", "dead": "will not be robbing anyone now"}[d.why]
 			return "%s %s." % [a, end]
 		"holdup":
 			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife"}[d.tool]
@@ -150,14 +155,14 @@ func line(e: Dictionary) -> String:
 		"arrived":
 			return "%s gets there %s." % [a, ("%s after the call. %s %s not gone anywhere" % [_mins(d.minutes), names(d.down), "has" if d.down.size() == 1 else "have"] if not d.down.is_empty() else "while it is still going on" if not d.late else ("%s after the call, too late" % _mins(d.minutes)))]
 		"chase": return "%s spots %s running and goes after %s." % [a, b, him(j)]
-		"lost_chase": return "%s loses the runner in the streets, and never sees a face." % a
+		"lost_chase": return "%s loses the runner in the %s, and never sees a face." % [a, d.sky if d.sky in ["fog", "storm"] else "streets"]
 		"found_tool": return "%s picks up the %s from the floor." % [a, d.item]
 		"interviewed": return "%s takes a statement from %s." % [a, b]
 		"named": return "%s gives the police a name: %s." % [a, b]
 		"kept_quiet": return "%s tells the police about the %s, but not that it was %s." % [a, "killing" if d.killing else "robbery", b]
 		"tipped": return "%s walks into the police station and names %s." % [a, b]
 		"asked_shop": return "%s asks %s who bought the %s. %s" % [a, b, d.item, "%s remembers: %s." % [b, n(e.who[2])] if d.tells else "%s says %s cannot recall." % [b, he(j)]]
-		"questioned": return "%s questions %s%s" % [a, b, {"named": ", who has been named.", "rumor": ", who people are talking about." + ("" if d.guilty else " It was not %s." % him(j)), "looks": ", who fits the description." + ("" if d.guilty else " It was not %s." % him(j))}[d.basis]]
+		"questioned": return "%s questions %s%s" % [a, b, {"named": ", who has been named.", "dream": ", because of a dream." + ("" if d.guilty else " It was not %s." % him(j)), "rumor": ", who people are talking about." + ("" if d.guilty else " It was not %s." % him(j)), "looks": ", who fits the description." + ("" if d.guilty else " It was not %s." % him(j))}[d.basis]]
 		"alibi": return "%s swears %s was at home with %s. It is a lie, and %s believes it." % [a, b, him(i), n(e.who[2])] if d.lie else "%s was with %s at the time, %s, and says so." % [a, b, "on the street" if e.place < 0 else "at " + pl]
 		"search_hit": return "%s searches %s home and finds the bag, with %s still in it." % [a, his(j), money(d.amt)]
 		"recovered": return "%s goes back to %s." % [money(d.amt), pl]
@@ -184,7 +189,7 @@ func line(e: Dictionary) -> String:
 		"fired_rumor": return "%s fires %s over the talk%s." % [b, a, "" if d.right else ". %s did nothing" % cap(he(i))]
 		"says_innocent": return "%s says %s was never there. %s has heard that before." % [a, he(i), b]
 		"lets_them": return "%s knows %s did not do it, and says nothing." % [a, b]
-		"owned_up": return "%s walks into the station and tells %s it was %s, not %s." % [a, b, him(i), n(e.who[2])]
+		"owned_up": return "%s walks into the station and tells %s it was %s." % [a, b, him(i)] if e.who.size() < 3 else "%s walks into the station and tells %s it was %s, not %s." % [a, b, him(i), n(e.who[2])]
 		"cleared": return "%s is let out after %s for something %s never did%s." % [a, "a night" if d.days <= 1 else "%d days" % d.days, he(i), "" if d.job else ". The job is gone"]
 		"mask_up": return "%s has had enough of waiting for the police. %s %s a %s coat and covers %s face." % [a, cap(he(i)), s(i, "finds", "find"), d.coat, his(i)] if w.people[i].pro != 2 else "%s has had enough of waiting for the police. They find a %s coat and cover their face." % [a, d.coat]
 		"mask_named": return "%s, describing a %s coat and a covered face, calls the stranger %s." % [a, d.coat, d.name]
@@ -267,6 +272,12 @@ func _killed(e: Dictionary, d: Dictionary) -> String:
 	var a := n(e.who[0])
 	var b := n(e.who[1])
 	return "%s dies %s. %s" % [a, where(e.place, e.who[0]), {"pistol": "%s shot %s." % [b, him(e.who[0])], "kitchen knife": "%s had the knife." % b, "crowbar": "%s had the crowbar." % b}.get(d.tool, "%s did it with bare hands." % b)]
+
+
+func _crime(id: int) -> String:
+	if id < 0: return ""
+	var plan: Dictionary = w.plans[id]
+	return n(plan.killed[0]) if plan.mode == "killing" else at(plan.target)
 
 
 func _case(victim: int, pl: String) -> String:

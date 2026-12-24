@@ -12,12 +12,25 @@ const REST := 17280 * 3  # a helper leaves the same kind of errand alone for thr
 
 var powers: CityPowers
 var w: Object
+var lab: LabCrates
+var teams: PowerTeams
 var due := 0  # never saved: it follows from the rest
 
 
 func _init(city_powers: CityPowers) -> void:
 	powers = city_powers
 	w = city_powers.link.world
+	lab = LabCrates.new(self)
+	teams = PowerTeams.new(self)
+
+
+## The city calls this when it is finished with everything.
+func close() -> void:
+	lab.habits = null
+	lab.w = null
+	teams.habits = null
+	teams.w = null
+	w = null
 
 
 func step() -> void:
@@ -26,10 +39,17 @@ func step() -> void:
 		powers.tick()
 		if w.events.size() > powers.state.read_to:
 			_look_for_pushes()
+		lab.step()
 		for id: int in powers.state.held:
 			_consider(w.people[id])
-	var waiting: bool = not powers.state.held.is_empty() or w.events.size() > powers.state.read_to
-	due = (w.tick / every + 1) * every if waiting else NEVER
+		teams.step()
+	var waiting: bool = not powers.state.held.is_empty() or lab.has_vials() or w.events.size() > powers.state.read_to
+	due = (w.tick / every + 1) * every if waiting else maxi(w.tick + 1, _on_the_beat(lab.due()))
+
+
+## The first look at or after a tick.
+func _on_the_beat(at: int) -> int:
+	return ceili(at / float(QUIET)) * QUIET
 
 
 # --- who gets a power ---
@@ -38,8 +58,10 @@ func _look_for_pushes() -> void:
 	var rules: Dictionary = PowerParts.data().awaken
 	var from: int = powers.state.read_to
 	powers.state.read_to = w.events.size()
+	lab.state = powers.state.lab
 	for i in range(from, powers.state.read_to):
 		var e: Dictionary = w.events[i]
+		lab.notice(e)
 		if e.t / w.DAY < int(rules.first_day):
 			continue
 		if rules.events.has(e.kind):
@@ -87,7 +109,7 @@ func expose(who: Array, source: String, cause: int, chance := 0.5) -> Array:
 	var changed: Array = []
 	for id: int in who:
 		var p: Object = w.people[id]
-		if powers.state.roles.has(id) or p.status == "dead" or w.rng.randf() >= chance:
+		if powers.state.roles.has(id) or p.status == "dead" or p.role in ["officer", "detective"] or w.rng.randf() >= chance:
 			continue
 		_wake(id, "accident", OriginMaker.choose(p, "accident", float(PowerParts.data().awaken.holding_power_pulls)), source, cause)
 		changed.append(id)
@@ -96,8 +118,15 @@ func expose(who: Array, source: String, cause: int, chance := 0.5) -> Array:
 	return changed
 
 
+## Asleep or in the middle of a fight.
+func busy(p: Object) -> bool:
+	return w.asleep(p) or p.act.get("k", "") == "fight"
+
+
+## Living people whose power woke by itself. Accidents and serums are not counted.
 func _living_holders() -> int:
-	return powers.state.held.keys().filter(func(id: int) -> bool: return w.people[id].status != "dead").size()
+	return powers.state.held.keys().filter(func(id: int) -> bool:
+		return w.people[id].status != "dead" and powers.powers_of(id).any(func(i: int) -> bool: return powers.state.powers[i].source == "mutation")).size()
 
 
 ## About one person in a thousand. A town too small for that can still have one.
@@ -117,7 +146,7 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 	var ev: int = w.event("awakened", [who], w.map.place_of(p.pos), [cause], {"push": push, "choice": decision.choice,
 			"scores": decision.scores, "verb": power.verb, "target": power.target})
 	powers.give(who, power, ev)
-	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}}
+	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}, "shown": []}
 
 
 # --- when they use it ---
@@ -249,6 +278,7 @@ func _try(id: int, p: Object, aim: Dictionary, causes: Array, role: Dictionary, 
 	role.uses[about] = role.uses.get(about, 0) + 1
 	role.last = w.tick
 	role.last_ev = ev
+	role.shown.append(ev)
 	return not w.events[ev].d.changes.is_empty()
 
 

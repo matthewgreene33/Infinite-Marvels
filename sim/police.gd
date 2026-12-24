@@ -95,18 +95,22 @@ func heard_rumor(_o, b: Dictionary) -> void:
 
 
 ## The guilty one walks in. Anyone held in their place walks out.
-func owned_up(p, c: Dictionary) -> void:
+func owned_up(p, c: Dictionary, why := -1) -> void:
 	var o = null
 	for x in on_duty():
 		if w.map.place_of(x.pos) == desk() or o == null:
 			o = x
 	if o == null or p.status != "free":
 		c.erase("weighed_%d" % p.id)
+		if why >= 0 and p.status == "free": p.conscience = {"case": c.id, "ev": why}
 		return
 	var inno := -1
 	for id in c.arrested:
 		if id not in w.plans[c.crime].crew: inno = id
-	var ev: int = w.event("owned_up", [p.id, o.id, inno], desk(), [w.people[inno].arrest_ev, w.plans[c.crime].crime_ev], {})
+	var ev: int = w.event("owned_up", [p.id, o.id] + ([inno] if inno >= 0 else []), desk(), [why, w.people[inno].arrest_ev if inno >= 0 else -1, w.plans[c.crime].crime_ev], {})
+	if not c.open:
+		c.open = true
+		c.end = ""
 	_arrest(o, p, c, "confession", [ev])
 
 
@@ -161,7 +165,7 @@ func decide(o) -> bool:
 				c.busy = o.id
 				c.busy_until = w.tick + 2 * HOUR
 				return true
-	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < 0.6:
+	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < {"storm": 0.25, "rain": 0.45}.get(w.sky.kind, 0.6):
 		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)
 		o.worked += 15 * MIN
 		return true
@@ -190,7 +194,7 @@ func _work_case(o, c: Dictionary) -> bool:
 	# Out of errands: think.
 	for cl in c.clues:
 		if cl.who >= 0 and cl.who not in c.done and cl.sure >= 0.4:
-			_add_suspect(c, cl.who, cl.ev, "named" if cl.sure > 0.55 else "rumor")
+			_add_suspect(c, cl.who, cl.ev, cl.get("basis", "named" if cl.sure > 0.55 else "rumor"))
 			return _work_case(o, c)
 	var plan: Dictionary = w.plans[c.crime]
 	if not c.tool_asked and c.get("tool", -1) >= 0:
@@ -410,7 +414,7 @@ func _chase(o) -> void:
 	if not gone and (o.pos - q.pos).length_squared() <= 2:
 		_catch(o, q, c)
 	elif o.act.lost > 18 or gone:
-		w.event("lost_chase", [o.id, q.id], w.map.place_of(o.pos), [w.plans[c.crime].crime_ev], {})
+		w.event("lost_chase", [o.id, q.id], w.map.place_of(o.pos), [w.plans[c.crime].crime_ev, w.above.blame(["fog", "storm"])], {"sky": w.sky.kind})
 		o.beliefs.append({"ev": w.plans[c.crime].crime_ev, "crime": c.crime, "of": q.id, "who": -1, "sure": 0.0, "source": "saw", "near": 6,
 			"looks": {"height": q.height, "build": q.build, "coat": q.coat}, "given": true})
 		c.clues.append({"by": o.id, "who": -1, "looks": {"height": q.height, "build": q.build, "coat": q.coat}, "sure": 0.0, "ev": w.events.size() - 1})

@@ -11,6 +11,7 @@ const Talk := preload("res://sim/talk.gd")
 const Mask := preload("res://sim/mask.gd")
 const Brawl := preload("res://sim/brawl.gd")
 const Death := preload("res://sim/death.gd")
+const Above := preload("res://sim/above.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -33,6 +34,8 @@ var plans: Array = []
 var cases: Array = []
 var personas: Array = []     # masks: {id, wearer, name, coat, active, deeds, ...}
 var fights: Array = []       # one record per fight, blow by blow in the events
+var sky := {"kind": "clear", "until": 0, "ev": -1, "sent": false}
+var dreams := {}             # person id -> the dream waiting for them
 var slots: Array = []        # {place, role, shift, off, wage}
 var outside := 0             # money held by the rest of the world; goes negative
 var faults: Array = []       # what the checker reads: {t, kind, who, note}
@@ -45,6 +48,7 @@ var talk: Talk
 var mask: Mask
 var brawl: Brawl
 var death: Death
+var above: Above
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -57,6 +61,7 @@ func _init() -> void:
 	mask = Mask.new(self)
 	brawl = Brawl.new(self)
 	death = Death.new(self)
+	above = Above.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -70,8 +75,9 @@ func close() -> void:
 	mask.w = null
 	brawl.w = null
 	death.w = null
+	above.w = null
 	powers.link.world = null
-	habits.w = null
+	habits.close()
 
 
 func start(s: int) -> bool:
@@ -84,6 +90,8 @@ func step() -> void:
 	tick += 1
 	if tick % DAY == 0:
 		life.midnight()
+	elif tick == sky.until and sky.sent:
+		above.step()
 	elif tick < wake:
 		return                   # nobody is due and no crime is in motion
 	for p in people:
@@ -311,9 +319,9 @@ func asleep(p: Person) -> bool:
 func can_see(p: Person, at: Vector2i) -> bool:
 	if asleep(p) or p.status == "dead":
 		return false
-	var far := 20
+	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
 	if night() and map.place_of(at) < 0:
-		far = 9
+		far = mini(far, 9)
 	if (p.pos - at).length_squared() > far * far:
 		return false
 	return map.between(p.pos, at).x == 0
@@ -330,6 +338,7 @@ func who_sees(at: Vector2i) -> Array:
 ## Loudness is the range in tiles on open ground. Walls eat 7 tiles each, glass 3.
 func who_hears(at: Vector2i, loud: int) -> Array:
 	var out := []
+	loud = int(loud * Above.HUSH[sky.kind])
 	for p in people:
 		if p.status == "dead":
 			continue
@@ -408,7 +417,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "slots", "outside", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sky", "dreams", "slots", "outside", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -478,4 +487,4 @@ func snapshot() -> Dictionary:
 	for q in plans:
 		if q.step == "act" and q.crime_ev >= 0:
 			al.append({"place": q.target, "kind": q.mode})
-	return {"tick": tick, "minute_of_day": (tick % DAY) / MIN, "people": ps, "damage": {}, "alerts": al}
+	return {"tick": tick, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": {}, "alerts": al}
