@@ -10,6 +10,7 @@ var tick_seconds := 5.0      # how long one tick lasts on screen at the current 
 var _houses := {}           # place id -> node
 var _people := {}           # person id -> {node, from, to}
 var _cars := {}             # car id -> Car
+var _lit = null             # places with somebody awake inside, or null when nobody has said
 var _riding := {}           # people inside a moving car
 var _alerts := {}
 var _tape := {}
@@ -40,6 +41,7 @@ func show_map(m: Dictionary) -> void:
 	_houses.clear()
 	_people.clear()
 	_cars.clear()
+	_lit = null
 	_riding.clear()
 	_alerts.clear()
 	_tape.clear()
@@ -60,6 +62,10 @@ func show_map(m: Dictionary) -> void:
 func apply_snapshot(s: Dictionary, smooth := true) -> void:
 	weather.turn(s.get("sky", "clear"), not smooth)
 	set_time(s.minute_of_day)
+	if s.has("lit"):
+		for id in _houses:
+			if _lit == null or s.lit.has(id) != _lit.has(id): _light(id, s.lit.has(id))
+		_lit = s.lit
 	var now := {}
 	for id in s.get("damage", {}): now[int(id)] = int(s.damage[id])
 	for id in _houses:
@@ -480,6 +486,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		_lamps[id] = lamp
 		return
 	Building.make(p, _look(p), int(map.seed), state).instance(node, "Mesh")
+	if _lit != null: _light(id, _lit.has(id))
 	if state < 2: _sign(p, node)
 	if state == 1: _add_smoke(p, node)
 
@@ -498,6 +505,11 @@ func _look_at(at: Vector2) -> Dictionary:
 			near = far
 			best = _themes[i]
 	return best
+
+
+func _light(id: int, on: bool) -> void:
+	var mesh := _houses[id].get_node_or_null("Mesh") as MeshInstance3D
+	if mesh: mesh.set_instance_shader_parameter("awake", 1.0 if on else 0.0)
 
 
 func _sign(p: Dictionary, node: Node3D) -> void:

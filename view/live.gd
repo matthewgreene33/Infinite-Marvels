@@ -76,6 +76,10 @@ func snapshot() -> Dictionary:
 		q.jumped = q.id in _jumped
 		if _way.has(q.id) and not _way[q.id].is_empty():
 			q.way = _way[q.id].map(func(c): return [(c.x + 0.5) * w.TILE_METRES, (c.y + 0.5) * w.TILE_METRES])
+	# Windows light up only where somebody is awake inside.
+	s.lit = {}
+	for q in s.people:
+		if q.room >= 0 and q.status == "free" and not q.act in ["sleep", "dead", "down"]: s.lit[q.room / 2] = true
 	s.tape = []
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)

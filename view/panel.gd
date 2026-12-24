@@ -23,6 +23,8 @@ const DOING := {sleep = "asleep", work = "at work", eat = "eating at home", dine
 	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in",
 	recruit = "looking for a partner", buy_tool = "buying a tool", tip = "talking to the police", collect = "collecting a debt", confront = "looking for a fight", ask = "asking for a loan", pawn = "at the pawnshop",
 	repay = "paying a debt back", bank_loan = "asking the bank for money",
+	call = "calling the police", take_knife = "picking up a knife", interview = "asking a witness what they saw", question = "questioning a suspect", ask_shop = "asking around at the shop", chase = "chasing someone",
+	share = "after their share of the money", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
 	fight = "in a fight", down = "on the ground, hurt",
 	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
 
@@ -126,6 +128,13 @@ func _event_row(id: int, strong := false) -> void:
 func _place_name(id: int) -> String: return live.story.cap(live.w.places[id].name)
 
 
+## What this person is said to have done. Not every crime is a robbery.
+func _deed(who: int, plan: Dictionary) -> String:
+	var name_of: String = live.w.people[who].name
+	if plan.mode == "killing": return "%s killed %s" % [name_of, live.w.people[plan.killed[0]].name]
+	return "%s %s %s" % [name_of, "broke into" if plan.mode == "break-in" else "robbed", live.w.places[plan.target].name]
+
+
 ## The chain back to the first cause.
 func show_event(id: int) -> void:
 	var e: Dictionary = live.w.events[id]
@@ -177,7 +186,7 @@ func show_person(id: int) -> void:
 		_note("What %s thinks happened" % live.story.he(id), INK, 22)
 		for b in known.slice(-4):
 			var how: String = {saw = "saw it", heard = "heard it", told = "was told"}.get(b.source, b.source)
-			_row("%s robbed %s. %s, %d%% sure." % [w.people[b.who].name, w.places[w.plans[b.crime].target].name, live.story.cap(how), roundi(b.sure * 100)], TINT.police, show_event.bind(b.ev))
+			_row("%s. %s, %d%% sure." % [_deed(b.who, w.plans[b.crime]), live.story.cap(how), roundi(b.sure * 100)], TINT.police, show_event.bind(b.ev))
 	var mine := []
 	for e in w.events:
 		if id in e.who: mine.append(e.id)
@@ -269,13 +278,13 @@ func show_dreams(id: int) -> void:
 	for q in w.plans:
 		if q.leader == id and not q.step in ["done", "dropped"] and q.target >= 0 and q.target != p.job: _dream_row(id, "Something terrible will happen at %s" % w.places[q.target].name, "danger", {"place": q.target})
 	_dream_row(id, "What you did", "guilt", {})
-	for i in range(w.plans.size() - 1, -1, -1):   # the latest robbery they had no part in
+	for i in range(w.plans.size() - 1, -1, -1):   # the latest crime they had no part in
 		var q: Dictionary = w.plans[i]
 		if q.crime_ev < 0 or id in q.crew: continue
-		_dream_row(id, "%s robbed %s. This is true." % [w.people[q.leader].name, w.places[q.target].name], "who", {"crime": q.id, "who": q.leader})
+		_dream_row(id, "%s. This is true." % _deed(q.leader, q), "who", {"crime": q.id, "who": q.leader})
 		for other in alive:
 			if other in q.crew: continue
-			_dream_row(id, "%s robbed %s. This is a lie." % [w.people[other].name, w.places[q.target].name], "who", {"crime": q.id, "who": other})
+			_dream_row(id, "%s. This is a lie." % _deed(other, q), "who", {"crime": q.id, "who": other})
 			break
 		break
 

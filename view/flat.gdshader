@@ -1,6 +1,7 @@
 shader_type spatial;
 // Flat colour from the vertices. Windows light up at night, neon always glows.
 uniform float night : hint_range(0.0, 1.0) = 0.0;
+instance uniform float awake : hint_range(0.0, 1.0) = 1.0;   // 0 when nobody is up inside
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
 varying float kind;
 varying vec3 at;
@@ -30,6 +31,6 @@ void fragment() {
 		SPECULAR = 0.5;
 		float lit = step(UV.x, 0.55) * step(0.001, UV.x);
 		vec3 warm = mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.8, 0.5), fract(UV.x * 17.0));
-		EMISSION = warm * lit * night * 1.5;
+		EMISSION = warm * lit * night * awake * 1.5;
 	}
 }

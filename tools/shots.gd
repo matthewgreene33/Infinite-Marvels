@@ -70,6 +70,7 @@ func storm() -> void: _sky("storm", 19.0)
 func fog() -> void: _sky("fog", 9.0)
 func heat() -> void: _sky("heat", 14.0)
 
+func small_hours() -> void: _until(3.0)
 func street() -> void:
 	_until(16.0)
 	main.cam.look(Vector3(66, 0, 50), 42, 0.5, 0.42)
@@ -152,8 +153,11 @@ func stories() -> void:
 	main.live.run_to(main.live.w.tick + main.live.w.DAY * 12)
 	main.panel.show_stories()
 
+## The simulation never damages a building, so these pictures say that they are staged.
 func _state(i: int) -> void:
 	_until(13.0)
+	main.caption.text = "Staged picture. Nothing in the simulation damages buildings yet."
+	main.caption_left = 30.0
 	for p in main.city.map.places:
 		if p.style == "flats":
 			main.city.set_damage(int(p.id), i)
