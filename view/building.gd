@@ -25,7 +25,7 @@ var windows := {}
 var skin := 1.0
 var panes := {}               # room -> its window glass, for buildings where every flat has its own light
 var cut := -1                 # only this many floors, with the one above taken off
-var holes := {}               # broken wall panels: Vector2i(side, bay) on the ground floor
+var holes := {}               # broken wall panels: Vector3i(side, floor, bay)
 
 
 static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := []) -> Mesher:
@@ -40,7 +40,7 @@ static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: in
 
 
 ## The same for a building of flats: the glass comes apart from the rest, by room.
-static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1) -> Building:
+static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1, broken := []) -> Building:
 	var b := Building.new()
 	b.p = place
 	b.pal = theme
@@ -48,6 +48,7 @@ static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: i
 	b.cut = only
 	b.rng.seed = hash([map_seed, int(place.id), "look"])
 	for q in place.windows: b.panes[int(q.room)] = Mesher.new()
+	for t in broken: b._break(Vector2i(t[0], t[1]), t[2])
 	b._run()
 	return b
 
@@ -59,14 +60,14 @@ static func frame(place: Dictionary) -> Transform3D:
 
 
 ## A broken wall tile opens the panel in front of it, or two at a corner. Bays count from the left, seen from outside.
-func _break(t: Vector2i) -> void:
+func _break(t: Vector2i, level := 0) -> void:
 	var r := Rect2i(int(p.rect[0] / 2), int(p.rect[1] / 2), int(p.rect[2] / 2), int(p.rect[3] / 2))
 	var at := t - r.position
 	if int(p.facing) == 0: at = r.size - Vector2i.ONE - at   # turned round to face north
-	if at.y == r.size.y - 1: holes[Vector2i(0, at.x)] = true
-	if at.x == r.size.x - 1: holes[Vector2i(1, r.size.y - 1 - at.y)] = true
-	if at.y == 0: holes[Vector2i(2, r.size.x - 1 - at.x)] = true
-	if at.x == 0: holes[Vector2i(3, at.y)] = true
+	if at.y == r.size.y - 1: holes[Vector3i(0, level, at.x)] = true
+	if at.x == r.size.x - 1: holes[Vector3i(1, level, r.size.y - 1 - at.y)] = true
+	if at.y == 0: holes[Vector3i(2, level, r.size.x - 1 - at.x)] = true
+	if at.x == 0: holes[Vector3i(3, level, at.y)] = true
 
 
 func _run() -> void:
@@ -159,10 +160,10 @@ func _wall_row(f: int, side: int) -> void:
 		var at := Vector3((i + 0.5) * bw - length / 2, (f + 0.5) * FH, 0)
 		var where := s * at
 		if _gone(where): continue
-		if f == 0 and holes.has(Vector2i(side, i)):   # jagged ends, a sill of rubble, and daylight
+		if holes.has(Vector3i(side, f, i)):   # jagged ends, a sill of rubble, and daylight
 			for e in [-1.0, 1.0]:
 				for k in 3: g.box(at + Vector3(e * (bw / 2 - 0.14 - 0.1 * (k % 2)), (k - 1) * FH / 3, -T / 2), Vector3(0.28 + 0.2 * (k % 2), FH / 3, T), wall.darkened(0.3))
-			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
+			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), f * FH + 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
 			continue
 		var col := _burn(wall if f > 0 or p.group == "home" else wall.darkened(0.08), where)
 		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col, skin)

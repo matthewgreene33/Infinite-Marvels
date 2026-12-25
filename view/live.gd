@@ -10,6 +10,7 @@ var story: Story
 var speed := 1.0             # ticks per second
 var halt_on := []             # kinds of event that end a fast run at once, so the viewer can see them
 var shown_broken := {}       # events of things the viewer has already seen break
+var waits := false           # a fight scene still has to show what happened in this tick
 var _left := 0.0
 var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
@@ -69,19 +70,37 @@ func run_to(tick: int) -> void:
 	_way.clear()
 
 
+## A tile as the view knows it: the spot on the ground under it, and the floor.
+func over_ground(t: Array) -> Array:
+	var c := Vector2i(t[0], t[1])
+	var under: Vector2i = w.map.ground(c)
+	return [under.x, under.y, w.map.level(c)]
+
+
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
 	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
+	if waits:
+		s.held = w.fallen.filter(func(it): return it.t == w.tick).map(func(it): return it.place)
+		for id in s.held: s.damage.erase(id)
 	for b in w.smashed:
 		if b.t < w.tick or shown_broken.has(b.ev): continue
 		if b.n < 0: s.damage[b.place].erase(b.at)
 		else: s.wrecks[b.place].erase([b.room, b.n])
+	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
+		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
 	for q in s.people:
 		var p = w.people[q.id]
 		q.role = p.role
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		q.jumped = q.id in _jumped
+		if q.act == "dig":           # with their face to the heap
+			for it in w.fallen:
+				if it.ev != p.act.at: continue
+				var heap: Rect2i = w.map.whole(it.place)
+				var at: Vector2i = p.pos.clamp(heap.position, heap.end - Vector2i.ONE)
+				q.toward = [(at.x + 0.5) * w.TILE_METRES, (at.y + 0.5) * w.TILE_METRES]
 		if _way.has(q.id) and not _way[q.id].is_empty():
 			q.way = _way[q.id].map(func(c):
 				var at: Vector2i = w.map.ground(c)

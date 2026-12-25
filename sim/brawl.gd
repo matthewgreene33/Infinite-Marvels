@@ -217,6 +217,14 @@ func _decide(f: Dictionary, me, foe) -> bool:
 	var gear: Dictionary = w.habits.gear.fight_move(f, me, foe) if w.habits.get("gear") else {}
 	if not gear.is_empty():
 		return true
+	if f.held >= 0 and f.pin == 0 and not _near(me, foe):      # stuck in foam, and the other one is not there yet
+		if f.held == foe.id:
+			_walk(f, me, foe.pos, _pace(me), true)
+			return false
+		var free: bool = w.rng.randf() < 0.12 + 0.1 * strength(me) / 30.0
+		if free: f.held = -1
+		_blow(f, me, foe, "break_free", free, "", 0, true)
+		return true
 	if f.held == me.id:
 		return _struggle(f, me, foe)
 	if f.held == foe.id:
@@ -902,14 +910,14 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 				# Round a corner, the wall is on one of the two sides.
 				var cell := next
 				if w.map.walkable(next): cell = Vector2i(next.x, foe.pos.y) if not w.map.walkable(Vector2i(next.x, foe.pos.y)) else Vector2i(foe.pos.x, next.y)
-				what = {w.map.WALL: "wall", w.map.WINDOW: "window"}.get(w.map.tile(cell), "fountain")
+				what = {w.map.WALL: "wall", w.map.WINDOW: "window"}.get(w.map.tile(cell), "heap of rubble" if w.map.place_of(cell) >= 0 else "fountain")
 				hit = {"n": -1, "at": cell, "room": ""}
 				step = 0.0
 		gone += step
 		if what == "": continue
 		var v := Push.speed_for(reach - gone)
 		var takes := Walls.gives(what, v * kg)
-		if hit.n < 0 and what != "fountain" and w.map.place_of(hit.at) < 0: takes = -1.0
+		if hit.n < 0 and what in ["wall", "window"] and w.map.place_of(hit.at) < 0: takes = -1.0
 		# A robbery is settled inside the building, so its walls hold.
 		if f.over == "robbery" and hit.n < 0: takes = -1.0
 		if takes < 0.0:
