@@ -639,6 +639,8 @@ func snapshot() -> Dictionary:
 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
 			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": habits.life.seen_as(p, {"height": p.height, "build": p.build, "coat": coat_of(p)})})
 		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]
+		if p.act.has("fight") and p.act.fight >= 0 and p.act.get("k", "") in crowd.LOOKING:       # what they are looking at
+			ps[-1].eyes = _metres(crowd._nearer(fights[p.act.fight], p))
 	var al := []
 	for q in plans:
 		if q.step == "act" and q.crime_ev >= 0:

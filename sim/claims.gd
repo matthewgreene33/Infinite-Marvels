@@ -53,12 +53,13 @@ func car_hurt(car: Dictionary, v, ev: int) -> void:
 
 ## What the owner is out of pocket: the repair, or what the car was worth.
 func car_paid(car: int, p, amt: int, ev: int) -> void:
-	for c in w.claims:
-		if c.get("car", -1) == car and c.by == p.id and c.step in ["open", "named"]:
-			c.amt += amt
-			c.payer = ["p", p.id]
-			c.day = w.day()
-			c.ev = ev
+	var open: Array = w.claims.filter(func(c): return c.get("car", -1) == car and c.by == p.id and c.step in ["open", "named"] and c.amt == 0)      # not for what somebody did to it later
+	var last: Array = open.filter(func(c): return c.evs.any(func(x): return x in w.events[ev].causes))
+	for c in last if not last.is_empty() else open.slice(-1):       # one repair is paid for once
+		c.amt = amt
+		c.payer = ["p", p.id]
+		c.day = w.day()
+		c.ev = ev
 
 
 ## A whole building. It belongs to the bank, so somebody who works there asks for the money. What was still open for its walls goes with it.
@@ -119,6 +120,9 @@ func paid_for(p, b: Dictionary, amt: int, payer: Array) -> void:
 		if b.ev in c.evs and c.step in ["open", "named"]:
 			c.amt += amt
 			c.payer = payer
+			var mine: Array = c.get_or_add("shares", []).filter(func(x): return x[0] == payer)
+			if mine.is_empty(): c.shares.append([payer, amt])
+			else: mine[0][1] += amt
 			c.by = p.id
 			c.day = w.day()
 			c.ev = b.part
@@ -224,9 +228,14 @@ func finish(p, a: Dictionary) -> bool:
 	return true
 
 
+## Who gets how much: the shop, the bank or the city may each have paid for a part of it.
+func _shares(c: Dictionary) -> Array: return c.get("shares", [[c.payer, c.amt]])
+
+
 func _demand(p, v, c: Dictionary, here: int) -> void:
 	if c.get("duty", false) and w.city >= c.amt + 1000:       # done on the city's business
-		w.pay(["c", 0], c.payer, c.amt)
+		for x in _shares(c):
+			if x[0] != ["c", 0]: w.pay(["c", 0], x[0], x[1])
 		c.end = w.event("city_covers", [p.id, v.id], here, [c.ev, c.evs[0]], {"amt": c.amt, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell")})
 		c.step = "closed"
 		return
@@ -238,10 +247,10 @@ func _demand(p, v, c: Dictionary, here: int) -> void:
 	c.ev = w.event("demand", [p.id, v.id], here, [c.ev, c.evs[0]], {"how": how, "amt": c.amt, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell"), "right": c.who == c.did})
 	match how:
 		"pays":
-			w.pay(["p", v.id], c.payer, c.amt)
+			for x in _shares(c): w.pay(["p", v.id], x[0], x[1])
 			c.step = "closed"
 		"agrees":
-			w.life.owe(v, "damage", c.payer, c.amt, 14, [c.ev], _harm(c))
+			for x in _shares(c): w.life.owe(v, "damage", x[0], x[1], 14, [c.ev], _harm(c))
 			c.step = "closed"
 		"refuses":
 			c.step = "refused"
@@ -259,5 +268,5 @@ func _hearing(p, j, c: Dictionary, here: int) -> void:
 	c.end = w.event("judgment", [j.id, p.id, v.id], here, [c.ev, c.evs[0]], {"won": won, "saw": saw, "amt": c.amt, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell")})
 	c.step = "closed"
 	if won:
-		w.life.owe(v, "judgment", c.payer, c.amt, 7, [c.end], _harm(c))
+		for x in _shares(c): w.life.owe(v, "judgment", x[0], x[1], 7, [c.end], _harm(c))
 		v.rel[j.id] = v.rel.get(j.id, 0.0) - 20.0
