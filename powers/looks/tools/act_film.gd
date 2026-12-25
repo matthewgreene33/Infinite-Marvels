@@ -36,6 +36,9 @@ var worn: PowerBody          # what a power made of the body of whoever has it
 var held: PowerHold         # what keeps somebody where they are
 var big: PowerSize          # how large whoever has the power is right now
 var hurt: PowerWounds
+var guard: PowerGuard
+var theirs: PowerBody       # what the other one's power makes of them
+var rates := {}             # Fighter -> how fast time goes for them, 1 if not here
 var shots: Array = []
 var every := 0
 var done := false
@@ -143,7 +146,7 @@ func _tick(dt: float) -> void:
 		for f: Fighter in [me, foe]:
 			if f == null or free_bodies.has(f): continue
 			if not f.ragdoll:
-				f.advance(g)
+				f.advance(g * rates.get(f, 1.0))
 				continue
 			if flights.has(f):
 				var m: Array = flights[f]
@@ -157,7 +160,7 @@ func _tick(dt: float) -> void:
 			else: f.follow(f._mid, g)
 			f.draw(g)
 	if g > 0.0:
-		for look in [worn, held, hurt, big]:
+		for look in [worn, theirs, held, hurt, guard, big]:
 			if look: look.tick(g)
 	show.tick(g)
 	ticked.emit(g)
@@ -1069,6 +1072,9 @@ func _any_body(act: String) -> void:
 	turn = 0.3
 	reach = 4.8
 	if PowerHold.KINDS.has(act) and _holds(calls): await _held_fast(act)
+	elif _guards(act): await _shielded(act)
+	elif "phase" in calls or worn._made and "dodge" in calls: await _goes_through()
+	elif "drain_life" in calls: await _drained()
 	elif "wound" in calls: await _slash()
 	elif "throw" in calls and act in ["like_horse", "like_kangaroo"]: await _punched(shove(), PowerPoses.KICK_BACK, PowerPoses.KICK)
 	elif act in ["horns", "like_elephant", "unstoppable", "like_beetle"] and ("throw" in calls or "strength" in calls):
@@ -1104,25 +1110,33 @@ func _dodged() -> void:
 # --- powers that show in what the body does ---
 
 const HOLDS := ["bind", "petrify", "paralyze", "heavy_other"]
-const SHOWN := ["dodge", "heal", "regenerate", "grow_self", "shrink_self", "shrink_other"]
+const SHOWN := ["phase", "invisible", "slow_time", "stop_time", "drain_life", "take_power", "block_power", "dodge", "heal", "regenerate", "grow_self", "shrink_self", "shrink_other"]
 
 func _holds(calls: Array) -> bool: return calls.any(func(c): return c in HOLDS)
 
 
+func _guards(act: String) -> bool: return PowerGuard.KINDS.has(act) and _use(act).calls.any(func(c): return c in ["shield_self", "shield_others", "reflect"])
+
+
 func _acts(act: String) -> bool:
-	if PowerBody.has_look(act): return false
+	if PowerBody.has_look(act) and not (_guards(act) and PowerGuard.only(act)): return false
 	var calls: Array = _use(act).calls
-	return PowerHold.KINDS.has(act) and _holds(calls) or not PowerShot.KINDS.has(act) and calls.any(func(c): return c in SHOWN)
+	return PowerHold.KINDS.has(act) and _holds(calls) or _guards(act) or not PowerShot.KINDS.has(act) and calls.any(func(c): return c in SHOWN)
 
 
 func _any_act(act: String) -> void:
 	var calls: Array = _use(act).calls
-	pair(1.75 if "dodge" in calls else 3.4)
+	pair(1.75 if _guards(act) or calls.any(func(c): return c in ["phase", "dodge", "invisible", "slow_time", "stop_time", "drain_life", "take_power", "block_power"]) else 3.4)
 	focus = func(): return (me.middle() + foe.middle()) * 0.5
 	turn = 0.35
 	tilt = 0.1
 	reach = 5.4
 	if PowerHold.KINDS.has(act) and _holds(calls): await _held_fast(act)
+	elif _guards(act): await _shielded(act)
+	elif "slow_time" in calls or "stop_time" in calls: await _slowed(calls)
+	elif "take_power" in calls or "block_power" in calls: await _loses_it("take_power" in calls)
+	elif "drain_life" in calls: await _drained()
+	elif "invisible" in calls: await _vanishes()
 	elif "grow_self" in calls: await _grows()
 	elif "shrink_self" in calls: await _shrinks(me)
 	elif "shrink_other" in calls: await _shrinks(foe)
@@ -1131,6 +1145,174 @@ func _any_act(act: String) -> void:
 	else:
 		await wait(0.3)
 		await _dodged()
+
+
+## A shield takes two punches, and the light runs over it from where they landed.
+func _shielded(act: String) -> void:
+	turn = 0.35
+	reach = 4.6 + 0.9 * PowerShow.size(s)
+	me.pose(PowerPoses.SHOW_HANDS, 8.0)
+	await wait(0.3)
+	guard = PowerGuard.on(act, s, show, me)
+	walk(foe, Vector3.RIGHT * maxf(guard.size() + 0.75 - 1.75, 0.0), 0.3)
+	foe.pose(PowerPoses.SCARED, 6.0)
+	await wait(0.9)
+	me.pose(PowerPoses.CHEST_OUT, 5.0)
+	for i in 2:
+		foe.pose(PowerPoses.FIST_BACK, 13.0)
+		await wait(0.4)
+		foe.pose(PowerPoses.FIST_OUT, 36.0)
+		walk(foe, Vector3.LEFT * 0.25, 0.1)
+		await wait(0.1)
+		guard.hit(fist(foe), 1.0 + 0.3 * i)
+		show.play("steel_hit" if guard._look.has("wall") or guard._look.has("round") else "force_hit", fist(foe), s * 0.25, Vector3.RIGHT)
+		hit_stop(0.05, 0.05)
+		if "reflect" in _use(act).calls and i == 1:
+			throw(foe, Vector3.RIGHT, Push.work_out("strike", "medium", 0.0, 0.0, "medium", 0.0, 0.5).push * (1.0 + value("reflect")) + Push.BRACED)
+			break
+		foe.pose(PowerPoses.RECOIL, 16.0)
+		walk(foe, Vector3.RIGHT * 0.3, 0.3)
+		await wait(0.5)
+	await wait(1.1)
+
+
+## The fist goes in one side and out of the other.
+func _goes_through() -> void:
+	turn = 0.45
+	reach = 4.4
+	me.pose(PowerPoses.CHEST_OUT, 6.0)
+	for i in 2:
+		foe.pose(PowerPoses.FIST_BACK, 13.0)
+		await wait(0.42)
+		foe.pose(PowerPoses.FIST_OUT, 32.0)
+		walk(foe, Vector3.LEFT * (0.75 if i else 0.55), 0.14)
+		await wait(0.09)
+		worn.through(me.middle() + Vector3(0.05, 0.15 if i else 0.0, 0.0), Vector3.LEFT)
+		slow = 0.45
+		await wait(0.2)
+		slow = 1.0
+		await wait(0.3)
+		foe.pose({"lean": 0.5, "drop": 0.2, "nod": 0.3, "twist": 0.4}, 10.0)
+		await wait(0.25)
+		walk(foe, Vector3.RIGHT * 0.5, 0.35)
+		foe.pose(PowerPoses.SCARED, 8.0)
+		await wait(0.45)
+	await wait(0.6)
+
+
+## Time crawls or stops for the one who swings. Whoever has the power walks around the fist and hits first.
+func _slowed(calls: Array) -> void:
+	var rate := 0.0 if "stop_time" in calls else clampf(1.0 / (1.5 + value("slow_time") * 1.2), 0.03, 0.5)
+	foe.pose(PowerPoses.FIST_BACK, 12.0)
+	await wait(0.4)
+	foe.pose(PowerPoses.FIST_OUT, 16.0)
+	walk(foe, Vector3.LEFT * 0.15, 0.1)
+	await wait(0.07)
+	rates[foe] = rate
+	me.pose(PowerPoses.CHEST_OUT, 8.0)
+	await wait(0.45)
+	walk(me, Vector3(1.0, 0, 0.95), 0.75)
+	turn = 0.0
+	for i in 15:
+		await wait(0.05)
+		me.heading = atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	walk(me, Vector3(0.95, 0, -0.35), 0.45)
+	for i in 9:
+		await wait(0.05)
+		me.heading = atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	me.pose(PowerPoses.FIST_BACK, 11.0)
+	await wait(0.35)
+	me.pose(PowerPoses.FIST_OUT, 34.0)
+	await wait(0.1)
+	show.play("blow", foe.middle(), 40.0, foe.root - me.root)
+	hit_stop(0.08, 0.1)
+	await wait(0.3)
+	rates.erase(foe)
+	foe.pose({"lean": 0.7, "drop": 0.4, "nod": 0.4, "twist": -0.5, "l": Vector3(0.4, -0.3, 0.3), "r": Vector3(-0.4, -0.3, 0.3)}, 14.0)
+	walk(foe, (foe.root - me.root).normalized() * 0.8, 0.4)
+	await wait(1.4)
+
+
+## Fades until only a shimmer is left. The other one looks around and swings at nothing.
+func _vanishes() -> void:
+	var skin := show.skin(me)
+	skin.set_shader_parameter("gone_colour", Color("#9fd8ff"))
+	await wait(0.4)
+	var t := 0.0
+	while t < 0.8:
+		t += await ticked
+		skin.set_shader_parameter("gone", lerpf(0.8, 0.97, s / 100.0) * smoothstep(0.0, 0.8, t))
+	walk(me, Vector3(0.4, 0, 1.3), 0.8)
+	foe.pose(PowerPoses.FIST_BACK, 10.0)
+	await wait(0.4)
+	foe.pose(PowerPoses.FIST_OUT, 30.0)
+	await wait(0.4)
+	for side in [1.0, -1.0]:
+		foe.pose(PowerPoses.SCARED.merged({"twist": 0.9 * side}, true), 9.0)
+		await wait(0.45)
+	walk(me, Vector3(1.1, 0, -0.5), 0.5)
+	await wait(0.4)
+	me.heading = atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	me.pose(PowerPoses.FIST_BACK, 14.0)
+	await wait(0.25)
+	me.pose(PowerPoses.FIST_OUT, 34.0)
+	await wait(0.1)
+	show.play("blow", foe.middle(), 35.0, foe.root - me.root)
+	await _hurt(0.8)
+
+
+## A hand on them, and their life runs across into whoever takes it.
+func _drained() -> void:
+	reach = 4.4
+	hurt = PowerWounds.on(me, show)
+	hurt.left = 0.8
+	await wait(0.3)
+	me.pose(PowerPoses.REACH_OUT, 16.0)
+	walk(me, Vector3.RIGHT * 0.6, 0.25)
+	foe.pose(PowerPoses.JOLTED, 16.0)
+	await wait(0.3)
+	var stream := PowerStream.make(show, int(24 + s * 0.5), Vector3.ONE * 0.1, ["#ff4a5a", "#c81e3a", "#ff8a7a"], 0.35)
+	var share := clampf(value("drain_life") * 1.6, 0.15, 1.0)
+	var t := 0.0
+	while t < 1.9:
+		var dt: float = await ticked
+		t += dt
+		stream.flow(foe.pts[Fighter.CHEST], me.pts[Fighter.CHEST], minf(t * 4.0, 1.0) * minf((1.9 - t) * 4.0, 1.0), dt)
+		hurt.left = 0.8 * (1.0 - share * t / 1.9)
+		foe.pose(PowerPoses.JOLTED.merged({"drop": 0.1 + 0.34 * share * t / 1.9, "nod": 0.5 * t / 1.9, "lean": 0.1, "l": Vector3(0.36, -0.4, 0.16), "r": Vector3(-0.36, -0.4, 0.16)}, true), 6.0)
+	stream.off()
+	me.pose(PowerPoses.CHEST_OUT, 5.0)
+	if share > 0.6:
+		foe.let_go(Vector3(0.4, 0, 0), Vector3(0, 0, -1.0))
+		free_bodies.erase(foe)
+	await wait(1.4)
+
+
+## Their power leaves them. If it is taken and not only stopped, it shows on the other one now.
+func _loses_it(taken: bool) -> void:
+	theirs = PowerBody.on("body_crystal", 45.0, show, foe)
+	await wait(1.0)
+	me.pose(PowerPoses.REACH_OUT, 14.0)
+	walk(me, Vector3.RIGHT * 0.45, 0.25)
+	foe.pose(PowerPoses.JOLTED, 14.0)
+	await wait(0.35)
+	var stream := PowerStream.make(show, 46, Vector3(0.09, 0.14, 0.09), ["#49c8e8", "#8fe8ff", "#c9f7ff"], 0.2)
+	var t := 0.0
+	while t < 1.5:
+		var dt: float = await ticked
+		t += dt
+		var on := minf(t * 4.0, 1.0) * minf((1.5 - t) * 4.0, 1.0)
+		var to: Vector3 = me.pts[Fighter.CHEST] if taken else foe.root + Vector3(-0.35, 0.05, 0.3)
+		stream.flow(foe.pts[Fighter.CHEST], to, on, dt)
+		theirs.fade(1.0 - t / 1.5)
+	stream.off()
+	theirs.off()
+	theirs = null
+	foe.pose(PowerPoses.HURT, 8.0)
+	if taken:
+		worn = PowerBody.on("body_crystal", minf(s, 45.0), show, me)
+		me.pose(PowerPoses.SHOW_HANDS, 6.0)
+	await wait(1.6)
 
 
 ## Caught, and then they try to get loose.

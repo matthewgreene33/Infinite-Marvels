@@ -132,7 +132,7 @@ func line(e: Dictionary) -> String:
 		"brake": return "%s brakes for %s." % [a, b + ", who is lying in the road" if d.lying else "the fight in the road"] if d.how == "wait" else "%s turns the car round and gets away from the fight." % a
 		"car_thrown":
 			var whose: String = "their own car" if e.who[2] == e.who[0] else "%s's own car" % b if e.who[2] == e.who[1] else "%s's car" % n(e.who[2])
-			return "%s picks up %s and throws it at %s.%s" % [a, whose, b, "" if d.hit else " It misses."]
+			return ("%s lifts %s without touching it and throws it at %s.%s" if d.has("mind") else "%s picks up %s and throws it at %s.%s") % [a, whose, b, ("" if d.hit else " It misses.") + (" It folds round a %s." % d.posts[0] if d.has("posts") else "")]
 		"car_lands": return "The car hits %s at %d miles an hour." % [a, roundi(d.speed * 2.237)]
 		"car_hit": return "%s cannot stop in time, and the car hits %s." % [a, b]
 		"death": return _killed(e, d)
@@ -281,8 +281,11 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 	var b := n(e.who[1])
 	var on: String = PARTS.get(d.part, "")
 	var walls: int = d.get("through", []).filter(func(q): return q.n < 0).size()
-	if walls > 0:
+	if walls > 0 or d.has("out"):
 		var how: String = {"throw": "throws", "slam": "throws", "shove": "shoves", "strike": "hits", "smash": "hits", "tackle": "tackles", "takedown": "tackles"}.get(d.move, "sends")
+		if d.has("out"):
+			var way := "a hole in the wall" if walls == 0 else "a window" if d.through.filter(func(q): return q.n < 0)[-1].what == "window" else "the wall"
+			return "%s %s %s out through %s. %s falls %d feet to the street." % [a, how, b, way, b, roundi(d.from_up * 3.281)]
 		return "%s %s %s through %s." % [a, how, b, ("a window" if d.through.filter(func(q): return q.n < 0)[0].what == "window" else "a wall") if walls == 1 else "%d walls" % walls]
 	match d.move:
 		"strike":
@@ -361,7 +364,7 @@ func _how_killed(e: Dictionary, d: Dictionary, b: String, them: String) -> Strin
 	if c.d.get("thing", "") is String and c.d.get("thing", "") != "": return "%s hit %s with a %s." % [b, them, c.d.thing]
 	if c.kind != "blow": return "%s did it." % b
 	if not c.d.get("through", []).is_empty(): return "%s threw %s through a %s." % [b, them, c.d.through[0].what]
-	if c.d.get("into", "") == "wall": return "%s threw %s into a wall." % [b, them]
+	if c.d.get("into", "") in ["wall", "tree", "lamp post"]: return "%s threw %s into a %s." % [b, them, c.d.into]
 	if c.d.get("tool", "") != "" or c.d.has("thing") or c.d.move in ["gadget", "drop", "shoot", "hurl", "slam"]: return "%s did it." % b
 	return "%s did it with bare hands." % b
 

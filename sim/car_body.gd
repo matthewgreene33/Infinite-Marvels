@@ -12,6 +12,7 @@ const GRIP := 0.62                    # steel or rubber on the street
 const SPRING := 0.22                  # how much of a knock comes back
 const DENT := 1.6                     # m/s. Softer knocks leave no mark.
 const DEEPEST := 0.55                 # metres
+const WRAP := 0.95                    # metres. How far it folds round something thin.
 const LOG := 6                        # one step in so many is written down for the picture: 20 a second
 
 ## The corners of the body, then of the cabin, then the wheels.
@@ -28,6 +29,8 @@ var spin: Vector3
 var bends: Array = []                 # [x, y, z on the body, dx, dy, dz of the push, metres deep, step it happened]
 var path: Array = []                  # [x, y, z, qx, qy, qz, qw]
 var block := Callable()               # (point, last point, speed) -> {} or {normal, takes}: takes is what it costs to go through, in kg m/s, or -1 if it holds
+var posts := Callable()               # (place) -> the trees and lamp posts close by, as [x, z, thick, tall, name]
+var met := {}                         # what it hit of those -> how hard, in m/s
 var touch := Callable()               # (this) after every step
 var steps := 0
 var _inertia := Vector3(KG / 12.0 * (1.5 * 1.5 + 1.8 * 1.8), KG / 12.0 * (4.2 * 4.2 + 1.8 * 1.8), KG / 12.0 * (4.2 * 4.2 + 1.5 * 1.5))
@@ -85,7 +88,50 @@ func _step() -> void:
 					_knock(i, r, b.normal, SPRING if hard else 0.0, 0.4, round)
 					at += b.normal * (0.02 if hard else 0.004)
 	at.y -= low * 0.6
+	if posts.is_valid():
+		for p in posts.call(at): _post(p)
 	if touch.is_valid(): touch.call(self)
+
+
+## Something thin and upright can meet the body anywhere along its side, not only at the corners.
+func _post(p: Array) -> void:
+	if Vector2(p[0] - at.x, p[1] - at.z).length() > 2.6: return
+	var deepest := 0.0
+	var on := Vector3.ZERO
+	var n := Vector3.ZERO
+	var back := turn.inverse()
+	var high := 0.1
+	while high < minf(p[3], at.y + 2.4):
+		var q := back * (Vector3(p[0], high, p[1]) - at)
+		high += 0.25
+		var top := 0.32 if q.x > 0.9 or q.x < -1.3 else 0.95
+		if q.y < -0.4 or q.y > top or absf(q.x) > 2.1 + p[2] or absf(q.z) > 0.9 + p[2]: continue
+		# The shortest way out along the ground, through whichever side of the body faces that way.
+		var least := INF
+		var by := Vector3.ZERO
+		for side in [[Vector3(-1, 0, 0), 2.1 + p[2] + q.x], [Vector3(1, 0, 0), 2.1 + p[2] - q.x], [Vector3(0, 0, -1), 0.9 + p[2] + q.z], [Vector3(0, 0, 1), 0.9 + p[2] - q.z], [Vector3(0, -1, 0), q.y + 0.4], [Vector3(0, 1, 0), top - q.y]]:
+			var out: Vector3 = (turn * -(side[0] as Vector3)) * Vector3(1, 0, 1)
+			if out.length() < 0.25: continue
+			var far: float = side[1] / out.length()
+			if far < least:
+				least = far
+				by = out.normalized()
+		if least < INF and least > deepest:
+			deepest = least
+			on = q
+			n = by
+	if deepest == 0.0: return
+	var r := turn * Vector3(clampf(on.x, -2.1, 2.1), on.y, clampf(on.z, -0.9, 0.9))
+	var into := -(speed + spin.cross(r)).dot(n)
+	at += n * minf(deepest, 0.12)
+	if into <= 0.0: return
+	var j := (1.0 + (0.1 if into > 1.0 else 0.0)) * into / _ease_of(r, n)
+	_push(r, n * j)
+	met[p[4]] = maxf(met.get(p[4], 0.0), into)
+	if into < DENT: return
+	var d := turn.inverse() * n
+	var q := turn.inverse() * r
+	bends.append([snappedf(q.x, 0.01), snappedf(q.y, 0.01), snappedf(q.z, 0.01), snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.01), snappedf(minf(into * 0.09, WRAP), 0.01), steps])
 
 
 ## One point meets something that does not move.

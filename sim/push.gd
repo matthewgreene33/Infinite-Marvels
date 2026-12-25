@@ -19,8 +19,12 @@ static func of_strength(s: float) -> float:
 
 
 ## How far a body slides and tumbles at this speed, and the speed that is left when it still has this far to go.
-static func metres_for(v: float) -> float: return 0.3 * maxf(v, 0.0) + pow(maxf(v, 0.0), 2) / 7.0
-static func speed_for(metres: float) -> float: return maxf(-1.05 + sqrt(1.1025 + 7.0 * maxf(metres, 0.0)), 0.0)
+## Above FAST it is flung about and bounces, which takes the speed off sooner than sliding does.
+const FAST := 12.0
+const FAST_METRES := 0.3 * FAST + FAST * FAST / 7.0
+const TUMBLE := 2.5          # metres for each m/s above that
+static func metres_for(v: float) -> float: return FAST_METRES + (v - FAST) * TUMBLE if v > FAST else 0.3 * maxf(v, 0.0) + pow(maxf(v, 0.0), 2) / 7.0
+static func speed_for(metres: float) -> float: return FAST + (metres - FAST_METRES) / TUMBLE if metres > FAST_METRES else maxf(-1.05 + sqrt(1.1025 + 7.0 * maxf(metres, 0.0)), 0.0)
 
 
 ## `speed` is how fast they are coming in, in m/s. `foe_speed` is how fast the other one is moving.

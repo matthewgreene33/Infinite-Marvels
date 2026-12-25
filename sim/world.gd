@@ -15,6 +15,7 @@ const Brawl := preload("res://sim/brawl.gd")
 const Death := preload("res://sim/death.gd")
 const Above := preload("res://sim/above.gd")
 const Walls := preload("res://sim/walls.gd")
+const Posts := preload("res://sim/posts.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
 const Crowd := preload("res://sim/crowd.gd")
@@ -71,6 +72,7 @@ var brawl: Brawl
 var death: Death
 var above: Above
 var walls: Walls
+var posts: Posts
 var things: Things
 var goods
 var crowd
@@ -94,6 +96,7 @@ func _init() -> void:
 	death = Death.new(self)
 	above = Above.new(self)
 	walls = Walls.new(self)
+	posts = Posts.new(self)
 	things = Things.new(self)
 	goods = Goods.new(self)
 	crowd = Crowd.new(self)
@@ -115,6 +118,7 @@ func close() -> void:
 	talk.w = null
 	mask.w = null
 	walls.w = null
+	posts.w = null
 	brawl.w = null
 	death.w = null
 	above.w = null

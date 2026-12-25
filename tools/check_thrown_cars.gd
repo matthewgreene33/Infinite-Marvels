@@ -6,7 +6,7 @@ const World := preload("res://sim/world.gd")
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
-	var n := {"fights": 0, "thrown": 0, "hit": 0, "others hit": 0, "walls": 0, "cars hit": 0, "wrecked": 0, "deaths": 0, "slowest ms": 0}
+	var n := {"fights": 0, "thrown": 0, "hit": 0, "others hit": 0, "walls": 0, "round posts": 0, "people into posts": 0, "cars hit": 0, "wrecked": 0, "deaths": 0, "slowest ms": 0}
 	var bad := 0
 	for s in range(int(a[0]), int(a[1]) + 1):
 		var w = World.new()
@@ -52,7 +52,20 @@ func _init() -> void:
 					bad += 1
 					print("seed %d: %s ends up inside the car that hit them" % [s, w.people[e.who[0]].name])
 				if e.kind == "death": n.deaths += 1
+				if e.kind == "blow" and e.d.get("into", "") in ["tree", "lamp post"]: n["people into posts"] += 1
+				if e.kind == "blow" and e.d.has("stop"):
+					var end := Vector2(e.d.stop[0], e.d.stop[1])
+					for q in w.posts.near(Vector2i((end / w.TILE_METRES).floor())):
+						if end.distance_to(Vector2(q[0], q[1])) < q[2] + 0.1:
+							bad += 1
+							print("seed %d: somebody comes to rest inside a %s" % [s, q[4]])
 				if e.kind != "car_thrown": continue
+				n["round posts"] += int(e.d.has("posts"))
+				var worst := 0.0
+				for q in e.d.path: worst = maxf(worst, _inside(w, q))
+				if worst > 0.35:
+					bad += 1
+					print("seed %d: the car goes %.2f m into a tree or lamp post" % [s, worst])
 				var last: Array = e.d.path[-1]
 				var far := Vector2(last[0] - e.d.path[0][0], last[2] - e.d.path[0][2]).length()
 				n.thrown += 1
@@ -67,3 +80,17 @@ func _init() -> void:
 	print(n)
 	print("%d wrong" % bad)
 	quit(1 if bad else 0)
+
+
+## How deep the nearest trunk is inside the side of a car that lies like this.
+func _inside(w, q: Array) -> float:
+	var deep := 0.0
+	var at := Vector3(q[0], q[1], q[2])
+	var back := Quaternion(q[3], q[4], q[5], q[6]).normalized().inverse()
+	for p in w.thrown._posts(w.thrown._tile(at)):
+		for k in 14:
+			var high := 0.1 + k * 0.25
+			var on: Vector3 = back * (Vector3(p[0], high, p[1]) - at)
+			if high > p[3] or on.y < -0.3 or on.y > 0.25: continue
+			deep = maxf(deep, minf(2.1 - absf(on.x), 0.9 - absf(on.z)))
+	return deep

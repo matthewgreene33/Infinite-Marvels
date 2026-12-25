@@ -42,6 +42,15 @@ static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
 		g.tri(Vector3(-long * 0.5 - 1.19, 0.02, -0.4), Vector3(-long * 0.5 - 1.19, 0.02, 0.4), Vector3(-long * 0.5 - 1.19, 0.75, 0), Color("#ff5a2a"), Mesher.GLOW, 0.0, Vector3(1, 0, 0))
 
 
+## What makes a car a police car: a blue band along the doors and a light bar on the roof.
+static func marked(g: Mesher, look: int) -> void:
+	var long := 4.2 if look % 5 else 4.9
+	for z in [-0.91, 0.91]: g.box(Vector3(0, 0.5, z), Vector3(long * 0.94, 0.26, 0.04), Color("#2456c8"))
+	g.box(Vector3(-0.2, 1.52, 0), Vector3(0.34, 0.12, 1.3), Palettes.DARK)
+	g.box(Vector3(-0.2, 1.56, -0.4), Vector3(0.3, 0.16, 0.42), Color("#ff3b30"), Mesher.GLOW)
+	g.box(Vector3(-0.2, 1.56, 0.4), Vector3(0.3, 0.16, 0.42), Color("#3f7dff"), Mesher.GLOW)
+
+
 ## The army truck that brings people from the next town: a cab in front and a canvas cover over the back.
 static func truck(g: Mesher, open := false) -> void:
 	var green := Color("#5b6b45")
@@ -139,6 +148,7 @@ func _dress(look: int, paint: String) -> void:
 	if big: truck(g, _state != "fine")
 	else:
 		shape(g, look, _state != "fine" and bends.is_empty(), paint)
+		if kind == "police car": marked(g, look)
 		_crumple(g, look, paint)
 		BentCar.bend(g, bends)
 	g.instance(self, "Shape")

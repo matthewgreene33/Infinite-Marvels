@@ -284,3 +284,5 @@ swerves), life.gd (the clinic treats poison and fever) and above.gd (a new sky, 
 - Tests: check_moments.gd (each rare power set up on purpose), check_every.gd -- 0 391 (each power once, in a fight and a day of
   life), check_many.gd -- FIRST LAST DAYS (a third of the city has a strong power).
 - `tools/build/finish_catalog.py` holds the effects for the 181 uses that had none. Run it again if the catalog is rebuilt.
+- Two patches for sim/: `tricks_patch.diff` for the shared city of 25 December 09:35, and `tricks_patch_fun_fights.diff` for branch fun-fights
+  at 0e559d9, which already had batch 1. Bodies stop at trees and lamp posts where the city has them (`world.posts`).

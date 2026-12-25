@@ -11,6 +11,8 @@ const Walls := preload("res://sim/walls.gd")
 const LIFTS := 30.0          # on the strength scale. Below this nobody gets a car off the ground.
 const ABOVE := 2.55          # metres. A car held overhead.
 const ROOF := 1.45           # how tall a car is that another one hits
+const MINDS := ["telekinesis", "magnet"]      # powers that move things from where they stand
+const MIND_REACHES := 8.0    # tiles from them to a car they lift by thought
 const WRECK := 1.1           # metres of bends in all that no garage puts right
 
 var w
@@ -28,22 +30,34 @@ static func speed_of(strength: float) -> float:
 ## In a fight: is there a car at hand, and do they use it? True if it was thrown.
 func use(f: Dictionary, me, foe) -> bool:
 	var s: float = w.brawl.strength(me)
+	var mind := by_mind(me)
+	var far_off: bool = not mind.is_empty() and mind.strength > s
+	if far_off: s = mind.strength
 	if s < LIFTS or w.map.place_of(me.pos) >= 0 or w.map.place_of(foe.pos) >= 0 or f.over in ["arrest", "robbery"]: return false
 	var far: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
 	if far < 5.0 or far > reach(speed_of(s)) + 6.0 or f.arms[me.id] >= 0 or not w.can_see(me, foe.pos): return false
 	var best := {}
-	var near := 3.0
+	var near := MIND_REACHES if far_off else 3.0
 	for c in w.cars:
 		if c.driver >= 0 or c.spot < 0 and not c.has("rest") or c.state == "away" or c.get("kind", "car") != "car": continue
 		var d := INF
 		for t in tiles(c): d = minf(d, Vector2(t - me.pos).length())
 		if d < near:
+			if far_off and not w.can_see(me, tiles(c)[0]): continue
 			near = d
 			best = c
 	# Somebody who cares about others thinks twice about doing this to a stranger's car.
 	if best.is_empty() or w.rng.randf() > 0.55 + 0.3 * me.temper - 0.4 * me.honesty: return false
-	throw(f, me, foe, best, speed_of(s))
+	# Nor does anybody throw one straight into the nearest tree.
+	if not _clear(_spot(tiles(best)[0]), _spot(foe.pos)) if far_off else _stand(tiles(best), me, foe).x < 0: return false
+	throw(f, me, foe, best, speed_of(s), mind if far_off else {})
 	return true
+
+
+## The power that lets them throw a car without touching it, or {}. It has to be one that already throws people from afar.
+func by_mind(me) -> Dictionary:
+	var k: Dictionary = w.powers.state.get("known", {}).get(me.id, {})
+	return k if k.get("id", "") in MINDS and k.does.has("throw") else {}
 
 
 ## The best a throw can reach before it starts to slide.
@@ -68,21 +82,42 @@ func _tile(p: Vector3) -> Vector2i: return Vector2i(floori(p.x / w.TILE_METRES),
 func _spot(t: Vector2i) -> Vector3: return Vector3((t.x + 0.5) * w.TILE_METRES, 0, (t.y + 0.5) * w.TILE_METRES)
 
 
+## Beside the car, as near as can be, with no tree or lamp post between them and the one they aim at.
+func _stand(stood: Array, me, foe) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	for t in stood:
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var at: Vector2i = t + d
+			if at in stood or not w.map.walkable(at) or w.map.place_of(at) >= 0 or at == foe.pos: continue
+			if best.x >= 0 and (at - me.pos).length_squared() >= (best - me.pos).length_squared(): continue
+			if _clear(_spot(at), _spot(foe.pos)): best = at
+	return best
+
+
+## Whether a car held side on can go this way.
+func _clear(from: Vector3, to: Vector3) -> bool:
+	var a := Vector2(from.x, from.z)
+	var b := Vector2(to.x, to.z)
+	for k in ceili(a.distance_to(b)) + 1:
+		var at := a.move_toward(b, k)
+		for p in _posts(_tile(Vector3(at.x, 0, at.y))):
+			var post := Vector2(p[0], p[1])
+			if Geometry2D.get_closest_point_to_segment(post, a, b).distance_to(post) < 1.7: return false
+	return true
+
+
 ## Throws it at them, `v` metres a second. Says which event that was.
-func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
+## `mind` is the power that lifts it, when no hands do. Then it goes up from where it stands, and they stay where they are.
+func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	f.n += 1
 	var stood: Array = tiles(c)
 	var from := _spot(stood[0])
 	if stood.size() > 1: from = (from + _spot(stood[-1])) * 0.5
 	# They walk up to it before they lift it.
-	var next := me.pos as Vector2i
-	for t in stood:
-		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			var at: Vector2i = t + d
-			if at not in stood and w.map.walkable(at) and w.map.place_of(at) < 0 and at != foe.pos and (next == me.pos or (at - me.pos).length_squared() < (next - me.pos).length_squared()): next = at
-	me.pos = next
+	var next := _stand(stood, me, foe)
+	if next.x >= 0 and mind.is_empty(): me.pos = next
 	var b := Body.new()
-	var hands := _spot(me.pos)
+	var hands := _spot(me.pos) if mind.is_empty() else from
 	b.at = Vector3(hands.x, ABOVE, hands.z)
 	var line := _spot(foe.pos) - hands
 	var far := maxf(line.length(), 0.5)
@@ -117,6 +152,7 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
 		else: for t in tiles(q): standing[t] = q.id
 	var near: Array = w.people.filter(func(p): return p.id != me.id and p.status == "free" and not (p.act.has("car") and w.cars[p.car].driver == p.id) and w.powers.state.up.get(p.id, 0.0) < 2.0 and Vector2(p.pos - me.pos).length() < 45.0)
 	b.block = func(here: Vector3, last: Vector3, going: Vector3) -> Dictionary: return _block(f, here, last, going, standing, struck, broke, b)
+	b.posts = func(p: Vector3) -> Array: return _posts(_tile(p))
 	b.touch = func(body) -> void:
 		if body.steps % 4 != 0: return
 		for p in near:
@@ -145,6 +181,7 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
 	var owner: int = c.owner
 	var ev: int = w.event("car_thrown", [me.id, foe.id, owner], -1, [f.last, f.start], {"car": c.id, "beat": f.beat, "over": f.over, "at": a_at(me.pos), "stood": [snappedf(from.x, 0.01), snappedf(from.z, 0.01)], "heading": c.heading,
 		"foe": [was, a_at(foe.pos)], "speed": snappedf(v, 0.1), "path": b.path, "seconds": snappedf(seconds, 0.01), "bends": b.bends, "lies": b.lies(), "state": c.state, "hit": hit.has(foe.id)})
+	if not mind.is_empty(): w.events[ev].d.mind = {"power": mind.id, "strength": mind.strength}
 	w.events[ev].seen = w.who_sees(me.pos)
 	c.ev = ev
 	f.last = ev
@@ -153,6 +190,8 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
 		w.events[q.ev].d.car = c.id
 	w.events[ev].d.broke = broke.map(func(q): return {"what": q.what, "place": q.place, "at": q.at, "room": q.room, "n": q.n, "step": q.step})
 	w.events[ev].d.cars = struck.keys()
+	var folds: Array = b.met.keys().filter(func(q): return b.met[q] >= 4.0)      # slower than that it only knocks against it
+	if not folds.is_empty(): w.events[ev].d.posts = folds
 	for id in struck:
 		var q: Dictionary = w.cars[id]
 		q.dents += 1
@@ -231,6 +270,16 @@ func _block(f: Dictionary, here: Vector3, last: Vector3, going: Vector3, standin
 	return {"normal": n, "takes": takes}
 
 
+## The trees and lamp posts a car over this tile could touch.
+func _posts(t: Vector2i) -> Array:
+	var out := []
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]:
+			for p in w.posts.near(t + Vector2i(x, y)):
+				if p not in out: out.append(p)
+	return out
+
+
 ## The side of a tile that somebody coming from another tile meets.
 func _face(t: Vector2i, was: Vector2i, going: Vector3) -> Vector3:
 	var d := was - t
@@ -244,7 +293,7 @@ func _add(old: Array, new: Array) -> Array:
 	for b in new:
 		var same := out.filter(func(q): return Vector3(q[0], q[1], q[2]).distance_to(Vector3(b[0], b[1], b[2])) < 0.5)
 		if same.is_empty(): out.append(b.duplicate())
-		else: same[0][6] = minf(same[0][6] + b[6] * 0.5, Body.DEEPEST)
+		else: same[0][6] = maxf(same[0][6], minf(same[0][6] + b[6] * 0.5, Body.DEEPEST))
 	return out
 
 

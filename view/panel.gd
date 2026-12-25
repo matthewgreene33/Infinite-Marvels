@@ -16,21 +16,22 @@ const KIND := {
 	money = ["asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "bill", "visit", "visit_over", "day_out", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "got_supplies", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
 	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
-	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger"],
+	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger", "uses_power", "power_back", "lent_over", "faded", "way_clear", "came_back", "came_down", "caught_it", "got_free", "luck_turns", "mishap", "set_down", "well_again"],
 	above = ["weather", "dream", "stays_away"],
 	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "car_thrown", "car_lands", "healed_fast", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
-const DOING := {demand = "asking for the damage to be paid", ask_damage = "finding out who broke it", hearing = "at a hearing about the damage", run_off = "getting away from a fight", take_cover = "taking cover from a fight", watch = "watching a fight", to_fight = "on the way to a fight", step_in = "stepping in to stop a fight", escorted = "being taken in", get_supplies = "buying what it takes to mend the damage", mend = "mending the damage", sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
-	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in", take_in = "going to arrest someone",
-	survey = "counting what has been smashed", phone = "phoning the next town for help", ration = "eating at the city's expense", come_in = "on the way in from out of town", go_home = "on the way home", drive_out = "driving home", away = "out of town", day_out = "driving out of town for the day", sell_own = "selling something of their own",
-	recruit = "looking for a partner", buy_tool = "buying a tool", tip = "talking to the police", collect = "collecting a debt", confront = "looking for a fight", ask = "asking for a loan", pawn = "at the pawnshop",
-	repay = "paying a debt back", bank_loan = "asking the bank for money",
-	call = "calling the police", take_knife = "picking up a knife", interview = "asking a witness what they saw", question = "questioning a suspect", ask_shop = "asking around at the shop", chase = "chasing someone",
-	share = "taking a partner their cut", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
-	load = "loading up", haul = "carrying a delivery", hand_in = "handing in something worn out",
-	drive = "driving", browse = "looking around the shop", savings = "seeing to their savings at the bank", buy_part = "buying a spare part", fix = "repairing something", stuck = "stuck with a broken car",
-	mourn = "at a wake", look_in = "checking on someone nobody has seen", buy_gear = "buying gear", tinker = "working on their gear", holdup = "robbing the place",
-	fight = "in a fight", down = "on the ground, hurt",
-	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
+const DOING := {"demand": "asking for the damage to be paid", "ask_damage": "finding out who broke it", "hearing": "at a hearing about the damage", "run_off": "getting away from a fight", "take_cover": "taking cover from a fight", "watch": "watching a fight", "to_fight": "on the way to a fight", "step_in": "stepping in to stop a fight", "escorted": "being taken in", "get_supplies": "buying what it takes to mend the damage", "mend": "mending the damage", "sleep": "asleep", "work": "at work", "eat": "eating at home", "dine": "eating out", "drink": "having a drink", "shop": "buying groceries", "stroll": "out for a walk", "home": "at home", "rest": "resting",
+	"treat": "getting patched up", "patrol": "on patrol", "respond": "answering a call", "rob": "robbing the place", "flee": "running", "case": "looking the place over", "wait": "waiting", "escort": "taking someone in", "take_in": "going to arrest someone",
+	"survey": "counting what has been smashed", "phone": "phoning the next town for help", "ration": "eating at the city's expense", "come_in": "on the way in from out of town", "go_home": "on the way home", "drive_out": "driving home", "away": "out of town", "day_out": "leaving town for the day", "sell_own": "selling something of their own",
+	"recruit": "looking for a partner", "buy_tool": "buying a tool", "tip": "talking to the police", "collect": "collecting a debt", "confront": "looking for a fight", "ask": "asking for a loan", "pawn": "at the pawnshop",
+	"repay": "paying a debt back", "bank_loan": "asking the bank for money",
+	"call": "calling the police", "take_knife": "picking up a knife", "interview": "asking a witness what they saw", "question": "questioning a suspect", "ask_shop": "asking around at the shop", "chase": "chasing someone",
+	"share": "taking a partner their cut", "lurk": "keeping out of sight", "gather": "meeting the others before a robbery", "backup": "on the way to help",
+	"load": "loading up", "haul": "carrying a delivery", "hand_in": "handing in something worn out",
+	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "climb_down": "climbing down", "look_into": "looking into a crime",
+	"drive": "driving", "browse": "looking around the shop", "savings": "seeing to their savings at the bank", "buy_part": "buying a spare part", "fix": "repairing something", "stuck": "stuck with a broken car",
+	"mourn": "at a wake", "look_in": "checking on someone nobody has seen", "buy_gear": "buying gear", "tinker": "working on their gear", "holdup": "robbing the place",
+	"fight": "in a fight", "down": "on the ground, hurt",
+	"prowl": "out in the mask, watching", "swoop": "going after someone", "call_on": "calling on someone in the mask", "deliver": "giving something back", "unmask": "taking off the mask", "own_up": "owning up"}
 
 var open_city: Callable     # set by the main screen: opens a new city of this size
 var live: Live
@@ -170,6 +171,7 @@ func show_person(id: int) -> void:
 	if p.status == "dead": now = "dead"
 	elif p.status == "away": now = "out of town"
 	elif p.status != "free": now = "in the cells"
+	elif p.act.get("k", "") == "collect" and p.visitor: now = "here for someone who died"
 	elif not p.path.is_empty() and p.act.get("k", "") not in ["flee", "patrol", "stroll", "stuck", "drive"]: now = "on the way (%s)" % now
 	_note("Right now: %s.%s" % [now, " Wearing a mask." if p.hidden else ""])
 	if p.persona >= 0:
@@ -180,8 +182,12 @@ func show_person(id: int) -> void:
 	if not p.load.is_empty():
 		var what: String = "%d meals" % p.load.food if p.load.food > 0 else ", ".join(p.load.things.map(func(i): return w.items[i].kind))
 		_row("Carrying %s to %s" % [what, w.places[p.load.to].name], TINT.money, show_place.bind(p.load.to))
-	if p.car >= 0:
-		var c: Dictionary = w.cars[p.car]
+	var own: int = p.car
+	if own >= 0 and w.cars[own].has("station"):       # their own waits until the police car is back
+		_note("Has the police car out." if w.cars[own].driver == p.id else "Has the police car for this round.")
+		own = w.cars[own].own
+	if own >= 0:
+		var c: Dictionary = w.cars[own]
 		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet."}[c.state]
 		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
