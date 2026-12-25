@@ -329,7 +329,7 @@ func _direct(dt: float) -> void:
 			who[runner] = InfoPanel.TINT.crime
 			scene_until = maxi(scene_until, live.w.tick + 30)
 		for p in live.w.people:
-			if p.act.get("k", "") in ["respond", "chase", "escort"]: who[p.id] = InfoPanel.TINT.police
+			if p.act.get("k", "") in ["respond", "take_in", "chase", "escort"]: who[p.id] = InfoPanel.TINT.police
 		city.name_people(who)
 		_glide(look, 40, dt, 0.92, PI if int(at.facing) == 0 else 0.0)
 		opened = [scene_place]

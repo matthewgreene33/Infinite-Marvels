@@ -50,10 +50,10 @@ func setup(person: int, q: Dictionary) -> void:
 
 ## Everything about how someone looks that follows from who they are. Fighter dresses its double with this too.
 static func colours(person: int, q: Dictionary) -> Dictionary:
-	var hero: bool = q.get("persona", -1) >= 0
+	var hero: bool = q.get("persona", -1) >= 0 or q.get("role", "") == "hero"
 	var cop: bool = q.get("role", "") == "officer" and not hero
 	return {
-		hero = hero, cop = cop,
+		hero = hero, cop = cop, guard = q.get("role", "") == "guard" and not hero,
 		skin = Color(SKIN[hash([person, 3]) % 5]),
 		coat = Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(q.look.coat, "#8b909c")),
 		legs = Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
@@ -67,7 +67,7 @@ static func colours(person: int, q: Dictionary) -> Dictionary:
 
 ## What they wear. Called again when that changes, such as when a vigilante puts on the mask.
 func _dress(q: Dictionary) -> void:
-	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false)]
+	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", "")]
 	for old in _body.get_children():
 		_body.remove_child(old)
 		old.queue_free()
@@ -157,7 +157,7 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
 	seen = q
 	_act = q.act
-	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden]: _dress(q)
+	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", "")]: _dress(q)
 	_carry(q.get("carry", ""))
 	if visible: owed = 0.0
 	elif owed > 0.0:   # catch up before setting off again
@@ -219,7 +219,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 # --- moving the body ---
 
-const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "backup", "swoop"]
+const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk"]
 const KNEELS := ["mend", "fix", "tinker"]
 const LIFTS := ["load", "hand_in"]

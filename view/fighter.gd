@@ -97,6 +97,11 @@ static func shapes(q: Dictionary, c: Dictionary) -> Array:
 	body.box(Vector3(0, 0.04, 0), Vector3(0.54 * wide, 0.42, 0.32 * wide), coat, 1.0, 0.0, true)
 	body.box(Vector3(0, -0.24, 0), Vector3(0.46 * wide, 0.2, 0.29 * wide), coat.darkened(0.1), 1.0, 0.0, true)
 	if c.cop: body.box(Vector3(-0.13, 0.1, 0.17 * wide), Vector3(0.1, 0.12, 0.04), Palettes.GOLD)
+	if c.guard:   # straps, a pouch each side and a pack
+		for s in [-1.0, 1.0]:
+			body.box(Vector3(s * 0.15 * wide, 0.05, 0), Vector3(0.07, 0.43, 0.35 * wide), Color("#3c4630"))
+			body.box(Vector3(s * 0.17 * wide, -0.2, 0.17 * wide), Vector3(0.14, 0.14, 0.08), Color("#3c4630"))
+		body.box(Vector3(0, 0.05, -0.24 * wide), Vector3(0.36, 0.38, 0.18), Color("#4a5538"), 1.0, 0.0, true)
 	if c.medic: body.box(Vector3(0, -0.1, 0), Vector3(0.6 * wide, 0.62, 0.38 * wide), Color("#f4f6f8"), 1.0, 0.0, true)
 	if c.hero:
 		body.box(Vector3(0, 0.06, 0.17 * wide), Vector3(0.24, 0.24, 0.05), Palettes.GOLD, Mesher.GLOW)
@@ -111,6 +116,9 @@ static func shapes(q: Dictionary, c: Dictionary) -> Array:
 		if c.cop:
 			head.box(Vector3(0, 0.24, 0), Vector3(0.44, 0.14, 0.44), Palettes.POLICE.darkened(0.3))
 			head.box(Vector3(0, 0.19, 0.26), Vector3(0.4, 0.05, 0.2), Palettes.DARK)
+		elif c.guard:
+			head.box(Vector3(0, 0.2, 0), Vector3(0.46, 0.2, 0.48), Color("#55623f"), 1.0, 0.0, true)
+			head.box(Vector3(0, 0.33, 0), Vector3(0.34, 0.08, 0.36), Color("#55623f").lightened(0.08))
 		else:
 			head.box(Vector3(0, 0.21, -0.02), Vector3(0.41, 0.15, 0.42), c.hair)
 			if c.long_hair: head.box(Vector3(0, -0.02, -0.2), Vector3(0.41, 0.46, 0.1), c.hair, 1.0, 0.0, true)
