@@ -50,6 +50,7 @@ var _mid_vel := Vector3.ZERO
 var clip := ""              # a recorded move from moves.json, laid over the pose
 var _clip_at := 0.0         # seconds into it
 var _clip_rate := 1.0
+var _clip_whole := false
 var _clip_on := 0.0         # how much of the upper body follows it, and what that is going to
 var _clip_goal := 0.0
 var _gait := 0.0            # the same for running legs
@@ -203,7 +204,9 @@ func advance(dt: float) -> void:
 # --- recorded moves ---
 
 ## Lays a recorded move over the pose, from a moment in it. It fades out by itself at the end.
-func play(what: String, from := 0.0, speed := 1.0) -> void:
+## With `whole` the legs follow it too, for a landing or a kick.
+func play(what: String, from := 0.0, speed := 1.0, whole := false) -> void:
+	_clip_whole = whole
 	clip = what
 	_clip_at = from
 	_clip_rate = speed
@@ -234,7 +237,7 @@ func _record(dt: float) -> void:
 	var c: Dictionary = moves()[clip]
 	_clip_at += dt * _clip_rate
 	if not c.loop and _clip_at > c.seconds - 0.1: _clip_goal = 0.0
-	_lay_over(_frame(c, fposmod(_clip_at / c.seconds, 1.0) if c.loop else minf(_clip_at / c.seconds, 1.0)), 0.0, _clip_on)
+	_lay_over(_frame(c, fposmod(_clip_at / c.seconds, 1.0) if c.loop else minf(_clip_at / c.seconds, 1.0)), _clip_on if _clip_whole else 0.0, _clip_on)
 
 
 func _lay_over(other: PackedVector3Array, legs: float, arms: float) -> void:

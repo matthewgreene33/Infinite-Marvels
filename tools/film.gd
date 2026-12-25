@@ -75,7 +75,7 @@ func fight() -> void:
 	await _roll(0.4)
 
 ## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
-## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large]
+## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large] [weather sent from above]
 func powers() -> void:
 	_set_down()
 	var w = main.live.w
@@ -146,6 +146,7 @@ func _set_down() -> void:
 	while w.day() < int(a[2]) or w.hour() < float(a[3]): w.step()
 	main.waiting = []
 	main.live.speed = 1.0
+	if a.size() > 11: w.above.weather(a[11], 24)
 	var spot := Vector2i(int(a[4]), int(a[5]))
 	var able: Array = w.people.filter(func(p): return p.status == "free" and p.role not in ["officer", "detective"] and p.plan < 0 and p.injury < 5.0 and p.persona < 0 and p.age >= 18 and p.act.get("car", -1) < 0)
 	able.sort_custom(func(p, q): return (p.pos - spot).length_squared() < (q.pos - spot).length_squared())

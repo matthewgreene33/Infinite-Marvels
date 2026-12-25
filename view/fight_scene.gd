@@ -47,6 +47,11 @@ var _clinch := -1            # who is being held
 var _busy := {}              # people whose pose a blow is using
 var _moves := {}             # id -> [from, to, seconds, passed]
 var _flights := {}           # id -> [from, to, height, seconds, passed]
+var _tumbles := {}           # id -> PowerAir, for somebody knocked out of the sky
+var _followed := -1          # who the camera went to last, and when
+var _followed_at := -9.0
+var _rush := 0.0             # somebody is racing in through the air: the view widens a little
+var _rolls := {}             # id -> how far round somebody in the air has rolled
 var showing := {}            # the event on screen, for the checks
 var _clock := 0.0
 var _turn := 0.0
@@ -265,7 +270,10 @@ func _animate(dt: float) -> void:
 				var u := clampf(m[4] / m[3], 0.0, 1.0)
 				var at: Vector3 = m[0].lerp(m[1], u)
 				at.y = lerpf(m[0].y, m[1].y if m.size() > 5 else g.root.y + 0.27, u * u) + m[2] * 4.0 * u * (1.0 - u)
-				g.follow(at, dt)
+				if _tumbles.has(id) and u < 0.86: _tumble(g, at, dt)
+				else:
+					_tumbles.erase(id)
+					g.follow(at, dt)
 				if u >= 1.0: _flights.erase(id)
 			else: g.follow(g._mid, dt)
 			_shoved(g)
@@ -2055,6 +2063,8 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		_flights[foe.id] = [foe.middle(), end, 0.75 if e.d.move == "throw" else 0.2 + e.d.get("metres", 0.0) * 0.05, seconds, 0.0]
 		if e.d.has("through"):
 			_flights[foe.id][2] = 0.5
+		elif e.d.get("fall", 0.0) > 5.0 and seconds > 0.6: _tumbles[foe.id] = PowerAir.new(foe)
+		if e.d.has("through"):
 			_go_through(e, foe, foe.root, end, seconds)
 		if hard: await _wait(0.1)
 		_slow = 0.55 if hard and wall else 1.0
@@ -2081,6 +2091,11 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	elif foe.ragdoll:
 		_noise.play("heavy", -2.0, 0.8)
 		_dust(end, 7)
+		if e.d.get("fall", 0.0) > 5.0:       # the harder they come down, the more of the street feels it
+			_dust(end, 14)
+			_shock(end + Vector3.UP * 0.1, Vector3.UP, clampf(e.d.fall / 9.0, 0.5, 1.6))
+			_shudder = maxf(_shudder, clampf(e.d.fall * 0.008, 0.05, 0.14))
+			_freeze = 0.05
 	await _wait(0.45 if foe.ragdoll else 0.12)
 
 
@@ -2181,6 +2196,14 @@ func _climb(g: Fighter, dt: float) -> void:
 	g.root.y = FLOOR + _alt[g.id]
 
 
+## End over end through the air. The last stretch is the ragdoll's again, with the speed they had.
+func _tumble(g: Fighter, at: Vector3, dt: float) -> void:
+	var was := g.pts.duplicate()
+	_tumbles[g.id].tick(dt, "tumble", at, g.ahead())
+	g._mid = at
+	for i in 15: g._vel[i] = (g.pts[i] - was[i]) / maxf(dt, 0.001)
+
+
 ## The roof they are over, or the street.
 func _under(g: Fighter) -> float:
 	var map = main.live.w.map
@@ -2204,6 +2227,11 @@ func _in_air(g: Fighter, dt: float) -> bool:
 			g._rise = 0.4
 			g._rise_from = g.pts.duplicate()
 			g.place_feet()
+			if g.has_meta("sinking") and g.get_meta("sinking") > 2.5 and not _busy.has(g.id):      # down on one knee and one fist
+				g.play("Land_Three_Point", 0.58, 1.0, true)
+				_dust(g.root, 14)
+				_noise.play("slam", -3.0, 0.9)
+				_shudder = maxf(_shudder, 0.05)
 		elif _alt[g.id] - _under(g) > 0.35: g.place_feet()
 		return false
 	if not _wings.has(g.id):
@@ -2214,18 +2242,19 @@ func _in_air(g: Fighter, dt: float) -> bool:
 	var speed: Vector3 = air.get_meta("speed").lerp((g.root - air.get_meta("last")) / maxf(dt, 0.001), 1.0 - exp(-10.0 * dt))
 	air.set_meta("last", g.root)
 	air.set_meta("speed", speed)
+	g.set_meta("sinking", -speed.y)
 	var other: Fighter = cast.get(_other(g.id))
 	var way := speed
-	var how: String = _hold_pose.get(g.id, "fly" if speed.length() > 3.5 else "hover")
+	var how: String = _hold_pose.get(g.id, "rush" if speed.length() > 8.0 else "glide" if speed.length() > 3.0 else "guard" if f.on else "hover")
 	if hangs and _wings.has(_aloft[0]):
 		var over: PowerAir = _wings[_aloft[0]]
 		air.tick(dt, "hang", over.hands() - Vector3.UP * 0.94 * g.tall, cast[_aloft[0]].ahead())
 		return true
 	if _aloft.size() == 2 and _aloft[0] == g.id: how = "carry"
-	if way.length() < 1.0 or how in PowerAir.UPRIGHT and Vector2(way.x, way.z).length() < 1.0: way = (other.root - g.root) * Vector3(1, 0, 1) if other else g.ahead()
+	if way.length() < 1.0 or (how in PowerAir.UPRIGHT or how in ["guard", "wind"]) and Vector2(way.x, way.z).length() < 1.0 or how == "guard": way = (other.root - g.root) * Vector3(1, 0, 1) if other else g.ahead()
 	if _hold_pose.has(g.id) and g.has_meta("way"): way = g.get_meta("way")
 	if way.length() < 0.1: way = g.ahead()
-	air.tick(dt, how, g.root + Vector3.UP * (0.98 * g.tall + (1.25 if how == "carry" else 0.0)), way)
+	air.tick(dt, how, g.root + Vector3.UP * (0.98 * g.tall + (1.25 if how == "carry" else 0.0)), way, _rolls.get(g.id, 0.0))
 	return true
 
 
@@ -2238,6 +2267,11 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 	else: _aloft = []
 	var from: float = _alt.get(g.id, 0.0)
 	if not _alt.has(g.id): _alt[g.id] = 0.0
+	# One of them at a time: the camera does not leave somebody it has only just gone to.
+	if e.d.what in ["take_off", "climb"] and not e.d.has("with") and (_followed == g.id or _clock - _followed_at > 3.0):
+		_follow = g.id
+		_followed = g.id
+		_followed_at = _clock
 	if e.d.what == "take_off":
 		main.say(e.id)
 		_busy[g.id] = true
@@ -2258,6 +2292,46 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 	if e.d.what == "land":
 		_noise.play("thud", -4.0, 0.7)
 		_dust(g.root, 6)
+	if e.d.what in ["take_off", "climb"]:
+		await _wait(0.2)
+		_follow = -1
+
+
+## The lines somebody very fast leaves behind them.
+func _streaks(me: Fighter, from: Vector3) -> void:
+	if _show == null: return
+	for p in [Fighter.HA_R, Fighter.FT_L, Fighter.FT_R, Fighter.SH_L]:
+		var off: Vector3 = me.pts[p] - me.root
+		_show.trail(from + off, me.pts[p], 0.08, 0.05, Color("#f2fbff"), 0.55)
+
+
+## A ring of pushed air that races outward from where a blow landed, square to the way it went.
+func _shock(at: Vector3, way: Vector3, big: float) -> void:
+	var ring := MeshInstance3D.new()
+	var hoop := TorusMesh.new()
+	hoop.inner_radius = 0.86
+	hoop.outer_radius = 1.0
+	hoop.rings = 28
+	hoop.ring_segments = 4
+	ring.mesh = hoop
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_color = Color(1.0, 0.98, 0.9, 0.8)
+	ring.material_override = paint
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.position = at
+	var up := way.normalized() if way.length() > 0.1 else Vector3.UP
+	ring.basis = Basis(Quaternion(Vector3.UP, up)) if up.y > -0.99 else Basis.IDENTITY
+	var flat := ring.basis
+	var t := 0.0
+	while t < 0.4:
+		t += await _ticked
+		var u := minf(t / 0.4, 1.0)
+		ring.basis = flat * Basis.from_scale(Vector3(1, 0.35, 1) * big * lerpf(0.3, 3.0, 1.0 - pow(1.0 - u, 3.0)))
+		paint.albedo_color.a = 0.8 * (1.0 - u)
+	ring.queue_free()
 
 
 ## Down on them, or up at somebody who is well above.
@@ -2278,6 +2352,23 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	var grab: bool = e.kind == "fight_move"
 	_busy = {me.id: true}
 	_hold_pose[me.id] = "dive"
+	# First they draw back, so that it can be seen coming, and the camera goes with them.
+	_follow = me.id
+	_followed = me.id
+	_followed_at = _clock
+	_beside_dash(me, foe)
+	var back := ((me.root - foe.root) * Vector3(1, 0, 1)).normalized() * 0.7 + Vector3.UP * 0.45
+	_hold_pose[me.id] = "wind"
+	me.set_meta("way", foe.root - me.root)
+	_noise.play("swish", -6.0, 0.35)
+	var drawn := 0.0
+	while drawn < 0.34:
+		var step: float = await _ticked
+		drawn += step
+		me.root += back * step / 0.34
+		_alt[me.id] = me.root.y - FLOOR
+		_goal_up[me.id] = _alt[me.id]
+	_hold_pose[me.id] = "rush"
 	var from := me.root
 	var body := Vector3.UP * 0.98 * me.tall
 	if not lands:                 # out of its way
@@ -2292,18 +2383,31 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	var seconds := clampf(from.distance_to(foe.root) / maxf(e.d.get("speed", 12.0), 9.0), 0.28, 0.8)
 	main.say(e.id)
 	_noise.play("swish", 2.0, 0.5)
+	_shudder = maxf(_shudder, 0.03)
+	_rush = 1.0
+	var kicks: bool = e.d.get("part", "") == "leg" and not ram
+	var printed := 0.0
 	var t := 0.0
 	while t < seconds:
-		t += await _ticked
+		var gone: float = await _ticked
+		t += gone
+		printed += gone
+		if printed > 0.045 and _show:      # prints of themselves, left behind in the air
+			printed = 0.0
+			_show.ghost(me, Color("#dff1ff"), 0.3, 0.45)
 		if lands: aim = foe.middle()
+		elif _wings.has(foe.id): _rolls[foe.id] = TAU * smoothstep(0.2, 1.0, t / seconds)
 		var line := (aim - from - body).normalized()
 		var to := aim - line * 1.05 - body
 		var u := clampf(t / seconds, 0.0, 1.0)
-		me.root = from.lerp(to, u * u * (1.6 - 0.6 * u))
+		me.root = from.lerp(to, u * u * u * (1.5 - 0.5 * u))
 		_alt[me.id] = me.root.y - FLOOR
 		_goal_up[me.id] = _alt[me.id]
 		me.set_meta("way", line)
-		if u > 0.55: _hold_pose[me.id] = "ram" if ram else "carry" if grab else "strike"
+		if u > 0.55: _hold_pose[me.id] = "ram" if ram else "carry" if grab else "kick" if kicks else "strike"
+	_rush = 0.0
+	_rolls.erase(foe.id)
+	_streaks(me, from)
 	if lands and e.kind == "blow":
 		var met := foe.gap_to(me.striker(Fighter.HA_R), "")
 		for i in 6:
@@ -2314,6 +2418,9 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 			met = foe.gap_to(me.striker(Fighter.HA_R), "")
 		touches.append(["dive", met[0], true])
 		_hit(e, me, foe, met[1], true)
+		_freeze = 0.09
+		_shudder = maxf(_shudder, 0.12)
+		_shock(met[1], me.get_meta("way"), clampf(e.d.get("v", 6.0) / 9.0, 0.6, 1.3))
 		_show.play("thump", met[1], 60.0)
 	else:
 		_dust(foe.root, 6)
@@ -2323,6 +2430,8 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	_hold_pose.erase(me.id)
 	_busy.erase(me.id)
 	_at[me.id] = _cell(me.root)
+	if not lands: await _wait(0.35)
+	_follow = -1
 
 
 ## Takes hold of them under the arms and goes up.
@@ -2773,7 +2882,7 @@ func _choose_view(at_once: bool) -> void:
 	var tilt := _tilt
 	for i in 24:
 		var t := i * TAU / 24.0
-		for up in [0.34, 0.55, 0.85, 1.1]:
+		for up in [0.34, 0.55, 0.85, 1.1] if _wings.is_empty() else [0.02, 0.16, 0.34, 0.55, 0.85]:      # from low down, somebody in the air has the sky behind them
 			var score: float = absf(sin(t - line)) * 1.6 - up * 0.9
 			if not at_once: score -= absf(angle_difference(t, _turn)) * 1.1
 			score -= _in_the_way(mid, t, up) * 4.0
@@ -2889,18 +2998,18 @@ func _film(dt: float) -> void:
 	mid.y = -0.15 + 0.75 * _larger() + (_over(cast[f.a]) + _over(cast[f.b])) * 0.5
 	if with >= 0: mid = cast[with].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[with])
 	if _chase: mid = _between_throw(_chase.position, cast[_other(_lead)].middle())
-	_pull = move_toward(_pull, 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
+	_pull = move_toward(_pull, 26.0 if _rush > 0.0 else 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, (60.0 if _rush > 0.0 else 12.0) * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
-	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0) and absf(a.y - b.y) < (5.0 if _behind else 4.0)      # one far above the other: both have to be in the picture
+	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0) and (_wings.is_empty() or absf(a.y - b.y) < 4.0)
 	if far: mid = _look_past(_lead, not _behind)
 	elif with < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
 	_behind = far
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if with < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if with < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if with < 0 else 3.0, dt))
-	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
+	cam.zoom_to(_ease("reach", cam.reach, _follow_reach(with) * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if with < 0 else 3.0, dt))
+	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 45.0 if _rush > 0.0 else 38.0, 5.0 if _rush > 0.0 else 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
 	var near: float = cast[with].middle().distance_to(eye) if with >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
@@ -2908,10 +3017,34 @@ func _film(dt: float) -> void:
 	Mesher.material().set_shader_parameter("clear_to", _clear)
 
 
+## Close to somebody who races in through the air, a little back from somebody who falls out of it.
+func _follow_reach(id: int) -> float:
+	if _wings.is_empty(): return 17.0
+	return 10.0 if cast[id].ragdoll else 7.5 if _rush > 0.0 else 9.0
+
+
+## A place beside the way somebody is about to fly, low down, near to where the camera is already.
+func _beside_dash(me: Fighter, foe: Fighter) -> void:
+	var line := atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	var mid := me.middle().lerp(foe.middle(), 0.5) * Vector3(1, 0, 1) + Vector3.UP * lerpf(_over(me), _over(foe), 0.5)
+	_held_view = 0.0
+	_find_blocks(mid)
+	var best := -INF
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.05, 0.2, 0.4, 0.7]:
+			var score: float = minf(absf(sin(t - line)), 0.8) * 1.6 - up * 0.6 - absf(angle_difference(t, _turn)) * 0.7 - _hidden_from(_eye(mid, t, up, 9.0)) * 4.0
+			if score > best:
+				best = score
+				_turn = t
+				_tilt = up
+
+
 ## People with powers fight across a street, so the camera stands farther back for them.
 func _reach_for_two() -> float:
 	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
 	var high := absf(_over(cast[f.a]) - _over(cast[f.b]))
+	if not _wings.is_empty(): return clampf(5.5 + apart * 0.95, 8.0, 21.0)
 	return clampf(7.4 + apart + high * 0.7, 8.4, 14.0 if apart < 9.0 and high < 2.0 else 34.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
 
 
@@ -2926,7 +3059,8 @@ func _look_past(id: int, fresh: bool) -> Vector3:
 		_held_view = 0.0
 		_find_blocks(mid)
 		var best := INF
-		for up in [0.22, 0.4, 0.62]:
+		var ideal := clampf(atan2(me.y - foe.y, maxf(Vector2(me.x - foe.x, me.z - foe.z).length(), 2.0)) * 0.7 + 0.12, 0.0, 1.0)
+		for up in [0.22, 0.4, 0.62] if _wings.is_empty() else [ideal, ideal + 0.2, ideal + 0.45]:      # looks up at somebody who hangs above them
 			for aside in [0.38, -0.38, 0.65, -0.65]:
 				var cost: float = _hidden_from(_eye(mid, line + aside, up, BEHIND)) * 4.0 + up + absf(aside) + 0.4 * absf(angle_difference(line + aside, _turn))
 				if cost < best:
