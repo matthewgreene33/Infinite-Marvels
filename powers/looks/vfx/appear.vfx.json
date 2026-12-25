@@ -1,0 +1,141 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "appear",
+ "space": "3d",
+ "duration": 0.7,
+ "palette": {
+  "core": "#f2fff9",
+  "primary": "#4df0b4",
+  "secondary": "#0aa87c",
+  "accent": "#c4ffe8",
+  "dark": "#02271c"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "in",
+   "type": "burst",
+   "role": "sparks",
+   "life": 0.18,
+   "rate": 700,
+   "emit_shape": "box",
+   "emit_size": [
+    0.15,
+    0.8,
+    0.15
+   ],
+   "speed": [
+    2,
+    5
+   ],
+   "lifetime": [
+    0.25,
+    0.4
+   ],
+   "size": [
+    0.06,
+    0.14
+   ],
+   "stretch": 0.05,
+   "shape": "spark",
+   "color": [
+    [
+     0,
+     "$secondary"
+    ],
+    [
+     1,
+     "$core"
+    ]
+   ],
+   "emission": 3,
+   "backing": 0.9,
+   "keep_hue": true,
+   "radial": 1,
+   "drag": 5
+  },
+  {
+   "id": "slit",
+   "type": "sprite",
+   "role": "core",
+   "start": 0,
+   "life": 0.22,
+   "size": {
+    "curve": [
+     [
+      0,
+      [
+       0.2,
+       3.2
+      ]
+     ],
+     [
+      0.4,
+      [
+       1.7,
+       2.8
+      ]
+     ],
+     [
+      1,
+      [
+       0.2,
+       0.8
+      ]
+     ]
+    ]
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "g",
+      "op": "shape",
+      "shape": "glow",
+      "radius": 1,
+      "thickness": 1.2
+     },
+     {
+      "id": "ramp",
+      "op": "gradient_map",
+      "in": "g",
+      "gradient": [
+       [
+        0,
+        "$secondary"
+       ],
+       [
+        0.5,
+        "$primary"
+       ],
+       [
+        0.85,
+        "$core"
+       ]
+      ]
+     }
+    ],
+    "color": "ramp",
+    "alpha": "g",
+    "emission": 3,
+    "backing": 0.6
+   }
+  }
+ ]
+}
