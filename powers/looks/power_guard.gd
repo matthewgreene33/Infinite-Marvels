@@ -5,17 +5,13 @@ extends RefCounted
 
 const KINDS := {"force_field": "field", "constructs": "green", "telekinesis": "mind", "magicproof": "null", "spells": "spell", "bend_space": "space", "void": "hole", "bubbles": "soap",
 	"absorb_energy": "soak", "attack_soak": "soak", "turn_back": "null", "mind_shield": "mind", "blessings": "holy", "angel": "holy", "miracles": "holy", "life_link": "green",
-	"earth": "rock", "crystal": "shard", "body_ice": "ice", "paper": "sheets", "metal_shape": "plates", "mirrors": "glass", "nanobots": "dots", "body_junk": "scrap", "plastic": "toy"}
+	"paper": "sheets", "mirrors": "glass", "nanobots": "dots"}
 
 ## shell: a clear one, all round. wall: solid pieces that come up in front. round: pieces that turn around them.
 const LOOKS := {
 	"field": {"shell": "#58b4ff"}, "green": {"shell": "#3df08c"}, "mind": {"shell": "#b070ff"}, "null": {"shell": "#f4f0dc"}, "spell": {"shell": "#ff9a2e"}, "space": {"shell": "#5468ff"},
 	"hole": {"shell": "#1a1026", "thick": 1.9}, "soap": {"shell": "#bff4ff"}, "soak": {"shell": "#ffc23a"}, "holy": {"shell": "#ffe9a0"},
-	"rock": {"wall": 5, "colours": ["#8d8a84", "#77746f", "#a19d94"], "box": Vector3(0.44, 1.5, 0.34), "rough": 0.12},
-	"shard": {"wall": 6, "colours": ["#49c8e8", "#8fe8ff", "#2f9fd4"], "box": Vector3(0.36, 1.7, 0.26), "rough": 0.2}, "ice": {"wall": 5, "colours": ["#bfe6f7", "#e6f7ff", "#93cdea"], "box": Vector3(0.42, 1.55, 0.28), "rough": 0.1},
-	"glass": {"wall": 3, "colours": ["#cfe4ee", "#e8f4fa"], "box": Vector3(0.66, 1.7, 0.05), "rough": 0.0, "mirror": true}, "scrap": {"wall": 5, "colours": ["#9a5a34", "#7f8a92", "#c9a23a", "#5b6670"], "box": Vector3(0.5, 1.4, 0.2), "rough": 0.25},
-	"toy": {"wall": 5, "colours": ["#ff5f9e", "#35b8e8", "#ffd23a"], "box": Vector3(0.42, 1.4, 0.2), "rough": 0.0},
-	"plates": {"round": 18, "near": 0.62, "colours": ["#aab6c1", "#8794a0", "#c4ced6"], "box": Vector3(0.36, 0.44, 0.04), "speed": 2.2},
+	"glass": {"wall": 3, "colours": ["#cfe4ee", "#e8f4fa"], "box": Vector3(0.66, 1.7, 0.05), "rough": 0.0, "mirror": true},
 	"sheets": {"round": 26, "colours": ["#fbf6e6", "#f0e9d2"], "box": Vector3(0.26, 0.34, 0.012), "speed": 5.0},
 	"dots": {"round": 90, "near": 0.6, "colours": ["#6f7c88", "#9fb0be"], "box": Vector3(0.09, 0.09, 0.04), "speed": 3.0}}
 

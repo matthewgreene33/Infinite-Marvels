@@ -1178,6 +1178,8 @@ func _shielded(act: String) -> void:
 
 ## The fist goes in one side and out of the other.
 func _goes_through() -> void:
+	# These uses are also a blow that goes through them, but their names promise something else.
+	if text.text.get_slice("\n", 1) in ["Keyhole", "Puddle", "On the wall", "Drift", "Step through"]: text.text = text.text.get_slice("\n", 0)
 	turn = 0.45
 	reach = 4.4
 	me.pose(PowerPoses.CHEST_OUT, 6.0)

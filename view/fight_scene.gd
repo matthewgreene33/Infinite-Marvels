@@ -1448,7 +1448,7 @@ func _powers_show(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		if _is_steel(d) and not _steel.has(g.id): _steel[g.id] = 0.0
 		_wear(d, g)
 		if _is_steel(d): _show.play("metal_hit", g.middle(), d.strength, me.root - foe.root)
-		elif _worn.has(g.id): _show.play("steel_hit" if _worn[g.id].kind in ["crystal", "ice", "suit", "spikes"] else "blow", g.middle(), d.strength, me.root - foe.root)
+		elif _worn.has(g.id): _show.play("steel_hit" if _worn[g.id].kind in ["crystal", "ice", "suit", "plate", "spikes"] else "blow", g.middle(), d.strength, me.root - foe.root)
 		else: _show.play("blow", g.middle(), d.strength, me.root - foe.root)
 	var habits = main.live.w.habits
 	if e.d.move != "power" and "known" in habits:
