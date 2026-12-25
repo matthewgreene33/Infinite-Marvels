@@ -92,6 +92,8 @@ func line(e: Dictionary) -> String:
 		"blow": return w.powers.tell(e.id) if d.move == "gadget" else _blow(e, d)
 		"fight": return _fight(e, d)
 		"bystander": return "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
+		"smashed": return "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
+		"mended": return "%s %s is mended%s." % [{"wall": "The hole in the wall of", "window": "The broken window of"}.get(d.what, "The broken %s in" % d.what), pl, ". It costs %s%s" % [{"till": "the shop", "landlord": "the landlord", "town": "the town"}[d.payer], " " + money(d.cost)]]
 		"breakage": return "%s goes over in %s. That is %s." % [cap(d.what), pl, money(d.cost)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return _fight_move(e, d)

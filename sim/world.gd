@@ -12,6 +12,7 @@ const Mask := preload("res://sim/mask.gd")
 const Brawl := preload("res://sim/brawl.gd")
 const Death := preload("res://sim/death.gd")
 const Above := preload("res://sim/above.gd")
+const Walls := preload("res://sim/walls.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -37,6 +38,7 @@ var fights: Array = []       # one record per fight, blow by blow in the events
 var sky := {"kind": "clear", "until": 0, "ev": -1, "sent": false}
 var dreams := {}             # person id -> the dream waiting for them
 var slots: Array = []        # {place, role, shift, off, wage}
+var broken: Array = []       # walls and furniture smashed and not yet mended, see walls.gd
 var outside := 0             # money held by the rest of the world; goes negative
 var faults: Array = []       # what the checker reads: {t, kind, who, note}
 
@@ -49,6 +51,7 @@ var mask: Mask
 var brawl: Brawl
 var death: Death
 var above: Above
+var walls: Walls
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -62,6 +65,7 @@ func _init() -> void:
 	brawl = Brawl.new(self)
 	death = Death.new(self)
 	above = Above.new(self)
+	walls = Walls.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -73,6 +77,7 @@ func close() -> void:
 	police.w = null
 	talk.w = null
 	mask.w = null
+	walls.w = null
 	brawl.w = null
 	death.w = null
 	above.w = null
@@ -101,10 +106,11 @@ func step() -> void:
 	police.step()
 	mask.step()
 	brawl.step()
+	walls.step()
 	habits.step()
 	wake = tick + 1
 	if not crime.live and not police.chasing and not mask.busy and not brawl.any():
-		wake = maxi(tick + 1, mini(crime.due, habits.due))
+		wake = maxi(tick + 1, mini(mini(crime.due, habits.due), walls.due()))
 		for p in people:
 			if p.next < wake:
 				wake = p.next
@@ -417,7 +423,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sky", "dreams", "slots", "outside", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "broken", "sky", "dreams", "slots", "outside", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -487,4 +493,9 @@ func snapshot() -> Dictionary:
 	for q in plans:
 		if q.step == "act" and q.crime_ev >= 0:
 			al.append({"place": q.target, "kind": q.mode})
-	return {"tick": tick, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": {}, "alerts": al}
+	var holes := {}              # place id -> the wall tiles that are gone
+	var wrecks := {}             # place id -> [[room, number of the piece]]
+	for b in broken:
+		if b.n < 0: holes.get_or_add(b.place, []).append(b.at)
+		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
+	return {"tick": tick, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}

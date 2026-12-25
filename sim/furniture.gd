@@ -79,7 +79,7 @@ static func _put(out: Array, what: String, x: float, z: float, wide: float, high
 	out.append({"what": what, "at": Vector3(x, 0, z), "size": Vector3(wide, high, deep)})
 
 
-## The same pieces as rectangles on the city's ground, in metres, plus the room itself: {room: Rect2, solid: [{what, box}]}.
+## The same pieces as rectangles on the city's ground, in metres, plus the room itself: {room: Rect2, kind, solid: [{what, n, box}]}.
 static func in_room(w, tile: Vector2i) -> Dictionary:
 	var place: int = w.map.place_of(tile)
 	var l: Dictionary = w.map.lots[place]
@@ -99,17 +99,20 @@ static func in_room(w, tile: Vector2i) -> Dictionary:
 	var stands: Vector2 = ((Vector2(l.counter) + Vector2(0.5, 0.5)) * m - mid) * way
 	var door_x: float = ((l.door.x + 0.5) * m - mid.x) * way
 	var out := []
-	for p in pieces(l.kind, room, r.size.x, r.size.y, door_x, stands):
+	var all := pieces(l.kind, room, r.size.x, r.size.y, door_x, stands)
+	for n in all.size():
+		if not w.walls.standing(place, room, n): continue
+		var p: Dictionary = all[n]
 		var size := Vector2(p.size.x, p.size.z)
-		out.append({"what": p.what, "box": Rect2(mid + Vector2(p.at.x, p.at.z) * way - size / 2, size)})
-	return {"room": r, "solid": out}
+		out.append({"what": p.what, "n": n, "box": Rect2(mid + Vector2(p.at.x, p.at.z) * way - size / 2, size)})
+	return {"room": r, "kind": room, "solid": out}
 
 
 ## Sends a body from `from`, in the room that `tile` is part of, along `dir` for `metres`. Returns how far it gets inside this room and what stops it:
-## {metres, what}. `what` is "" when it is still moving at the end.
+## {metres, what, room, n, at}. `n` is the number of the piece and `at` the tile of the wall. `what` is "" when it is still moving at the end.
 static func stop_from(w, tile: Vector2i, from: Vector2, dir: Vector2, metres: float) -> Dictionary:
 	var here := in_room(w, tile)
-	var best := {"metres": metres, "what": ""}
+	var best := {"metres": metres, "what": "", "room": here.kind, "n": -1, "at": tile}
 	var inner: Rect2 = here.room.grow(-BUILDING_WALL - BODY)
 	for i in 2:
 		if absf(dir[i]) < 0.001: continue
@@ -117,10 +120,11 @@ static func stop_from(w, tile: Vector2i, from: Vector2, dir: Vector2, metres: fl
 		var far: float = maxf((edge - from[i]) / dir[i], 0.0)
 		if far >= best.metres: continue
 		var cell := Vector2i(((from + dir * (far + 0.1)) / float(w.TILE_METRES)).floor())
-		if w.map.tile(cell) != w.map.DOOR: best = {"metres": far, "what": "wall"}
+		if w.map.tile(cell) not in [w.map.WALL, w.map.WINDOW]: continue
+		best.merge({"metres": far, "what": "window" if w.map.tile(cell) == w.map.WINDOW else "wall", "n": -1, "at": cell}, true)
 	for s in here.solid:
 		var far := _enter(from, dir, s.box.grow(BODY))
-		if far >= 0.0 and far < best.metres: best = {"metres": far, "what": s.what}
+		if far >= 0.0 and far < best.metres: best.merge({"metres": far, "what": s.what, "n": s.n}, true)
 	return best
 
 

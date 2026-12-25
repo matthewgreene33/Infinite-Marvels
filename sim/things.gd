@@ -28,18 +28,17 @@ static func near(w, at: Vector2i, far: int) -> Array:
 ## `inside` is any tile of the room.
 static func in_room(w, room: int, kind: String, inside: Vector2i) -> Array:
 	var tiles := []
-	var seen := {inside: true}
-	var edge := [inside]
-	while not edge.is_empty():
-		var c: Vector2i = edge.pop_back()
-		tiles.append(c)
-		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			var n: Vector2i = c + d
-			if not seen.has(n) and w.map.walkable(n) and w.map.room_of(n) == room:
-				seen[n] = true
-				edge.append(n)
-	tiles.sort()                  # so it does not matter which tile we came in by
+	var lot: Rect2i = w.map.lots[w.map.place_of(inside)].rect
+	for x in range(lot.position.x, lot.end.x):
+		for y in range(lot.position.y, lot.end.y):
+			var c := Vector2i(x, y)
+			if w.map.room_of(c) == room and _floor(w, c): tiles.append(c)
+	tiles.sort()
 	return _scatter(w, tiles, FOUND.get(kind, FOUND.home), hash([w.seed_used, "room", room]), clampi(tiles.size() / 6, 2, 5))
+
+
+## A hole in a wall is no place to put things, and does not change where they already are.
+static func _floor(w, c: Vector2i) -> bool: return w.map.walkable(c) and w.map.tile(c) != w.map.RUBBLE
 
 
 static func _in_patch(w, p: Vector2i) -> Array:
@@ -57,7 +56,7 @@ static func _scatter(w, tiles: Array, kinds: Array, dice: int, count: int) -> Ar
 	r.seed = dice
 	var out := []
 	# Against a wall if there is one: that is where people put things.
-	var edges := tiles.filter(func(c): return not w.map.walkable(c + Vector2i.LEFT) or not w.map.walkable(c + Vector2i.RIGHT) or not w.map.walkable(c + Vector2i.UP) or not w.map.walkable(c + Vector2i.DOWN))
+	var edges := tiles.filter(func(c): return not _floor(w, c + Vector2i.LEFT) or not _floor(w, c + Vector2i.RIGHT) or not _floor(w, c + Vector2i.UP) or not _floor(w, c + Vector2i.DOWN))
 	if edges.is_empty(): edges = tiles
 	for i in count:
 		if edges.is_empty(): break

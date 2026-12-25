@@ -21,6 +21,7 @@ var _sun := DirectionalLight3D.new()
 var _env := Environment.new()
 var night := 0.0
 var _scene := Node3D.new()  # everything that belongs to the current map
+var _wrecks := {}           # place id -> its smashed furniture, [room kind, number]
 var _holes := {}            # place id -> its broken wall tiles
 var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
@@ -49,6 +50,7 @@ func show_map(m: Dictionary) -> void:
 	damage.clear()
 	_open.clear()
 	_holes.clear()
+	_wrecks.clear()
 	_draw_beyond()
 	_draw_ground()
 	_draw_props()
@@ -72,8 +74,10 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		if s.damage[id] is Array: broken[int(id)] = s.damage[id].map(func(t): return [int(t[0]), int(t[1])] if t is Array else [t.x, t.y])
 		else: now[int(id)] = int(s.damage[id])
 	for id in _houses:
-		if broken.get(id, []) == _holes.get(id, []): continue
+		var smashed: Array = s.get("wrecks", {}).get(id, [])
+		if broken.get(id, []) == _holes.get(id, []) and smashed == _wrecks.get(id, []): continue
 		_holes[id] = broken.get(id, [])
+		_wrecks[id] = smashed
 		set_damage(id, damage.get(id, 0))
 	for id in _houses:
 		var want: int = now.get(id, 0)
@@ -197,6 +201,15 @@ func name_people(who: Dictionary) -> void:
 			if other == id: break
 			if _people[other].position.distance_to(_people[id].position) < 5.0: above += 1
 		_people[id].tag(who.get(id, Color.TRANSPARENT), above)
+
+
+## Shows one thing breaking at once, at the moment a body goes through it.
+func smash(id: int, tile: Array, room: String, n: int) -> void:
+	var list: Dictionary = _holes if n < 0 else _wrecks
+	var one: Array = [int(tile[0]), int(tile[1])] if n < 0 else [room, n]
+	if one in list.get(id, []): return
+	list[id] = list.get(id, []) + [one]
+	set_damage(id, damage.get(id, 0))
 
 
 func set_damage(id: int, state: int) -> void:
@@ -457,7 +470,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_houses[id] = node
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
-		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _holes.get(id, [])).instance(node, "Inside")
+		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _holes.get(id, []), _wrecks.get(id, [])).instance(node, "Inside")
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)

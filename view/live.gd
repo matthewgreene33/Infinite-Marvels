@@ -9,6 +9,7 @@ var w: World
 var story: Story
 var speed := 1.0             # ticks per second
 var halt_on := []             # kinds of event that end a fast run at once, so the viewer can see them
+var shown_broken := {}       # events of things the viewer has already seen break
 var _left := 0.0
 var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
@@ -20,6 +21,7 @@ func start(s: int) -> bool:
 	if not w.start(s): return false
 	story = Story.new(w)
 	_left = 0.0
+	shown_broken.clear()
 	_way.clear()
 	return true
 
@@ -69,6 +71,11 @@ func run_to(tick: int) -> void:
 
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
+	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
+	for b in w.broken:
+		if b.t < w.tick or shown_broken.has(b.ev): continue
+		if b.n < 0: s.damage[b.place].erase(b.at)
+		else: s.wrecks[b.place].erase([b.room, b.n])
 	for q in s.people:
 		var p = w.people[q.id]
 		q.role = p.role

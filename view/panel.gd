@@ -18,7 +18,7 @@ const KIND := {
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
 	power = ["power", "awakened", "marked", "lab_accident", "crate", "crate_collected", "took_vial", "took_serum", "sold_vial", "teamed_up", "answers_call"],
 	above = ["weather", "dream", "stays_away"],
-	hurt = ["fight", "fight_start", "blow", "bystander", "breakage", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried"]}
+	hurt = ["fight", "fight_start", "blow", "bystander", "breakage", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried"]}
 const DOING := {sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
 	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in",
 	recruit = "looking for a partner", buy_tool = "buying a tool", tip = "talking to the police", collect = "collecting a debt", confront = "looking for a fight", ask = "asking for a loan", pawn = "at the pawnshop",

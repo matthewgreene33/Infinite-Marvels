@@ -118,3 +118,51 @@ func pushes() -> void:
 		await _roll(3.4 if shot[1] > 0.0 else 2.4)
 		main._stop_fight()
 	await _roll(0.1)
+
+
+## A throw from inside a building at each strength given: -- <seed> strong 10 30 100
+func strong() -> void:
+	main.bar.visible = false
+	var w = main.live.w
+	while w.hour() < 11.0 or w.hour() > 12.0: w.step()
+	w.sky.kind = "clear"
+	main.waiting = []
+	var pair: Array = w.people.filter(func(p): return p.build == "medium" and p.status == "free").slice(0, 2)
+	var args := OS.get_cmdline_user_args()
+	var place: int = w.places.filter(func(l): return l.kind == "diner")[0].id
+	for i in range(2, args.size()):
+		var r: Rect2i = w.map.lots[place].rect
+		var row: int = w.map.lots[place].counter.y + (2 if w.map.lots[place].front.y > w.map.lots[place].door.y else -2)
+		var way := 1 if r.get_center().x < w.map.W / 2 else -1
+		var at := Vector2i(r.get_center().x, row)
+		pair[0].pos = at
+		pair[1].pos = at + Vector2i(way, 0)
+		for p in pair:
+			p.injury = 0.0
+			p.act = {}
+			p.path = []
+		w.powers.state.strong[pair[0].id] = float(args[i])
+		main.story_time = w.events.size()
+		main.city.apply_snapshot(main.live.snapshot(), false)
+		var known: int = w.events.size()
+		w.brawl.start(pair[0], pair[1], [0], "grudge", {}, -1)
+		var f: Dictionary = w.fights[-1]
+		var ev: int = w.brawl._wound(f, pair[0], pair[1], "throw", 6, "")
+		f.on = false
+		var ring := FightScene.new()
+		main.ring = ring
+		main.add_child(ring)
+		main.opened = [place]
+		pair[1].pos = at + Vector2i(way, 0)
+		main._open_places()
+		main.city.apply_snapshot(main.live.snapshot(), false)
+		var stop: Array = w.events[ev].d.stop
+		ring.show_one(main, pair[0].id, pair[1].id, w.events[ev])
+		main.caption.text = "Strength %s: thrown %d feet" % [args[i], roundi(w.events[ev].d.metres * 3.281)]
+		main.caption_left = 9.0
+		print(args[i], " ", w.events[ev].d)
+		await _roll(5.5)
+		main._stop_fight()
+		pair[1].pos = Vector2i(int(stop[0] / 2), int(stop[1] / 2))
+		w.tick += 1
+	await _roll(0.1)

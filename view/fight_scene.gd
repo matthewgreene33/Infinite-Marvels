@@ -936,8 +936,8 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	_busy[foe.id] = true
 	var way := (foe.root - me.root).normalized()
 	var far: float = d.get("metres", 0.2)
-	if d.get("into", "") != "" and _clinch < 0:
-		await _send(e, me, foe, true, clampf(0.2 + far * 0.08, 0.2, 0.6))
+	if (d.get("into", "") != "" or d.has("through")) and _clinch < 0:
+		await _send(e, me, foe, true, clampf(0.2 + far * 0.08, 0.2, 0.6) if not d.has("through") else clampf(far / 16.0, 0.5, 1.8))
 		return
 	if hard:
 		_let_loose()
@@ -1024,12 +1024,16 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	if e.d.has("stop"):
 		end = _stop(e)
 		way = (end - foe.root).normalized() if end.distance_to(foe.root) > 0.2 else way
+	if e.d.has("through"): seconds = clampf(e.d.metres / 16.0, 0.5, 1.8)
 	if e.d.get("down", false) or e.d.move == "throw":
 		_let_loose()
 		_moves.erase(foe.id)
 		_going.erase(foe.id)
 		foe.let_go((end - foe.root) / seconds, Vector3.UP.cross(way) * (-5.0 if e.d.move == "throw" else -2.0))
 		_flights[foe.id] = [foe.middle(), end, 0.75 if e.d.move == "throw" else 0.2 + e.d.get("metres", 0.0) * 0.05, seconds, 0.0]
+		if e.d.has("through"):
+			_flights[foe.id][2] = 0.5
+			_go_through(e, foe, foe.root, end, seconds)
 		if hard: await _wait(0.1)
 		_slow = 0.4 if hard and wall else 1.0
 		await _wait(seconds - (0.1 if hard else 0.0))
@@ -1057,6 +1061,30 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		_shake = maxf(_shake, 0.35)
 		_dust(end, 7)
 	await _wait(0.45 if foe.ragdoll else 0.12)
+
+
+## Each wall and table gives way at the moment the body reaches it, and sets it spinning.
+func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, seconds: float) -> void:
+	var gone := 0.0
+	for b in e.d.through:
+		var share := clampf(b.far / maxf(e.d.metres, 0.01), 0.0, 1.0)
+		await _wait(maxf((share - gone) * seconds, 0.0))
+		gone = share
+		main.city.smash(b.place, b.at, b.room, b.n)
+		for q in main.live.w.broken:
+			if q.place == b.place and q.at == b.at and q.n == b.n: main.live.shown_broken[q.ev] = true
+		var spot := from.lerp(end, share) + Vector3.UP * 0.9
+		var wall: bool = b.n < 0
+		_noise.play("slam" if wall else "crash", 2.0 if wall else -2.0, _luck.randf_range(0.7, 0.9))
+		if b.what == "window": _noise.play("crash", 0.0, 1.3)
+		_shake = maxf(_shake, 0.8 if wall else 0.45)
+		_freeze = 0.05
+		_dust(spot, 14 if wall else 5)
+		_bits(spot, 22 if wall else 10, Color("#cfe6ee") if b.what == "window" else Color("#b5654a") if wall else Color("#9a7550"))
+		# A wall never meets a body evenly, so it tumbles on with arms and legs everywhere.
+		if foe.ragdoll:
+			for p in [Fighter.HEAD, Fighter.HA_L, Fighter.HA_R, Fighter.FT_L, Fighter.FT_R]:
+				foe.jolt(p, Vector3(_luck.randf_range(-1, 1), _luck.randf_range(-0.6, 1), _luck.randf_range(-1, 1)) * (9.0 if wall else 4.0))
 
 
 ## The very spot where the simulation says the body stopped.

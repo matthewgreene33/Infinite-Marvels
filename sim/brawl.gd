@@ -16,6 +16,7 @@ const HOLDS := ["headlock", "bear hug", "waist lock", "arm lock"]
 const Push := preload("res://sim/push.gd")
 const Things := preload("res://sim/things.gd")
 const Furniture := preload("res://sim/furniture.gd")
+const Walls := preload("res://sim/walls.gd")
 
 var w
 
@@ -714,6 +715,7 @@ func _blow(f: Dictionary, me, foe, move: String, hit: bool, part: String, dmg: i
 
 func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into := "", more := {}) -> int:
 	var part: String = PARTS[w.rng.randi_range(0, PARTS.size() - 1)]
+	var through := []
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
 	var force := Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
@@ -721,9 +723,14 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	force.part = part
 	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))
 	if f.held < 0 or move in ["slam", "throw"]:
-		var gone := _push(f, me, foe, force.metres)
+		var gone := _push(f, me, foe, force)
 		force.metres = gone.metres
 		force.stop = gone.stop
+		through = gone.through
+		if not through.is_empty():
+			force.down = true
+			force.through = through.map(func(b): return {"what": b.what, "place": b.place, "at": b.at, "room": b.room, "n": b.n, "far": b.far})
+			dmg += int(minf(gone.lost * 1.2, 30.0))
 		if gone.what != "":
 			into = gone.what
 			dmg += int(minf(gone.v * (0.8 if gone.what in Furniture.SOFT else 2.0), 40.0))
@@ -734,6 +741,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	if w.habits.get("gear"): dmg = w.habits.gear.soften(foe, dmg, tool, f)
 	var lasting := dmg >= 11
 	var ev := _blow(f, me, foe, move, true, part, dmg, not lasting, tool, into, force)
+	for b in through: w.walls.told(b, [me.id, foe.id], ev, f.beat)
 	if w.habits.get("gear"): w.habits.gear.mark(f, foe, ev)
 	var fatal := _fatal(foe, dmg, part, tool)
 	foe.injury = minf(90.0, foe.injury + dmg)
@@ -775,36 +783,63 @@ func _fatal(p, dmg: int, part: String, tool: String) -> bool:
 	return total >= 95.0 and part == "head" and w.rng.randf() < 0.3
 
 
-## Moves them as far as the push carries, or until a wall or a piece of furniture is in the way.
-## Says how far that was, what stopped them, how fast they met it, and the spot, in metres.
-func _push(f: Dictionary, me, foe, metres: float) -> Dictionary:
+## Moves them as far as the push carries, or until something that holds is in the way. What does not hold is smashed.
+## Says how far that was, what stopped them, how fast they met it, the spot in metres, and everything they went through.
+func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 	var way := Vector2(foe.pos - me.pos)
 	if way == Vector2.ZERO: way = Vector2([Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN][w.rng.randi_range(0, 3)])
 	way = way.normalized()
 	var m: float = w.TILE_METRES
+	var kg: float = Push.KG[foe.build]
 	var from: Vector2 = (Vector2(foe.pos) + Vector2(0.5, 0.5)) * m
 	var gone := 0.0
-	var what := ""
+	var reach: float = force.metres
+	var out := {"what": "", "v": 0.0, "lost": 0.0, "through": []}
 	# In short steps, so that a doorway lets them through and the next room has its own furniture.
-	while gone < metres and what == "":
-		var step := minf(0.5, metres - gone)
+	for i in 1000:
+		if gone >= reach: break
+		var step := minf(0.5, reach - gone)
 		var at := from + way * gone
-		var inside: bool = w.map.place_of(foe.pos) >= 0
-		if inside:
-			var s: Dictionary = Furniture.stop_from(w, foe.pos, at, way, step)
-			step = s.metres
-			what = s.what
-		var next := Vector2i(((from + way * (gone + step)) / m).floor())
-		if next != foe.pos and w.map.inside(next):
+		var what := ""
+		var hit := {}
+		if w.map.place_of(foe.pos) >= 0:
+			hit = Furniture.stop_from(w, foe.pos, at, way, step)
+			step = hit.metres
+			what = hit.what
+		var next := Vector2i(((at + way * step) / m).floor())
+		if not w.map.inside(next): break
+		if what == "" and next != foe.pos:
 			var side: bool = next.x != foe.pos.x and next.y != foe.pos.y and not (w.map.walkable(Vector2i(next.x, foe.pos.y)) and w.map.walkable(Vector2i(foe.pos.x, next.y)))
 			var leaves: bool = w.map.place_of(next) != w.map.place_of(foe.pos)
 			if f.over == "robbery" and leaves: break
 			if w.map.walkable(next) and not side: foe.pos = next
-			elif not inside or leaves:
-				what = "wall"
-				break
+			elif w.map.place_of(foe.pos) < 0 or leaves:
+				# Round a corner, the wall is on one of the two sides.
+				var cell := next
+				if w.map.walkable(next): cell = Vector2i(next.x, foe.pos.y) if not w.map.walkable(Vector2i(next.x, foe.pos.y)) else Vector2i(foe.pos.x, next.y)
+				what = {w.map.WALL: "wall", w.map.WINDOW: "window"}.get(w.map.tile(cell), "fountain")
+				hit = {"n": -1, "at": cell, "room": ""}
+				step = 0.0
 		gone += step
-	return {"metres": snappedf(gone, 0.01), "what": what, "v": sqrt(7.0 * maxf(metres - gone, 0.0)) if what != "" else 0.0, "stop": [snappedf(from.x + way.x * gone, 0.01), snappedf(from.y + way.y * gone, 0.01)]}
+		if what == "": continue
+		var v := Push.speed_for(reach - gone)
+		var takes := Walls.gives(what, v * kg)
+		if hit.n < 0 and what != "fountain" and w.map.place_of(hit.at) < 0: takes = -1.0
+		# A robbery is settled inside the building, so its walls hold.
+		if f.over == "robbery" and hit.n < 0: takes = -1.0
+		if takes < 0.0:
+			out.what = what
+			out.v = v
+			break
+		var b: Dictionary = w.walls.smash(what, w.map.place_of(hit.at if hit.n < 0 else foe.pos), hit.at if hit.n < 0 else foe.pos, hit.room, hit.n)
+		b.far = snappedf(gone, 0.01)
+		out.through.append(b)
+		out.lost += takes / kg
+		reach = gone + Push.metres_for(v - takes / kg)
+	# Nobody is left inside a wall, whatever the angle.
+	out.metres = snappedf(gone, 0.01)
+	out.stop = [snappedf(from.x + way.x * gone, 0.01), snappedf(from.y + way.y * gone, 0.01)]
+	return out
 
 
 ## Whoever is standing too close.
@@ -846,7 +881,7 @@ func _blame(p, who, ev: int, heat: float) -> void:
 
 func _breakage(f: Dictionary, foe) -> void:
 	var here: int = w.map.place_of(foe.pos)
-	if here < 0 or w.places[here].kind in ["home", "police"] or f.has("broke") or w.rng.randf() > 0.3:
+	if here < 0 or not w.places[here].kind in ["bar", "diner", "grocery", "bank", "clinic", "pawnshop", "hardware"] or f.has("broke") or w.rng.randf() > 0.3:
 		return
 	f.broke = true
 	var cost: int = w.pay(["l", here], ["o", 0], w.rng.randi_range(4, 18) * 10)

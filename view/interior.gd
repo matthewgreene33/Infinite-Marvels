@@ -10,12 +10,14 @@ const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front"
 	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
 var g := Mesher.new()
+var wrecks := []         # smashed furniture: [room kind, number of the piece]
 var holes := []          # middles of broken wall tiles, in metres
 var rng := RandomNumberGenerator.new()
 
 
-static func make(m: Dictionary, p: Dictionary, wall: Color, broken := []) -> Mesher:
+static func make(m: Dictionary, p: Dictionary, wall: Color, broken := [], smashed := []) -> Mesher:
 	var it := Interior.new()
+	it.wrecks = smashed
 	for t in broken: it.holes.append(Vector2(t[0] * 2 + 1, t[1] * 2 + 1))
 	it.rng.seed = hash([int(m.seed), int(p.id), "inside"])
 	for r in m.rooms:
@@ -78,7 +80,12 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 	var serve: Vector3 = g.xf.affine_inverse() * Vector3(m.nodes[p.points.counter].pos[0], 0.26, m.nodes[p.points.counter].pos[1])
 	var cover := _pick(["#d95d4b", "#3f78c4", "#e8c08a", "#5a9e6f", "#8d63b0"])
 	var sofa := _pick(["#4f7fa8", "#b0563f", "#5a9e6f", "#8d63b0"])
-	for q in Furniture.pieces(p.kind, r.kind, w, d, float(p.door_x), Vector2(serve.x, serve.z)):
+	var all := Furniture.pieces(p.kind, r.kind, w, d, float(p.door_x), Vector2(serve.x, serve.z))
+	for n in all.size():
+		var q: Dictionary = all[n]
+		if [r.kind, n] in wrecks:
+			_wreck(q)
+			continue
 		var at: Vector3 = q.at
 		var size: Vector3 = q.size
 		var up := Vector3(0, size.y / 2, 0)
@@ -126,6 +133,15 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 			var s := 1.0 if float(p.door_x) < 0 else -1.0   # a lift, with room for a car
 			for z in [-1.4, 1.4]: g.box(Vector3(s * (hw - 1.3), 0.12, z), Vector3(2.0, 0.24, 0.5), Palettes.GOLD)
 		["home", _]: g.box(Vector3(0, 0.03, 0.1 * d), Vector3(w * 0.42, 0.05, d * 0.3), _pick(["#d9b45f", "#c97b63", "#7fa8a6"]))
+
+
+## What is left of a piece: low boards and splinters where it stood.
+func _wreck(q: Dictionary) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(q.at)
+	for i in 7:
+		var at: Vector3 = q.at + Vector3(dice.randf_range(-0.5, 0.5) * q.size.x, 0.05 + 0.03 * (i % 3), dice.randf_range(-0.5, 0.5) * q.size.z)
+		g.box(at, Vector3(dice.randf_range(0.25, 0.7), 0.06, dice.randf_range(0.1, 0.25)), Color("#8a6a4a").lightened(dice.randf_range(0.0, 0.3)), 1.0, 0.0, false, Basis(Vector3.UP, dice.randf_range(0.0, PI)))
 
 
 func _pick(a: Array) -> Color: return Color(a[rng.randi_range(0, a.size() - 1)])
