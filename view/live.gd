@@ -78,7 +78,6 @@ func snapshot() -> Dictionary:
 		else: s.wrecks[b.place].erase([b.room, b.n])
 	for q in s.people:
 		var p = w.people[q.id]
-		q.role = p.role
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		q.jumped = q.id in _jumped

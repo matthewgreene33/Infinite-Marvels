@@ -130,7 +130,11 @@ func _burn(col: Color, at: Vector3) -> Color:
 
 func _standing(levels: int) -> void:
 	if cut == 0: return     # the ground floor is being looked into
-	g.box(Vector3(0, 0.1, 0), Vector3(w + 0.2, 0.3, d + 0.2), Palettes.CONCRETE)
+	if holes.is_empty(): g.box(Vector3(0, 0.1, 0), Vector3(w + 0.2, 0.3, d + 0.2), Palettes.CONCRETE)
+	else:      # only its edge, because the real floor shows
+		for s in [-1.0, 1.0]:
+			g.box(Vector3(0, 0.1, s * d / 2), Vector3(w + 0.2, 0.3, 0.2), Palettes.CONCRETE)
+			g.box(Vector3(s * w / 2, 0.1, 0), Vector3(0.2, 0.3, d + 0.2), Palettes.CONCRETE)
 	for f in levels:
 		for side in 4: _wall_row(f, side)
 		if f > 0: _slab(f * FH, wall.lightened(0.15))

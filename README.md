@@ -53,6 +53,7 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s tools/check_cars.gd -- 1 3 10
     godot --headless --path . -s tools/check_thrown_cars.gd -- 1 3 strength 80 strength 80
     godot --headless --path . -s tools/check_wrecks.gd -- 3 6 12
+    godot --headless --path . -s tools/check_holes.gd -- 1 medium
 
 How many people and cars are really out in the streets, hour by hour:
 
