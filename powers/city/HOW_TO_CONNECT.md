@@ -233,3 +233,17 @@ street-fight 4ebef60) and the roofs of map/roofs.gd. Take the patch and the new 
 - Tests: powers/tests/check_flying.gd -- FIRST LAST [ID STRENGTH ID STRENGTH] [tell]
 
 gift() now returns -1 and does nothing if the power could do nothing here at that strength.
+
+## Tricks in fights (25 December, batch 1)
+`city/fight_tricks.gd` carries out 38 more effects. It needs the lines in `city/tricks_patch.diff` (world.gd, crime.gd, death.gd, story.gd, made
+against street-fight ac16d9b). Without them these powers stay switched off.
+- A blow with move `power` gets `did_to`: the effects that took hold. "grip" costs them a second or two, "hold" ends the fight as `held`,
+  "kept_out" means something guarded them. `sent` is metres for teleport_other, `taken` a thing knocked away, `lost` the power taken, `broke` what shook loose, `ran` who fled.
+- A blow that meets a guard gets `stopped` {effect: harm} and `stopped_by`. `back` is harm that came back at the one who struck.
+- "fight_move" notes: guard_up {effect, known, strength, value, look}, slips_out, swings_wild {fooled}.
+- Lasting states, saved in `powers.state`, all {person: {until, ev, ...}}: stuck {kind, by, hard}, poison, blind, deaf, unseen, away (powers out of reach).
+  They end with got_free {how: time, strength or help}, poison_out, sees_again, hears_again, seen_again, power_back.
+- Somebody held has act {"k": "down", "held": kind}, so the police and everybody else treat them as down.
+- New ends of a fight: `held` and `sent_away`. A poisoning can kill: over is "poison".
+- Reach: KnownPowers.from_afar(id). Everybody else has to be at arm's length.
+- Tests: powers/tests/check_tricks.gd -- FIRST LAST [tell] [EFFECT ...]. PROGRESS.md lists what works and what comes next.

@@ -12,11 +12,13 @@ const DOWN := 90.0
 const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"told_of_mask", "called_hero", "hero_no_more",
 		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
-		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift"]
+		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
+		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {}}
+		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {},
+		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -198,6 +200,8 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	if ev.kind in FightTricks.KINDS or ev.kind == "fight_move" and ev.d.what in FightTricks.MOVES:
+		return FightTricks.tell(ev, name, other)
 	if ev.kind == "fight_move" or ev.kind == "blow" and "fly" in ev.d.get("power", []):
 		return Flying.tell(ev, name, other)
 	if ev.kind == "smashed" or ev.kind == "blow" and ev.d.move == "power":
@@ -322,10 +326,11 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 			return {"person": o.id, "injury": o.injury - before, "says": "%s %s wounds" % ["closes" if o.injury <= 0.0 else "eases", _his(u) + " own" if o.id == u.id else _first(o) + "'s"]}
 		"control.people":
 			var o: Object = link.world.people[t.id]
-			if state.turns.holds.has(o.id) or strength <= (o.nerve + o.sharp) * 0.35:
+			var grip: float = p.strength / 100.0 if p.has("known") else strength
+			if state.turns.holds.has(o.id) or grip <= (o.nerve + o.sharp) * 0.35:
 				return {}
 			var role: Dictionary = state.roles.get(o.id, {})
-			var hold := {"by": u.id, "ev": -1, "until": link.now() + int(PowerParts.data().turns.hold_days[p.rank]) * 1440 * TICKS_PER_MINUTE, "injury": o.injury,
+			var hold := {"by": u.id, "ev": -1, "until": link.now() + (int(strength * TICKS_PER_MINUTE) if p.has("known") else int(PowerParts.data().turns.hold_days[p.rank]) * 1440 * TICKS_PER_MINUTE), "injury": o.injury,
 					"was": {"honesty": o.honesty, "greed": o.greed}, "choice": role.get("choice", ""), "signs": [], "asked": {}}
 			state.turns.holds[o.id] = hold
 			o.honesty = 0.05

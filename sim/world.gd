@@ -383,8 +383,13 @@ func asleep(p: Person) -> bool:
 	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
 
 
+## True if powers keep this from their eyes: they are blind, or the only one there is invisible.
+func hidden_from(p: Person, at: Vector2i) -> bool:
+	return habits.fight.tricks.hides(p, at)
+
+
 func can_see(p: Person, at: Vector2i) -> bool:
-	if asleep(p) or p.status == "dead":
+	if asleep(p) or p.status == "dead" or hidden_from(p, at):
 		return false
 	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
 	if night() and map.place_of(at) < 0:
@@ -407,7 +412,7 @@ func who_hears(at: Vector2i, loud: int) -> Array:
 	var out := []
 	loud = int(loud * Above.HUSH[sky.kind])
 	for p in people:
-		if p.status == "dead":
+		if p.status == "dead" or habits.fight.tricks.deaf(p):
 			continue
 		var reach := loud / 2 if asleep(p) else loud
 		var far := Vector2(p.pos - at).length()

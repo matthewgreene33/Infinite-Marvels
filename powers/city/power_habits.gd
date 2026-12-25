@@ -54,6 +54,8 @@ func close() -> void:
 func step() -> void:
 	known.run()
 	known.burn()
+	if fight.tricks.busy():
+		fight.tricks.step()
 	if not powers.state.up.is_empty():
 		fight.flying.come_down()
 	var every := LIVE if w.crime.live or w.police.chasing else QUIET
@@ -71,6 +73,8 @@ func step() -> void:
 		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
+	if fight.tricks.busy():
+		due = mini(due, (w.tick / w.MIN + 1) * w.MIN)
 	if not powers.state.burning.is_empty() or not powers.state.up.is_empty():
 		due = w.tick + 1
 

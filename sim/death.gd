@@ -67,6 +67,8 @@ func _to_the_police(p, by, ev: int, over: String) -> void:
 	if over == "accident" or by.role in ["officer", "detective"] or over == "robbery" and p.plan >= 0 or over == "visit" and p.persona >= 0:
 		return
 	plan = w.crime.open_killing(by, p, ev)
+	if over == "poison":                  # whoever did it is long gone
+		return
 	w.crime._glimpse(plan, by)
 
 

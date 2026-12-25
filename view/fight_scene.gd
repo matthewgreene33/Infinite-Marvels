@@ -72,9 +72,9 @@ var _clear := 0.0            # metres in front of the camera kept free of trees
 var _held_view := 0.0        # seconds since the camera last chose a new side
 var _pull := 3.0             # how closely the camera keeps up
 var _drift := {}             # how fast each part of the camera is moving
-var _looks: Array[PowerLook] = []
 var _show: PowerShow         # the redone power effects, on the clock of the fight
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
+var _holds := {}             # id -> [PowerHold, whether they cannot get out of it any more]
 var _worn := {}              # id -> what a power really made of their body in this fight: stone, claws, flames
 var _luck := RandomNumberGenerator.new()
 
@@ -182,10 +182,9 @@ func tick(dt: float) -> void:
 	_clock += g
 	if g > 0.0: _animate(g)
 	_film(dt)
-	_looks = _looks.filter(func(l): return is_instance_valid(l) and not l.is_queued_for_deletion())
-	for l in _looks: l._tick(g)
 	if _show and g > 0.0:
 		for id in _worn: _worn[id].tick(g)
+		for id in _holds: _holds[id][0].tick(g)
 		_show.tick(g)
 		for id in _steel:
 			_steel[id] = minf(_steel[id] + g * 5.0, 9.0)
@@ -286,6 +285,9 @@ func _shoved(g: Fighter) -> void:
 
 ## Between blows: weight on the toes, hands up as well as they still can.
 func _stand_guard(g: Fighter) -> void:
+	if _holds.has(g.id):
+		_stand_held(g)
+		return
 	var how: String = styles.get(g.id, "plain")
 	var p: Dictionary = GUARD[how].duplicate()
 	g.tired = clampf(main.live.w.people[g.id].injury / 90.0, 0.0, 1.0)
@@ -505,6 +507,7 @@ func _moved(e: Dictionary) -> void:
 			await _wait(0.4)
 			_busy.erase(g.id)
 		"help": main.say(e.id)
+		"guard_up": await _guard_up(e, g)
 
 
 ## Waits until they have run where they were going.
@@ -582,6 +585,7 @@ func _exchange(e: Dictionary) -> void:
 	# Somebody who is about to be knocked away is still standing where they were.
 	if d.get("metres", 0.0) < 1.0: _at[foe.id] = Vector2i(d.to[0], d.to[1]) if d.move != "dodge" else Vector2i(d.from[0], d.from[1])
 	var ground: bool = _pinned >= 0
+	_slip_out(me)
 	if me.ragdoll and not ground:
 		me.rise()
 		await _wait(0.4)
@@ -942,7 +946,11 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_show = PowerShow.new()
 		add_child(_show)
 	# In the recorded move it is the left palm that points at the target.
-	var shot := PowerShot.of(look.power, look.strength, _show, me, Callable(), look.did.map(func(x): return x.effect))
+	var effects: Array = look.did.map(func(x): return x.effect)
+	var shot := PowerShot.of(look.power, look.strength, _show, me, Callable(), effects)
+	if shot == null and "wound" in effects and not foe.ragdoll:
+		await _cut(e, me, foe, hard)
+		return
 	if shot: shot.charge()
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	_wear(look, me)
@@ -965,12 +973,14 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
 		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
-	else:
-		for did in look.did: _look(look, did.effect, me.root, [landed], did == look.did[0])
-		await _wait(0.35)        # the beam is on its way
+	else: await _wait(0.2)       # nothing crosses the street. What it does shows on the one it is done to.
 	me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
 	for b in e.d.struck.broke: _break(b)
-	if e.d.hit:
+	if e.d.hit: _did_to(e, me, foe)
+	if e.d.hit and e.d.dmg == 0 and e.d.get("metres", 0.0) < 1.0:      # it did not hurt, so nobody reels
+		main.say(e.id)
+		await _wait(0.9)
+	elif e.d.hit:
 		_hit(e, me, foe, _point(foe, e.d.part), hard)
 		if e.d.get("metres", 0.0) >= 1.0:
 			if e.d.metres >= 8.0: _follow = foe.id
@@ -981,6 +991,97 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_busy[foe.id] = true
 		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
 		await _wait(0.5)
+
+
+## Claws, blades and teeth, at arm's length.
+func _cut(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	_wear(e.d.look, me)
+	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
+	await _meet(me, foe, 1.15)
+	_busy[me.id] = true
+	me.pose(PowerPoses.SLASH_BACK, 14.0)
+	await _wait(0.3)
+	me.pose(PowerPoses.SLASH, 28.0)
+	_noise.play("swish", 0.0, 1.1)
+	if not e.d.hit:
+		_busy[foe.id] = true
+		foe.pose({"lean": -0.4, "drop": 0.24, "side": 0.2, "stance": 0.4}, 24.0)
+	else: _lunge(me, foe, 0.85, 0.1)
+	var was: Vector3 = me.pts[Fighter.HA_R]
+	for i in 6:
+		await _wait(0.02)
+		var now: Vector3 = me.pts[Fighter.HA_R] + (me.pts[Fighter.HA_R] - me.pts[Fighter.EL_R]).normalized() * 0.35
+		if i > 0: _show.trail(was, now, 0.06, 0.12 * PowerShow.size(e.d.look.strength) + 0.08, Color("#f4fbff"), 0.55)
+		was = now
+	main.say(e.id)
+	if not e.d.hit:
+		await _wait(0.4)
+		return
+	_show.play("cut_hit", foe.pts[Fighter.CHEST], e.d.look.strength, foe.root - me.root)
+	_did_to(e, me, foe)
+	_hit(e, me, foe, _point(foe, e.d.part), hard)
+	await _after(e, me, foe, hard)
+
+
+## What the simulation says a power left somebody as, besides hurt or thrown.
+func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var look: Dictionary = e.d.look
+	for what in e.d.get("did_to", []):
+		match what:
+			"grip", "hold":
+				for did in look.did:
+					if not FightTricks.HOLDS.has(did.effect): continue
+					_slip_out(foe)
+					if foe.ragdoll: foe.rise()
+					var hold := PowerHold.on(look.power, look.strength, _show, me, foe, did.effect)
+					if hold: _holds[foe.id] = [hold, what == "hold"]
+					break
+			"teleport_other":
+				_show.play("vanish", foe.middle(), look.strength)
+				foe.visible = false
+			"blind": foe.pose({"nod": 0.4, "lean": 0.2, "l": Vector3(-0.06, 0.36, 0.24), "r": Vector3(0.06, 0.36, 0.24)}, 16.0)
+			"poison": foe.pose(PowerPoses.COLD, 10.0)
+			"panic", "illusion": foe.pose(PowerPoses.SCARED, 16.0)
+
+
+## Out of a hold that did not last. Whoever is really caught stays in it.
+func _slip_out(g: Fighter) -> void:
+	if not _holds.has(g.id) or _holds[g.id][1]: return
+	_holds[g.id][0].off()
+	_holds.erase(g.id)
+
+
+## Held people stand as the hold makes them stand, and pull at it if they can.
+func _stand_held(g: Fighter) -> void:
+	var hold: PowerHold = _holds[g.id][0]
+	if hold.stiff():
+		if not g.has_meta("stiff"):
+			g.set_meta("stiff", true)
+			g.pose(g.now.duplicate(), 1.0)
+		return
+	var side := sin(_clock * 9.0)
+	g.pose(hold.pose().merged({} if hold._look.get("down", false) else {"side": 0.13 * side, "twist": 0.35 * side, "nod": 0.18, "lean": 0.1}, true), 12.0)
+
+
+## A guard goes up. Only what can be seen is shown.
+func _guard_up(e: Dictionary, g: Fighter) -> void:
+	if _show == null:
+		_show = PowerShow.new()
+		add_child(_show)
+	_busy[g.id] = true
+	_wear(e.d.look, g)
+	if _is_steel(e.d.look) and not _steel.has(g.id): _steel[g.id] = 0.0
+	g.pose(PowerPoses.CHEST_OUT, 10.0)
+	main.say(e.id)
+	if e.d.effect == "invisible":
+		var skin := _show.skin(g)
+		skin.set_shader_parameter("gone_colour", Color("#9fd8ff"))
+		var t := 0.0
+		while t < 0.6:
+			t += await _ticked
+			skin.set_shader_parameter("gone", 0.9 * smoothstep(0.0, 0.6, t))
+	else: await _wait(0.6)
+	_busy.erase(g.id)
 
 
 const BEAM := 0.2             # metres from the middle of a shot to its edge
@@ -1065,14 +1166,6 @@ func _wear(d: Dictionary, g: Fighter) -> void:
 
 
 static func _is_steel(d: Dictionary) -> bool: return d.power == "metal_skin"
-
-
-func _look(d: Dictionary, effect: String, from: Vector3, hits: Array[Vector3], loud: bool) -> void:
-	var look := PowerLook.make(d.power, effect, d.strength, from, hits, 0.9, loud, int(d.get("use", 0)))
-	if look == null: return
-	look.set_process(false)      # it keeps the time of the fight
-	add_child(look)
-	_looks.append(look)
 
 
 ## Something a missed shot broke, shown at the moment it is hit.
@@ -1252,7 +1345,7 @@ func _powers_show(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		_wear(d, g)
 		if _is_steel(d): _show.play("metal_hit", g.middle(), d.strength, me.root - foe.root)
 		elif _worn.has(g.id): _show.play("steel_hit" if _worn[g.id].kind in ["crystal", "ice", "suit", "spikes"] else "blow", g.middle(), d.strength, me.root - foe.root)
-		else: _look(d, d.did[0].effect, g.root, [], false)
+		else: _show.play("blow", g.middle(), d.strength, me.root - foe.root)
 	var habits = main.live.w.habits
 	if e.d.move != "power" and "known" in habits:
 		var known: Dictionary = habits.powers.state.known.get(me.id, {})
@@ -1724,6 +1817,11 @@ func _ending(e: Dictionary) -> void:
 	var winner: Fighter = cast.get(d.winner)
 	main.say(e.id)
 	match d.how:
+		"held":
+			_busy[winner.id] = true
+			winner.rest({"lean": 0.04, "drop": 0.04, "l": Vector3(0.34, -0.44, 0.06), "r": Vector3(-0.34, -0.44, 0.06)}, 4.0)
+			await _wait(2.4)
+		"sent_away": await _wait(1.6)
 		"down", "dead":
 			if not loser.ragdoll: _knock_down(loser, (loser.root - winner.root).normalized(), 0.7, Fighter.CHEST)
 			fallen[loser.id] = loser

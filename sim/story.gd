@@ -328,6 +328,8 @@ func _fight(e: Dictionary, d: Dictionary) -> String:
 		"fled": return "%s breaks away from %s, %s." % [y, x, bad]
 		"pinned": return "%s has %s on the ground, %s." % [x, y, bad]
 		"down": return "%s goes down and does not get up, %s. %s stops." % [y, bad, x]
+		"held": return "%s cannot move, %s. %s has won." % [y, bad, x]
+		"sent_away": return "%s is gone, %s. %s has won." % [y, bad, x]
 		"made_point": return "%s stops there. %s is %s." % [x, y, bad]
 	return "Neither has anything left. %s has the worse of it, %s." % [y, bad]
 
@@ -335,6 +337,7 @@ func _fight(e: Dictionary, d: Dictionary) -> String:
 func _killed(e: Dictionary, d: Dictionary) -> String:
 	var a := n(e.who[0])
 	var b := n(e.who[1])
+	if d.over == "poison": return "%s dies %s. The poison came from %s." % [a, where(e.place, e.who[0]), b]
 	if d.over == "accident": return "%s dies in the road, hit by %s's car." % [a, b]
 	return "%s dies %s. %s" % [a, where(e.place, e.who[0]), {"pistol": "%s shot %s." % [b, him(e.who[0])], "kitchen knife": "%s had the knife." % b, "crowbar": "%s had the crowbar." % b, "car": "%s threw a car at %s." % [b, him(e.who[0])]}.get(d.tool, "%s did it with bare hands." % b)]
 

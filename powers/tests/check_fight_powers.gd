@@ -62,7 +62,7 @@ func _one(number: int, pair: Array, totals: Dictionary, tell: bool) -> void:
 			continue
 		if e.kind == "smashed":
 			totals.smashed += 1
-			_check(not e.causes.is_empty() and w.events[e.causes[0]].kind in ["blow", "bystander"], "%s: something broke and no blow did it" % who)
+			_check(not e.causes.is_empty() and w.events[e.causes[0]].kind in ["blow", "bystander", "car_thrown"], "%s: something broke and no blow did it" % who)
 			var by: Dictionary = w.events[e.causes[0]]
 			_check(e.d.has("power") == (by.d.get("move", "") == "power" and not by.d.hit), "%s: a wall broken by a miss is told as a body going through it" % who)
 			if e.d.has("power"):
