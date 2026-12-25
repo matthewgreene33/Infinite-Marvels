@@ -42,7 +42,7 @@ Rooms: `place_id * 2` is the front room, `place_id * 2 + 1` the back room (busin
 
 ## Item (Dictionary)
 
-`{id, kind, holder, place, owner, cash, history}`. Exactly one of `holder` (person) and `place` is not -1. `owner` is the legal owner, `["p", person]`, `["l", place]` or `["o", 0]` for outside the block. `history` is a list of event ids. No material field yet.
+`{id, kind, holder, place, owner, cash, history}`. Exactly one of `holder` (person) and `place` is not -1. `owner` is the legal owner, `["p", person]`, `["l", place]`. `history` is a list of event ids. No material field yet.
 
 ## Event (Dictionary)
 
@@ -106,3 +106,20 @@ Call these at any time; they take effect through the same rules as everything el
   - `"guilt", {}` for someone who has done something
 - Events: `weather` (who [], d {kind, was, sent}), `dream` (who [dreamer, person if any], d {tells, place, crime, heeded}), `stays_away`. `heeded` says whether they believed it.
 - Serums and teams come from powers/; see its own notes.
+
+## No fake simulation (25 December 2026)
+
+Rule: if nothing real is behind it, it is not in the city. Wherever this section differs from the text above, this section wins.
+
+- **Money is a closed loop.** Accounts are `["p", person]`, `["l", place]`, `["i", item]` and `["c", 0]`, the city budget. `["o", 0]` is gone, and an unknown account is an error. `money_in_world()` never changes after `start()`.
+  Residents pay shops and rent. The bank owns the homes and pays 75% of rent to the city as property tax. The city pays the police, the clinic staff, benefits. Shops pay 10% payroll tax. A shop pays wages out of its own till, and what it earns above its float is its owner's.
+- **Removed:** customers from outside, bank top-ups, lab crates and serums, illness, newcomers (`moved_in`), `breakage`, random bills.
+- **Stock.** Goods are items owned by the shop (`Setup.SHELF`). Sell with `world.off_shelf(shop, [kinds])`; {} means sold out. Nothing restocks.
+- **Cars** (`world.cars`): `{id, owner, driver, spot, pos, heading, way, state: fine/broken/in_repair, color, wear, trips, ev, bill, part, item, back}`. Snapshot has `cars` in metres. `wear` counts tiles driven; the battery dies at `Things.CAR_LIFE`.
+- **Homes:** `place.wear` {boiler, pipes} in hours, `place.broken` {what, ev, bill, part, item}.
+- **Events:** `broke_down` (d {going, late}), `burst` (d {what, food}), `bill` (causes = the break; d {label, amt, cash, paid}), `fixed` (d {what, days}), `drives_again`, `docked`, `repossessed`, `garnished` (d {amt, to}), `vault_short`, `found_casing`, `wake`. `alibi` has d.phone: true means the witness said it on the phone.
+- **Guns:** item.charge is the shots left.
+- **Hours:** `life.wakes_at(p)` and `life.bed_left(p)` come from their job.
+- **Known gap:** food. Nobody grows or delivers it. The grocery and the diner sell meals without a stock count.
+- **Smashed things:** `world.smashed`, `{what, place, room, n, at, was, ev, t, part, item, try}`, see `sim/walls.gd`. A wall that is gone is a RUBBLE tile. The snapshot gives `damage` (place -> wall tiles) and `wrecks` (place -> [room kind, number of the piece in `Furniture.pieces`]). Events: `smashed` (cause = the blow; d {what, at}), `got_supplies` (d {label, amt, payer, place}), `mended` (d {what, at, days}).
+- **Furniture** stands where `sim/furniture.gd` says, for the simulation and the view alike.

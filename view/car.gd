@@ -2,20 +2,21 @@ class_name Car
 extends Node3D
 ## One car that belongs to somebody. The simulation says where it stands, who drives it and whether it is broken.
 
+const COLORS := {red = "#d94f45", white = "#f1f1ec", blue = "#3f78c4", silver = "#a9b2bd", green = "#4fa07a", black = "#343842"}
 const PAINTS := ["#d94f45", "#3f78c4", "#f0c04a", "#f1f1ec", "#4d5563", "#4fa07a", "#e88a3f"]
 
 var _way := PackedVector3Array()
 var _length := 0.0
 var _gone := 1.0
-var _state := -1
+var _state := ""
 var _smoke: Array = []
 var _beams: MeshInstance3D
 var moving := false
 
 
-static func shape(g: Mesher, look: int, open := false) -> void:
+static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
 	var y := -0.12
-	var col := Color(PAINTS[look % 7])
+	var col := Color(COLORS.get(paint, PAINTS[look % 7]))
 	var long := 4.2 if look % 5 else 4.9
 	g.box(Vector3(0, y + 0.62, 0), Vector3(long, 0.65, 1.8), col, 1.0, 0.0, true)
 	g.box(Vector3(-0.2, y + 1.2, 0), Vector3(long * 0.52, 0.56, 1.55), Palettes.GLASS, Mesher.PLAIN)
@@ -33,10 +34,9 @@ static func shape(g: Mesher, look: int, open := false) -> void:
 
 ## A picture of the car from the snapshot. `glide` is false when time has jumped.
 func update(q: Dictionary, glide: bool) -> void:
-	var broken: bool = q.get("broken", false)
-	if _state != int(broken):
-		_state = int(broken)
-		_dress(int(q.owner) * 3 + int(q.id), broken)
+	if _state != q.state:
+		_state = q.state
+		_dress(int(q.id), q.color)
 	var to := Vector3(q.pos[0], 0.12, q.pos[1])
 	var was := position
 	moving = int(q.get("driver", -1)) >= 0
@@ -57,18 +57,19 @@ func update(q: Dictionary, glide: bool) -> void:
 static func turn_of(heading: int) -> float: return (1 - heading) * PI / 2
 
 
-func _dress(look: int, broken: bool) -> void:
+## The bonnet is up while it is broken or being repaired. Only a broken one smokes.
+func _dress(look: int, paint: String) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
 	_smoke.clear()
 	var g := Mesher.new()
-	shape(g, look, broken)
+	shape(g, look, _state != "fine", paint)
 	g.instance(self, "Shape")
 	var b := Mesher.new()
 	for z in [-0.6, 0.6]: b.box(Vector3(2.35, 0.56, z), Vector3(0.1, 0.22, 0.34), Color("#fff2c0"), Mesher.GLOW)
 	_beams = b.instance(self, "Lights")
-	if not broken: return
+	if _state != "broken": return
 	for i in 4:
 		var s := Mesher.new()
 		s.blob(Vector3.ZERO, Vector3.ONE, Color("#b9bcc4").darkened(i * 0.07), i)

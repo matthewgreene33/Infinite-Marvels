@@ -103,9 +103,11 @@ func check(s: int, ears: Ears) -> Dictionary:
 	var out := {"seed": s, "problems": bad, "seconds": secs, "slowest_ms": slowest / 1000.0, "slow_ticks": slow_ticks, "events": w.events.size(), "kinds": kinds,
 		"save_kb": w.save_state().size() / 1024, "map_tries": w.map.attempts, "crimes": [], "free_cash": 0, "last_start": 0}
 	for p in w.people: out.free_cash += p.cash + p.saved
+	out.town = 0
+	out.city = w.city
+	out.trips = w.cars.reduce(func(t, c): return t + c.trips, 0)
 	for plan in w.plans:
 		out.crimes.append({"mode": plan.mode, "target": w.places[plan.target].kind, "motive": plan.motive, "step": plan.step, "end": w.events[plan.end_ev].kind if plan.end_ev >= 0 else "", "why": w.events[plan.end_ev].d.get("why", "") if plan.end_ev >= 0 else "", "loot": plan.get("loot", 0), "crew": plan.crew.size(), "day": w.events[plan.ev].t / w.DAY})
-	out.city = w.city
 	out.masks = w.personas.size()
 	out.solved = w.cases.filter(func(c): return c.end == "solved").size()
 	out.cold = w.cases.filter(func(c): return c.end == "cold").size()
