@@ -72,7 +72,7 @@ func _go(p, c: Dictionary) -> bool:
 		_drop(p, c, "dead")
 		return false
 	if w.day() > c.began + GIVE_UP or c.tries >= 8:
-		_drop(p, c, "unknown" if c.who < 0 else "never_in")
+		_drop(p, c, "unknown" if c.who < 0 else "refused" if c.step == "refused" else "never_in")
 		return false
 	if c.who < 0:
 		var ask: Array = c.saw.keys().filter(func(id): return c.saw[id])       # first whoever has a name, then whoever saw a face
@@ -85,7 +85,7 @@ func _go(p, c: Dictionary) -> bool:
 		if not c.hidden: _drop(p, c, "unknown")
 		return false
 	var v = w.people[c.who]
-	if v.status != "free": return false
+	if v.status != "free" or v.visitor: return false       # no address to go to. Perhaps they come back
 	c.tries += 1
 	if c.step == "refused":
 		var j = judge(c)

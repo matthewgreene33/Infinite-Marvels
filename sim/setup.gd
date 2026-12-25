@@ -15,14 +15,14 @@ const KEEPSAKES := ["guitar", "wristwatch", "wedding ring", "film camera", "trum
 # kind: [hours], till, alarm, jobs as [role, start, end, days off, wage]
 const SHOPS := {
 	"bank": [[9, 17], 9000, true, [["bank manager", 9, 17, [5, 6], 150], ["teller", 9, 17, [5, 6], 95], ["bank guard", 9, 17, [5, 6], 90]]],
-	"bar": [[16, 25], 900, false, [["bar owner", 16, 25, [0], 110], ["bartender", 16, 25, [1, 2], 85], ["bartender", 17, 25, [3, 4], 85]]],
+	"bar": [[16, 25], 900, false, [["bar owner", 15, 24, [0], 110], ["bartender", 16, 25, [1, 2], 85], ["bartender", 17, 25, [3, 4], 85]]],
 	"police": [[0, 24], 0, true, [["officer", 6, 14, [], 110], ["officer", 14, 22, [], 110], ["officer", 22, 30, [], 115], ["detective", 9, 18, [6], 130]]],
 	"grocery": [[7, 21], 1000, false, [["grocer", 7, 15, [6], 105], ["cashier", 13, 21, [2, 3], 80], ["stock clerk", 7, 15, [0], 78], ["cashier", 13, 21, [5], 80]]],
 	"diner": [[6, 21], 800, false, [["diner owner", 6, 14, [1], 105], ["cook", 13, 21, [2], 85], ["waiter", 6, 14, [3], 76], ["waiter", 13, 21, [4], 76]]],
 	"clinic": [[8, 20], 800, false, [["doctor", 8, 17, [6], 170], ["nurse", 11, 20, [2], 110]]],
 	"pawnshop": [[10, 20], 2200, true, [["pawnbroker", 11, 20, [6], 130], ["pawnshop clerk", 10, 17, [3], 75]]],
 	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]],
-	"greenhouse": [[7, 17], 900, false, [["head grower", 7, 15, [6], 100], ["grower", 9, 17, [2], 85], ["carrier", 8, 16, [0], 85]]],
+	"greenhouse": [[7, 18], 900, false, [["head grower", 7, 15, [6], 100], ["grower", 9, 17, [2], 85], ["carrier", 10, 18, [0], 85]]],
 	"workshop": [[8, 13], 800, false, [["mender", 8, 13, [0, 6], 55]]]}
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
 ## What stands on the shelves on the first day. After that, only what people hand in and the workshop mends comes back.

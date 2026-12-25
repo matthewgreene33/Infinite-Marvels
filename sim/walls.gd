@@ -50,13 +50,14 @@ func told(b: Dictionary, who: Array, blow: int, beat: int) -> void:
 ## Whose job it is: the people who live there, or work there.
 func chores(p) -> bool:
 	for b in w.smashed:
-		if b.place != p.home and b.place != p.job: continue
+		if b.place != p.home and b.place != p.job and not p.visitor: continue
+		if p.visitor and w.map.path(p.pos, _beside(b)).is_empty(): continue
 		if b.part >= 0:
 			_go_mend(p, b, 90 * MIN)
 			return true
 		var shop: int = w.nearest("hardware", p.pos)
 		if shop < 0 or b.try >= w.day() or p.job == shop and b.place != shop: continue
-		if not w.is_open(shop) or w.places[shop].close - w.hour() <= 0.5 or w.balance(_payer(b)[0]) < _needs(b)[1]: continue
+		if not w.is_open(shop) or w.places[shop].close - w.hour() <= 0.5 or w.balance((_payer(b) if not p.visitor else [["c", 0]])[0]) < _needs(b)[1] + (1500 if p.visitor else 0): continue
 		b.try = w.day()
 		w.go(p, "get_supplies", w.map.floor_tile(shop, false, w.rng), 15 * MIN, {"ev": b.ev})
 		return true
@@ -91,7 +92,7 @@ func finish(p, a: Dictionary) -> bool:
 
 func _buy(p, b: Dictionary) -> void:
 	var shop: int = w.map.place_of(p.pos)
-	var from := _payer(b)
+	var from := _payer(b) if not p.visitor else [["c", 0], "city"]
 	var need := _needs(b)
 	if shop < 0 or w.staff_in(shop).is_empty() or w.balance(from[0]) < need[1]: return
 	var it: Dictionary = w.off_shelf(shop, [need[0]])
