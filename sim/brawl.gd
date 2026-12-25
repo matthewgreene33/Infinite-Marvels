@@ -119,6 +119,8 @@ func step() -> void:
 				if not f.on: break
 				_beat(f)
 				f.track.append([a_at(f.a), a_at(f.b), a_at(f.help) if f.help >= 0 else []])
+				if f.get("flew", false):      # from the first flight on, height in metres is the third number
+					for who in 2: f.track[-1][who].append(w.powers.state.up.get([f.a, f.b][who], 0.0))
 
 
 func a_at(id: int) -> Array:
@@ -152,7 +154,7 @@ func _beat(f: Dictionary) -> void:
 	# After a clash people need a moment: they circle, get their hands up and look for an opening.
 	if f.get("breather", 0) > 0:
 		f.breather -= 1
-		if f.held < 0 and f.run < 0 and f.floor < 0 and _near(a, b):
+		if f.held < 0 and f.run < 0 and f.floor < 0 and _near(a, b) and not w.powers.state.up.has(a.id) and not w.powers.state.up.has(b.id):
 			for me in [a, b]:
 				f.ran[me.id] = 0.0
 				if f.wait[me.id] > 0: f.wait[me.id] -= 1
@@ -191,7 +193,7 @@ func _far_from(p, at: Vector2i) -> int:
 
 ## Within reach, with no wall between.
 func _near(p, q) -> bool:
-	return (p.pos - q.pos).length_squared() <= 2 and w.map.between(p.pos, q.pos).x == 0
+	return (p.pos - q.pos).length_squared() <= 2 and w.map.between(p.pos, q.pos).x == 0 and w.habits.fight.flying.level(p, q)
 
 
 func _armed(f: Dictionary, p) -> String:
@@ -273,7 +275,7 @@ func _pace(me) -> int:
 func _close_in(f: Dictionary, me, foe) -> bool:
 	var far := _far(me, foe)
 	var got: int = f.arms[me.id]
-	if got >= 0 and far <= 5 and w.can_see(me, foe.pos) and w.rng.randf() < 0.6:
+	if got >= 0 and far <= 5 and w.habits.fight.flying.sees(me, foe) and w.rng.randf() < 0.6:
 		return _swing_thing(f, me, foe, true)
 	# Someone who did not want this lets the other come to them, and looks for something to hold.
 	if got < 0 and _armed(f, me) == "" and w.rng.randf() < 0.3 + 0.3 * float(_armed(f, foe) != "") and _reach_for(f, me, foe):
@@ -553,7 +555,7 @@ func _drop(f: Dictionary, p) -> void:
 # ---- a gun
 
 func _aim(f: Dictionary, me, foe) -> bool:
-	if _far(me, foe) > 6 or not w.can_see(me, foe.pos):
+	if _far(me, foe) > 6 or not w.habits.fight.flying.sees(me, foe):
 		_walk(f, me, foe.pos, 2, true)
 		return false
 	f.wait[me.id] = 3
@@ -773,7 +775,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	force.part = part
 	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))
 	if f.held < 0 or move in ["slam", "throw"]:
-		var gone := _push(f, me, foe, force)
+		var gone: Dictionary = w.habits.fight.flying.fling(f, me, foe, force) if w.powers.state.up.has(foe.id) else _push(f, me, foe, force)
 		force.metres = gone.metres
 		force.stop = gone.stop
 		through = gone.through
@@ -822,6 +824,7 @@ func _floored(f: Dictionary, p, ev: int, beats: int) -> void:
 	f.floor = p.id
 	f.wait[p.id] = beats
 	w.events[ev].d.down = true
+	w.habits.fight.flying.knocked(f, p, ev)
 
 
 ## Weapons kill. Fists almost never do, and then only someone already in a bad way.

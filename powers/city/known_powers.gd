@@ -13,13 +13,13 @@ const DOES := {
 	"sleep": ["lull", "people"], "calm": ["calm", "people"], "fog": ["cloud", "sky"], "rain": ["cloud", "sky"],
 	"regenerate": ["", ""], "no_sleep": ["", ""], "strength": ["", ""], "tough": ["", ""], "speed": ["", ""], "dodge": ["", ""],
 	"blast": ["", ""], "shock": ["", ""], "throw": ["", ""],
-	"ignite": ["", ""],
+	"ignite": ["", ""], "fly": ["", ""], "carry": ["", ""], "soft_landing": ["", ""],
 }
-const NEEDS_FIGHTS := ["strength", "tough", "speed", "dodge", "blast", "shock", "throw", "ignite"]  # only the new fights use these
+const NEEDS_FIGHTS := ["strength", "tough", "speed", "dodge", "blast", "shock", "throw", "ignite", "fly", "carry", "soft_landing"]  # only the new fights use these
 const SUITS := {
-	"protect": ["heal", "read_mind", "calm", "sleep", "wound", "disarm", "pull_metal", "strength", "tough", "speed", "blast", "shock"],
-	"revenge": ["wound", "regenerate", "strength", "tough", "speed", "blast", "shock"],
-	"profit": ["teleport", "disguise", "wipe_memory", "false_memory", "fog", "rain", "sleep", "cut_power", "strength", "tough", "speed"],
+	"protect": ["heal", "read_mind", "calm", "sleep", "wound", "disarm", "pull_metal", "strength", "tough", "speed", "blast", "shock", "fly"],
+	"revenge": ["wound", "regenerate", "strength", "tough", "speed", "blast", "shock", "fly"],
+	"profit": ["teleport", "disguise", "wipe_memory", "false_memory", "fog", "rain", "sleep", "cut_power", "strength", "tough", "speed", "fly"],
 	"rule": ["teleport", "disguise", "wipe_memory", "false_memory", "fog", "sleep", "cut_power", "strength", "tough", "blast"],
 }
 const FROM_AFAR := ["fighting", "elements", "mind", "magic", "things"]  # groups whose harm crosses a room
@@ -46,8 +46,10 @@ func _fights() -> bool:
 
 
 func _shows(use: Dictionary) -> bool:
+	if "carry" in use.calls and "fly" not in use.calls:
+		return false  # so far only fliers can pick somebody up
 	return not use.calls.is_empty() and use.missing.is_empty() and use.calls.all(func(e: String) -> bool:
-		return DOES.has(e) and (e not in NEEDS_FIGHTS or _fights()))
+		return DOES.has(e) and (e not in NEEDS_FIGHTS or _fights()) and (e != "fly" or w.map.has_method("roof_height")))
 
 
 ## The uses this person can really do in the city now.

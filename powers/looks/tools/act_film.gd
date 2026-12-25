@@ -59,7 +59,7 @@ func _go() -> void:
 	for c in main.get_children():
 		if c is CanvasLayer: c.visible = false
 	main.add_child(show)
-	_caption("fire" if a[0] in ["rise", "fire_blast"] else a[0])
+	_caption({"rise": "fire", "fire_blast": "fire", "flying_punch": "flight", "carry_off": "flight"}.get(a[0], a[0]))
 	_run(a[0])
 	var i := 0
 	var step := 1.0 / 30.0
@@ -531,6 +531,155 @@ func flight() -> void:
 	await wait(0.7)
 	me.pose(PowerPoses.CHEST_OUT, 5.0)
 	await wait(0.9)
+
+
+## A flat roof with room to stand, nearest to this spot in the street. Its y is the height of the roof.
+func _roof_near(at: Vector3) -> Vector3:
+	var map = main.live.w.map
+	var m: float = main.live.w.TILE_METRES
+	var best := Vector3.INF
+	for x in range(int(at.x) - 24, int(at.x) + 24):
+		for z in range(int(at.z) - 24, int(at.z) + 24):
+			var tile := Vector2i(int(x / m), int(z / m))
+			var place: int = map.place_of(tile) if map.inside(tile) else -1
+			if place < 0 or not map.roof_free(place, x, z) or not map.roof_free(place, x + 1.5, z) or not map.roof_free(place, x - 1.5, z): continue
+			var spot := Vector3(x, map.roof_height(place, x, z), z)
+			if spot.y > 0.0 and spot.distance_to(at) < best.distance_to(at): best = spot
+	return best
+
+
+## Flies from where they are to `to`, speeding up to `top` and slowing down to `arrive` metres a second.
+func _soar(air: PowerAir, how: String, to: Vector3, top: float, arrive: float, last := "", near := 0.0) -> void:
+	var way := (to - air.who.middle()).normalized()
+	var speed_now: float = maxf(air.who.get_meta("air_v", 0.0), 2.0)
+	while true:
+		var dt: float = await ticked
+		if dt <= 0.0: continue
+		var at := air.who.middle()
+		var left := at.distance_to(to)
+		speed_now = minf(minf(speed_now + top * 2.4 * dt, top), sqrt(arrive * arrive + 2.0 * maxf(top * 2.0, 14.0) * left))
+		way = way.slerp((to - at).normalized(), 1.0 - exp(-14.0 * dt)).normalized() if left > 0.6 else way
+		air.who.set_meta("air_v", speed_now)
+		if left <= speed_now * dt + 0.05:
+			air.tick(dt, last if last != "" else how, to, way)
+			return
+		air.tick(dt, last if last != "" and left < near else how, at + (to - at).normalized() * speed_now * dt, way, 0.0, 24.0 if last != "" and left < near else 9.0)
+
+
+func _stay(air: PowerAir, how: String, seconds: float, face: Vector3) -> void:
+	var at := air.who.middle()
+	while seconds > 0.0:
+		var dt: float = await ticked
+		seconds -= dt
+		air.tick(dt, how, at, face, 0.0, 7.0)
+
+
+func _take_off() -> PowerAir:
+	me.pose(PowerPoses.CROUCH, 9.0)
+	await wait(0.42)
+	show.play("takeoff", me.root, s)
+	shake = 0.06
+	free_bodies[me] = true
+	return PowerAir.new(me)
+
+
+func _touch_down(air: PowerAir, ground: float) -> void:
+	free_bodies.erase(air.who)
+	air.who.root = Vector3(air.who.middle().x, ground, air.who.middle().z)
+	air.who.place_feet()
+	air.who.now.merge(PowerPoses.LANDED, true)
+	air.who.pose(PowerPoses.LANDED, 20.0)
+	show.play("thump", air.who.root + Vector3.UP * 0.04, s)
+	shake = 0.1
+
+
+## Up into the air, a dive with a fist ahead, and then a landing on a roof. They brake before they hit, as the city's rule says.
+func flying_punch() -> void:
+	pair(9.0)
+	var v: float = Flying.speed(s)
+	focus = func(): return me.middle().lerp(foe.middle(), 0.35)
+	turn = SIDE + 0.05
+	tilt = 0.06
+	reach = 7.5
+	foe.pose(PowerPoses.GUARD, 6.0)
+	await wait(0.4)
+	var air: PowerAir = await _take_off()
+	reach = 9.0
+	foe.pose(PowerPoses.SCARED, 6.0)
+	await _soar(air, "fly", me.middle() + Vector3(0.6, minf(Flying.ceiling(s) - 1.0, 5.5), 0), minf(v, 14.0), 2.0)
+	await _stay(air, "hover", 0.7, Vector3(1, -0.1, 0))
+	var hit: float = FightPowers.braked(s)
+	reach = 6.5
+	focus = func(): return me.middle().lerp(foe.middle(), 0.6)
+	await _soar(air, "dive", foe.pts[Fighter.CHEST] + Vector3(-0.95, 0.5, 0), v, hit, "strike", 2.2)
+	show.play("blow", foe.pts[Fighter.CHEST] + Vector3.LEFT * 0.15, s, Vector3.RIGHT)
+	hit_stop(0.08, 0.14)
+	throw(foe, Vector3.RIGHT, Push.work_out("strike", "medium", 0.0, hit, "medium", 0.0, 0.5).push)
+	slow = 0.5
+	focus = func(): return me.middle() + Vector3.RIGHT * 2.0
+	reach = 7.0
+	await _stay(air, "strike", 0.2, Vector3(1, -0.2, 0))
+	slow = 1.0
+	await _stay(air, "hover", 0.75, Vector3(1, 0, 0))
+	var roof := _roof_near(me.middle())
+	focus = func(): return me.middle()
+	reach = 7.5
+	tilt = 0.3
+	await _soar(air, "fly", roof + Vector3(0, 3.4, 0), minf(v, 16.0), 3.0)
+	await _soar(air, "hover", roof + Vector3(0, 1.0, 0), 11.0, 9.0)
+	_touch_down(air, roof.y)
+	await wait(0.9)
+	me.pose(PowerPoses.CHEST_OUT, 5.0)
+	await wait(1.0)
+
+
+## Swoops down, takes somebody by the arms, carries them up and lets go. The fall is a real one.
+func carry_off() -> void:
+	pair(7.0)
+	var v: float = Flying.speed(s)
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	turn = SIDE + 0.3
+	tilt = 0.04
+	reach = 7.0
+	await wait(0.4)
+	var air: PowerAir = await _take_off()
+	foe.pose(PowerPoses.SCARED, 6.0)
+	await _soar(air, "fly", me.middle() + Vector3(2.0, 3.0, 0), minf(v, 12.0), 3.0)
+	await _soar(air, "dive", foe.middle() + Vector3(-0.1, 1.45, 0), v, 4.0, "carry", 1.8)
+	free_bodies[foe] = true
+	var held := PowerAir.new(foe)
+	reach = 7.0
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	var top := FLOOR + 4.5 + 0.75        # as high as most people dare to drop somebody from
+	var up := 2.0
+	while foe.middle().y < top:
+		var dt: float = await ticked
+		up = minf(up + 6.0 * dt, minf(v, 4.0))
+		air.tick(dt, "carry", me.middle() + Vector3(0.7, up, 0) * dt, Vector3.RIGHT)
+		held.tick(dt, "hang", air.hands() - Vector3.UP * 0.94 * foe.tall, Vector3.RIGHT, 0.0, 14.0)
+	for i in 14:
+		var dt: float = await ticked
+		air.tick(dt, "carry", me.middle(), Vector3.RIGHT)
+		held.tick(dt, "hang", air.hands() - Vector3.UP * 0.94 * foe.tall, Vector3.RIGHT)
+	free_bodies.erase(foe)
+	foe.let_go(Vector3.ZERO, Vector3(0.6, 0, 1.4))
+	free_bodies[foe] = true
+	var fall := 0.0
+	var at := foe.middle()
+	focus = func(): return foe.middle() + Vector3.UP * 1.2
+	while at.y > FLOOR + 0.27:
+		var dt: float = await ticked
+		fall += Flying.GRAVITY * dt
+		at.y = maxf(at.y - fall * dt, FLOOR + 0.27)
+		foe.follow(at, dt)
+		foe.draw(dt)
+		air.tick(dt, "hover", me.middle(), Vector3.RIGHT, 0.0, 6.0)
+	free_bodies.erase(foe)
+	show.play("step_dust", at * Vector3(1, 0, 1) + Vector3.UP * FLOOR, 60.0)
+	shake = 0.08
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	reach = 8.0
+	await _stay(air, "hover", 1.6, Vector3(1, -0.2, 0))
 
 
 func _car(at: Vector3, facing: float) -> Node3D:

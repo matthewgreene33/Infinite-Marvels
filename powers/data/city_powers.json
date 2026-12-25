@@ -1,6 +1,58 @@
 {
  "note": "Catalog powers that work in the real city, and which uses. 'now' works today, 'fights' needs the new fights. Made from DOES in city/known_powers.gd.",
  "powers": {
+  "flight": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 12,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 50,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "carry"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 75,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "throw"
+    ]
+   },
+   {
+    "use": 5,
+    "at": 96,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   }
+  ],
   "speed": [
    {
     "use": 0,
@@ -79,6 +131,32 @@
     "needs": "now",
     "calls": [
      "teleport"
+    ]
+   }
+  ],
+  "wings": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "soft_landing"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "fly"
     ]
    }
   ],
@@ -329,11 +407,28 @@
   ],
   "heat_eyes": [
    {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "ignite"
+    ]
+   },
+   {
     "use": 1,
     "at": 20,
     "needs": "now",
     "calls": [
      "wound"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 70,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "ignite"
     ]
    }
   ],
@@ -370,6 +465,34 @@
     "calls": [
      "throw",
      "blast"
+    ]
+   }
+  ],
+  "fire": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "ignite"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 15,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "ignite"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 75,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "ignite"
     ]
    }
   ],
@@ -436,6 +559,16 @@
     ]
    }
   ],
+  "wind": [
+   {
+    "use": 2,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   }
+  ],
   "light": [
    {
     "use": 2,
@@ -472,6 +605,25 @@
     "calls": [
      "pull_metal",
      "disarm"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 80,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "pull_metal"
+    ]
+   }
+  ],
+  "gravity": [
+   {
+    "use": 2,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "fly"
     ]
    }
   ],
@@ -829,6 +981,17 @@
     ]
    }
   ],
+  "float_fall": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "soft_landing",
+     "fly"
+    ]
+   }
+  ],
   "flat_body": [
    {
     "use": 0,
@@ -877,6 +1040,34 @@
     "needs": "now",
     "calls": [
      "wound"
+    ]
+   }
+  ],
+  "breath_weapon": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "ignite"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "ignite"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "ignite"
     ]
    }
   ],
@@ -945,6 +1136,26 @@
      "strength",
      "speed",
      "tough"
+    ]
+   }
+  ],
+  "body_fire": [
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "teleport",
+     "ignite"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "ignite",
+     "blast"
     ]
    }
   ],
@@ -1074,6 +1285,16 @@
     ]
    }
   ],
+  "like_bird": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   }
+  ],
   "like_dog": [
    {
     "use": 1,
@@ -1142,6 +1363,16 @@
     ]
    }
   ],
+  "like_bee": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   }
+  ],
   "like_ant": [
    {
     "use": 0,
@@ -1172,6 +1403,14 @@
    }
   ],
   "like_moth": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   },
    {
     "use": 1,
     "at": 45,
@@ -1305,6 +1544,23 @@
     "calls": [
      "tough"
     ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "ignite"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 60,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
    }
   ],
   "angel": [
@@ -1314,6 +1570,17 @@
     "needs": "now",
     "calls": [
      "heal"
+    ]
+   }
+  ],
+  "demon": [
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "ignite",
+     "wound"
     ]
    }
   ],
@@ -1332,6 +1599,17 @@
     "needs": "now",
     "calls": [
      "sleep"
+    ]
+   }
+  ],
+  "genie": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "disguise",
+     "fly"
     ]
    }
   ],
@@ -1364,6 +1642,17 @@
      "strength",
      "tough"
     ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "strength",
+     "tough",
+     "regenerate"
+    ]
    }
   ],
   "robot_body": [
@@ -1382,6 +1671,17 @@
     "calls": [
      "regenerate",
      "tough"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "blast",
+     "no_sleep",
+     "strength"
     ]
    }
   ],
@@ -1741,6 +2041,16 @@
     ]
    }
   ],
+  "lava": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "ignite"
+    ]
+   }
+  ],
   "fog": [
    {
     "use": 0,
@@ -1767,6 +2077,14 @@
     "calls": [
      "wound"
     ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
    }
   ],
   "oil": [
@@ -1778,6 +2096,15 @@
      "speed",
      "dodge"
     ]
+   },
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "fights",
+    "calls": [
+     "ignite",
+     "blast"
+    ]
    }
   ],
   "bubbles": [
@@ -1787,6 +2114,14 @@
     "needs": "now",
     "calls": [
      "calm"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "fly"
     ]
    }
   ],
@@ -1823,11 +2158,29 @@
   ],
   "heat": [
    {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "ignite"
+    ]
+   },
+   {
     "use": 1,
     "at": 40,
     "needs": "now",
     "calls": [
      "disarm"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "fights",
+    "calls": [
+     "sleep",
+     "blast",
+     "ignite"
     ]
    }
   ],
@@ -1838,6 +2191,15 @@
     "needs": "now",
     "calls": [
      "wound"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "ignite",
+     "blast"
     ]
    }
   ],
@@ -1900,6 +2262,27 @@
      "throw",
      "wound"
     ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "blast",
+     "tough"
+    ]
+   }
+  ],
+  "star_power": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "ignite"
+    ]
    }
   ],
   "friction": [
@@ -1909,6 +2292,16 @@
     "needs": "fights",
     "calls": [
      "speed"
+    ]
+   }
+  ],
+  "water_walk": [
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "fights",
+    "calls": [
+     "fly"
     ]
    }
   ],
@@ -1937,6 +2330,35 @@
     "calls": [
      "teleport",
      "shock"
+    ]
+   }
+  ],
+  "jets": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 66,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "ignite"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "fights",
+    "calls": [
+     "fly",
+     "throw",
+     "blast"
     ]
    }
   ],
@@ -2054,6 +2476,16 @@
     "needs": "fights",
     "calls": [
      "tough"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "tough",
+     "strength",
+     "fly"
     ]
    }
   ],
@@ -2274,6 +2706,25 @@
     ]
    }
   ],
+  "inflate": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "soft_landing",
+     "tough"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "fly"
+    ]
+   }
+  ],
   "swallow": [
    {
     "use": 1,
@@ -2478,6 +2929,16 @@
     ]
    },
    {
+    "use": 3,
+    "at": 78,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "fly",
+     "regenerate"
+    ]
+   },
+   {
     "use": 4,
     "at": 98,
     "needs": "fights",
@@ -2672,6 +3133,17 @@
     "needs": "now",
     "calls": [
      "disarm"
+    ]
+   }
+  ],
+  "fireworks": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "ignite"
     ]
    }
   ],

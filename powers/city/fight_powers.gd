@@ -10,6 +10,7 @@ const REST := 8.0  # energy below which nobody can force out another shot
 
 var habits: PowerHabits
 var w: Object
+var flying: Flying
 var Push: GDScript = load("res://sim/push.gd")  # loaded here, because only cities with the new fights have them
 var Walls: GDScript = load("res://sim/walls.gd")
 
@@ -17,6 +18,7 @@ var Walls: GDScript = load("res://sim/walls.gd")
 func _init(power_habits: PowerHabits) -> void:
 	habits = power_habits
 	w = habits.w
+	flying = Flying.new(self)
 
 
 func _known(p: Object) -> Dictionary:
@@ -39,7 +41,11 @@ func top_speed(p: Object) -> float:
 ## The speed they dare to hit someone at, from 5 to 57 metres a second. Their own body takes the same knock, so they
 ## brake at the last moment.
 func hits_at(p: Object) -> float:
-	return KnownPowers.RUN + (1.33 * pow(40.0, (_known(p).strength - 1.0) / 99.0) if _value(p, "speed") > 0.0 else 4.0)
+	return braked(_known(p).strength) if _value(p, "speed") > 0.0 else KnownPowers.RUN + 4.0
+
+
+static func braked(strength: float) -> float:
+	return KnownPowers.RUN + 1.33 * pow(40.0, (strength - 1.0) / 99.0)
 
 
 ## Tiles this person covers in a second beyond an ordinary run. Part of a tile is a chance of one more.
@@ -61,6 +67,12 @@ func reach(f: Dictionary) -> int:
 ## Asked before an ordinary move. {} if no power is used.
 func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	f.speed = minf(f.speed, hits_at(me))
+	var air := flying.move(f, me, foe)
+	if not air.is_empty():
+		return air
+	if flying.up(me) > 0.0:  # not the place for anything but a shot
+		var from_here := {} if _known(me).is_empty() or not f.get("lift", {}).is_empty() else _shoot(f, me, foe)
+		return from_here if not from_here.is_empty() else {"effect": "", "hit": false, "ev": -1}
 	if _known(me).is_empty() or f.heart[me.id] <= 0.18 or f.run == me.id:
 		return {}
 	var shot := _shoot(f, me, foe)
@@ -84,7 +96,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if uses.is_empty() or f.beat < ready.get(me.id, 0) or me.energy < REST:
 		return {}
 	var far: float = Vector2(me.pos - foe.pos).length()
-	if far > 8.0 + k.strength * 0.25 or not w.can_see(me, foe.pos):
+	if far > 8.0 + k.strength * 0.25 or not flying.sees(me, foe):
 		return {}
 	if w.rng.randf() > (0.75 if far > 1.5 else 0.45):
 		return {}
@@ -108,7 +120,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var at: Vector2i = foe.pos
 	var broke: Array = []
 	if not hit:
-		var past := _past(f, from, at, int(8.0 + k.strength * 0.25), maxf(push, harm * 12.0))
+		var past := {"at": at, "broke": []} if flying.up(me) + flying.up(foe) > 0.0 else _past(f, from, at, int(8.0 + k.strength * 0.25), maxf(push, harm * 12.0))
 		at = past.at
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
@@ -184,10 +196,7 @@ func _past(f: Dictionary, from: Vector2i, aim: Vector2i, far: int, push: float) 
 ## Whoever stands where it lands.
 func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: float, ev: int, tiles: int, push: float) -> void:
 	for p: Object in w.people:
-		if p.id in [me.id, foe.id] or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or w.rng.randf() < slips(p):
-			continue
-		if p.act.has("car") and w.cars[p.car].driver == p.id:
-			w.cars[p.car].dents += 1      # the car takes it, not the one inside
+		if p.id in [me.id, foe.id] or flying.up(foe) > 2.0 or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or w.rng.randf() < slips(p):
 			continue
 		var dmg := int(minf(harm * w.rng.randf_range(0.5, 1.0) / habits.known.tough(p.id), 60.0))
 		if dmg < 1:
@@ -280,5 +289,5 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		return "%s uses %s on %s and misses." % [name, what, other]
 	var burns := " %s's clothes catch fire." % other if e.d.get("alight", false) else ""
 	if e.d.get("metres", 0.0) >= 2.0:
-		return "%s hits %s with %s and throws them %d feet.%s" % [name, other, what, roundi(e.d.metres * 3.281), burns]
+		return "%s hits %s with %s and throws them %d meters.%s" % [name, other, what, roundi(e.d.metres), burns]
 	return "%s hits %s with %s.%s" % [name, other, what, burns]

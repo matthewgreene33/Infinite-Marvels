@@ -215,3 +215,21 @@ Blows made with super speed are ordinary `strike` moves with `known`, `look` and
 - A burst also pushes bystanders. Their "bystander" event then has metres, from (tile), stop (metres) and down, as a blow has.
 - Fire can set clothes alight: the blow has d.alight. powers.state.burning is {person: {by, ev, since, dmg, hot}}.
   "fire_out" {dmg, ticks, rain} says when it ends. Buildings and cars do not burn yet, so no story line says they do.
+
+## Flight (25 December)
+Rules in city/flying.gd. It needs the lines in city/flight_patch.diff (sim/brawl.gd, story.gd, world.gd, made against
+street-fight 4ebef60) and the roofs of map/roofs.gd. Take the patch and the new files together. Without roofs in the map, nobody can fly.
+- `powers.state.up` is {person: metres above the street}. Nobody on the ground is in it. It is saved with the rest.
+- `snapshot()` gives those people `high`.
+- Track entries get the height as a third number from the first flight in that fight on.
+- Speed is Flying.speed(): 1 m/s at strength 1, 7 at 30, 22 at 50, 80 at 72, 400 at 100. Flying.ceiling() is 1.5 m plus 0.3 m per point.
+- "fight_move" notes: take_off, climb, land {roof}, circle, fly_off, lift, swoop (a grab that fails). All have `up`, and `from_up` where they moved up or down.
+- Blows: `power` holds "fly". `dive` is a hit from above. "throw" in `power` is a ram, from strength 75. A dive brakes like a runner.
+- `drop` is a move of its own: `loose` if the other one broke free. `fall` is the landing speed in m/s, `from_up` where the fall began,
+  `up` where it ended if that is a roof.
+- Fists reach 2 m up or down. Shots, thrown things and guns reach anyone in plain sight.
+- Most people do not drop anybody from above 4.5 m. A bad temper with little conscience drops them from as high as they can fly.
+- Not there yet: flying to work or away from the police in a straight line, and a way down for a body left on a roof.
+- Tests: powers/tests/check_flying.gd -- FIRST LAST [ID STRENGTH ID STRENGTH] [tell]
+
+gift() now returns -1 and does nothing if the power could do nothing here at that strength.
