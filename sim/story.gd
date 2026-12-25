@@ -144,6 +144,8 @@ func line(e: Dictionary) -> String:
 		"press_hears": return "%s asks %s what has happened, and hears of %s." % [a, b + " at the police station" if w.people[e.who[1]].role in ["officer", "detective"] else b,"one thing" if d.n == 1 else "%d things" % d.n]
 		"police_notice": return "%s at the police station gives %s a notice to print: who saw the crime at %s? The city pays %s." % [a, b, at(d.at), money(d.amt)]
 		"answers_notice": return "%s reads in the newspaper that the police want witnesses for the crime at %s, and decides to tell them what they saw." % [a, at(d.at)]
+		"suspect_says": return "%s asks %s about %s. %s" % [b, a, _news(d), {"admits": "%s owns up to it." % a, "denies": ("%s says it was not them%s." if d.named else "%s says they know nothing%s.") % [a, ", which is a lie" if d.did_it else ""], "blames": "%s says it was %s, %s." % [a, n(e.who[-1]), "to keep the blame off themselves" if d.did_it else "out of spite"]}[d.how]]
+		"brings_paper": return "%s comes back from %s with %d sheets of paper for %s, which paid %s." % [a, d.town, d.n, at(e.place).trim_prefix("at "), money(d.amt)]
 		"tells_press": return "%s asks %s about %s. %s" % [b, a, _news(d), {"names": "It was %s, says %s." % [n(e.who[-1]), a], "silent": "%s will not say what they know." % a, "saw": "%s saw it, but cannot say who did it." % a, "was there": "%s was there." % a}[d.how]]
 		"writes_up": return "%s writes a story about %s%s" % [a, _news(d), "." if e.who.size() < 2 else ", and it names %s." % b]
 		"prints": return "%s prints %d copies of %s, with %s in it." % [a, d.n, pl, "only a notice" if d.stories == 0 else "one story" if d.stories == 1 else "%d stories" % d.stories]
@@ -156,7 +158,7 @@ func line(e: Dictionary) -> String:
 		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
 		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
-		"day_out" when d.get("errand", false): return "%s drives over to %s for bricks." % [a, d.town]
+		"day_out" when d.get("errand", false): return "%s drives over to %s for %s." % [a, d.town, d.get("for", "bricks")]
 		"day_out": return "%s %s to %s for the day and spends %s there." % [a, "walks out of the city and over" if d.get("on_foot", false) else "drives over", d.town, money(d.spent)]
 		"visit": return "%s drives in from %s for %s." % [a, d.town, " and ".join(d["for"].map(at))]
 		"visit_over": return "%s goes home to %s%s." % [a, d.town, " early, shaken" if d.scared else ""] + (" %s spent %s here." % [cap(he(i)), money(d.spent)] if d.spent > 0 else "")
@@ -319,7 +321,7 @@ func _start(e: Dictionary, d: Dictionary) -> String:
 		"robbery": return "%s fights back." % b
 		"arrest": return "%s will not go quietly, and turns on %s%s." % [a, b, arm]
 		"stop": return "%s, masked, runs %s down%s." % [a, b, ". %s has a %s" % [b, d.tool] if d.tool != "" else ""]
-		"day_out" when d.get("errand", false): return "%s drives over to %s for bricks." % [a, d.town]
+		"day_out" when d.get("errand", false): return "%s drives over to %s for %s." % [a, d.town, d.get("for", "bricks")]
 		"day_out": return "%s %s to %s for the day and spends %s there." % [a, "walks out of the city and over" if d.get("on_foot", false) else "drives over", d.town, money(d.spent)]
 		"visit": return "It comes to blows between the masked %s and %s." % [a, b]
 	return "%s finds %s %s and goes for %s%s." % [a, b, where(e.place, j), him(j), arm]

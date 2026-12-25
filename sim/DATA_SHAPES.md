@@ -208,3 +208,12 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - `person.bricks` {at (collapse), n, cost}: loads in somebody's car on the way to the site (act bring_bricks). Things dug out lie beside the site until their owner comes (act fetch_things) and takes them home (act put_away).
 - Events: job_gone [worker]; bank_wont_build [owner, clerk]; signs_for [owner, clerk] with d.loan; loan_paid [owner], when the last of it is paid; back_to_work [worker]; fetches_things [owner] {n, broken}; day_out has d.errand when somebody drives over for bricks (spent 0).
 - Paper is now kept per newspaper: `place.sheets`. `world.press.sheets` is gone.
+
+## Added with suspects, old copies and bought paper (sim/paper.gd; sim/ based on shops-fall 230e7af)
+
+- Reporters now ask whoever has been named, and people who did it with their face showing. Event suspect_says [suspect, reporter, blamed?] {how: admits / denies / blames, did_it, named, of, at}. A name that is denied needs two voices to be printed. Act: ask_suspect.
+- A lead also has put [] (suspects asked) and denied []; said entries are [who, named or -1, event].
+- Unsold copies go back to the newspaper: `place.old_papers` is the pile.
+- `place.sheets` starts at 1200. Below 500, somebody from the paper with a car drives to the next town: day_out with d.errand and d.for ("paper" or "bricks"), `person.reams` {to, n, amt, ev} on the way back, act stack_paper, event brings_paper [who] {town, n, amt}. `world.visitors.sheets` is what that town still has.
+- Greenhouses with food also supply shops whose nearest greenhouse has let them run low (below 40%).
+- Visitors go home shaken only by a fight during this visit.
