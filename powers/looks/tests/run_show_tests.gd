@@ -167,7 +167,7 @@ func _bodies(show: PowerShow) -> void:
 ## Effects that show by what a body then does or how it moves, whoever has them.
 const SEEN := ["strength", "speed", "fly", "leap", "climb", "carry", "invisible", "hide", "hide_others", "grow_self", "shrink_self", "disguise", "double", "helper", "wall", "throw", "quake", "teleport", "teleport_other", "regenerate", "phase"]
 ## Nobody could see these do anything: they only keep something from happening to their owner.
-const UNSEEN := ["stamina", "needs_nothing"]
+const UNSEEN := ["stamina", "needs_nothing", "fireproof"]
 
 ## Every catalog power has a look of its own, or at least one use that somebody watching would notice.
 func _all_there() -> void:

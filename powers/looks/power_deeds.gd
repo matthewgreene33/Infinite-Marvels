@@ -113,6 +113,8 @@ func change_shape(who: Figure, colour: Color) -> void:
 
 func _pass(from: Figure, to: Figure, colours: Array) -> void:
 	if from == null or to == null or not from.visible or not to.visible or from.position.distance_to(to.position) > AFAR: return
+	for q in [[from, to], [to, from]]:          # whoever does it turns to the other one
+		if q[0]._move in Figure.SIGNS and q[0]._move_left > 0.0 and q[0]._gone >= 1.0: q[0].rotation.y = atan2(q[1].position.x - q[0].position.x, q[1].position.z - q[0].position.z)
 	_flow(from, to, colours)
 
 
