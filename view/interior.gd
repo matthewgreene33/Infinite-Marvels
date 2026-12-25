@@ -5,7 +5,7 @@ extends RefCounted
 const Furniture := preload("res://sim/furniture.gd")
 const HIGH := 1.15
 const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front": "#9fb0c9", "police back": "#9aa0a6", "bar front": "#8a5a42",
-	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b",
+	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b", "greenhouse front": "#b9b48f", "greenhouse back": "#a8a58a", "workshop front": "#a8917a", "workshop back": "#94897c",
 	"lab front": "#cfdde2", "lab back": "#9fb8c4", "newspaper front": "#c9b08a", "newspaper back": "#8f8a80", "hospital front": "#bcdcd4", "hospital back": "#d5e2de",
 	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
@@ -13,12 +13,16 @@ var g := Mesher.new()
 var wrecks := []         # smashed furniture: [room kind, number of the piece]
 var holes := []          # middles of broken wall tiles, in metres
 var stock := []          # the things really for sale here, by kind
+var food := 0            # crates of food in store, ten meals each
+var beds := []           # days of water each greenhouse bed has had. At 5 it is ripe
 var rng := RandomNumberGenerator.new()
 
 
-static func make(m: Dictionary, p: Dictionary, wall: Color, stock := [], broken := [], smashed := []) -> Mesher:
+static func make(m: Dictionary, p: Dictionary, wall: Color, goods := {}, broken := [], smashed := []) -> Mesher:
 	var it := Interior.new()
-	it.stock = stock.duplicate()
+	it.stock = goods.get("stock", []).duplicate()
+	it.food = goods.get("food", 0)
+	it.beds = goods.get("beds", []).duplicate()
 	it.wrecks = smashed
 	for t in broken: it.holes.append(Vector2(t[0] * 2 + 1, t[1] * 2 + 1))
 	it.rng.seed = hash([int(m.seed), int(p.id), "inside"])
@@ -119,6 +123,10 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 				g.box(at + up, size, Color("#4f7f78"))
 				g.drum(at + Vector3(0, 1.1, 0), 0.4, 0.4, 0.4, 8, Palettes.GOLD)
 			"shelf": _shelf(at, size.z)
+			"racks": _racks(at, Vector3(size.x / roundf(size.x / 1.1), 0, 0) if size.x > size.z else Vector3(0, 0, size.z / roundf(size.z / 1.1)), roundi(maxf(size.x, size.z) / 1.1))
+			"workbench":
+				_top(at, size, Color("#8a5f3f"), Palettes.STEEL)
+				g.box(at + Vector3(0, 1.05, -size.z * 0.33), Vector3(0.3, 0.25, 0.4), Color("#4f7f78"))   # a vice
 			"kitchen counter": _top(at, size, Color("#e9e4d6"), Palettes.STEEL)
 			"fridge": g.box(at + up, size, Color("#f1f1ec"))
 			"bed":
@@ -134,6 +142,8 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 		["front", "garage"]:
 			var s := 1.0 if float(p.door_x) < 0 else -1.0   # a lift, with room for a car
 			for z in [-1.4, 1.4]: g.box(Vector3(s * (hw - 1.3), 0.12, z), Vector3(2.0, 0.24, 0.5), Palettes.GOLD)
+		["back", "greenhouse"]: _crates(Vector3(-hw + 0.7, 0, hd - 0.6), 1.0, int(w * 0.35))
+		["back", "grocery"], ["back", "diner"], ["back", "bar"], ["back", "police"]: _crates(Vector3(-hw + 0.7, 0, -hd + 0.6), 1.0, int(w / 1.0) - 1)
 		["home", _]: g.box(Vector3(0, 0.03, 0.1 * d), Vector3(w * 0.42, 0.05, d * 0.3), _pick(["#d9b45f", "#c97b63", "#7fa8a6"]))
 
 
@@ -165,6 +175,31 @@ func _desk(at: Vector3) -> void:
 	_top(at, Vector3(1.5, 0.72, 0.75), Color("#6d5a48"), Color("#a8845f"))
 	g.box(at + Vector3(0, 1.0, 0), Vector3(0.6, 0.4, 0.08), Palettes.DARK)
 	g.box(at + Vector3(0, 0.25, 0.7), Vector3(0.45, 0.5, 0.45), Palettes.DARK)
+
+## Two tiers of beds in a line. Each plant is as tall as the water it has had, and ripe ones turn red.
+func _racks(middle: Vector3, step: Vector3, count: int) -> void:
+	for i in count:
+		for tier in 2:
+			var at := middle + step * (i - (count - 1) / 2.0) + Vector3(0, 0.35 + tier * 0.85, 0)
+			var size := Vector3(0.75, 0.14, 0.75) + step.abs() * 0.0
+			size[0 if step.x > 0.1 else 2] = step.length() * 0.9
+			g.box(at, size, Color("#7a5a44"), 1.0, 0.0, true)
+			if tier == 0: g.box(at + Vector3(0, 0.3, 0), Vector3(0.07, 1.3, 0.07), Palettes.STEEL)
+			if beds.is_empty(): continue
+			var days: int = beds.pop_front()
+			if days <= 0: continue
+			var tall := 0.09 * days
+			g.box(at + Vector3(0, 0.07 + tall / 2, 0), Vector3(size.x * 0.8, tall, size.z * 0.8), Color("#7fbf5a").darkened(0.04 * days))
+			if days >= 5:
+				for k in 3: g.box(at + Vector3(size.x * 0.28 * (k - 1), 0.12 + tall, 0.12 * (k % 2)), Vector3(0.13, 0.13, 0.13), Color("#d8453c"))
+
+
+func _crates(from: Vector3, step: float, across: int) -> void:
+	for i in mini(food, across * 3):
+		var at := from + Vector3((i % across) * step, 0.3 + (i / across) * 0.58, 0)
+		g.box(at, Vector3(0.85, 0.54, 0.75), Color("#b98a55"))
+		g.box(at + Vector3(0, 0.29, 0), Vector3(0.7, 0.08, 0.6), Color("#7fbf5a"))
+
 
 func _shelf(at: Vector3, length: float) -> void:
 	g.box(at + Vector3(0, 0.6, 0), Vector3(0.4, 1.2, length), Color("#8a5f3f"))

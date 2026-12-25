@@ -120,6 +120,13 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - **Events:** `broke_down` (d {going, late}), `burst` (d {what, food}), `bill` (causes = the break; d {label, amt, cash, paid}), `fixed` (d {what, days}), `drives_again`, `docked`, `repossessed`, `garnished` (d {amt, to}), `vault_short`, `found_casing`, `wake`. `alibi` has d.phone: true means the witness said it on the phone.
 - **Guns:** item.charge is the shots left.
 - **Hours:** `life.wakes_at(p)` and `life.bed_left(p)` come from their job.
-- **Known gap:** food. Nobody grows or delivers it. The grocery and the diner sell meals without a stock count.
+
+## Food and goods (sim/goods.gd)
+
+- **Two new kinds of place** on the small map: `greenhouse` and `workshop`. The bigger maps do not have them yet and need them, or nobody there eats.
+- **Food** is counted in meals. `place.food` is the store of the greenhouse, grocery, diner, bar and police station; `place.pantry` is a home's; `person.load` `{food, things, from, to, home}` is what somebody is carrying. `place.beds` is `[days watered, last day]` for each greenhouse bed; 5 days of water make it ripe. `world.goods.missing()` must be 0: every meal grown is stored, carried, eaten or spoiled. The first day starts with some food in store.
+- **Goods** wear out with use (`item.used`) and become `"broken <kind>"`. They are handed in, carried to the workshop, mended (`item.mend` minutes) and carried back to a shelf. A dead battery, valve or pipe is mended the same way. So a part on a shelf need not have been there on the first day, but it was always handed in and mended.
+- **Actions:** `load`, `haul`, `hand_in`. **Events:** `crop_lost`, `sold_out`, `worn_out`, `food_relief` (the city pays for food for someone who is broke). `repossessed` is gone.
+- **Money:** owners cover wages from their own pocket when the till is short; savings above $400 are taxed weekly; what the city holds above $200 a head goes back to everyone alike.
 - **Smashed things:** `world.smashed`, `{what, place, room, n, at, was, ev, t, part, item, try}`, see `sim/walls.gd`. A wall that is gone is a RUBBLE tile. The snapshot gives `damage` (place -> wall tiles) and `wrecks` (place -> [room kind, number of the piece in `Furniture.pieces`]). Events: `smashed` (cause = the blow; d {what, at}), `got_supplies` (d {label, amt, payer, place}), `mended` (d {what, at, days}).
 - **Furniture** stands where `sim/furniture.gd` says, for the simulation and the view alike.

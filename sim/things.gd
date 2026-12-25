@@ -143,7 +143,7 @@ func midnight() -> void:
 			continue
 		for what in HOME_LIFE:
 			var left: int = HOME_LIFE[what] - l.wear.get(what, 0)
-			if left > 0 and left <= 24: w.soon.append([w.tick + left * HOUR - 1, "burst", l.id, what])
+			if left <= 24 and l.broken.is_empty(): w.soon.append([w.tick + maxi(1, left) * HOUR - 1, "burst", l.id, what])
 			l.wear[what] = l.wear.get(what, 0) + 24
 	w.soon.sort()
 
@@ -154,7 +154,9 @@ func strike(t: Array) -> void:
 	if here.is_empty() or not l.broken.is_empty(): return
 	var ev: int = w.event("burst", here, l.id, [], {"what": t[3], "food": l.pantry if t[3] == "pipes" else 0})
 	l.broken = {"what": t[3], "ev": ev, "bill": -1, "part": false}
-	if t[3] == "pipes": l.pantry = 0
+	if t[3] == "pipes":
+		w.food.spoiled += l.pantry
+		l.pantry = 0
 
 
 ## How well someone sleeps, in energy an hour.
@@ -237,22 +239,21 @@ func _fix(p, a: Dictionary) -> void:
 		if l.broken.get("part", false) and w.map.place_of(p.pos) == p.home:
 			w.event("fixed", [p.id], p.home, [l.broken.bill, l.broken.ev], {"what": l.broken.what, "days": w.day() - w.events[l.broken.ev].t / DAY})
 			l.wear[l.broken.what] = 0
-			w.items[l.broken.item].kind = "fitted " + PARTS[l.broken.what][2]
+			l.fitted[l.broken.what] = _swap(p, l.broken.item, l.fitted.get(l.broken.what, -1), PARTS[l.broken.what][2])
 			l.broken = {}
 	elif p.car >= 0 and w.cars[p.car].part and w.cars[p.car].state != "fine":
 		var c: Dictionary = w.cars[p.car]
 		c.back = w.event("fixed", [p.id], -1, [c.bill, c.ev], {"what": "car", "days": w.day() - w.events[c.ev].t / DAY})
 		c.state = "fine"
 		c.wear = 0
-		w.items[c.item].kind = "fitted car battery"
+		c.fitted = _swap(p, c.item, c.get("fitted", -1), "car battery")
 		c.part = false
 
 
-## The shop gave up on being paid. If there is a car behind the debt, it is the shop's now.
-func repossess(p, d: Dictionary) -> bool:
-	if d.label != PARTS.car[1] or p.car < 0 or w.cars[p.car].driver >= 0:
-		return false
-	w.event("repossessed", [p.id], d.to[1], [d.ev], {"amt": d.amt})
-	w.cars[p.car].owner = -1
-	p.car = -1
-	return true
+## The new part goes in and the dead one comes out, to be handed in and mended.
+func _swap(p, new: int, old: int, kind: String) -> int:
+	w.items[new].kind = "fitted " + kind
+	var it: Dictionary = w.items[old] if old >= 0 else w.new_item("", ["p", p.id], -1, p.home)     # the one that was there from the start
+	it.kind = "broken " + kind
+	it.owner = ["p", p.id]
+	return new

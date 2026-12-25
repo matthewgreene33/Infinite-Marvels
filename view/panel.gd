@@ -11,12 +11,12 @@ const SOFT := Color("#a9b2c8")
 const BACK := Color(0.07, 0.09, 0.16, 0.93)
 const TINT := {crime = Color("#ff5a4d"), police = Color("#5aa2ff"), money = Color("#f0bf3f"), hurt = Color("#ff9a4a"), talk = Color("#b48cff"), mask = Color("#ff7fc0"), power = Color("#4fe0d0"), above = Color("#cfe6ff"), other = Color("#a9b2c8")}
 const KIND := {
-	crime = ["robbery", "arson", "plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
+	crime = ["plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
 	police = ["called", "arrived", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
-	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again"],
-	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them"],
+	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
+	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
-	power = ["power", "awakened", "marked", "lab_accident", "crate", "crate_collected", "took_vial", "took_serum", "sold_vial", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned"],
+	power = ["power", "awakened", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger"],
 	above = ["weather", "dream", "stays_away"],
 	hurt = ["fight", "fight_start", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
 const DOING := {get_supplies = "buying what it takes to mend the damage", mend = "mending the damage", sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
@@ -25,8 +25,9 @@ const DOING := {get_supplies = "buying what it takes to mend the damage", mend =
 	repay = "paying a debt back", bank_loan = "asking the bank for money",
 	call = "calling the police", take_knife = "picking up a knife", interview = "asking a witness what they saw", question = "questioning a suspect", ask_shop = "asking around at the shop", chase = "chasing someone",
 	share = "taking a partner their cut", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
-	drive = "driving", browse = "looking around the shop", savings = "putting money in the bank", buy_part = "buying a spare part", fix = "repairing something", stuck = "stuck with a broken car",
-	mourn = "at a wake", look_in = "looking in on someone hurt", buy_gear = "buying gear", tinker = "working on their gear", holdup = "robbing the place",
+	load = "loading up", haul = "carrying a delivery", hand_in = "handing in something worn out",
+	drive = "driving", browse = "looking around the shop", savings = "seeing to their savings at the bank", buy_part = "buying a spare part", fix = "repairing something", stuck = "stuck with a broken car",
+	mourn = "at a wake", look_in = "checking on someone nobody has seen", buy_gear = "buying gear", tinker = "working on their gear", holdup = "robbing the place",
 	fight = "in a fight", down = "on the ground, hurt",
 	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
 
@@ -163,6 +164,7 @@ func show_person(id: int) -> void:
 	_note(live.story.about(id).split(". ", true, 1)[1], INK)
 	var now: String = DOING.get(p.act.get("k", ""), "between things")
 	if p.act.get("k", "") == "gather" and w.crime.plan_of(p).get("crew", []).size() < 2: now = "waiting near the place they mean to rob"
+	if p.act.get("k", "") == "savings" and p.act.has("amt"): now = "putting money in the bank" if p.act.amt > 0 else "taking money out of the bank"
 	if p.status == "dead": now = "dead"
 	elif p.status != "free": now = "in the cells"
 	elif not p.path.is_empty() and p.act.get("k", "") not in ["flee", "patrol", "stroll", "stuck", "drive"]: now = "on the way (%s)" % now
@@ -174,9 +176,12 @@ func show_person(id: int) -> void:
 		var power: Dictionary = w.powers.state.powers[k]
 		_row("Can %s" % live.can(id, power), TINT.power, show_event.bind(power.from_event))
 	if p.status != "dead": _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
+	if not p.load.is_empty():
+		var what: String = "%d meals" % p.load.food if p.load.food > 0 else ", ".join(p.load.things.map(func(i): return w.items[i].kind))
+		_row("Carrying %s to %s" % [what, w.places[p.load.to].name], TINT.money, show_place.bind(p.load.to))
 	if p.car >= 0:
 		var c: Dictionary = w.cars[p.car]
-		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "It is being repaired."}[c.state]
+		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet."}[c.state]
 		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
 		else: _note(said)
@@ -214,11 +219,15 @@ func show_place(id: int) -> void:
 	_start(_place_name(id))
 	if l.kind != "home":
 		_note("%s. %s now. %s in the till." % [l.address, "Open" if w.is_open(id) else "Closed", live.story.money(l.cash)], INK)
-	var shelf: Array = live.snapshot().stock.get(id, [])
+	var shelf: Array = live.snapshot().goods.get(id, {}).get("stock", [])
 	if l.kind != "home" and not shelf.is_empty():
 		var count := {}
 		for k in shelf: count[k] = count.get(k, 0) + 1
 		_note("On the shelves: %s." % ", ".join(count.keys().map(func(k): return "%s x%d" % [k, count[k]])))
+	if l.kind != "home" and (l.food > 0 or w.goods.WANT.has(l.kind)): _note("Food in store: %s." % ("%d meals" % l.food if l.food > 0 else "none"))
+	if not l.beds.is_empty():
+		var ripe: int = l.beds.filter(func(b): return b[0] >= w.goods.RIPE).size()
+		_note("%d beds: %d ripe to pick, %d growing." % [l.beds.size(), ripe, l.beds.filter(func(b): return b[0] > 0).size() - ripe])
 	if l.owner >= 0: _row("Run by " + w.people[l.owner].name, TINT.money, show_person.bind(l.owner))
 	var lives: Array = w.people.filter(func(p): return p.status != "dead" and (p.home == id if l.kind == "home" else p.job == id))
 	if not lives.is_empty():

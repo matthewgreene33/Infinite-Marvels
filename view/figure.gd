@@ -19,6 +19,8 @@ var _tag := Label3D.new()
 var _wearing := []
 var _nudge := Vector3.ZERO
 var owed := 0.0              # movement not drawn yet, because nobody could see it
+var _load := ""              # what they carry
+var _crate: MeshInstance3D = null
 var foe: Figure = null       # the person they are fighting
 var doubled := false         # a Fighter stands in for them
 var seen := {}               # the last snapshot of them
@@ -142,6 +144,7 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	_act = q.act
 	if _wearing != [q.look.coat, q.get("persona", -1)]: _dress(q)
 	_mask.visible = q.hidden
+	_carry(q.get("carry", ""))
 	if visible: owed = 0.0
 	elif owed > 0.0:   # catch up before setting off again
 		if not _way.is_empty(): position = _way[-1] + _nudge
@@ -159,6 +162,19 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	for i in _way.size() - 1: _length += _way[i].distance_to(_way[i + 1])
 	# Someone fallen or fighting has only been pushed a step by the drawing, so they do not walk back.
 	_gone = 0.0 if _length > (3.0 if _act in ["fight", "down", "dead"] else 0.02) else 1.0
+
+
+## A crate in both arms while they are moving food or goods for work.
+func _carry(what: String) -> void:
+	if what == _load: return
+	_load = what
+	if _crate: _crate.queue_free()
+	_crate = null
+	if what == "": return
+	var g := Mesher.new()
+	g.box(Vector3(0, 1.12, 0.48), Vector3(0.7, 0.46, 0.5), Color("#b98a55"), 1.0, 0.0, true)
+	g.box(Vector3(0, 1.38, 0.48), Vector3(0.56, 0.1, 0.38), Color("#7fbf5a") if what == "food" else Color("#5b62b5"))
+	_crate = g.instance(self, "Crate")
 
 
 func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
@@ -187,6 +203,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		var swing: float = sin(clock * 9.0 + id) * 0.6 * l[2] if walking else 0.0
 		l[0].rotation.x = swing
 		l[1].rotation.x = -swing if not up else (-1.4 if l[2] > 0 else 0.0)
+		if _load != "" and not lying: l[1].rotation.x = -1.25
 	_body.position.z = 0.0
 	if _act == "fight" and not walking:   # guard up, weight shifting
 		_body.position.y = absf(sin(clock * 5.0 + id)) * 0.05

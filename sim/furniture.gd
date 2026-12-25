@@ -63,6 +63,13 @@ static func pieces(kind: String, room: String, w: float, d: float, door_x: float
 		["front", "factory"], ["back", "factory"]:
 			for z in ([-0.25, 0.25] if room == "front" else [-0.1]):
 				for s in [-1.0, 1.0]: _put(out, "machine", s * (hw - 1.4), z * d, 2.4, 1.1, 1.1)
+		["front", "greenhouse"]:
+			for s in [-1.0, 1.0]: _put(out, "racks", s * (hw - 0.5), 0.0, 0.75, 1.4, d - 1.6)
+		["back", "greenhouse"]: _put(out, "racks", 0.0, -hd + 0.5, w - 2.0, 1.4, 0.75)
+		["front", "workshop"]:
+			for s in [-1.0, 1.0]: _put(out, "workbench", s * (hw - 0.6), 0.0, 0.9, 0.9, d * 0.55)
+		["back", "workshop"]:   # what is waiting to be mended, or to go out
+			for s in [-1.0, 1.0]: _put(out, "shelf", s * (hw - 0.35), 0.0, 0.46, 1.2, d * 0.7)
 		["front", _]:
 			for s in [-1.0, 1.0]: _put(out, "shelf", s * (hw - 0.35), 0.0, 0.46, 1.2, d * 0.8)
 			_put(out, "shelf", door_x - w * 0.27, hd - 0.7, 0.46, 1.2, 0.9)

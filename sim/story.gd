@@ -78,10 +78,9 @@ func line(e: Dictionary) -> String:
 		"docked": return "%s pays %s %s instead of %s, for the hours %s missed." % [cap(pl), a, money(d.amt), money(d.wage), he(i)]
 		"burst":
 			if d.what == "boiler": return "The boiler gives out at %s. No heat for %s." % [pl, names(e.who)]
-			return "A pipe bursts at %s%s. %s %s no kitchen until it is fixed." % [pl, " and ruins the food" if d.food > 0 else "", names(e.who), "has" if e.who.size() == 1 else "have"]
-		"fixed": return "%s fits the part. %s" % [a, {"car": "The car runs again.", "boiler": "There is heat again.", "pipes": "The kitchen works again."}[d.what]]
+			return "A pipe bursts at %s%s, on %s." % [pl, " and ruins the food in the house" if d.food > 0 else "", names(e.who)]
+		"fixed": return "%s fits the part. %s" % [a, {"car": "The car runs again.", "boiler": "There is heat again.", "pipes": "The pipe holds again."}[d.what]]
 		"drives_again": return "%s drives to %s, %s." % [a, pl, "the same day the car broke down" if d.days < 1 else "%d day%s after the car broke down" % [d.days, "" if d.days == 1 else "s"]]
-		"repossessed": return "%s never got its %s from %s, and takes the car." % [cap(pl), money(d.amt), a]
 		"wake": return "%s %s at %s to mourn %s." % [names(e.who), "sits alone" if e.who.size() == 1 else "gather", pl, n(d.dead)]
 		"cards":
 			return "%s loses %s to %s at cards in %s%s." % [a, money(d.amt), b, pl, ", and has %s left" % money(d.left) if d.left < 60 else ""]
@@ -93,6 +92,10 @@ func line(e: Dictionary) -> String:
 		"bank_refused": return "%s asks %s for %s. %s says no: %s." % [a, pl, money(d.amt), b, SAY[d.reason]]
 		"pawned": return "%s sells %s %s at %s for %s." % [a, his(i), d.item, pl, money(d.amt)]
 		"shark_loan": return "%s borrows %s from %s, the pawnbroker. %s in four days will be %s." % [a, money(d.amt), b, "The price", money(d.owe)]
+		"crop_lost": return "%d beds at %s dry out. Nobody watered them, and %d meals are lost." % [d.beds, pl, d.meals]
+		"sold_out": return "%s finds nothing left to eat at %s." % [a, pl]
+		"food_relief": return "%s has no money for food. The city pays for %s at %s." % [a, "a meal" if d.meals == 1 else "%d meals" % d.meals, pl]
+		"worn_out": return "%s's %s is worn out." % [a, d.what]
 		"overdue": return "%s is late paying %s: %s." % [a, debt_name(d), money(d.amt)]
 		"garnished": return "%s takes its money out of %s's wages at %s, starting with %s." % [cap(w.places[d.to].name), a, pl, money(d.amt)]
 		"debt_paid": return "The last of what %s owes comes out of %s wages: %s." % [a, his(i), money(d.amt)] if d.get("wages", false) else "%s pays %s, %s%s." % [a, debt_name(d) if d.kind != "bill" else "what is owed " + debt_name(d), money(d.amt), "" if d.stolen == 0 else (", with stolen money" if d.stolen >= d.amt else ", partly with stolen money")]
@@ -121,12 +124,12 @@ func line(e: Dictionary) -> String:
 			if d.owed_to: return "%s owed %s %s. Nobody is left to ask for it." % [a, b, money(d.amt)]
 			return "%s still owed %s. Nobody will see that now." % [a, money(d.amt)] if e.who.size() < 2 else "%s still owed %s %s. %s will not see it now." % [a, b, money(d.amt), b]
 		"funeral":
-			return "%s pays for %s's funeral: %s. %s" % [a, b, money(d.amt), "%s left %s." % [b, money(d.left)] if d.left > 0 else "%s left nothing." % b]
+			return "%s arranges %s's funeral. It costs %s. %s" % [a, b, money(d.amt), "%s left %s." % [b, money(d.left)] if d.left > 0 else "%s left nothing." % b]
 		"buried": return "%s is buried. There is nobody at home to pay for it." % a
 		"treated":
 			return "%s gets patched up by %s at %s. The bill is %s%s." % [a, b, pl, money(d.amt), ", and %s cannot cover it" % he(i) if d.paid < d.amt else ""]
 		"short_pay": return "%s cannot make payroll. %s gets %s of %s." % [cap(pl), a, money(d.amt), money(d.wage)]
-		"laid_off": return "%s cannot pay everyone any more, and lets %s go." % [cap(pl), a]
+		"laid_off": return "The city cannot pay everyone at %s any more, and lets %s go." % [pl, a] if w.places[e.place].kind in ["clinic", "police"] else "%s cannot pay everyone any more, and lets %s go." % [cap(pl), a]
 		"quit": return "%s quits as %s at %s." % [a, d.role, pl]
 		"fired": return "%s fires %s, who is in a cell and not at work." % [cap(pl), a]
 		"hired": return "%s takes on %s as %s%s%s." % [cap(pl), a, d.role, ", in the place %s left" % n(d.after) if d.after >= 0 else "", ", police record and all" if d.record > 0 else ""]
@@ -148,7 +151,7 @@ func line(e: Dictionary) -> String:
 		"holdup":
 			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife"}[d.tool]
 			var crowd := ""
-			if not d.others.is_empty(): crowd = " %s %s there as a customer%s." % [names(d.others), "is" if d.others.size() == 1 else "are", "" if d.others.size() == 1 else "s"]
+			if not d.others.is_empty(): crowd = " %s %s inside too." % [names(d.others), "is" if d.others.size() == 1 else "are"]
 			return "%s %s into %s in %s, %s.%s%s" % [names(e.who), "walks" if e.who.size() == 1 else "walk", pl, "a mask" if e.who.size() == 1 else "masks", arm, " %s %s on shift." % [names(d.staff), "is" if d.staff.size() == 1 else "are"] if not d.staff.is_empty() else " The counter is empty.", crowd]
 		"broke_in": return "%s %s the lock of %s%s." % [names(e.who), "forces" if e.who.size() == 1 else "force", pl, " with a crowbar" if d.tool == "crowbar" else ""] + _secret(e)
 		"alarm": return "%s presses the silent alarm." % a if d.silent else "The alarm goes off."
@@ -305,7 +308,7 @@ func _fight(e: Dictionary, d: Dictionary) -> String:
 	match d.how:
 		"dead": return "%s is still standing. %s is not." % [x, y]
 		"gave_up": return "%s gives up, %s. %s lets go." % [y, bad, x] if d.over != "arrest" else "%s gives up, %s." % [y, bad]
-		"fled": return "%s gets away from %s, %s." % [y, x, bad]
+		"fled": return "%s breaks away from %s, %s." % [y, x, bad]
 		"pinned": return "%s has %s on the ground, %s." % [x, y, bad]
 		"down": return "%s goes down and does not get up, %s. %s stops." % [y, bad, x]
 		"made_point": return "%s stops there. %s is %s." % [x, y, bad]
