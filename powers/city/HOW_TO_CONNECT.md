@@ -85,7 +85,7 @@ powers come on top of that number.
 Every new city also starts with some of that room filled (`awaken.start_share`): one person who wants to help, one who
 wants money or control, then whoever comes, each logged as `has_power` on day 0. Anyone with a power who wants to help
 and has the nerve gets the city's own mask (`_mask`), so they patrol at night. `awaken.start_share = 0` turns this off.
-Old saves are left alone. `sim/mask.gd` needs one line (in common_powers.diff), or ordinary vigilantes would never start while a hero with a power is out.
+Old saves are left alone. `sim/mask.gd` needs one line (in common_powers.diff, already in branch common-powers), or ordinary vigilantes would never start while a hero with a power is out.
 
 ## Teams
 
@@ -304,3 +304,20 @@ swerves), life.gd (the clinic treats poison and fever) and above.gd (a new sky, 
 - Copy the folder without `project.godot`.
 - 25 December 19:30: only deep_tricks.gd and tests/check_moments.gd changed (`can_catch`: nobody is said to fall ill while immune).
   flying.gd is GitHub's newer version. Branch fun-fights at 06ff817 already has every line of both patches.
+
+## Several powers on one person
+
+`powers.state.known[person]` still reads as before: `id` and `strength` are their main power. Up to three others are in
+`more: [{id, strength, ev, source}]`, and `does` covers all of them together. Never pair `known.id` or `known.strength`
+with an effect. Ask instead:
+
+- `KnownPowers.each(k)`: all their powers, the main one first, each with id, strength and ev.
+- `KnownPowers.by(k, "fly")`: the power that gives that effect, at its own strength.
+- `KnownPowers.one(k, id)`: that one power (the main one if they do not have it, so compare the id).
+
+Where they come from: some wake with a set that fits together (`awaken.set_share`, `set_sizes`; the event has `d.more`).
+`habits.expose()`, and living through a hard hit from a strong power, can change somebody who already has one: an event
+`second_power` (`d.known`, `d.strength`, `d.had`) or `power_surge` (`d.known`, `d.from`, `d.strength`). `d.source` is
+"lab_accident", "serum" or "power_shock". `habits.gift_more(who, id, strength)` gives one from above.
+The lines needed in sim/ and view/ are in several_powers.diff, made against branch common-powers 69a56ea.
+Test: `powers/tests/check_several.gd`.

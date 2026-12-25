@@ -105,7 +105,7 @@ func tick_view(dt: float) -> void:
 		return
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
-	live.halt_on = ["power", "awakened", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
+	live.halt_on = ["power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
 	var steps := live.advance(dt)
 	if steps > 0:
 		var s := live.snapshot()
@@ -135,7 +135,7 @@ func _tell() -> void:
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
 		if ring and e.kind in ["death", "came_down"] and ring.cast.has(e.who[0]): continue      # the scene is not that far yet
-		if e.kind in ["power", "awakened", "death"] and auto and live.speed <= 3000.0:
+		if e.kind in ["power", "awakened", "second_power", "power_surge", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())
 			continue

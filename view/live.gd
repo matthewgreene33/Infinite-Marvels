@@ -229,9 +229,9 @@ func next_crime(days := 25) -> int:
 func gifts(id: int) -> Array:
 	var out := []
 	if w.powers.state.known.has(id):   # one from the catalog, with the uses they have found so far
-		var k: Dictionary = w.powers.state.known[id]
-		var uses: Array = w.habits.known.uses_of(k.id, k.strength).map(func(u): return u.name)
-		out.append(["Has " + KnownPowers.words({"known": k.id, "strength": k.strength, "uses": uses}), k.ev])
+		for k: Dictionary in KnownPowers.each(w.powers.state.known[id]):
+			var uses: Array = w.habits.known.uses_of(k.id, k.strength).map(func(u): return u.name)
+			out.append(["Has " + KnownPowers.words({"known": k.id, "strength": k.strength, "uses": uses}), k.ev])
 	for i in w.powers.powers_of(id):
 		var power: Dictionary = w.powers.state.powers[i]
 		if not power.has("known"): out.append(["Can " + can(id, power), power.from_event])

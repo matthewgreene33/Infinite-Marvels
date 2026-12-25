@@ -32,7 +32,7 @@ func _known(p: Object) -> Dictionary:
 ## How big an always-on effect is for this person. 0 if they do not have it.
 func on(p: Object, effect: String) -> float:
 	var k := _known(p)
-	return EffectWorld.value_at(effect, k.strength) if not k.is_empty() and k.does.has(effect) else 0.0
+	return EffectWorld.value_at(effect, KnownPowers.by(k, effect).strength) if not k.is_empty() and k.does.has(effect) else 0.0
 
 
 # --- what the city asks ---
@@ -165,14 +165,14 @@ func land(f: Dictionary, me: Object, foe: Object, effect: String, value: float, 
 			var until: int = w.tick + FightTricks.share(value)
 			for pair: Array in [[me, theirs], [foe, mine]]:
 				habits.fight.tricks.set_aside(pair[0].id, until, ev)
-				habits.known.give(pair[0].id, pair[1].id, pair[1].strength, "swapped", ev)
+				habits.known.give_all(pair[0].id, pair[1], "swapped", ev)
 				_state("away")[pair[0].id].borrowed = pair[1].id
 			w.events[ev].d.lost = theirs.id
 
 
 ## A use that reaches everybody reaches whoever came with them, too.
 func spread(f: Dictionary, me: Object, foe: Object, use: Dictionary, ev: int) -> void:
-	var k := _known(me)
+	var k := KnownPowers.one(_known(me), w.events[ev].d.get("known", ""))
 	var most := roundi(EffectWorld.value_in(use, "everyone", k.strength))
 	var hit: Array = []
 	for o: Object in w.people:
@@ -450,7 +450,7 @@ func _remember(p: Object, k: Dictionary) -> void:
 
 ## Today's power. It goes at the end of the day, and tomorrow there is another.
 func _draw(p: Object, k: Dictionary, choice: String) -> void:
-	var strength := maxi(1, roundi(k.strength * minf(1.0, on(p, "random_power"))))
+	var strength := maxi(1, roundi(KnownPowers.by(k, "random_power").strength * minf(1.0, on(p, "random_power"))))
 	var id: String = habits.known.pick(choice, strength)
 	if id in ["", k.id]:
 		return
@@ -498,7 +498,7 @@ func _start_rumor(p: Object, k: Dictionary, choice: String) -> void:
 		near = near.slice(0, roundi(on(p, "rumor")))
 		var ev := life._used(p, k, "rumor", [who] + near.map(func(o: Object) -> int: return o.id), [plan.crime_ev], {"target": life._scene_place(plan), "right": who in plan.crew, "heard": near.size()})
 		for o: Object in near:
-			var b := {"ev": plan.crime_ev, "crime": plan.id, "of": who, "who": who, "sure": 0.3 + 0.004 * k.strength, "source": "told", "by": p.id, "near": 0, "looks": {}, "rec_ev": ev}
+			var b := {"ev": plan.crime_ev, "crime": plan.id, "of": who, "who": who, "sure": 0.3 + 0.004 * KnownPowers.by(k, "rumor").strength, "source": "told", "by": p.id, "near": 0, "looks": {}, "rec_ev": ev}
 			o.beliefs.append(b)
 			o.rel[who] = o.rel.get(who, 0.0) - 12.0
 			w.talk._weigh(o, b)
@@ -529,7 +529,7 @@ func _send_dream(p: Object, k: Dictionary, choice: String) -> void:
 			to = o.id
 	if to < 0:
 		return
-	about.force = 0.35 * k.strength / 100.0
+	about.force = 0.35 * KnownPowers.by(k, "dream").strength / 100.0
 	about.ev = life._used(p, k, "dream", [to], [w.plans[p.plan].ev] if p.plan >= 0 else [], {"tells": tells}, w.people[to].pos)
 	w.above.dream(to, tells, about)
 
@@ -643,7 +643,7 @@ func _spite(p: Object, k: Dictionary, choice: String) -> void:
 		if not k.does.has(effect) or not life._rested(k, effect, 24.0):
 			continue
 		for o: Object in w.people:
-			if o.id == p.id or o.status != "free" or w.brawl.busy(o) or life._far(o.pos, p.pos) > (10.0 if KnownPowers.from_afar(k.id) else 2.0) or not w.can_see(p, o.pos):
+			if o.id == p.id or o.status != "free" or w.brawl.busy(o) or life._far(o.pos, p.pos) > (10.0 if KnownPowers.from_afar(KnownPowers.by(k, effect).id) else 2.0) or not w.can_see(p, o.pos):
 				continue
 			if effect == "tempt":
 				if choice not in DARK or o.honesty < 0.25 or o.role in ["officer", "detective"] or w.life.shortfall(o) <= 0 or w.rng.randf() < on(o, "strong_mind"):
@@ -682,15 +682,15 @@ func in_crime(p: Object, k: Dictionary, effect: String, plan: Dictionary, chased
 			if plan.step != "flee" or chased.is_empty() or w.map.place_of(p.pos) >= 0:
 				return false
 			var at: Vector2i = chased[0].pos
-			life._zone("slick", at, 4.0 + k.strength / 12.0, on(p, "slick"), life._used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(8.0 + k.strength / 6.0)}, at))
+			life._zone("slick", at, 4.0 + KnownPowers.by(k, "slick").strength / 12.0, on(p, "slick"), life._used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(8.0 + KnownPowers.by(k, "slick").strength / 6.0)}, at))
 		"hide_others":
 			var crew: Array = plan.crew.filter(func(id: int) -> bool: return id != p.id and w.people[id].status == "free" and not _state("unseen").has(id) and life._far(w.people[id].pos, p.pos) <= 10.0)
 			crew = crew.slice(0, roundi(on(p, effect)))
 			if plan.step != "flee" or crew.is_empty():
 				return false
-			var ev := life._used(p, k, effect, crew, [plan.crime_ev], {"minutes": 5.0 + k.strength * 0.3})
+			var ev := life._used(p, k, effect, crew, [plan.crime_ev], {"minutes": 5.0 + KnownPowers.by(k, effect).strength * 0.3})
 			for id: int in crew + [p.id]:
-				_state("unseen")[id] = {"until": w.tick + FightTricks.share(5.0 + k.strength * 0.3), "ev": ev}
+				_state("unseen")[id] = {"until": w.tick + FightTricks.share(5.0 + KnownPowers.by(k, effect).strength * 0.3), "ev": ev}
 		"hide":
 			if plan.step != "flee" or chased.is_empty() or _state("unseen").has(p.id) or chased.any(func(o: Object) -> bool: return w.can_see(o, p.pos)):
 				return false
@@ -709,11 +709,11 @@ func _let_it_snow(p: Object, k: Dictionary, causes: Array) -> void:
 func against_crime(p: Object, k: Dictionary, r: Object, plan: Dictionary, did: Dictionary) -> bool:
 	if k.does.has("peace") and plan.step == "act" and not did.has("peace"):
 		did.peace = w.tick
-		life._zone("peace", r.pos, 8.0 + k.strength / 10.0, on(p, "peace"), life._used(p, k, "peace", [r.id], [plan.crime_ev], {"minutes": on(p, "peace"), "target": plan.target}, r.pos))
+		life._zone("peace", r.pos, 8.0 + KnownPowers.by(k, "peace").strength / 10.0, on(p, "peace"), life._used(p, k, "peace", [r.id], [plan.crime_ev], {"minutes": on(p, "peace"), "target": plan.target}, r.pos))
 		return true
 	if k.does.has("slick") and plan.step == "flee" and w.map.place_of(r.pos) < 0 and not did.has("slick"):
 		did.slick = w.tick
-		life._zone("slick", r.pos, 4.0 + k.strength / 12.0, on(p, "slick"), life._used(p, k, "slick", [r.id], [plan.crime_ev], {"metres": int(8.0 + k.strength / 6.0)}, r.pos))
+		life._zone("slick", r.pos, 4.0 + KnownPowers.by(k, "slick").strength / 12.0, on(p, "slick"), life._used(p, k, "slick", [r.id], [plan.crime_ev], {"metres": int(8.0 + KnownPowers.by(k, "slick").strength / 6.0)}, r.pos))
 		return true
 	if k.does.has("snow") and plan.step == "flee" and w.sky.kind != "snow" and not did.has("snow"):
 		did.snow = w.tick

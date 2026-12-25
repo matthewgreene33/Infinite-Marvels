@@ -127,6 +127,7 @@ func _begin() -> void:
 		var ev: int = w.event("has_power", [best.id], w.map.place_of(best.pos), [], {"choice": decision.choice, "scores": decision.scores, "known": id, "strength": strength,
 				"uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
 		known.give(best.id, id, strength, "mutation", ev)
+		_and_more(best.id, strength, "mutation", ev)
 		_take_role(best.id, decision.choice, ev)
 		_mask(best, decision.choice, ev)
 
@@ -159,10 +160,27 @@ func _look_for_pushes() -> void:
 		if rules.events.has(e.kind):
 			for who: int in _pushed_by(e):
 				_maybe_wake(who, rules.events[e.kind], e.id)
+		elif e.kind in ["blow", "bystander"]:
+			_struck(e)
 		elif e.kind == "power" and e.d.verb == "heal" and e.d.target == "people":
 			for change: Dictionary in e.d.changes:
 				_maybe_wake(change.person, "rescue", e.id)
 	powers.state.read_to = w.events.size()
+
+
+## Surviving a hard hit from a strong power can leave something behind. It takes far less to change somebody who has a power.
+func _struck(e: Dictionary) -> void:
+	var by: Object = w.people[e.who[0 if e.kind == "blow" else 1]]
+	var who: int = e.who[1 if e.kind == "blow" else 0]
+	var power: String = e.d.get("known", "") if e.kind == "blow" else e.d.get("power", "") if e.d.get("power", "") is String else ""
+	var rules: Dictionary = PowerParts.data().awaken
+	if power == "" or e.kind == "blow" and (e.d.move != "power" or not e.d.hit) or e.d.get("dmg", 0) < int(rules.shock_harm) or w.people[who].status == "dead" or w.people[who].get("visitor"):
+		return
+	var strong: int = KnownPowers.one(known._of(by.id), power).get("strength", 0)
+	if strong < int(rules.shock_strength) or powers.state.away.has(who) or w.tick < powers.state.shocked.get(who, 0):
+		return
+	powers.state.shocked[who] = w.tick + w.DAY  # one fight is one chance
+	expose([who], "power_shock", e.id, float(rules.shock_again if powers.state.roles.has(who) else rules.shock_first) * strong / 100.0)
 
 
 func _pushed_by(e: Dictionary) -> Array:
@@ -193,19 +211,50 @@ func _maybe_wake(who: int, push: String, cause: int) -> void:
 
 ## Call this when an accident or a serum reaches people, with the event that did it. Each of them may
 ## change, so one accident can make several people with powers: a team, or a team and its enemy.
+## Somebody who already has a power gets a second one beside it, or theirs becomes much stronger.
 ## It ignores the limit in people_per_power, because that limit is for powers that wake by themselves.
-## Returns the ids of those who changed. source is "lab_accident" or "serum".
+## Returns the ids of those who changed. source is "lab_accident", "serum" or "power_shock".
 func expose(who: Array, source: String, cause: int, chance := 0.5) -> Array:
 	var changed: Array = []
 	for id: int in who:
 		var p: Object = w.people[id]
-		if powers.state.roles.has(id) or p.status == "dead" or p.role in ["officer", "detective"] or w.rng.randf() >= chance:
+		if p.status == "dead" or p.role in ["officer", "detective"] or w.rng.randf() >= chance:
+			continue
+		if powers.state.roles.has(id):
+			if not powers.state.away.has(id) and _changed_again(id, source, cause):
+				changed.append(id)
 			continue
 		_wake(id, "accident", OriginMaker.choose(p, "accident", float(PowerParts.data().awaken.holding_power_pulls)), source, cause)
 		changed.append(id)
 	due = 0
 	w.wake = 0
 	return changed
+
+
+## A second power beside the first, or a leap in strength.
+func _changed_again(who: int, source: String, cause: int) -> bool:
+	var rules: Dictionary = PowerParts.data().awaken
+	var k := known._of(who)
+	var place: int = w.map.place_of(w.people[who].pos)
+	if k.is_empty() or w.rng.randf() < float(rules.again_new) and k.get("more", []).size() < KnownPowers.MOST - 1:
+		var strength: int = w.rng.randi_range(int(rules.known_strength[0]), int(rules.known_strength[1]))
+		var id: String = known.pick(powers.state.roles[who].choice, strength) if k.is_empty() else known.fits(who, strength)
+		if id != "":
+			var ev: int = w.event("second_power", [who], place, [cause, powers.state.roles[who].ev], {"source": source, "had": KnownPowers.each(k).map(func(p: Dictionary) -> String: return p.id),
+					"known": id, "strength": strength, "uses": _uses(id, strength)})
+			known.add(who, id, strength, source, ev)
+			return true
+	if k.is_empty() or k.strength >= 100:
+		return false
+	var before: int = k.strength
+	var more: int = w.rng.randi_range(int(rules.again_stronger[0]), int(rules.again_stronger[1]))
+	var ev: int = w.event("power_surge", [who], place, [cause, k.ev], {"source": source, "known": k.id, "from": before, "strength": mini(100, before + more), "uses": []})
+	w.events[ev].d.uses = known.stronger(who, k.id, more)
+	return true
+
+
+func _uses(id: String, strength: int) -> Array:
+	return known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)
 
 
 ## Asleep or in the middle of a fight.
@@ -269,9 +318,38 @@ func _wake_known(who: int, push: String, decision: Dictionary, source: String, c
 	var ev: int = w.event("awakened", [who], w.map.place_of(w.people[who].pos), [cause], {"push": push, "choice": decision.choice, "scores": decision.scores,
 			"known": id, "strength": strength, "uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
 	known.give(who, id, strength, source, ev)
+	_and_more(who, strength, source, ev)
 	_take_role(who, decision.choice, ev)
 	_mask(w.people[who], decision.choice, ev)
 	return true
+
+
+## A rare few wake with two to four powers that belong together. Writes them into the awakening.
+func _and_more(who: int, strength: int, source: String, ev: int) -> void:
+	var rules: Dictionary = PowerParts.data().awaken
+	if w.rng.randf() >= float(rules.set_share):
+		return
+	var more: Array = []
+	for i in int(PowerParts.pick_weighted(w.rng, rules.set_sizes)) - 1:
+		var strong := maxi(1, roundi(strength * w.rng.randf_range(0.5, 1.0)))
+		var id := known.fits(who, strong)
+		if id != "" and known.add(who, id, strong, source, ev):
+			more.append({"known": id, "strength": strong, "uses": _uses(id, strong)})
+	if not more.is_empty():
+		w.events[ev].d.more = more
+
+
+## Gives one more power from above to somebody who may already have some. The event, or -1 if it can do nothing here
+## or they have four.
+func gift_more(who: int, id: String, strength: int) -> int:
+	var k := known._of(who)
+	if k.is_empty():
+		return gift(who, id, strength)
+	if known.uses_of(id, strength).is_empty() or KnownPowers.each(k).any(func(p: Dictionary) -> bool: return p.id == id) or k.get("more", []).size() >= KnownPowers.MOST - 1:
+		return -1
+	var ev: int = w.event("gift", [who], w.map.place_of(w.people[who].pos), [], {"known": id, "strength": strength, "uses": _uses(id, strength), "beside": KnownPowers.each(k).map(func(p: Dictionary) -> String: return p.id)})
+	known.add(who, id, strength, "gift", ev)
+	return ev
 
 
 func _take_role(who: int, choice: String, ev: int) -> void:

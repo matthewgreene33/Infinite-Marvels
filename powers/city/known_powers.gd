@@ -1,9 +1,10 @@
 class_name KnownPowers
 extends RefCounted
-## Powers from data/catalog.json, held by people in the real city. A person has one of them at a strength from
-## 1 to 100. Every use they have unlocked, and that the city can really show, becomes something they can do.
+## Powers from data/catalog.json, held by people in the real city. Most who have one have just one, at a strength from
+## 1 to 100. A rare few have up to four: the first is their main power, and the others are in `more`, each at its own strength. Every use they have unlocked, and that the city can really show, becomes something they can do.
 ## A use counts only if every effect it needs is in DOES. Nothing else about a power is claimed.
-## All state is in powers.state.known: {person: {id, strength, ev, does, last, worst, worst_ev}}.
+## All state is in powers.state.known: {person: {id, strength, ev, does, last, worst, worst_ev, more, best}}.
+## `does` covers all their powers together. For how strong an effect is, or which power it comes from, ask by().
 
 ## Effect -> the verb and target that carry it out in city_powers.gd. An empty verb works all the time by itself.
 const DOES := {
@@ -45,6 +46,7 @@ const FROM_AFAR_TOO := ["breath_weapon", "dragon", "acid", "spikes", "strong_bre
 		"body_crystal", "body_swarm", "body_junk", "wake_dead", "sickness", "flesh", "soul", "grow_things", "shrink_things", "robot_body", "big_spirit", "sea_monster",
 		"godlike", "vampire", "teleport", "portals", "banish", "summon", "wings", "jets", "wire_travel", "swap_places", "explode_self"]
 const TOUCH := ["drain"]
+const MOST := 4  # powers one person can hold
 const TILES_PER_STREET := 20.0
 const HOUR := 720.0
 const RUN := 4.0  # metres a second, for anybody
@@ -61,6 +63,31 @@ func _init(city_powers: CityPowers) -> void:
 
 func _of(person: int) -> Dictionary:
 	return powers.state.known.get(person, {})
+
+
+## The power behind this effect: whichever of theirs does it best. It reads like the entry of somebody with that one power.
+static func by(k: Dictionary, effect: String) -> Dictionary:
+	var all: Dictionary = k.get("main", k)
+	var which: int = all.get("best", {}).get(effect, -1)
+	return _part(all, which)
+
+
+## One of their powers by its id. The main one if they do not have it.
+static func one(k: Dictionary, id: String) -> Dictionary:
+	var all: Dictionary = k.get("main", k)
+	for i in all.get("more", []).size():
+		if all.more[i].id == id and all.id != id:
+			return _part(all, i)
+	return all
+
+
+## Every power of theirs, the main one first.
+static func each(k: Dictionary) -> Array:
+	return [] if k.is_empty() else range(-1, k.get("more", []).size()).map(func(i: int) -> Dictionary: return _part(k, i))
+
+
+static func _part(all: Dictionary, which: int) -> Dictionary:
+	return all if which < 0 else all.more[which].merged({"does": all.does, "main": all})
 
 
 func _fights() -> bool:
@@ -97,11 +124,79 @@ func give(person: int, id: String, strength: int, source: String, cause: int) ->
 	_unlock(person)
 
 
+## One more power beside what they have. The same one again makes it stronger instead. False if there is no room for it.
+func add(person: int, id: String, strength: int, source: String, cause: int) -> bool:
+	var k := _of(person)
+	if k.is_empty():
+		give(person, id, strength, source, cause)
+		return true
+	var had := one(k, id)
+	if had.id == id:
+		stronger(person, id, strength / 2)
+		return true
+	if k.get("more", []).size() >= MOST - 1:
+		return false
+	k.get_or_add("more", []).append({"id": id, "strength": strength, "ev": cause, "source": source})
+	_unlock(person)
+	return true
+
+
+## Everything that somebody else could do, for as long as they have it.
+func give_all(person: int, theirs: Dictionary, source: String, cause: int) -> void:
+	give(person, theirs.id, theirs.strength, source, cause)
+	for other: Dictionary in theirs.get("more", []):
+		add(person, other.id, other.strength, source, cause)
+
+
+## Raises one of their powers. Returns the new uses by name.
+func stronger(person: int, id: String, points: int) -> Array:
+	var k := _of(person)
+	var part: Dictionary = k
+	for other: Dictionary in k.get("more", []):
+		if other.id == id:
+			part = other
+	part.strength = clampi(part.strength + points, 1, 100)
+	return _unlock(person)
+
+
+## A power that goes well with what they have: from a set that belongs together, or else from the same family. "" if none.
+func fits(person: int, strength: int) -> String:
+	var mine: Array = each(_of(person)).map(func(p: Dictionary) -> String: return p.id)
+	var all := EffectWorld.catalog()
+	var kinds: Array = mine.map(func(id: String) -> String: return str(all[id].get("classic", "")))
+	var weights := {}
+	for theme: Dictionary in HeroWorld.data().sets.values():
+		if theme.must.any(func(c: String) -> bool: return c in kinds) or theme.maybe.any(func(c: String) -> bool: return c in kinds):
+			for id: String in all:
+				if str(all[id].get("classic", "")) in theme.must + theme.maybe:
+					weights[id] = 4.0 if all[id].classic in theme.must else 2.0
+	for id: String in all:
+		if mine.any(func(m: String) -> bool: return all[m].group == all[id].group):
+			weights[id] = weights.get(id, 0.0) + {1: 0.4, 2: 0.2}.get(int(all[id].fame), 0.1)
+	for id: String in weights.keys():
+		if id in mine or uses_of(id, strength).is_empty():
+			weights.erase(id)
+	return "" if weights.is_empty() else PowerParts.pick_weighted(w.rng, weights)
+
+
 ## Adds what this strength unlocks, and brings what they already had up to it. Returns the new uses by name.
 func _unlock(person: int) -> Array:
 	var k := _of(person)
 	var added: Array = []
-	for use: Dictionary in uses_of(k.id, k.strength):
+	var uses: Array = uses_of(k.id, k.strength)
+	if k.has("more"):
+		k.best = {}
+		var most := {}
+		for i in range(-1, k.more.size()):
+			var part: Dictionary = k if i < 0 else k.more[i]
+			for use: Dictionary in uses_of(part.id, part.strength):
+				if i >= 0:
+					uses.append(use)
+				for effect: String in use.calls:
+					if part.strength > most.get(effect, 0):
+						most[effect] = part.strength
+						k.best[effect] = i
+	for use: Dictionary in uses:
 		for effect: String in use.calls:
 			if not k.does.has(effect):
 				if use.name not in added:
@@ -109,22 +204,23 @@ func _unlock(person: int) -> Array:
 				k.does[effect] = _add(person, effect) if DOES.get(effect, ["", ""])[0] != "" else -1
 	for effect: String in k.does:
 		if k.does[effect] >= 0:
-			powers.state.powers[k.does[effect]].strength = k.strength
-			powers.state.powers[k.does[effect]].rank = 1 if k.strength <= 25 else 2
+			var part := by(k, effect)
+			powers.state.powers[k.does[effect]].merge({"strength": part.strength, "rank": 1 if part.strength <= 25 else 2, "known": part.id}, true)
 	if k.does.has("strength"):
-		powers.state.strong[person] = k.strength
+		powers.state.strong[person] = by(k, "strength").strength
 	if k.does.has("speed"):
-		powers.state.fast[person] = k.strength
+		powers.state.fast[person] = by(k, "speed").strength
 	return added
 
 
-## A boost that comes or goes. What the new strength does not unlock is out of reach again.
+## A boost to their main power that comes or goes. What the new strength does not unlock is out of reach again.
 func set_strength(person: int, strength: int) -> void:
 	var k := _of(person)
 	k.strength = strength
 	var still: Array = []
-	for use: Dictionary in uses_of(k.id, strength):
-		still.append_array(use.calls)
+	for part: Dictionary in each(k):
+		for use: Dictionary in uses_of(part.id, part.strength):
+			still.append_array(use.calls)
 	for effect: String in k.does.keys():
 		if effect not in still:
 			powers.state.held[person].erase(k.does[effect])
@@ -136,7 +232,7 @@ func set_strength(person: int, strength: int) -> void:
 
 
 func _add(person: int, effect: String) -> int:
-	var k := _of(person)
+	var k := by(_of(person), effect)
 	var starter: Dictionary = PowerParts.data().starter
 	var near: bool = effect in ["wound", "heal", "sleep"] and (effect == "heal" or not from_afar(k.id))
 	var p := {"id": powers.state.powers.size(), "from_event": k.ev, "source": k.source, "verb": DOES[effect][0], "target": DOES[effect][1],
@@ -171,7 +267,7 @@ static func look(id: String, strength: float, effect: String, from: Vector2i, to
 
 ## The look of something that is always on, at the moment it mattered. {} if they do not have it.
 func look_of(person: int, effect: String) -> Dictionary:
-	var k := _of(person)
+	var k := by(_of(person), effect)
 	return look(k.id, k.strength, effect, w.people[person].pos, []) if k.get("does", {}).has(effect) else {}
 
 
@@ -182,10 +278,13 @@ static func value(p: Dictionary) -> float:
 ## Every time it works they get a little better at it, and now and then that unlocks something.
 func practise(person: int, ev: int) -> void:
 	var k := _of(person)
-	if k.is_empty() or k.strength >= 100:
+	if k.is_empty():
 		return
-	k.strength += 1
-	var added := _unlock(person)
+	k = one(k, w.events[ev].d.get("known", k.id))  # the one they used
+	if k.strength >= 100:
+		return
+	var added := stronger(person, k.id, 1)
+	k = one(_of(person), k.id)
 	if not added.is_empty():
 		w.event("power_grew", [person], w.map.place_of(w.people[person].pos), [ev], {"known": k.id, "strength": k.strength, "uses": added})
 
@@ -225,7 +324,7 @@ func burn() -> void:
 				if f.on and f.wait.has(person):
 					f.wait[person] = maxi(f.wait[person], 3)
 					on.rolled = true
-		if w.people.any(func(o: Object) -> bool: return _of(o.id).get("does", {}).has("quench") and o.status == "free" and not w.asleep(o) and w.can_see(o, p.pos) and w.rng.randf() < EffectWorld.value_at("quench", _of(o.id).strength)):
+		if w.people.any(func(o: Object) -> bool: return _of(o.id).get("does", {}).has("quench") and o.status == "free" and not w.asleep(o) and w.can_see(o, p.pos) and w.rng.randf() < EffectWorld.value_at("quench", by(_of(o.id), "quench").strength)):
 			on.quenched = true
 		var wet: bool = w.sky.kind in ["rain", "storm"] and w.map.place_of(p.pos) < 0
 		if p.status == "dead" or on.has("quenched") or w.rng.randf() < 0.3 + 0.3 * p.sharp + (0.2 if on.get("rolled", false) else 0.0) + (0.25 if wet else 0.0):
@@ -257,18 +356,18 @@ func step() -> void:
 		if p.status == "dead" or hours <= 0.0:
 			continue
 		if k.does.has("no_food"):
-			p.hunger = maxf(0.0, p.hunger - 6.0 * hours * (1.0 - 4.0 / EffectWorld.value_at("no_food", k.strength) * 0.9))
+			p.hunger = maxf(0.0, p.hunger - 6.0 * hours * (1.0 - 4.0 / EffectWorld.value_at("no_food", by(k, "no_food").strength) * 0.9))
 		if k.does.has("no_sleep") and not w.asleep(p) and p.status == "free":
-			p.energy = minf(100.0, p.energy + 4.8 * hours * maxf(0.0, 1.0 - 100.0 / 4.8 / EffectWorld.value_at("no_sleep", k.strength)))
+			p.energy = minf(100.0, p.energy + 4.8 * hours * maxf(0.0, 1.0 - 100.0 / 4.8 / EffectWorld.value_at("no_sleep", by(k, "no_sleep").strength)))
 		if not k.does.has("regenerate") or p.injury <= 0.0:
 			continue
 		if p.injury > k.worst:
 			k.worst = p.injury
 			k.worst_ev = p.hurt_ev
-		p.injury = maxf(0.0, p.injury - 100.0 * hours * EffectWorld.value_at("regenerate", k.strength))
+		p.injury = maxf(0.0, p.injury - 100.0 * hours * EffectWorld.value_at("regenerate", by(k, "regenerate").strength))
 		if p.injury <= 0.0:
 			if k.worst >= 20.0 and k.worst_ev >= 0:
-				w.event("healed_fast", [person], w.map.place_of(p.pos), [k.worst_ev, k.ev], {"known": k.id, "from": roundi(k.worst), "look": look_of(person, "regenerate")})
+				w.event("healed_fast", [person], w.map.place_of(p.pos), [k.worst_ev, by(k, "regenerate").ev], {"known": by(k, "regenerate").id, "from": roundi(k.worst), "look": look_of(person, "regenerate")})
 			k.worst = 0.0
 			k.worst_ev = -1
 
@@ -276,7 +375,7 @@ func step() -> void:
 ## How many times harder this person is to hurt than most people.
 func tough(person: int) -> float:
 	var k := _of(person)
-	return EffectWorld.value_at("tough", k.strength) if not k.is_empty() and k.does.has("tough") else 1.0
+	return EffectWorld.value_at("tough", by(k, "tough").strength) if not k.is_empty() and k.does.has("tough") else 1.0
 
 
 static func name_of(id: String) -> String:

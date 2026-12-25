@@ -81,7 +81,9 @@ func _shared_accident(number: int) -> void:
 	var cause: int = w.event("bill", [near[0]], -1, [], {})
 	var changed: Array = w.habits.expose(near, "lab_accident", cause, 1.0)
 	_check(changed == near, "an accident left someone out: %s" % [changed])
-	_check(w.habits.expose(near, "serum", cause, 1.0).is_empty(), "someone was changed twice")
+	var first: Array = near.map(func(id: int) -> int: return w.powers.state.roles[id].ev)
+	w.habits.expose(near, "serum", cause, 1.0)  # a second dose changes what they have, and makes nobody start over
+	_check(near.map(func(id: int) -> int: return w.powers.state.roles[id].ev) == first, "a second dose woke someone again")
 	for id: int in near:
 		_check(w.events[w.powers.state.roles[id].ev].causes == [cause], "an accident power has no cause")
 	w.events[cause].kind = "test"
