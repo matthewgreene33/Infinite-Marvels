@@ -18,7 +18,7 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"turned", "acts_wrong", "came_to", "power_grew", "bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 	"broke_down", "burst", "fixed", "drives_again", "docked", "repossessed", "garnished", "vault_short", "found_casing", "wake",
 	"crop_lost", "sold_out", "worn_out", "food_relief", "told_of_mask", "called_hero", "hero_no_more", "stronger", "healed_fast",
-	"fight_move", "smashed", "got_supplies", "mended", "gift",
+	"fight_move", "smashed", "got_supplies", "mended", "gift", "has_power",
 	"react", "fight_call", "fight_law", "brake", "car_hit",
 	"asks_damage", "demand", "judgment", "city_covers", "claim_dropped",
 	"visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out",
@@ -996,6 +996,11 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if d.get("quenched", false) and not people.any(func(x): return x.status == "free" and get("powers").state.known.get(x.id, {}).get("does", {}).has("quench") and can_see(x, people[who[0]].pos)): note("fire_out: put out by nobody", id)
 			if "rolls" in story.line(e) and not d.has("rolled") and people[who[0]].act.get("k", "") != "down" and not fights.any(func(f): return f.on and f.floor == who[0]): note("fire_out: 'rolls', but never went down", id)
 			if d.rain and (sky.kind not in ["rain", "storm"] or map.place_of(people[who[0]].pos) >= 0): note("fire_out: 'the rain helps', but they are dry", id)
+		"has_power":
+			if d.uses.is_empty(): note("has_power: a power that can do nothing here", id)
+			if people[who[0]].visitor: note("has_power: somebody who is not from here", id)
+			if tick > 720: note("has_power: 'for years', and the city is already running", id)
+			gifts.append([who[0], d.known, tick + 1, id])
 		"gift":
 			if d.uses.is_empty(): note("gift: a power that can do nothing here", id)
 			gifts.append([who[0], d.known, tick + 1, id])

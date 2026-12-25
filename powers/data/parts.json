@@ -760,7 +760,7 @@
   "control.people": "take hold of a mind"
  },
  "awaken": {
-  "note": "Which city events can push someone, and how often a push wakes a power. Everything here is a number to tune.",
+  "note": "Which city events can push someone, and how often a push wakes a power. Everything here is a number to tune. people_per_power is the one number that says how common powers are.",
   "chance": 0.3,
   "known_share": 0.7,
   "known_strength": [
@@ -802,7 +802,7 @@
     "control.people"
    ]
   },
-  "people_per_power": 1000,
+  "people_per_power": 20,
   "first_day": 1,
   "events": {
    "overdue": "debt",
@@ -813,7 +813,13 @@
    "let_go": "injustice",
    "holdup": "threat",
    "fight": "threat"
-  }
+  },
+  "at_least": 2,
+  "start_share": 0.6,
+  "start_strength": [
+   15,
+   60
+  ]
  },
  "turns": {
   "note": "What changes sides. A change of heart needs two kinds of blow and a total of needs + firmness * how honest a hero is (or how dishonest a villain is).",
@@ -1568,6 +1574,14 @@
     "gadget",
     "magic",
     "serum"
+   ]
+  },
+  "always": {
+   "adds": {},
+   "name": "Nothing new",
+   "does": "They have had it for as long as they remember.",
+   "sources": [
+    "mutation"
    ]
   }
  },

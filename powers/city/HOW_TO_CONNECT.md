@@ -71,7 +71,7 @@ If a later stage changes a field listed here, change `sim_link.gd` or `power_hab
 
 ## How rare powers are
 
-A power that wakes by itself goes to one living person in `awaken.people_per_power` (1,000), and never to
+A power that wakes by itself goes to one living person in `awaken.people_per_power` (20, never fewer than `at_least` in a town), and never to
 fewer than one per city. So a block of 30 has at most one, and a city of 5,000 has about five. When a
 holder dies, another person can wake one. Heroes and villains follow the same rule: what a person wants decides
 which kind of power they get.
@@ -80,7 +80,12 @@ which kind of power they get.
 
 Nothing in the city causes one, because there is no lab, sender or carrier yet. When something real does, log the
 event and call `habits.expose(people_ids, "lab_accident", event_id)`, or `"serum"`. Police never change, and these
-powers come on top of the one in 1,000.
+powers come on top of that number.
+
+Every new city also starts with some of that room filled (`awaken.start_share`): one person who wants to help, one who
+wants money or control, then whoever comes, each logged as `has_power` on day 0. Anyone with a power who wants to help
+and has the nerve gets the city's own mask (`_mask`), so they patrol at night. `awaken.start_share = 0` turns this off.
+Old saves are left alone. `sim/mask.gd` needs one line (in common_powers.diff), or ordinary vigilantes would never start while a hero with a power is out.
 
 ## Teams
 

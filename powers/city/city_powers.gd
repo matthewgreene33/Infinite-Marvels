@@ -15,7 +15,7 @@ const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
 		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "strong_again", "uses_power",
 		"way_clear", "lent_over", "faded", "came_down",
-		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "set_down", "warned", "police_ready"]
+		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "has_power", "set_down", "warned", "police_ready"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
@@ -241,18 +241,26 @@ func tell(event_id: int) -> String:
 		"teamed_up":
 			return "%s and %s %s. %s" % [name, other, "were both there for the accident" if ev.d.shared else "know about each other now",
 					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]
+	if ev.kind == "has_power":
+		var one_of_them: bool = link.world.people[ev.who[0]].pro == 2
+		return "%s has had a power for years: %s. %s %s.%s" % [name, KnownPowers.words(ev.d), _he(link.world.people[ev.who[0]]).capitalize(), {
+				"carry_on": "just live with it" if one_of_them else "just lives with it",
+				"protect": "want to use it for other people" if one_of_them else "wants to use it for other people",
+				"revenge": "know who deserves it" if one_of_them else "knows who deserves it",
+				"profit": "think there is money in it" if one_of_them else "thinks there is money in it",
+				"rule": "want to run this town with it" if one_of_them else "wants to run this town with it"}[ev.d.choice], _coat(ev)]
 	if ev.kind == "awakened":
 		var who: Object = link.world.people[ev.who[0]]
 		var known: String = ev.d.get("known", "")
 		var can: String = "" if known != "" else str(PowerParts.data().short[ev.d.verb + "." + ev.d.target]).replace("%s", _his(who))
 		var one: bool = who.pro != 2
 		var finds: String = "%s can %s" % [_he(who), can] if known == "" else "%s %s %s" % [_he(who), "has" if one else "have", KnownPowers.words(ev.d)]
-		return "%s finds out %s. %s %s." % [name, finds, _he(who).capitalize(), {
+		return "%s finds out %s. %s %s.%s" % [name, finds, _he(who).capitalize(), {
 				"carry_on": "tells nobody and goes back to normal life" if one else "tell nobody and go back to normal life",
 				"protect": "wants to use it for other people" if one else "want to use it for other people",
 				"revenge": "already knows who deserves it" if one else "already know who deserves it",
 				"profit": "thinks about money" if one else "think about money",
-				"rule": "thinks about how far it could go" if one else "think about how far it could go"}[ev.d.choice]]
+				"rule": "thinks about how far it could go" if one else "think about how far it could go"}[ev.d.choice], _coat(ev)]
 	if not ev.d.flaw.is_empty():
 		return "%s reaches for a power and it fails: %s." % [name, PowerGenerator.flaw_text(ev.d.flaw)]
 	if ev.d.changes.is_empty():
@@ -261,6 +269,13 @@ func tell(event_id: int) -> String:
 	var more: int = ev.d.changes.size() - says.size()
 	var by: String = "" if ev.d.get("known", "") == "" else " uses %s," % KnownPowers.name_of(ev.d.known)
 	return "%s%s %s%s." % [name, by, " and ".join(says), " and does the same to %d more" % more if more > 0 else ""]
+
+
+func _coat(ev: Dictionary) -> String:
+	if not ev.d.has("coat"):
+		return ""
+	var who: Object = link.world.people[ev.who[0]]
+	return " At night %s %s %s %s coat and %s %s face." % [_he(who), "wear" if who.pro == 2 else "wears", "an" if ev.d.coat[0] in "aeiou" else "a", ev.d.coat, "cover" if who.pro == 2 else "covers", _his(who)]
 
 
 ## The tiles of the people, items and places that really changed. Empty if only the user did.
