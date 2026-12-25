@@ -43,6 +43,7 @@ func told(b: Dictionary, who: Array, blow: int, beat: int) -> void:
 	b.ev = w.event("smashed", who, b.place, [blow], {"what": b.what, "at": b.at, "beat": beat})
 	w.events[b.ev].seen = w.events[blow].seen.duplicate()
 	w.court.smashed(b, who[0], b.ev)
+	w.collapse.strain(b, who[0])
 
 
 # ---- putting it right
@@ -70,7 +71,7 @@ func _needs(b: Dictionary) -> Array: return NEEDS.get(b.what, NEEDS[""])
 ## A shop pays out of its own till, the bank for the homes it owns, and the city for the police station.
 func _payer(b: Dictionary) -> Array:
 	match w.places[b.place].kind:
-		"home": return [["l", w.nearest("bank", w.places[b.place].front)], "bank"]
+		"home", "flats": return [["l", w.nearest("bank", w.places[b.place].front)], "bank"]
 		"police": return [["c", 0], "city"]
 	return [["l", b.place], "till"]
 
