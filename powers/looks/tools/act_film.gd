@@ -739,7 +739,7 @@ func _shot(power: String, wind_up: Dictionary, out: Dictionary, gap := 4.8, near
 func _sent(effect := "throw") -> void:
 	hit_stop(0.05, 0.12)
 	throw(foe, Vector3.RIGHT, shove(effect))
-	if flights[foe][0].distance_to(flights[foe][1]) > 90.0:      # out of sight: stay, and watch them go down the street
+	if flights[foe][0].distance_to(flights[foe][1]) > 200.0:      # out of sight: stay, and watch them go down the street
 		var here := me.middle() + Vector3.RIGHT * 6.0 + Vector3.UP * 1.2
 		focus = func(): return here
 		turn = -PI / 2 + 0.3
