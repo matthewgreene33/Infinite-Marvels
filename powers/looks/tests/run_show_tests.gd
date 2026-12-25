@@ -26,7 +26,7 @@ func _go() -> void:
 	var parts := int(args[1]) if args.size() > 1 else 1
 	for i in range(part, names.size(), parts):
 		var name: String = names[i]
-		_check(PowerShow.SOUNDS.has(name) or name == "scorch", name + " has a sound")
+		_check(PowerShow.SOUNDS.has(name) or name == "scorch" or name.ends_with("lick"), name + " has a sound")      # small flames belong to a big one that is heard
 		var last := 0.0
 		for s in [1, 2, 50, 51, 90, 91, 100]:
 			var p := show.play(name, Vector3(3, 1, 3), s, Vector3(1, 0, 1))
@@ -46,6 +46,7 @@ func _go() -> void:
 	var bolt := show.between("force_bolt", Vector3(1, 1, 1), Vector3(6, 1, 1), 30)
 	_check(bolt.core._point_sources["to"].at == Vector3(6, 1, 1), "a bolt ends where it is told to")
 	if part == 0: _shots(show)
+	if part == 1: _bodies(show)
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(mini(_failed, 1))
 
@@ -75,3 +76,27 @@ func _shots(show: PowerShow) -> void:
 				for i in 40: show.tick(0.25)
 				_check(show._live.is_empty() and show._things.is_empty() and show._trails.is_empty() and show._held.is_empty(), "%s at %d leaves nothing behind" % [power, s])
 	_check(PowerShot.of("sleep", 50.0, show, who) == null, "a power with no shot has none")
+
+
+## Every changed body grows out, gets bigger with every point, moves with the limbs and comes off again.
+func _bodies(show: PowerShow) -> void:
+	var who := Fighter.new()
+	root.add_child(who)
+	who.setup(0, {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}, Vector3.ZERO, 0.0)
+	var before := who._parts.size()
+	for power in PowerBody.KINDS:
+		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
+		var last := 0.0
+		for s in [1.0, 50.0, 51.0, 100.0]:
+			var body := PowerBody.on(power, s, show, who)
+			_check(body.size() > last, "%s is bigger at %d" % [power, s])
+			last = body.size()
+			for i in 40:
+				who.draw()
+				body.tick(0.05)
+				show.tick(0.05)
+			for p in body._pieces: _check(absf(p[1].scale.x - 1.0) < 0.01 and p[0].global_position.distance_to(who.middle()) < 2.0, "%s has grown out, on the body" % power)
+			body.off()
+			_check(who._parts.size() == before, "%s comes off" % power)
+			for i in 40: show.tick(0.25)
+			_check(show._live.is_empty(), "%s leaves nothing behind" % power)

@@ -30,6 +30,7 @@ var reach := 9.0
 var turn := 0.0
 var tilt := 0.2
 var lens := 6.0              # how quickly it follows
+var worn: PowerBody          # what a power made of the body of whoever has it
 var shots: Array = []
 var every := 0
 var done := false
@@ -93,6 +94,7 @@ func _go() -> void:
 
 func _run(act: String) -> void:
 	if has_method(act): await call(act)
+	elif PowerBody.KINDS.has(act) and not (PowerShot.KINDS.has(act) and not _use(act).calls.any(func(c): return c in ["strength", "tough", "spikes", "shield_self"])): await _any_body(act)
 	else: await _any_shot(act)
 	done = true
 
@@ -148,6 +150,7 @@ func _tick(dt: float) -> void:
 				if u >= 1.0: flights.erase(f)
 			else: f.follow(f._mid, g)
 			f.draw(g)
+	if worn and g > 0.0: worn.tick(g)
 	show.tick(g)
 	ticked.emit(g)
 	_aim(dt)
@@ -719,6 +722,7 @@ func _shot(power: String, wind_up: Dictionary, out: Dictionary, gap := 4.8, near
 	reach = near
 	var right := func() -> Vector3: return fist(me)
 	var shot := PowerShot.of(power, s, show, me, (func() -> Vector3: return hands(me)) if out == PowerPoses.THRUST else right, _use(power).calls)
+	if PowerBody.KINDS.has(power): worn = PowerBody.on(power, s, show, me)
 	await wait(0.4)
 	me.pose(wind_up, 9.0)
 	foe.pose(PowerPoses.SCARED, 6.0)
@@ -817,12 +821,106 @@ func mind_blast() -> void:
 ## Every other power with a shot: a throw for solid things, both hands for a stream, a pointed finger for the mind.
 func _any_shot(act: String) -> void:
 	var kind: String = PowerShot.KINDS[act]
-	var both := kind in ["steam", "mud", "lava", "wind", "odd_fire", "life", "force"]
-	await _shot(act, PowerPoses.GATHER if both else PowerPoses.ARM_BACK, PowerPoses.THRUST if both else PowerPoses.ONE_HAND)
+	if kind in ["breath", "gust"]:
+		await _shot(act, {"lean": -0.24, "drop": 0.12, "nod": -0.35, "stance": 0.34, "l": Vector3(0.4, -0.1, -0.12), "r": Vector3(-0.4, -0.1, -0.12)}, {"lean": 0.42, "drop": 0.18, "nod": -0.1, "stance": 0.48, "l": Vector3(0.42, -0.24, -0.26), "r": Vector3(-0.42, -0.24, -0.26)})
+	else:
+		await _thrown(act, kind)
 	var use := _use(act)
 	if "throw" in use.calls: await _sent()
 	elif "blast" in use.calls: await _sent("blast")
 	else: await _hurt()
+
+
+func _thrown(act: String, kind: String) -> void:
+	var both := kind in ["acid", "quills", "steam", "mud", "lava", "wind", "odd_fire", "life", "force"]
+	await _shot(act, PowerPoses.GATHER if both else PowerPoses.ARM_BACK, PowerPoses.THRUST if both else PowerPoses.ONE_HAND)
+
+
+# --- bodies that change: what grows out, then what it is for ---
+
+func _any_body(act: String) -> void:
+	pair(1.75)
+	focus = func(): return me.middle() + Vector3(0.25, 0.1, 0)
+	turn = 0.6
+	tilt = 0.1
+	reach = 4.0
+	me.pose(PowerPoses.SHOW_HANDS, 7.0)
+	foe.pose(PowerPoses.SCARED, 6.0)
+	await wait(0.35)
+	worn = PowerBody.on(act, s, show, me)
+	if worn.kind in ["stone", "crystal", "ice", "wood", "junk", "suit", "muscle", "rage"]: show.play("step_dust", me.root, s)
+	if worn.kind in ["rage", "form"]: show.play("life_charge" if worn.kind == "form" else "step_dust", me.middle(), s)
+	await wait(1.15)
+	var calls: Array = _use(act).calls
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	turn = 0.3
+	reach = 4.8
+	if "wound" in calls: await _slash()
+	elif "strength" in calls: await _punched()
+	else: await _withstood()
+
+
+func _slash() -> void:
+	me.pose(PowerPoses.SLASH_BACK, 11.0)
+	await wait(0.4)
+	me.pose(PowerPoses.SLASH, 26.0)
+	walk(me, Vector3.RIGHT * 0.35, 0.12)
+	var was := _tip()
+	var hit := false
+	slow = 0.5
+	for i in 9:
+		await wait(1.0 / 60.0)
+		var now := _tip()
+		show.trail(was, now, 0.05, 0.16 * PowerShow.size(s) + 0.1, Color("#f4fbff"), 0.55)
+		was = now
+		if i == 4 and not hit:
+			hit = true
+			show.play("cut_hit", foe.pts[Fighter.CHEST] + Vector3.LEFT * 0.15, s, Vector3.RIGHT)
+	slow = 1.0
+	await _hurt(1.3)
+
+
+## The end of whatever grew on the right hand.
+func _tip() -> Vector3:
+	var arm := (me.pts[Fighter.HA_R] - me.pts[Fighter.EL_R]).normalized()
+	return me.pts[Fighter.HA_R] + arm * 0.45
+
+
+## A punch, with the push their strength gives it.
+func _punched() -> void:
+	me.pose(PowerPoses.FIST_BACK, 11.0)
+	await wait(0.45)
+	me.pose(PowerPoses.FIST_OUT, 36.0)
+	walk(me, Vector3.RIGHT * 0.45, 0.1)
+	await wait(0.1)
+	show.play("blow", foe.pts[Fighter.CHEST] + Vector3.LEFT * 0.15, s, Vector3.RIGHT)
+	hit_stop(0.07, 0.12)
+	throw(foe, Vector3.RIGHT, Push.work_out("strike", "medium", value("strength"), 0.0, "medium", 0.0, 0.5).push)
+	turn = SIDE
+	await wait(0.3)
+	if flights.has(foe) and flights[foe][0].distance_to(flights[foe][1]) < 200.0:
+		focus = func(): return foe.middle() + Vector3.RIGHT * (1.0 if flights.has(foe) else 0.0)
+		reach = 6.2
+		lens = 14.0
+	me.pose(PowerPoses.GUARD, 5.0)
+	await wait(2.2)
+
+
+## They stand there and take it, and it is the fist that gets hurt.
+func _withstood() -> void:
+	me.pose(PowerPoses.CHEST_OUT, 8.0)
+	foe.pose(PowerPoses.FIST_BACK, 13.0)
+	await wait(0.42)
+	foe.pose(PowerPoses.FIST_OUT, 36.0)
+	walk(foe, Vector3.LEFT * 0.45, 0.1)
+	await wait(0.1)
+	show.play("steel_hit" if worn.kind in ["crystal", "ice", "suit", "spikes"] else "blow", fist(foe), s * 0.6, Vector3.RIGHT)
+	hit_stop(0.06, 0.05)
+	walk(me, Vector3.LEFT * 0.04, 0.12)
+	await wait(0.09)
+	foe.pose({"r": Vector3(-0.28, -0.1, 0.24), "l": Vector3(-0.16, -0.08, 0.26), "lean": 0.35, "drop": 0.2, "twist": 0.2, "nod": 0.4}, 14.0)
+	walk(foe, Vector3.RIGHT * 0.7, 0.4)
+	await wait(1.5)
 
 
 ## Fire strong enough to go off where it lands. Below 75 it only burns.

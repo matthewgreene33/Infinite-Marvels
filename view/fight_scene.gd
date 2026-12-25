@@ -73,6 +73,7 @@ var _drift := {}             # how fast each part of the camera is moving
 var _looks: Array[PowerLook] = []
 var _show: PowerShow         # the redone power effects, on the clock of the fight
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
+var _worn := {}              # id -> what a power really made of their body in this fight: stone, claws, flames
 var _luck := RandomNumberGenerator.new()
 
 
@@ -172,6 +173,7 @@ func tick(dt: float) -> void:
 	_looks = _looks.filter(func(l): return is_instance_valid(l) and not l.is_queued_for_deletion())
 	for l in _looks: l._tick(g)
 	if _show and g > 0.0:
+		for id in _worn: _worn[id].tick(g)
 		_show.tick(g)
 		for id in _steel:
 			_steel[id] = minf(_steel[id] + g * 5.0, 9.0)
@@ -903,6 +905,8 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	var shot := PowerShot.of(look.power, look.strength, _show, me, Callable(), look.did.map(func(x): return x.effect))
 	if shot: shot.charge()
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
+	_wear(look, me)
+	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
 	await _wait(0.42)
 	me.play("Spell_Simple_Shoot")
 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
@@ -921,9 +925,6 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
 	for b in e.d.struck.broke: _break(b)
 	if e.d.hit:
-		if e.d.has("guard"):
-			if _is_steel(e.d.guard): _show.play("metal_hit", foe.middle(), e.d.guard.strength, me.root - foe.root)
-			else: _look(e.d.guard, e.d.guard.did[0].effect, foe.root, [], false)
 		_hit(e, me, foe, _point(foe, e.d.part), hard)
 		if e.d.get("metres", 0.0) >= 1.0:
 			if e.d.metres >= 8.0: _follow = foe.id
@@ -934,6 +935,13 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_busy[foe.id] = true
 		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
 		await _wait(0.5)
+
+
+## Their body changes the first time their power really does something in the fight.
+func _wear(d: Dictionary, g: Fighter) -> void:
+	if _worn.has(g.id): return
+	var body := PowerBody.on(d.power, d.strength, _show, g)
+	if body: _worn[g.id] = body
 
 
 static func _is_steel(d: Dictionary) -> bool: return d.power == "metal_skin"
@@ -1111,6 +1119,24 @@ func _hit(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3, hard: bool) -> 
 		_close = 1.0
 		_bits(at, 8, Color("#fff6d8"))
 	if not e.d.small: main.say(e.id)
+	_powers_show(e, me, foe)
+
+
+## What toughness stopped, and the body of somebody who hits with a power's strength.
+func _powers_show(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	if _show == null: return
+	if e.d.has("guard"):
+		var d: Dictionary = e.d.guard
+		var g: Fighter = foe if d.get("who", foe.id) == foe.id else me
+		if _is_steel(d) and not _steel.has(g.id): _steel[g.id] = 0.0
+		_wear(d, g)
+		if _is_steel(d): _show.play("metal_hit", g.middle(), d.strength, me.root - foe.root)
+		elif _worn.has(g.id): _show.play("steel_hit" if _worn[g.id].kind in ["crystal", "ice", "suit", "spikes"] else "blow", g.middle(), d.strength, me.root - foe.root)
+		else: _look(d, d.did[0].effect, g.root, [], false)
+	var habits = main.live.w.habits
+	if e.d.move != "power" and "known" in habits:
+		var known: Dictionary = habits.powers.state.known.get(me.id, {})
+		if not known.is_empty() and known.does.has("strength"): _wear({"power": known.id, "strength": known.strength}, me)
 
 
 ## What the blow does to the one who took it, by where it landed and how hard.

@@ -24,6 +24,7 @@ const SOUNDS := {
 	"steam_jet": ["sine", 2200, 1500, 1.0, 1.1, 0], "mud_jet": ["sine", 130, 80, 0.8, 1.0, 9], "mud_hit": ["sine", 150, 60, 0.7, 0.4, 0], "lava_jet": ["sine", 70, 45, 0.8, 1.2, 6],
 	"wind_jet": ["sine", 500, 1000, 1.0, 0.9, 3], "gold_hit": ["sine", 2300, 2100, 0.1, 0.6, 14], "paper_hit": ["sine", 2600, 1800, 1.0, 0.25, 19], "steel_hit": ["square", 1700, 1500, 0.25, 0.3, 0],
 	"muzzle": ["sine", 200, 50, 0.8, 0.25, 0], "sparkle_hit": ["sine", 700, 200, 0.85, 1.4, 26],
+	"acid_jet": ["sine", 900, 600, 0.95, 1.2, 21], "acid_hit": ["sine", 3000, 1400, 1.0, 1.0, 0], "aura": ["saw", 95, 130, 0.35, 2.2, 11],
 	"lift_motes": ["sine", 95, 210, 0.05, 1.9, 6], "vanish": ["sine", 300, 1300, 0.3, 0.25, 0], "appear": ["sine", 1200, 170, 0.35, 0.35, 0]}
 
 var _live: Array = []        # [player, seconds shown, follows this or null]

@@ -21,6 +21,9 @@ const GUARD := {"lean": 0.1, "drop": 0.12, "twist": -0.35, "stance": 0.3, "wide"
 # --- fists and weights ---
 const FIST_BACK := {"lean": 0.0, "drop": 0.2, "twist": -0.95, "stance": 0.4, "wide": 0.24, "nod": 0.0, "l": Vector3(0.1, 0.1, 0.44), "r": Vector3(-0.42, 0.02, -0.26)}
 const FIST_OUT := {"lean": 0.34, "drop": 0.18, "twist": 0.95, "stance": 0.5, "wide": 0.22, "nod": 0.0, "l": Vector3(0.24, -0.04, 0.06), "r": Vector3(0.02, 0.12, 0.7)}
+const SLASH_BACK := {"lean": -0.04, "drop": 0.22, "twist": -1.0, "stance": 0.4, "wide": 0.26, "nod": 0.0, "l": Vector3(0.3, -0.1, 0.3), "r": Vector3(-0.56, 0.42, 0.06)}
+const SLASH := {"lean": 0.36, "drop": 0.2, "twist": 1.0, "stance": 0.52, "wide": 0.24, "nod": 0.0, "l": Vector3(0.4, -0.2, -0.16), "r": Vector3(0.28, -0.1, 0.56)}
+const SHOW_HANDS := {"lean": 0.04, "drop": 0.14, "twist": 0.0, "stance": 0.24, "wide": 0.3, "nod": 0.1, "l": Vector3(0.44, 0.02, 0.36), "r": Vector3(-0.44, 0.02, 0.36)}
 const SQUAT := {"lean": 0.42, "drop": 0.44, "twist": 0.0, "stance": 0.06, "wide": 0.32, "nod": -0.25, "l": Vector3(0.36, -0.42, 0.36), "r": Vector3(-0.36, -0.42, 0.36)}
 const OVERHEAD := {"lean": -0.02, "drop": 0.1, "twist": 0.0, "stance": 0.12, "wide": 0.3, "nod": -0.2, "l": Vector3(0.36, 0.62, 0.02), "r": Vector3(-0.36, 0.62, 0.02)}
 const HEAVE_BACK := {"lean": -0.26, "drop": 0.2, "twist": 0.0, "stance": 0.34, "wide": 0.3, "nod": -0.1, "l": Vector3(0.34, 0.58, -0.16), "r": Vector3(-0.34, 0.58, -0.16)}

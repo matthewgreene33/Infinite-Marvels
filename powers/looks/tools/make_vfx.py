@@ -278,4 +278,15 @@ save("muzzle", 0.5, FIRE, take("combat/muzzle_flash_3d", *[l["id"] for l in json
 save("sparkle_hit", 2.2, {**CARD, "accent": "#ffe45c", "smoke": "#b9b2c4"}, [{"id": "burst_%d" % i, "type": "burst", "role": "sparks", "start": 0.12 * i, "life": 0.05, "count": 44, "radial": 1, "emit_shape": "sphere", "emit_size": [0.05, 0, 0],
      "position": [0.5 * (i - 1), 0.35 * (i % 2), 0.4 * (1 - i)], "speed": [4, 7], "drag": 3, "gravity": -3, "lifetime": [0.6, 1.1], "size": [0.05, 0.1], "stretch": 0.04, "shape": "spark", "color": [[0, "$core"], [0.25, c], [1, c]], "emission": 3.2}
      for i, c in enumerate(["#ff4f8b", "#ffd93d", "#2fb7ff"])])
+ACID = {"core": "#f2ffb0", "primary": "#a5e01e", "secondary": "#5b9a12", "accent": "#d6ff5a", "dark": "#1c2e05"}
+matter("acid_jet", ACID, {"alpha_over_life": [[0, 1], [0.8, 1], [1, 0]], "gravity": -5, "color": [[0, "$accent"], [0.5, "$primary"], [1, "$secondary"]]}, {"color": [[0, "$core"], [1, "$primary"]]}, {"color": [[0, "$accent"], [1, "$primary"]], "size": [0.05, 0.11]})
+recoloured("acid_hit", "water_hit", ACID, crown={"color": [[0, "$accent"], [1, "$secondary"]], "size": [0.05, 0.12]}, splash={"color": [[0, "$accent"], [1, "$secondary"]]})
+AURA = {"core": "#fffbe0", "primary": "#ffd23a", "secondary": "#ff9d14", "accent": "#fff09a", "dark": "#7a4a04"}
+recoloured("aura", "burning", AURA)
+# one flame with no light of its own, for hands, head and shoulders
+for name, was in [("lick", "burning"), ("aura_lick", "aura")]:
+    d = json.load(open(OUT + was + ".vfx.json"))
+    d["name"] = name
+    d["layers"] = [l for l in d["layers"] if l["id"] in ("flame_main", "flame_left")]
+    json.dump(d, open(OUT + name + ".vfx.json", "w"), indent=1)
 print(len(os.listdir(OUT)), "effects")
