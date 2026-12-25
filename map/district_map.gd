@@ -75,6 +75,7 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	place_at.resize(W * H); place_at.fill(-1)
 	room_at.resize(W * H); room_at.fill(-1)
 	lots = []
+	_roofs = {}
 	astar = null
 	var names: Array = STREETS.duplicate()
 	_shuffle(names, rng)
@@ -224,6 +225,23 @@ func spot_near(c: Vector2i, used := {}) -> int:
 			near = far
 			best = q.id
 	return best
+
+
+# ---- roofs, see map/roofs.gd
+
+var _roofs := {}
+
+func roof(place: int) -> Dictionary:
+	if not _roofs.has(place): _roofs[place] = Roofs.make(lots[place].kind, place, _metres(lots[place].rect), 2 if lots[place].front.y > lots[place].door.y else 0)
+	return _roofs[place]
+
+## Metres above the ground of the roof at this point, or -1 when it is not over that building.
+func roof_height(place: int, x: float, y: float) -> float: return Roofs.height(roof(place), _metres(lots[place].rect), x, y)
+
+## Can somebody stand on the roof here?
+func roof_free(place: int, x: float, y: float) -> bool: return Roofs.standable(roof(place), _metres(lots[place].rect), x, y)
+
+func _metres(r: Rect2i) -> Array: return [r.position.x * 2.0, r.position.y * 2.0, r.size.x * 2.0, r.size.y * 2.0]
 
 
 # ---- driving. Roads form a grid: a parking lane on each side and two lanes between, keeping right.
@@ -565,7 +583,7 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		"name": places[l.id].name if l.id < places.size() else l.address, "address": l.address,
 		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": 1, "facing": 2 if south else 0,
 		"door_node": points.front, "door_x": ((l.door.x + 0.5) - (r.position.x + r.size.x / 2.0)) * M * (1 if south else -1),
-		"points": points, "windows": windows, "rooms": ids})
+		"points": points, "windows": windows, "rooms": ids, "roof": roof(l.id)})
 	# Outer walls stand on the building line. The inner wall runs down the middle of its tile.
 	var deep := 3.5 if shop else 0.0
 	var fy: float = r.position.y + deep if south else float(r.position.y)

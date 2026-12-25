@@ -89,7 +89,7 @@ func _run() -> void:
 	skin = _skin()
 	for q in p.windows:
 		windows[Vector3i(int(q.side), int(q.floor), int(q.bay))] = float(q.width)
-	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	var side: float = p.roof.flip
 	hit = Vector3(side * w * 0.42, h * rng.randf_range(0.72, 0.95), d * rng.randf_range(0.2, 0.45))
 	reach = clampf(maxf(w, h) * 0.42, 3.4, 6.5)
 	match state:
@@ -310,7 +310,7 @@ func _extras() -> void:
 			g.box(Vector3(dx, 2.75, z + 0.6), Vector3(2.4, 0.16, 1.4), roof, Mesher.PLAIN, 0.0, true)
 			for s in [-1.0, 1.0]: g.box(Vector3(dx + s * 1.05, 1.4, z + 1.15), Vector3(0.14, 2.7, 0.14), trim)
 		"flats":
-			_roof_junk(rng.randi_range(1, 3))
+			_roof_junk()
 			if rng.randf() < 0.6: _water_tank()
 			if state == INTACT:
 				for f in range(1, int(p.floors)):  # balconies
@@ -322,7 +322,7 @@ func _extras() -> void:
 			for s in [-1.0, 1.0]:
 				g.box(Vector3(s * 1.7, 3.0, z + 0.3), Vector3(0.5, 0.5, 0.5), Color("#4fa3ff"), Mesher.GLOW)
 			g.box(Vector3(0, FH, z + 0.1), Vector3(w, 0.5, 0.25), Palettes.POLICE)
-			_roof_junk(2)
+			_roof_junk()
 			_mast(Vector3(-signf(hit.x) * w * 0.4, h, -d * 0.38), 5.0)
 		"bar":
 			_awning(Color("#8f2f4f"))
@@ -332,12 +332,12 @@ func _extras() -> void:
 			g.drum(Vector3(x, h + 2.2, z - 0.4), 0.1, 1.0, 1.1, 4, Palettes.NEON, Mesher.GLOW, PI / 4)
 			g.box(Vector3(x, h + 1.9, z - 0.4), Vector3(0.12, 0.9, 0.12), Color("#59e0d0"), Mesher.GLOW)
 			g.box(Vector3(x, h + 1.45, z - 0.4), Vector3(0.9, 0.12, 0.9), Color("#59e0d0"), Mesher.GLOW)
-			_roof_junk(1)
+			_roof_junk()
 		"clinic":
 			var cx := -signf(hit.x) * w * 0.3
 			g.box(Vector3(cx, h + 1.7, z - 0.3), Vector3(0.7, 2.1, 0.4), Color("#ff5a5a"), Mesher.GLOW, 0.0, true)
 			g.box(Vector3(cx, h + 1.7, z - 0.3), Vector3(2.1, 0.7, 0.42), Color("#ff5a5a"), Mesher.GLOW, 0.0, true)
-			_roof_junk(2)
+			_roof_junk()
 		"pawnshop":
 			_awning(Color("#8d63b0"))
 			for q in [Vector3(-0.55, 0, 0), Vector3(0.55, 0, 0), Vector3(0, -0.75, 0)]:
@@ -346,7 +346,7 @@ func _extras() -> void:
 		"diner":
 			_awning(Color("#d9544d"))
 			for q in [0, 1]: g.box(Vector3(0, h + 0.05 + q * 0.5, z + 0.12), Vector3(w, 0.12, 0.14), Color(["#ff6a5a", "#59e0d0"][q]), Mesher.GLOW)
-			_roof_junk(2)
+			_roof_junk()
 		"lab":
 			if not _gone(Vector3(0, h, 0), 0.8):   # an observatory with its slit open
 				var at := Vector3(-signf(hit.x) * w * 0.24, h, -d * 0.05)
@@ -362,7 +362,7 @@ func _extras() -> void:
 			g.xf = keep
 			for i in 3: g.box(Vector3(0, FH * (i + 1) - 0.1, z + 0.14), Vector3(w, 0.12, 0.1), Color("#59e0d0"), Mesher.GLOW)
 		"newspaper":
-			_roof_junk(2)
+			_roof_junk()
 			if not _gone(Vector3(0, h + 2, z), 0.7):   # the front page, up on the roof
 				var at := Vector3(0, h + 3.6, z - 1.0)
 				for s in [-1.0, 1.0]: g.box(at + Vector3(s * 2.2, -2.0, -0.3), Vector3(0.18, 4.4, 0.18), Palettes.STEEL)
@@ -381,7 +381,7 @@ func _extras() -> void:
 				g.box(at, Vector3(0.8, 2.6, 0.25), Color("#ff5a5a"), Mesher.GLOW)
 				g.box(at, Vector3(2.6, 0.8, 0.27), Color("#ff5a5a"), Mesher.GLOW)
 			if not _gone(Vector3(0, h, 0), 0.8): _helipad(Color("#b8463f"))
-			_roof_junk(1)
+			_roof_junk()
 		"firehouse":
 			var dx: float = p.get("door_x", 0.0)
 			for s in [-1.0, 1.0]:   # doors for the engines
@@ -403,7 +403,7 @@ func _extras() -> void:
 				_clock_face(at + Vector3(0, 2.5, 1.52), 1.0)
 			g.box(Vector3(-w * 0.42, h + 2.4, z - 0.6), Vector3(0.1, 4.8, 0.1), Palettes.STEEL)
 			g.box(Vector3(-w * 0.42 + 0.95, h + 4.2, z - 0.6), Vector3(1.8, 1.0, 0.05), Color("#3f78c4"))
-			_roof_junk(1)
+			_roof_junk()
 		"factory":
 			for i in 2:
 				var at := Vector3(-signf(hit.x) * w * (0.40 - i * 0.13), h, -d * 0.32)
@@ -434,7 +434,7 @@ func _extras() -> void:
 			g.drum(Vector3.ZERO, 1.5, 1.5, 0.7, 14, Palettes.DARK)
 			g.drum(Vector3(0, 0.68, 0), 0.85, 0.85, 0.08, 12, Palettes.GOLD, Mesher.GLOW)
 			g.xf = keep
-			_roof_junk(1)
+			_roof_junk()
 		"greenhouse":
 			for side in 4:   # glass from the ground up
 				var length := w if side % 2 == 0 else d
@@ -463,7 +463,7 @@ func _extras() -> void:
 		"bank", "park": pass
 		_:
 			_awning(Color(Palettes.AWNINGS[int(p.id) % 5]))
-			_roof_junk(rng.randi_range(1, 2))
+			_roof_junk()
 
 
 func _dome(at: Vector3, size: float, col: Color) -> void:
@@ -510,10 +510,10 @@ func _tower_top() -> void:
 
 
 func _helipad(col: Color) -> void:
-	g.drum(Vector3(0, h + 0.1, -0.5), 3.4, 3.4, 0.4, 16, col)
-	g.drum(Vector3(0, h + 0.46, -0.5), 2.9, 2.9, 0.06, 16, col.darkened(0.15))
+	g.drum(Vector3(0, h + 0.1, -0.5), 3.4, 3.4, 0.02, 16, col)   # painted on, so people can stand on it
+	g.drum(Vector3(0, h + 0.12, -0.5), 2.9, 2.9, 0.01, 16, col.darkened(0.15))
 	for q in [[-0.8, 0.0, 0.4, 2.6], [0.8, 0.0, 0.4, 2.6], [0.0, 0.0, 1.3, 0.4]]:
-		g.box(Vector3(q[0], h + 0.55, q[1] - 0.5), Vector3(q[2], 0.08, q[3]), Palettes.PAINT)
+		g.box(Vector3(q[0], h + 0.12, q[1] - 0.5), Vector3(q[2], 0.05, q[3]), Palettes.PAINT)
 
 
 func _clock_face(at: Vector3, size: float) -> void:
@@ -538,13 +538,12 @@ func _awning(col: Color) -> void:
 		g.quad(Vector3(x0, 2.3, z + 1.3), Vector3(x1, 2.3, z + 1.3), Vector3(x1, 2.55, z + 1.3), Vector3(x0, 2.55, z + 1.3), tint, Vector3(0, 0, 1))
 
 
-func _roof_junk(count: int) -> void:
-	for i in count:
-		var at := Vector3(rng.randf_range(-0.32, 0.32) * w, h + 0.6, rng.randf_range(-0.35, 0.1) * d)
-		var tall := rng.randf_range(0.8, 1.4)
+func _roof_junk() -> void:
+	for v in p.roof.vents:
+		var at := Vector3(v.x, h + 0.6, v.z)
 		if _gone(at, 1.1): continue
-		g.box(at, Vector3(rng.randf_range(1.2, 2.2), tall, 1.3), Palettes.STEEL)
-		g.drum(at + Vector3(0, tall / 2, 0), 0.4, 0.4, 0.12, 8, Palettes.DARK)
+		g.box(at, Vector3(v.wide, v.tall, 1.3), Palettes.STEEL)
+		g.drum(at + Vector3(0, v.tall / 2, 0), 0.4, 0.4, 0.12, 8, Palettes.DARK)
 
 
 func _water_tank() -> void:

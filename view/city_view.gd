@@ -104,7 +104,8 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			_people[id].setup(id, q)
 			_scene.add_child(_people[id])
 		var way := PackedVector3Array()
-		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17, w[1]))
+		var high: float = q.get("high", 0.0)    # metres above the ground: on a roof, or in the air
+		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17 + (w[2] if w.size() > 2 else high), w[1]))
 		_people[id].update(q, way, smooth and not q.get("jumped", false))
 		var foe: int = q.get("facing", -1)
 		_people[id].foe = _people.get(foe) if here.has(foe) else null
@@ -195,7 +196,7 @@ func person_at(at: Vector3, near: float) -> int:
 
 
 ## Out in the street, or in a building whose walls are down.
-func shows(f: Figure) -> bool: return f.room < 0 or _open.has(f.room / 2)
+func shows(f: Figure) -> bool: return f.room < 0 or f.seen.get("high", 0.0) > 0.0 or _open.has(f.room / 2)
 
 
 func figure_of(id: int) -> Figure: return _people.get(id)

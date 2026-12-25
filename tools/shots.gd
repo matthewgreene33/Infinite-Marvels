@@ -155,6 +155,33 @@ func near_night() -> void:
 	_until(20.5)
 	_near("bar", 40, -0.4, 0.35)
 
+## Everybody up on the police station and the bar, on spots the map says are free.
+func roofs() -> void:
+	_until(14.0)
+	var s: Dictionary = main.live.snapshot()
+	var m = main.live.w.map
+	var i := 0
+	for p in main.city.map.places:
+		if not p.kind in ["police", "bar", "bank"]: continue
+		var n := 0
+		for k in 200:
+			if n == 9 or i == s.people.size(): break
+			var x: float = p.rect[0] + fposmod(k * 7.3, p.rect[2])
+			var y: float = p.rect[1] + fposmod(k * 4.9, p.rect[3])
+			if not m.roof_free(p.id, x, y): continue
+			var q: Dictionary = s.people[i]
+			q.act = "stroll"
+			q.pos = [x, y]
+			q.high = m.roof_height(p.id, x, y)
+			q.room = p.id * 2
+			q.erase("way")
+			n += 1
+			i += 1
+	main.city.apply_snapshot(s, false)
+	_near("police", 30, 0.5, 0.6)
+	main.city._people_scale = 1.0
+	main.caption.text = "Staged picture"
+
 func cities() -> void: main.panel.show_cities()
 
 func poses() -> void:
