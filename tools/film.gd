@@ -168,7 +168,8 @@ func _set_down() -> void:
 
 
 ## What a power does to a piece of the street, set off here by hand and kept by the simulation.
-## zone <kind> <power> <strength> <x> <y> [hour] [turn]: slick, flood, darkness, light, peace, wall, plants, snow, carry, possess, sickness, heal, give_power, copy
+## zone <kind> <power> <strength> <x> <y> [hour] [turn]: slick, flood, darkness, light, peace, wall, plants, snow, carry, possess, sickness, heal, give_power,
+## use_<effect> for a power that works on the city, or act_<effect> for one that only its owner notices
 func zone() -> void:
 	var a := OS.get_cmdline_user_args()
 	var w = main.live.w
@@ -187,7 +188,8 @@ func zone() -> void:
 	var ev: int = w.habits.gift(one.id, a[3], int(a[4]))
 	var k: Dictionary = w.powers.state.known[one.id]
 	main.city.apply_snapshot(main.live.snapshot(), false)
-	main.cam.look(Vector3((at.x + 1.5) * 2.0, 0.6, at.y * 2.0), 22.0 if a[2] not in ["carry", "possess", "sickness", "heal", "give_power", "copy"] else 11.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
+	var near: bool = a[2] in ["carry", "possess", "sickness", "heal", "give_power"] or a[2].begins_with("use_") or a[2].begins_with("act_")
+	main.cam.look(Vector3((at.x + 1.5) * 2.0, 0.6, at.y * 2.0), 7.5 if near else 22.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
 	await _roll(1.0)
 	main.story_time = w.events.size()
 	match a[2]:
@@ -201,11 +203,18 @@ func zone() -> void:
 		"heal", "give_power":
 			two.injury = 40.0
 			w.habits.life._used(one, k, a[2], [two.id], [ev], {})
-		"copy": main.city.show_power({"verb": "copy", "color": "#c77dff"}, 1.6, one.id)
 		"possess": w.habits.deep.leaves_body(one, two, ev)
 		"sickness":
 			w.habits.life._used(one, k, "sickness", [two.id], [ev], {})
 			w.habits.deep.infect(two, one.id, 1.0, ev)
+		_ when a[2].begins_with("act_"): w.habits.life._used(one, k, a[2].trim_prefix("act_"), [two.id], [ev], {"metres": 400})
+		_ when a[2].begins_with("use_"):
+			if a[2] == "use_heal": two.injury = 40.0
+			for held in w.powers.powers_of(one.id):
+				if w.powers.state.powers[held].get("effect", "") == a[2].trim_prefix("use_"):
+					var aim := {"person": two.id, "item": two.wallet if "wallet" in two else -1, "place": two.home}
+					print("why not: ", w.powers.why_not(held, one.id, aim))
+					w.powers.use(held, one.id, aim, [ev])
 		_: w.habits.life._zone({"darkness": "dark"}.get(a[2], a[2]), at, 6.0, 60.0, w.habits.life._used(one, k, a[2], [two.id], [ev], {"metres": 12, "minutes": 60.0, "target": w.places.reduce(func(p, q): return p if (p.front - at).length_squared() < (q.front - at).length_squared() else q).id}))
 	main._tell()
 	main.city.apply_snapshot(main.live.snapshot(), true)

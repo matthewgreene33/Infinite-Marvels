@@ -10,13 +10,14 @@ var _seeds: Array = []
 var clock := 0.0
 
 
-static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glow := 0.0, round := false) -> PowerStream:
+static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glow := 0.0, round := false, wings := false) -> PowerStream:
 	var s := PowerStream.new()
 	s.show = on
 	s.many = how_many
 	s._dice.seed = 9
-	var mesh: PrimitiveMesh
-	if round:
+	var mesh: Mesh
+	if wings: mesh = _winged(box)
+	elif round:
 		mesh = SphereMesh.new()
 		mesh.radius = box.x * 0.5
 		mesh.height = box.y
@@ -30,7 +31,10 @@ static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glo
 	m.vertex_color_is_srgb = true
 	m.roughness = 0.9
 	if glow > 0.0: m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mesh.material = m
+	if wings:
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mesh.surface_set_material(0, m)
+	else: mesh.material = m
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -47,6 +51,20 @@ static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glo
 		mm.set_instance_color(i, Color(colours[i % colours.size()]) * (1.0 + minf(glow, 0.12)))      # more than this turns every colour white
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3.ZERO))
 	return s
+
+
+## A small flying thing: a body with a wing on each side, raised, so that squashing it makes them beat. It flies towards z.
+static func _winged(box: Vector3) -> ArrayMesh:
+	var t := SurfaceTool.new()
+	t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x := box.x * 0.75
+	var z := box.z * 0.7
+	for tri in [[Vector3(0, 0, z), Vector3(x, x * 0.55, -z * 0.2), Vector3(0, 0, -z * 0.5)], [Vector3(0, 0, z), Vector3(0, 0, -z * 0.5), Vector3(-x, x * 0.55, -z * 0.2)],
+			[Vector3(0, 0, z * 1.7), Vector3(x * 0.16, 0, 0), Vector3(0, 0, -z * 1.7)], [Vector3(0, 0, z * 1.7), Vector3(0, 0, -z * 1.7), Vector3(-x * 0.16, 0, 0)],
+			[Vector3(0, 0, z * 1.7), Vector3(0, -x * 0.16, 0), Vector3(0, 0, -z * 1.7)]]:
+		for v in tri: t.add_vertex(v)
+	t.generate_normals()
+	return t.commit()
 
 
 func off() -> void:
@@ -93,6 +111,19 @@ func wrap(foot: Vector3, high: float, on: float, gone: float, dt: float) -> void
 		var wide: float = 0.3 * (1.0 if u < 0.8 else 0.75) + 0.9 * (1.0 - here) + gone * (0.5 + q[1])
 		var at := foot + Vector3(cos(a) * wide, u * high * (1.0 - gone * gone), sin(a) * wide)
 		_mote(i, at, here * (1.0 - gone) * (0.8 + 0.5 * q[0]), Vector3(0, -a, 0))
+
+
+## Small animals come over and go round and round somebody, their wings beating.
+func swarm(from: Vector3, to: Vector3, far: float, r: float, share: float, dt: float) -> void:
+	clock += dt
+	for i in many:
+		var q: Array = _seeds[i]
+		var u := smoothstep(0.0, 1.0, clampf(far * 1.4 - 0.4 * q[0], 0.0, 1.0))
+		var a: float = q[2] * TAU + clock * (3.5 + 2.5 * q[1])
+		var wide: float = r * (0.6 + 0.6 * q[3]) * lerpf(1.6, 1.0, u)
+		var big := maxf(share * (0.75 + 0.5 * q[0]), 0.001)
+		var at := from.lerp(to, u) + Vector3(cos(a) * wide, (q[1] - 0.4) * 1.2 + 0.12 * sin(clock * 5.0 + a), sin(a) * wide)
+		node.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, 0.35) * Basis.from_scale(Vector3(big, big * 1.6 * sin(clock * 21.0 + q[0] * 9.0) + 0.0001, big)), at))
 
 
 ## A cloud that rolls over and closes around them. `far` is how much of the way it has come, `r` how wide it is there.

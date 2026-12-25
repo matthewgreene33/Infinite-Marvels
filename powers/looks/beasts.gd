@@ -43,6 +43,7 @@ const KINDS := {
 	"phoenix": {"wings": ["#ff6a1f", "#ffd23a", "fire", 1.8], "tail": ["#ff8a2a", 1.0, 0.2, "down"]},
 	"vampire": {"cape": ["#17131c", "#8a1226"], "teeth": 2, "pale": "#dcd6dc"}, "reaper": {"cape": ["#141318", "#26242e"], "hood": "#141318"},
 	"gorgon": {"hide": [["#7fa06a", "#8db077"], 0.02, 0.08], "snakes": "#4f8a3a"},
+	"evolve": {"hide": [["#4a7a9a", "#5a90b0", "#3c6884"], 0.035, 0.1], "fin": "#7ad0e0", "tail": ["#4a7a9a", 1.0, 0.13, "fin"], "claws": 0.4}, "bite": {"snout": ["#c9946a", 0.14, 0.2], "teeth": 3}, "eat_all": {"snout": ["#b98458", 0.16, 0.26], "teeth": 3},
 	"horns": {"horns": ["#e8dcc0", "bull"]}, "tail": {"tail": ["#a8784a", 1.3, 0.08, "up"]},
 	"many_arms": {"arms": ["skin", "coat", "arm", 2]},
 	"mummy": {"hide": [["#e6dcc0", "#d6caa8", "#efe8d2", "#c9bc98"], 0.03, 0.22]},

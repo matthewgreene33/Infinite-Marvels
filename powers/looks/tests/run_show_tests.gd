@@ -50,6 +50,7 @@ func _go() -> void:
 	if part == 0: _holds(show)
 	if part == 2: _guards(show)
 	if part == 2: _places()
+	if part == 2: await _deeds()
 	if part == 2: await _helpers(show)
 	if part == 0: await _touches(show)
 	print("%d checks, %d failed" % [_checks, _failed])
@@ -65,6 +66,9 @@ func _shots(show: PowerShow) -> void:
 	var foe := Fighter.new()
 	root.add_child(foe)
 	foe.setup(1, seen, Vector3(0, 0, 5), PI)
+	for power in PowerShot.ONLY_WITH:
+		_check(PowerShot.LOOKS.has(PowerShot.ONLY_WITH[power][0]) and PowerShot.ONLY_WITH[power][1].any(func(x: String) -> bool: return _does(power, x)), power + " really does what its shot shows")
+		_check(PowerShot.of(power, 50.0, show, who) == null and PowerShot.of(power, 50.0, show, who, Callable(), PowerShot.ONLY_WITH[power][1]) != null, power + " throws only what the use throws")
 	for power in PowerShot.KINDS:
 		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
 		var look: Dictionary = PowerShot.LOOKS[PowerShot.KINDS[power]]
@@ -157,6 +161,30 @@ func _bodies(show: PowerShow) -> void:
 			_check(who._parts.size() == before, "%s comes off" % power)
 			for i in 40: show.tick(0.25)
 			_check(show._live.is_empty(), "%s leaves nothing behind" % power)
+
+
+## Every effect the city can use has a sign that a Figure knows, and a use that did nothing shows nothing but that.
+func _deeds() -> void:
+	for effect in PowerDeeds.SIGNS: _check(PowerDeeds.SIGNS[effect] == "" or PowerDeeds.SIGNS[effect] in Figure.SIGNS, effect + " has a sign people can make")
+	var deeds := PowerDeeds.new()
+	root.add_child(deeds)
+	var people := {}
+	for i in 2:
+		people[i] = Figure.new()
+		root.add_child(people[i])
+		people[i].position = Vector3(4 * i, 0, 0)
+	for effect in ["heal", "read_mind", "sleep", "calm", "wipe_memory", "control_mind", "disarm", "wound", "teleport", "cut_power", "break_thing"]:
+		var how: Array = KnownPowers.DOES[effect]
+		for worked in [false, true]:
+			var change := {"place": 1} if how[1] in ["electricity"] or effect == "break_thing" else {"item": 1, "from_person": 1} if how[1] == "metal" else {"person": 0 if how[1] == "self" else 1}
+			deeds.show_use({"who": [0], "d": {"verb": how[0], "target": how[1], "changes": [change] if worked else [], "look": {"strength": 50.0, "did": [{"effect": effect}]},
+				"fx": {"color": "#ffffff", "rank": 1, "from": [0, 0], "to": [[2, 0]]}}}, people)
+			var busy: bool = not deeds._streams.is_empty() or not deeds.show._live.is_empty() or not deeds.show._things.is_empty()
+			_check(busy == worked, "%s shows something only if it %s" % [effect, "worked"])
+			for i in 60: deeds.tick(0.1)
+			_check(deeds._streams.is_empty() and deeds.show._live.is_empty(), effect + " ends")
+			await process_frame
+	for x in [deeds] + people.values(): x.queue_free()
 
 
 func _does(power: String, effect: String) -> bool:

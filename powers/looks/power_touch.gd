@@ -10,7 +10,8 @@ const SHARD := Vector3(0.045, 0.045, 0.2)
 const BALL := Vector3(0.13, 0.13, 0.13)
 const PUFF := Vector3(0.34, 0.3, 0.34)
 
-## stance: see STANCES. from: hand, head, mouth, eyes or body. way: stream, fall, cloud, strings or none.
+## stance: see STANCES. from: hand, head, mouth, eyes, body, ground or sky. way: stream, draw (towards the one who has the power),
+## fall, cloud, strings, flock (small animals, bit is how large) or none.
 ## with: something of its own: shadow, copies, double or swing.
 const LOOKS := {
 	# minds
@@ -78,6 +79,64 @@ const LOOKS := {
 	"ghost": {"stance": "loom", "way": "none"}, "demon": {"stance": "loom", "way": "none"}, "skeleton": {"stance": "loom", "way": "none"}, "sea_monster": {"stance": "loom", "way": "none"}, "werewolf": {"stance": "loom", "way": "none"},
 	"like_dog": {"stance": "loom", "way": "none"}, "like_bear": {"stance": "loom", "way": "none"}, "like_ape": {"stance": "loom", "way": "none"}, "like_dinosaur": {"stance": "loom", "way": "none"}, "inner_beast": {"stance": "loom", "way": "none"},
 	"wake_dead": {"stance": "raise", "way": "none"}, "big_spirit": {"stance": "loom", "way": "none"}, "gorgon": {"stance": "stare", "way": "none"},
+	# minds, chance and what people can do
+	"memories": {"stance": "temple", "from": "head", "way": "stream", "colours": ["#bfe0ff", "#e8f4ff", "#8fb8e8"], "bit": Vector3(0.14, 0.1, 0.015)},
+	"forgettable": {"stance": "open", "from": "body", "way": "fall", "colours": ["#c4ccd4", "#9aa4b0"], "bit": DUST},
+	"take_knowledge": {"stance": "pull", "from": "head", "way": "draw", "colours": ["#ffe9a8", "#ffd05a", "#fff6da"], "bit": Vector3(0.14, 0.1, 0.015)},
+	"take_senses": {"stance": "stop", "way": "stream", "colours": ["#2a2836", "#6a5f8a"], "bit": DUST},
+	"send_image": {"stance": "temple", "way": "none", "with": "copies", "colours": ["#9fd0ff", "#c8b0ff", "#ffd0e8"]},
+	"game_world": {"stance": "point", "way": "stream", "colours": ["#46e07a", "#ff4ac0", "#4ac8ff"], "bit": Vector3(0.12, 0.12, 0.12), "glow": 0.3},
+	"stories": {"stance": "open", "way": "stream", "colours": ["#f6ecd0", "#e4d3a4"], "bit": Vector3(0.15, 0.2, 0.01)},
+	"drawings": {"stance": "point", "way": "stream", "colours": ["#22232c", "#f04a5a", "#3aa0f0"], "bit": Vector3(0.03, 0.03, 0.2)},
+	"tattoos": {"stance": "point", "way": "stream", "colours": ["#1f3a5a", "#2f6a7a", "#16202e"], "bit": Vector3(0.03, 0.03, 0.2)},
+	"belief": {"stance": "raise", "from": "body", "way": "stream", "colours": ["#fff0b0", "#ffd86a"], "bit": DUST, "glow": 0.3},
+	"godlike": {"stance": "raise", "from": "body", "way": "stream", "colours": ["#ffe9a0", "#ffffff", "#ffc93a"], "bit": SHARD, "glow": 0.4},
+	"bargains": {"stance": "beckon", "way": "stream", "colours": ["#c81e3a", "#3a1220", "#ffb03a"], "bit": Vector3(0.14, 0.2, 0.012)},
+	"corrupt": {"stance": "beckon", "way": "cloud", "colours": ["#2a1836", "#4a2358", "#120a18"]},
+	"order_chaos": {"stance": "raise", "way": "stream", "colours": ["#ffffff", "#16161c"], "bit": Vector3(0.12, 0.12, 0.12)},
+	"colors": {"stance": "raise", "way": "stream", "colours": ["#f0403a", "#ff9a2a", "#ffe03a", "#46c85a", "#3a90f0", "#9a5ae0"], "bit": BALL, "round": true, "glow": 0.1},
+	"moon": {"stance": "raise", "way": "fall", "colours": ["#dfe8ff", "#aebfe8"], "bit": DUST, "glow": 0.4},
+	"battle_mind": {"stance": "point", "way": "none"}, "fast_learner": {"stance": "point", "way": "none"}, "perfect_aim": {"stance": "point", "way": "none"}, "sword_master": {"stance": "point", "way": "none"},
+	"reflexes": {"stance": "point", "way": "none"}, "luck": {"stance": "open", "way": "none"}, "no_pain": {"stance": "proud", "way": "none"}, "beast_partner": {"stance": "point", "way": "none"},
+	"karma": {"stance": "stop", "way": "none"}, "sacrifice": {"stance": "heart", "way": "stream", "from": "body", "colours": ["#c81e3a", "#8f1428"], "bit": BALL, "round": true},
+	"take_wounds": {"stance": "palms_down", "way": "none"},
+	"cleanse": {"stance": "raise", "way": "fall", "colours": ["#ffffff", "#c8f0ff"], "bit": DUST},
+	"drive_out": {"stance": "stop", "way": "stream", "colours": ["#ffffff", "#ffe9a0"], "bit": SHARD, "glow": 0.3},
+	"blessings": {"stance": "raise", "way": "fall", "colours": ["#fff0b0", "#ffffff"], "bit": PETAL},
+	"mind_shield": {"stance": "temple", "from": "head", "way": "stream", "colours": ["#8fb8ff", "#5a86e0"], "bit": SHARD},
+	"magicproof": {"stance": "stop", "way": "stream", "colours": ["#9aa4b0", "#d0d6dc"], "bit": SHARD}, "turn_back": {"stance": "stop", "way": "stream", "colours": ["#9fd8ff", "#e0f4ff"], "bit": SHARD},
+	"own_ground": {"stance": "palms_down", "from": "body", "way": "stream", "colours": ["#c98a4a", "#8a5a34"], "bit": SHARD},
+	"swap_powers": {"stance": "pull", "way": "none"},
+	"merge": {"stance": "pull", "way": "none"}, "random_power": {"stance": "pull", "way": "none"}, "body_swap": {"stance": "pull", "way": "none"},
+	"curses": {"stance": "point", "way": "none"},
+	"spells": {"stance": "point", "way": "stream", "colours": ["#b06aff", "#ffd86a", "#6ac8ff"], "bit": SHARD, "glow": 0.3},
+	"reality": {"stance": "stop", "way": "stream", "colours": ["#ff5ab0", "#5ae0ff", "#fff05a"], "bit": Vector3(0.13, 0.13, 0.13)},
+	"wishes": {"stance": "raise", "way": "stream", "colours": ["#ffe06a", "#ffffff"], "bit": SHARD, "glow": 0.3}, "genie": {"stance": "raise", "way": "stream", "colours": ["#6ad0ff", "#3a80e0", "#ffd86a"], "bit": DUST},
+	# animals sent at somebody
+	"animals": {"stance": "raise", "from": "sky", "way": "flock", "colours": ["#2a2a30", "#5a5048", "#d8d4cc"]}, "nature": {"stance": "raise", "from": "sky", "way": "flock", "colours": ["#8a6a3a", "#5a7a3a", "#d8c8a0"]},
+	"like_bird": {"stance": "raise", "from": "sky", "way": "flock", "colours": ["#8a5a34", "#e8dcc4"]}, "like_bat": {"stance": "raise", "from": "sky", "way": "flock", "colours": ["#2d2533", "#4b3a53"]},
+	"shared_eyes": {"stance": "raise", "from": "sky", "way": "flock", "colours": ["#2a2a30", "#5a5048"]}, "like_bee": {"stance": "point", "from": "body", "way": "flock", "colours": ["#f2c230", "#2a2420"], "bit": 0.3},
+	"like_ant": {"stance": "point", "from": "ground", "way": "flock", "colours": ["#6b2f20", "#3a1810"], "bit": 0.3}, "body_swarm": {"stance": "point", "from": "body", "way": "flock", "colours": ["#2a2420", "#8a6618"], "bit": 0.3},
+	"like_squirrel": {"stance": "point", "from": "ground", "way": "flock", "colours": ["#b5602a", "#c4703a"], "bit": 0.7},
+	# what breaks, melts or changes things
+	"dust_touch": {"stance": "point", "way": "stream", "colours": ["#a89c88", "#857a68", "#cfc4ae"], "bit": DUST},
+	"melt": {"stance": "point", "way": "stream", "colours": ["#ff7a2a", "#c8c8d0", "#8a8a96"], "bit": BALL, "round": true},
+	"transmute": {"stance": "point", "way": "stream", "colours": ["#ffd23a", "#b8c0c8", "#c47a3a"], "bit": Vector3(0.11, 0.11, 0.11)},
+	"erase": {"stance": "stop", "way": "stream", "colours": ["#ffffff", "#e8e8f0"], "bit": Vector3(0.13, 0.13, 0.13)},
+	"void": {"stance": "stop", "way": "draw", "colours": ["#2a1640", "#050308", "#5a2a8a"], "bit": SHARD},
+	"crushing": {"stance": "crush", "way": "none"}, "weak_points": {"stance": "point", "way": "none"}, "limits": {"stance": "point", "way": "none"}, "numbers": {"stance": "temple", "way": "none"},
+	"shrink_things": {"stance": "point", "way": "draw", "colours": ["#ff6ac0", "#ffb0e0"], "bit": BALL, "round": true},
+	"nanobots": {"stance": "point", "way": "stream", "colours": ["#9aa6b2", "#3a444e", "#5ae0ff"], "bit": Vector3(0.05, 0.05, 0.05)},
+	"escape": {"stance": "point", "way": "none"}, "doors": {"stance": "point", "way": "none"}, "copy_things": {"stance": "point", "way": "none"}, "silent": {"stance": "palms_down", "way": "none"},
+	"disaster": {"stance": "raise", "way": "none"}, "earth": {"stance": "palms_down", "way": "none"}, "gravity": {"stance": "crush", "way": "none"}, "friction": {"stance": "palms_down", "way": "none"},
+	"grow_things": {"stance": "raise", "from": "ground", "way": "stream", "colours": ["#5aa03a", "#8ac85a", "#3a7028"], "bit": PETAL},
+	"flesh": {"stance": "crush", "way": "none"}, "sickness": {"stance": "point", "way": "none"},
+	"garbage": {"stance": "raise", "from": "ground", "way": "stream", "colours": ["#6a7a5a", "#8a5a3a", "#c8c8d0", "#4a7aa0"], "bit": Vector3(0.14, 0.12, 0.13)},
+	"detach": {"stance": "point", "way": "none"}, "hidden_pocket": {"stance": "point", "way": "none"}, "toys": {"stance": "point", "way": "none"}, "alive_things": {"stance": "puppet", "way": "strings", "colours": ["#ffe08a", "#ffc040"]}, "puppets": {"stance": "puppet", "way": "strings", "colours": ["#d8c8a8", "#a8906a"]},
+	"teleport": {"stance": "stop", "way": "none"}, "phase": {"stance": "stop", "way": "none"}, "swap_places": {"stance": "stop", "way": "none"}, "banish": {"stance": "stop", "way": "none"}, "summon": {"stance": "raise", "way": "none"},
+	"shed_skin": {"stance": "open", "way": "none", "with": "copies", "colours": ["#d8c8a0", "#c0b080", "#e8dcc0"]}, "doubles": {"stance": "open", "way": "none", "with": "copies", "colours": ["#8fd0ff", "#ffffff", "#b0c8e0"]},
+	"bend_space": {"stance": "crush", "way": "none", "with": "double", "colours": ["#8f7aff", "#5ae0d0"]}, "sound": {"stance": "shout", "way": "none", "with": "double", "colours": ["#9fe0ff", "#ffffff"]},
+	"mummy": {"stance": "loom", "way": "cloud", "colours": ["#d8c89a", "#b8a878"]}, "vampire": {"stance": "stare", "way": "none"},
 	# other people's powers
 	"block_power": {"stance": "stop", "way": "stream", "from": "hand", "colours": ["#7d8794", "#a9b2bd", "#4d5560"], "bit": SHARD},
 	"copy_power": {"stance": "pull", "way": "none"}, "many_powers": {"stance": "pull", "way": "none"}, "all_power": {"stance": "pull", "way": "none"},
@@ -102,6 +161,7 @@ const STANCES := {
 	"point": {"lean": 0.16, "drop": 0.12, "twist": 0.6, "stance": 0.38, "wide": 0.22, "nod": 0.0, "l": Vector3(0.42, -0.36, -0.1), "r": Vector3(0.0, 0.1, 0.68)},
 	"raise": {"lean": -0.1, "drop": 0.05, "twist": 0.0, "stance": 0.24, "wide": 0.28, "nod": -0.18, "l": Vector3(0.36, 0.56, 0.2), "r": Vector3(-0.36, 0.56, 0.2)},
 	"pull": {"lean": -0.2, "drop": 0.2, "twist": 0.2, "stance": 0.46, "wide": 0.26, "nod": 0.05, "l": Vector3(0.2, 0.06, 0.34), "r": Vector3(-0.12, 0.12, 0.6)},
+	"crush": {"lean": 0.2, "drop": 0.16, "twist": 0.0, "stance": 0.4, "wide": 0.28, "nod": 0.05, "l": Vector3(0.12, 0.12, 0.5), "r": Vector3(-0.12, 0.12, 0.5)},
 	"stare": {"lean": 0.24, "drop": 0.08, "twist": 0.0, "stance": 0.36, "wide": 0.26, "nod": 0.0, "l": Vector3(0.4, -0.4, -0.12), "r": Vector3(-0.4, -0.4, -0.12)}}
 
 ## How somebody stands once an effect has got through to them, and how they move in it: [side, twist, how fast].
@@ -141,7 +201,8 @@ var _next := 0.0
 var _swing: Node3D
 
 
-static func of(of_power: String, how_strong: float, on: PowerShow, who: Fighter, at: Fighter) -> PowerTouch:
+## `effects` are what this use does. Animals only come if it sends any.
+static func of(of_power: String, how_strong: float, on: PowerShow, who: Fighter, at: Fighter, effects := []) -> PowerTouch:
 	if not LOOKS.has(of_power): return null
 	var t := PowerTouch.new()
 	t.power = of_power
@@ -150,6 +211,7 @@ static func of(of_power: String, how_strong: float, on: PowerShow, who: Fighter,
 	t.me = who
 	t.foe = at
 	t._look = LOOKS[of_power]
+	if t._look.way == "flock" and not effects.is_empty() and "animals" not in effects: t._look = {"stance": t._look.stance, "way": "none"}
 	return t
 
 
@@ -178,7 +240,9 @@ func go(hits: bool, end: Vector3) -> void:
 	_end = end
 	_clock = 0.0
 	var k := size()
-	if _look.way in ["stream", "fall"]:
+	if _look.way == "flock":
+		_stream = PowerStream.make(show, int(7 + 0.22 * strength), Vector3(0.34, 0.05, 0.15) * _look.get("bit", 1.0) * k, _look.colours, 0.0, false, true)
+	if _look.way in ["stream", "fall", "draw"]:
 		_stream = PowerStream.make(show, int(44 + 0.5 * strength), _look.bit * k, _look.colours, _look.get("glow", 0.0), _look.get("round", false))
 	elif _look.way == "cloud":
 		_stream = PowerStream.make(show, int(14 + 0.2 * strength), PUFF * k, _look.colours, 0.0, true)
@@ -235,6 +299,8 @@ func tick(dt: float) -> void:
 	var from := _source()
 	match _look.way:
 		"stream": _stream.flow(from, to, share, dt)
+		"draw": _stream.flow(to, from, share, dt)
+		"flock": _stream.swarm(from, to, clampf(_clock * 2.0, 0.0, 1.0), 0.55 + 0.35 * size(), share, dt)
 		"fall": _stream.fall((foe.pts[Fighter.HEAD] if _hits else _end) + Vector3.UP * 0.55, 0.5 * size(), foe.root.y, share, dt)
 		"cloud": _stream.billow(from, to, clampf(_clock * 2.2, 0.0, 1.0), 0.75 * size(), share, dt)
 		"strings": _pull_strings(share)
@@ -266,6 +332,8 @@ func _source() -> Vector3:
 		"head": return me.pts[Fighter.HEAD] + Vector3.UP * 0.05
 		"mouth": return me.pts[Fighter.HEAD] + me.ahead() * 0.2 - Vector3.UP * 0.05
 		"body": return me.pts[Fighter.CHEST]
+		"ground": return me.root + me.ahead() * 0.5 + Vector3.UP * 0.1
+		"sky": return me.root - me.ahead() * 1.5 + Vector3.UP * 4.0
 	return me.pts[Fighter.HA_R]
 
 

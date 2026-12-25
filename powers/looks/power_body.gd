@@ -6,6 +6,7 @@ extends RefCounted
 
 const KINDS := {"claws": "claws", "sharp_body": "blade", "bones": "bone", "body_stone": "stone", "earth": "stone", "body_crystal": "crystal",
 	"crystal": "crystal", "body_ice": "ice", "body_wood": "wood", "body_junk": "junk", "summon_armor": "suit", "metal_shape": "plate", "spikes": "spikes", "like_hedgehog": "spikes",
+	"adapt": "hide", "alien_body": "alien", "tough": "thick", "cocoon": "silk", "sword_master": "sword",
 	"muscles": "muscle", "angry_strength": "rage", "burning_body": "flame", "power_form": "form", "body_guns": "cannon"}
 
 ## Plates that cover the body: their colours, how far they stick out, how uneven they are, and what they are made of.
@@ -16,6 +17,10 @@ const PLATES := {
 	"wood": [["#7a5533", "#66452a", "#8c653f", "#5a3c24"], 0.05, 0.16, Mesher.BOARDS],
 	"junk": [["#9a5a34", "#7f8a92", "#c9a23a", "#5b6670", "#4f7f73"], 0.06, 0.35, Mesher.PLAIN],
 	"plate": [["#aab6c1", "#8794a0", "#c4ced6", "#97a4b0"], 0.045, 0.12, Mesher.PLAIN],
+	"hide": [["#7a6a8a", "#8a7a9c", "#6a5a78", "#5a8a8a"], 0.05, 0.3, Mesher.PLAIN],
+	"alien": [["#5ab890", "#74d0a8", "#489a78", "#3a7f8a"], 0.03, 0.1, Mesher.PLAIN],
+	"thick": [["#c9946a", "#b98458", "#d6a47c", "#a87650"], 0.035, 0.12, Mesher.PLAIN],
+	"silk": [["#f4f0e4", "#e6e0ce", "#ffffff", "#d8d0ba"], 0.06, 0.25, Mesher.PLAIN],
 	"suit": [["#2f5fd0", "#e9eef5", "#2a53b5", "#e9eef5"], 0.035, 0.0, Mesher.PLAIN]}
 
 ## Bodies that are made of something. See body_skin.gdshader for a, b, glow, holes, edge, grain, flow and sway. sheds: [how, how many, box, colours, glow].
@@ -33,6 +38,11 @@ const MADE := {
 	"phase": {"a": "#8fd0ff", "b": "#5a86d8", "glow": 0.3, "holes": 0.4, "edge": 1.2, "grain": 19.0, "flow": Vector3(0, -0.3, 0), "part": 0.7},
 	"density": {"a": "#b8c4d4", "b": "#8a97aa", "holes": 0.4, "edge": 0.6, "grain": 19.0, "flow": Vector3(0, -0.3, 0), "part": 0.6},
 	"slime": {"a": "#a2ec5e", "b": "#5fb52a", "glow": 0.2, "edge": 0.9, "grain": 3.0, "flow": Vector3(0, 0.5, 0), "sway": 0.03, "sheds": ["drip", 22, Vector3(0.09, 0.13, 0.09), ["#8fe04a", "#6cc22e"], 0.0, true]},
+	"star_power": {"a": "#fff2b0", "b": "#ff9a2a", "glow": 0.9, "edge": 1.0, "grain": 7.0, "flow": Vector3(0.3, -0.8, 0.2), "sheds": ["rise", 30, Vector3(0.06, 0.06, 0.06), ["#fff2b0", "#ffc04a"], 0.4]},
+	"all_elements": {"a": "#ff8a3a", "b": "#3a9ae0", "glow": 0.4, "edge": 0.5, "grain": 4.0, "flow": Vector3(0.4, -0.6, 0.3), "sheds": ["rise", 40, Vector3(0.1, 0.1, 0.1), ["#ff8a3a", "#4ab0ff", "#8a7a66", "#e8f4ff"], 0.1]},
+	"genie": {"a": "#6ad0ff", "b": "#2f6ad0", "glow": 0.3, "edge": 0.8, "grain": 6.0, "flow": Vector3(0.3, -0.9, 0), "sway": 0.04, "sheds": ["rise", 36, Vector3(0.2, 0.2, 0.2), ["#6ad0ff", "#a8e8ff", "#3a80e0"], 0.0, true]},
+	"undead": {"a": "#8fa88a", "b": "#5a6a58", "grain": 7.0, "edge": 0.2, "sheds": ["fall", 14, Vector3(0.05, 0.05, 0.05), ["#5a6a58", "#4a4238"], 0.0]},
+	"godlike": {"a": "#fff0b8", "b": "#e8b030", "glow": 0.6, "edge": 1.2, "grain": 5.0, "flow": Vector3(0, -0.5, 0), "part": 0.6},
 	"void": {"a": "#2a1640", "b": "#050308", "edge": 1.6, "grain": 6.0, "flow": Vector3(0.6, 0.6, 0.6)}}
 
 const LIMBS := [[Fighter.SH_L, Fighter.EL_L], [Fighter.SH_R, Fighter.EL_R], [Fighter.EL_L, Fighter.HA_L], [Fighter.EL_R, Fighter.HA_R],
@@ -85,6 +95,7 @@ func _build() -> void:
 		"blade": _add(Fighter.EL_R, Fighter.HA_R, "hand", _blade(1.0 * k, 0.2 * k, Color("#c9d4de"), false))
 		"bone":
 			for hand in 2: _add(Fighter.EL_L + hand, Fighter.HA_L + hand, "hand", _blade(0.66 * k, 0.15 * k, Color("#efe6cf"), true))
+		"sword": _add(Fighter.EL_R, Fighter.HA_R, "hand", _sword(k))
 		"spikes": _spikes(k)
 		"cannon": _add(Fighter.EL_R, Fighter.HA_R, "hand", _cannon(k))
 	if PLATES.has(kind): _plates(PLATES[kind], k)
@@ -281,6 +292,17 @@ func _cannon(k: float) -> Mesher:
 	g.drum(Vector3(0, 0.125 + 0.3 * k, 0), 0.09 * k, 0.09 * k, 0.012, 8, Color("#ffb347"), Mesher.GLOW)
 	g.box(Vector3(0, -0.02, 0.14 * k), Vector3(0.05, 0.22, 0.06), Color("#ffb347"), Mesher.GLOW, 0.0, true)
 	g.xf = Transform3D.IDENTITY
+	return g
+
+
+## A long sword held in the fist.
+func _sword(k: float) -> Mesher:
+	var g := Mesher.new()
+	var steel := Color("#dfe8f0")
+	g.box(Vector3(0, -0.02, 0.0), Vector3(0.045, 0.05, 0.26), Color("#5a3a24"), Mesher.PLAIN, 0.0, true)
+	g.box(Vector3(0, -0.02, 0.15), Vector3(0.05, 0.24, 0.045), Color("#c9a03a"), Mesher.PLAIN, 0.0, true)
+	g.box(Vector3(0, -0.02, 0.17 + 0.36 * k), Vector3(0.022, 0.085, 0.72 * k), steel, Mesher.PLAIN, 0.0, true)
+	g.box(Vector3(0, -0.02, 0.17 + 0.76 * k), Vector3(0.02, 0.05, 0.1 * k), steel.darkened(0.1), Mesher.PLAIN, 0.0, true)
 	return g
 
 

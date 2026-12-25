@@ -1102,7 +1102,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		return
 	if shot: shot.charge()
 	if _touch: _touch.off()
-	_touch = null if shot else PowerTouch.of(look.power, look.strength, _show, me, foe)
+	_touch = null if shot else PowerTouch.of(look.power, look.strength, _show, me, foe, effects)
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	_wear(look, me)
 	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
