@@ -48,7 +48,7 @@ static func make(kind: String, id: int, rect: Array, facing: int, floors := 1) -
 		"pawnshop": put.call("sign", -flip * w * 0.36, d / 2 - 0.4, 2.0, 0.9, 2.5)
 		"workshop":
 			put.call("chimney", -flip * w * 0.3, -d * 0.3, 1.35, 1.35, 3.2)
-			put.call("sign", flip * w * 0.32, d / 2 - 0.4, 2.3, 0.5, 2.8)
+			put.call("sign", flip * w * 0.32, d / 2 - 0.4, 2.8, 0.7, 3.0)
 		"lab":
 			put.call("dome", -flip * w * 0.24, -d * 0.05 + 0.4, 5.8, 6.6, 4.4)
 			put.call("dish", flip * w * 0.3, -d * 0.2 + 0.2, 3.2, 3.8, 3.2)
