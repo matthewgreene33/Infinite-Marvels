@@ -186,7 +186,7 @@ func show_person(id: int) -> void:
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
 		else: _note(said)
 	var home_trouble: Dictionary = w.places[p.home].broken
-	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "No kitchen at home: a pipe has burst"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
+	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "A pipe has burst at home"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
 	_note("Lives at %s. Has %s." % [w.places[p.home].address, live.story.money(p.cash)] + (" Hurt." if p.injury > 25 else "") + (" Arrested %s." % ("once" if p.record == 1 else "%d times" % p.record) if p.record > 0 else ""))
 	var close: Array = p.rel.keys()
 	close.sort_custom(func(a, b): return p.rel[a] > p.rel[b])
@@ -219,7 +219,10 @@ func show_place(id: int) -> void:
 	_start(_place_name(id))
 	if l.kind != "home":
 		_note("%s. %s now. %s in the till." % [l.address, "Open" if w.is_open(id) else "Closed", live.story.money(l.cash)], INK)
-	var shelf: Array = live.snapshot().goods.get(id, {}).get("stock", [])
+	var inside: Array = live.snapshot().goods.get(id, {}).get("stock", [])
+	var shelf := inside.filter(func(k): return not k.begins_with("broken ") and not k.begins_with("paid-for "))
+	var worn := inside.filter(func(k): return k.begins_with("broken ")).size()
+	if worn > 0: _note("%d broken %s here to be mended." % [worn, "thing" if worn == 1 else "things"])
 	if l.kind != "home" and not shelf.is_empty():
 		var count := {}
 		for k in shelf: count[k] = count.get(k, 0) + 1
