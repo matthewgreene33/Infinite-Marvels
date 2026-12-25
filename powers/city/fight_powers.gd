@@ -198,6 +198,9 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 	for p: Object in w.people:
 		if p.id in [me.id, foe.id] or flying.up(foe) > 2.0 or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or w.rng.randf() < slips(p):
 			continue
+		if p.act.has("car") and w.cars[p.car].driver == p.id:
+			w.cars[p.car].dents += 1      # the car takes it, not the one inside
+			continue
 		var dmg := int(minf(harm * w.rng.randf_range(0.5, 1.0) / habits.known.tough(p.id), 60.0))
 		if dmg < 1:
 			continue
