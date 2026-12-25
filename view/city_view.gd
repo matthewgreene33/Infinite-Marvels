@@ -31,6 +31,7 @@ var _flats := {}            # building -> its flats
 var _panes := {}            # flat or stairwell -> its window glass
 var levels := {}            # building -> the floor to look into while it is open
 var _shown := {}            # building -> the floor it was drawn open at
+var _paint := {}            # building -> the colour of its walls, once somebody asked
 var _holes := {}            # place id -> its broken wall tiles
 var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
@@ -62,6 +63,7 @@ func show_map(m: Dictionary) -> void:
 	_open.clear()
 	_goods.clear()
 	_holes.clear()
+	_paint.clear()
 	_wrecks.clear()
 	_draw_beyond()
 	_draw_ground()
@@ -280,6 +282,16 @@ func name_people(who: Dictionary) -> void:
 			if other == id: break
 			if _people[other].position.distance_to(_people[id].position) < 5.0: above += 1
 		_people[id].tag(who.get(id, Color.TRANSPARENT), above)
+
+
+## What the outside of this place is painted.
+func wall_colour(id: int) -> Color:
+	id = _shell.get(id, id)
+	for p in map.places:
+		if int(p.id) != id: continue
+		if not _paint.has(id): _paint[id] = Building.tower(p, _look(p), int(map.seed), 0).wall
+		return _paint[id]
+	return Color("#b5654a")
 
 
 ## Shows one thing breaking at once, at the moment a body goes through it.
