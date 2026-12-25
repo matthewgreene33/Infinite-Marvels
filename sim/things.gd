@@ -38,6 +38,15 @@ func _used() -> Dictionary:
 	return out
 
 
+## The car standing on this tile, or -1. A parked car covers both tiles of its spot. A moving one covers the tile it is on.
+func car_on(c: Vector2i) -> int:
+	for q in w.cars:
+		if q.driver >= 0:
+			if q.pos == c: return q.id
+		elif c == w.map.spots[q.spot].tile or c == w.map.spots[q.spot].tile2: return q.id
+	return -1
+
+
 # ---- driving
 
 ## Turn a walk into a drive when the car is at hand and the trip is worth it.
