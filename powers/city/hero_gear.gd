@@ -270,14 +270,14 @@ func _sold_to(it: Dictionary, who: int) -> bool:
 ## How strong someone is, from 0 for an ordinary person to 100. The city's fights turn it into how far a hit
 ## sends people. It comes from the catalog's super strength.
 func strength(p: Object) -> float:
-	return habits.powers.strength_of(p.id)
+	return maxf(habits.powers.strength_of(p.id), habits.fight.tricks.strength(p))
 
 
 ## A vest takes part of a blow and wears out from it. Returns the harm that gets through.
 func soften(p: Object, dmg: int, _tool: String, f: Dictionary) -> int:
 	f.armor = 0
 	var harm := dmg
-	dmg = roundi(dmg / habits.known.tough(p.id))
+	dmg = roundi(habits.fight.tricks.soften(f, p, dmg / habits.known.tough(p.id)))
 	f.shrugged = harm - dmg
 	var vest := carried(p, "armored vest")
 	if vest.is_empty() or dmg < 4:
@@ -288,6 +288,7 @@ func soften(p: Object, dmg: int, _tool: String, f: Dictionary) -> int:
 
 ## Called with the blow that soften() was asked about, once it has an event.
 func mark(f: Dictionary, p: Object, ev: int) -> void:
+	habits.fight.tricks.answer(f, p, ev)
 	if f.get("shrugged", 0) > 0:
 		w.events[ev].d.shrugged = f.shrugged
 		w.events[ev].d.guard = habits.known.look_of(p.id, "tough")

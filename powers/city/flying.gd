@@ -454,5 +454,5 @@ static func tell(e: Dictionary, name: String, other: String) -> String:
 	if e.d.get("fall", 0.0) > 0.0:
 		goes = " and %s falls %d meters" % [other, roundi(e.d.get("from_up", 0.0) - e.d.get("up", 0.0))]
 	elif e.d.get("metres", 0.0) >= 2.0:
-		goes = " and throws them %d feet" % roundi(e.d.metres * 3.281)
+		goes = " and throws them %d meters" % roundi(e.d.metres)
 	return "%s %s %s out of the air%s." % [name, how, other, goes]

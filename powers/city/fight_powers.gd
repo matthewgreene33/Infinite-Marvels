@@ -4,13 +4,12 @@ extends RefCounted
 ## picks an ordinary move. Shots go through the same wounds, pushes and walls as every other blow, so what a
 ## power does here is worked out by the city and not decided in advance.
 
-## Effects that cross a room.
-const SHOTS := ["wound", "blast", "shock", "throw", "ignite"]
 const REST := 8.0  # energy below which nobody can force out another shot
 
 var habits: PowerHabits
 var w: Object
 var flying: Flying
+var tricks: FightTricks
 var Push: GDScript = load("res://sim/push.gd")  # loaded here, because only cities with the new fights have them
 var Walls: GDScript = load("res://sim/walls.gd")
 
@@ -19,6 +18,7 @@ func _init(power_habits: PowerHabits) -> void:
 	habits = power_habits
 	w = habits.w
 	flying = Flying.new(self)
+	tricks = FightTricks.new(self)
 
 
 func _known(p: Object) -> Dictionary:
@@ -56,7 +56,11 @@ func extra_tiles(p: Object) -> int:
 
 ## The share of blows that miss someone because they are too fast, or know how to not be there.
 func slips(p: Object) -> float:
-	return 1.0 - (1.0 - 0.45 * w.brawl.quick(p)) * (1.0 - _value(p, "dodge"))
+	var open: float = (1.0 - 0.45 * w.brawl.quick(p)) * (1.0 - _value(p, "dodge"))
+	for f: Dictionary in w.fights:
+		if f.on and p.id in [f.a, f.b]:
+			open *= 1.0 - tricks.slips(f, p, w.people[f.b if p.id == f.a else f.a])
+	return 1.0 - open
 
 
 ## How far apart two fighters can get, in tiles, before the fight is over.
@@ -67,6 +71,12 @@ func reach(f: Dictionary) -> int:
 ## Asked before an ordinary move. {} if no power is used.
 func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	f.speed = minf(f.speed, hits_at(me))
+	if tricks.swings_at_nothing(f, me) or tricks.wriggle(f, me, foe):
+		return {"effect": "", "hit": false, "ev": -1}
+	if not _known(me).is_empty() and f.held < 0 and w.rng.randf() < 0.6:
+		var guard := tricks.raise(f, me)
+		if not guard.is_empty():
+			return guard
 	var air := flying.move(f, me, foe)
 	if not air.is_empty():
 		return air
@@ -81,32 +91,46 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 
 # --- shots ---
 
-## The uses they have unlocked that send something across the street, the hardest last.
+## The effects this person can send at somebody.
+func _active(k: Dictionary) -> Array:
+	var active := FightTricks.active()
+	if ["strength", "speed", "fly"].any(func(e: String) -> bool: return k.does.has(e)):
+		active.erase("throw")  # their own body does the throwing, and the ordinary blows and dives work that out
+	return active
+
+
+## The uses they have unlocked that do something to somebody else, the hardest last.
 func _shots(me: Object) -> Array:
 	var k := _known(me)
-	if EffectWorld.catalog()[k.id].group not in KnownPowers.FROM_AFAR:
+	if k.is_empty():
 		return []
-	return habits.known.uses_of(k.id, k.strength).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in SHOTS))
+	var active := _active(k)
+	return habits.known.uses_of(k.id, k.strength).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active))
 
 
 func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var k := _known(me)
-	var uses := _shots(me)
+	if k.is_empty():
+		return {}
+	var active := _active(k)
+	var uses := _shots(me).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active and tricks.useful(f, me, foe, e)))
 	var ready: Dictionary = f.get_or_add("ready", {})
 	if uses.is_empty() or f.beat < ready.get(me.id, 0) or me.energy < REST:
 		return {}
 	var far: float = Vector2(me.pos - foe.pos).length()
-	if far > 8.0 + k.strength * 0.25 or not flying.sees(me, foe):
+	if far > (8.0 + k.strength * 0.25 if KnownPowers.from_afar(k.id) else 1.5):  # stopping time needs no aim and no reach
+		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls)
+	if uses.is_empty() or not flying.sees(me, foe):
 		return {}
 	if w.rng.randf() > (0.75 if far > 1.5 else 0.45):
 		return {}
-	var use: Dictionary = uses[-1] if uses.size() == 1 or w.rng.randf() < 0.65 else uses[-2]
+	var use: Dictionary = uses[-1] if uses.size() == 1 or w.rng.randf() < 0.5 else uses[w.rng.randi_range(0, uses.size() - 2)]
 	var harm := 0.0
 	var push := 0.0
-	var did: Array = use.calls.filter(func(e: String) -> bool: return e in SHOTS)
+	var did: Array = use.calls.filter(func(e: String) -> bool: return e in active)
 	for effect: String in did:
 		var value := EffectWorld.value_in(use, effect, k.strength)
-		harm += 0.0 if effect in ["throw", "ignite"] else value * 100.0
+		harm += tricks.harm_of(effect, value, foe)
 		push = maxf(push, KnownPowers.shot_push(effect, k.strength))
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
 	ready[me.id] = f.beat + w.rng.randi_range(2, 4)
@@ -125,12 +149,14 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
 	var ev := -1
-	if hit:
+	if hit and harm + push <= 0.0:
+		ev = w.brawl._blow(f, me, foe, "power", true, "", 0, false, "", "", more)
+	elif hit:
 		more.force = _force(push, foe)
 		ev = w.brawl._wound(f, me, foe, "power", _held_back(me, foe, harm * w.rng.randf_range(0.8, 1.2)), "", "", more)
 	else:
 		ev = w.brawl._blow(f, me, foe, "power", false, "", 0, false, "", "", more)
-	if hit and "ignite" in did and foe.status != "dead" and (foe.injury < 60.0 or _no_mercy(me)) and w.rng.randf() < 0.3 + 0.6 * EffectWorld.value_at("ignite", k.strength):
+	if hit and "ignite" in did and w.rng.randf() >= tricks.keeps_out(foe, "ignite") and foe.status != "dead" and (foe.injury < 60.0 or _no_mercy(me)) and w.rng.randf() < 0.3 + 0.6 * EffectWorld.value_at("ignite", k.strength):
 		habits.known.set_alight(foe.id, me.id, ev, k.strength)
 		w.events[ev].d.alight = true
 	w.events[ev].causes.append(k.ev)
@@ -144,6 +170,10 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		if f.on and (effect == "blast" or not hit):
 			_others_near(f, me, foe, at, harm * 0.5, ev, 2 if effect == "blast" else 1, push if effect == "blast" else 0.0)
 			break
+	if hit:
+		tricks.land(f, me, foe, use, ev)
+		if not f.on:
+			return {"effect": did[0], "hit": hit, "ev": ev}
 	f.heart[foe.id] -= 0.05
 	w.brawl._enough(f, me, foe)
 	return {"effect": did[0], "hit": hit, "ev": ev}
@@ -284,13 +314,17 @@ func _look(k: Dictionary, use: Dictionary, did: Array, from: Vector2i, at: Vecto
 
 ## For the city's story: a blow whose move is "power", and what a shot that missed broke.
 static func tell(e: Dictionary, name: String, other: String, place: String) -> String:
+	if e.kind == "smashed" and e.d.get("shaken", false):
+		return "%s shakes %s, and %s." % [name, place, "a window breaks" if e.d.what == "window" else "a piece of the wall comes down"]
 	if e.kind == "smashed":
 		var power := KnownPowers.name_of(e.d.power).to_lower()
 		return "%s misses with %s and %s %s." % [name, power, "breaks a window of" if e.d.what == "window" else "blows a hole in the wall of", place]
-	var what := KnownPowers.name_of(e.d.known).to_lower()
+	var what := "\"%s\"" % EffectWorld.catalog()[e.d.known].uses[e.d.look.use].name
 	if not e.d.hit:
 		return "%s uses %s on %s and misses." % [name, what, other]
 	var burns := " %s's clothes catch fire." % other if e.d.get("alight", false) else ""
+	if e.d.dmg == 0 and e.d.get("metres", 0.0) < 2.0:
+		return "%s uses %s on %s.%s" % [name, what, other, burns + FightTricks.also(e, name, other)]
 	if e.d.get("metres", 0.0) >= 2.0:
-		return "%s hits %s with %s and throws them %d feet.%s" % [name, other, what, roundi(e.d.metres * 3.281), burns]
-	return "%s hits %s with %s.%s" % [name, other, what, burns]
+		return "%s hits %s with %s and throws them %d meters.%s" % [name, other, what, roundi(e.d.metres), burns + FightTricks.also(e, name, other)]
+	return "%s hits %s with %s.%s" % [name, other, what, burns + FightTricks.also(e, name, other)]

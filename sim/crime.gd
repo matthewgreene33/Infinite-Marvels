@@ -477,7 +477,7 @@ func after_fight(after: Dictionary, ev: int, lead, c) -> void:
 		c.next = w.tick + 8 * MIN
 	if d.winner >= 0 and d.winner != lead.id or lead.status == "dead":
 		_leave_tool(plan, l, ev)
-		if d.how in ["down", "pinned"] and lead.id not in plan.down:
+		if d.how in ["down", "pinned", "held"] and lead.id not in plan.down:
 			plan.down.append(lead.id)
 		_run(plan)
 		return

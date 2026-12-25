@@ -13,6 +13,7 @@ const DOES := {
 	"sleep": ["lull", "people"], "calm": ["calm", "people"], "fog": ["cloud", "sky"], "rain": ["cloud", "sky"],
 	"regenerate": ["", ""], "no_sleep": ["", ""], "strength": ["", ""], "tough": ["", ""], "speed": ["", ""], "dodge": ["", ""],
 	"blast": ["", ""], "shock": ["", ""], "throw": ["", ""],
+	"break_thing": ["break", "metal"], "control_mind": ["control", "people"],
 	"ignite": ["", ""], "fly": ["", ""], "carry": ["", ""], "soft_landing": ["", ""],
 }
 const NEEDS_FIGHTS := ["strength", "tough", "speed", "dodge", "blast", "shock", "throw", "ignite", "fly", "carry", "soft_landing"]  # only the new fights use these
@@ -22,7 +23,18 @@ const SUITS := {
 	"profit": ["teleport", "disguise", "wipe_memory", "false_memory", "fog", "rain", "sleep", "cut_power", "strength", "tough", "speed", "fly"],
 	"rule": ["teleport", "disguise", "wipe_memory", "false_memory", "fog", "sleep", "cut_power", "strength", "tough", "blast"],
 }
-const FROM_AFAR := ["fighting", "elements", "mind", "magic", "things"]  # groups whose harm crosses a room
+## What city/fight_tricks.gd carries out. It needs the lines in city/tricks_patch.diff.
+const IN_FIGHTS := ["bind", "paralyze", "freeze", "petrify", "heavy_other", "plants", "poison", "blind", "deafen", "charm", "panic", "illusion",
+		"slow_time", "stop_time", "teleport_other", "block_power", "take_power", "quake", "wind", "scream", "choke", "drain_life",
+		"invisible", "shield_self", "heavy_self", "reflect", "shrink_self", "grow_self", "phase", "luck", "spikes", "strong_mind",
+		"fireproof", "shockproof", "coldproof", "poisonproof", "no_air", "escape"]
+## Groups whose powers cross a room. Everything else needs to be at arm's length, apart from the powers below.
+const FROM_AFAR := ["fighting", "elements", "mind", "magic", "things", "powers", "reality", "space, time and chance"]
+const FROM_AFAR_TOO := ["breath_weapon", "dragon", "acid", "spikes", "strong_breath", "glow", "ink", "stench", "scent_charm", "voice_copy", "smoke_cloud",
+		"animals", "lines", "like_spider", "like_eel", "gorgon", "demon", "mermaid", "ghost", "fairy", "body_light", "body_lightning", "body_fire", "body_sand",
+		"body_crystal", "body_swarm", "body_junk", "wake_dead", "sickness", "flesh", "soul", "grow_things", "shrink_things", "robot_body", "big_spirit", "sea_monster",
+		"godlike", "vampire", "teleport", "portals", "banish", "summon", "wings", "jets", "wire_travel", "swap_places", "explode_self"]
+const TOUCH := ["drain"]
 const TILES_PER_STREET := 20.0
 const HOUR := 720.0
 const RUN := 4.0  # metres a second, for anybody
@@ -48,8 +60,10 @@ func _fights() -> bool:
 func _shows(use: Dictionary) -> bool:
 	if "carry" in use.calls and "fly" not in use.calls:
 		return false  # so far only fliers can pick somebody up
+	if use.calls.any(func(e: String) -> bool: return e in IN_FIGHTS) and not w.has_method("hidden_from"):
+		return false  # a city without the lines these need
 	return not use.calls.is_empty() and use.missing.is_empty() and use.calls.all(func(e: String) -> bool:
-		return DOES.has(e) and (e not in NEEDS_FIGHTS or _fights()) and (e != "fly" or w.map.has_method("roof_height")))
+		return (DOES.has(e) or e in IN_FIGHTS) and (e not in NEEDS_FIGHTS or _fights()) and (e != "fly" or w.map.has_method("roof_height")))
 
 
 ## The uses this person can really do in the city now.
@@ -84,7 +98,7 @@ func _unlock(person: int) -> Array:
 			if not k.does.has(effect):
 				if use.name not in added:
 					added.append(use.name)
-				k.does[effect] = _add(person, effect) if DOES[effect][0] != "" else -1
+				k.does[effect] = _add(person, effect) if DOES.get(effect, ["", ""])[0] != "" else -1
 	for effect: String in k.does:
 		if k.does[effect] >= 0:
 			powers.state.powers[k.does[effect]].strength = k.strength
@@ -99,7 +113,7 @@ func _unlock(person: int) -> Array:
 func _add(person: int, effect: String) -> int:
 	var k := _of(person)
 	var starter: Dictionary = PowerParts.data().starter
-	var near: bool = effect in ["wound", "heal", "sleep"] and (effect == "heal" or EffectWorld.catalog()[k.id].group not in FROM_AFAR)
+	var near: bool = effect in ["wound", "heal", "sleep"] and (effect == "heal" or not from_afar(k.id))
 	var p := {"id": powers.state.powers.size(), "from_event": k.ev, "source": k.source, "verb": DOES[effect][0], "target": DOES[effect][1],
 			"shape": "aura" if effect == "calm" else ("touch" if near else "beam"), "cost": "tires", "rank": 1, "practice": 0,
 			"flaws": [{"kind": PowerParts.pick(w.rng, starter.flaws)}], "look": PowerGenerator._make_look(w.rng), "item": -1, "parent": -1,
@@ -107,6 +121,10 @@ func _add(person: int, effect: String) -> int:
 	powers.state.powers.append(p)
 	powers.state.held[person] = powers.powers_of(person) + [p.id]
 	return p.id
+
+
+static func from_afar(id: String) -> bool:
+	return id in FROM_AFAR_TOO or EffectWorld.catalog()[id].group in FROM_AFAR and id not in TOUCH
 
 
 ## How far a use reaches in tiles, or -1 where the shape decides.
@@ -156,7 +174,7 @@ static func run_speed(strength: float) -> float:
 ## from nothing: at 30 it knocks someone back about 4 metres, at 50 about 30, and at 100 it pushes as hard as strength 100.
 ## Flames shove far less than what bursts.
 static func shot_push(effect: String, strength: float) -> float:
-	return 5180.0 * pow(strength / 100.0, 2.2) * {"throw": 1.0, "blast": 0.8, "ignite": 0.12}.get(effect, 0.0)
+	return 5180.0 * pow(strength / 100.0, 2.2) * {"throw": 1.0, "blast": 0.8, "wind": 0.6, "ignite": 0.12}.get(effect, 0.0)
 
 
 ## Somebody's clothes catch fire. It keeps burning them until it is out, whatever the fight does.

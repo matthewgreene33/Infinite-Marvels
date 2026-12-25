@@ -25,6 +25,7 @@ var id := -1
 var root := Vector3.ZERO     # the ground under them
 var heading := 0.0
 var pts := PackedVector3Array()
+var colours := {}           # skin, coat and the rest, from Figure.colours
 var tall := 1.0
 var wide := 1.0
 var ragdoll := false
@@ -66,6 +67,7 @@ func setup(person: int, q: Dictionary, at: Vector3, facing: float) -> void:
 	root = at
 	heading = facing
 	var c := Figure.colours(id, q)
+	colours = c
 	tall = c.tall
 	wide = c.wide
 	for i in 2: _feet[i] = _stand_at(i)

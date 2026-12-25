@@ -4,7 +4,7 @@ extends RefCounted
 ## The pieces sit on the limbs and move with them, so it works in every pose and in a fall.
 ## Make one with on(), then call tick() after the Fighter is drawn. It grows out in about half a second.
 
-const KINDS := {"claws": "claws", "like_cat": "claws", "werewolf": "claws", "sharp_body": "blade", "bones": "bone", "body_stone": "stone", "earth": "stone", "body_crystal": "crystal",
+const KINDS := {"claws": "claws", "sharp_body": "blade", "bones": "bone", "body_stone": "stone", "earth": "stone", "body_crystal": "crystal",
 	"crystal": "crystal", "body_ice": "ice", "body_wood": "wood", "body_junk": "junk", "summon_armor": "suit", "spikes": "spikes", "like_hedgehog": "spikes",
 	"muscles": "muscle", "angry_strength": "rage", "burning_body": "flame", "power_form": "form", "body_guns": "cannon"}
 
@@ -25,16 +25,21 @@ var strength: float
 var show: PowerShow
 var who: Fighter
 var grown := 0.0
-var _pieces: Array = []      # [holder in Fighter._parts, the mesh in it, seconds it starts late]
+var _pieces: Array = []      # [holder in Fighter._parts, the mesh in it, seconds it starts late, how it moves by itself]
 var _clock := 0.0
 var _flames := 0.0
+var _beast := {}             # the parts of an animal, from Beasts
 var _dice := RandomNumberGenerator.new()
 
 
+static func has_look(power: String) -> bool: return KINDS.has(power) or Beasts.KINDS.has(power)
+
+
 static func on(power: String, how_strong: float, with: PowerShow, fighter: Fighter) -> PowerBody:
-	if not KINDS.has(power): return null
+	if not has_look(power): return null
 	var b := PowerBody.new()
-	b.kind = KINDS[power]
+	b.kind = KINDS.get(power, "beast")
+	b._beast = Beasts.KINDS.get(power, {})
 	b.strength = how_strong
 	b.show = with
 	b.who = fighter
@@ -58,16 +63,19 @@ func _build() -> void:
 		"spikes": _spikes(k)
 		"cannon": _add(Fighter.EL_R, Fighter.HA_R, "hand", _cannon(k))
 	if PLATES.has(kind): _plates(PLATES[kind], k)
+	if kind == "beast": _animal(_beast, k)
 
 
-func _add(from: int, to: int, seat: String, g: Mesher, late := 0.0) -> void:
+## `moves` is a small motion of its own: [axis, how far in radians, how fast, where in the swing it starts].
+func _add(from: int, to: int, seat: String, g: Mesher, late := 0.0, at := Vector3.ZERO, moves := []) -> void:
 	if g.v.is_empty(): return
 	var holder := Node3D.new()
 	who.add_child(holder)
 	var mi := g.instance(holder, "Worn")
 	mi.scale = Vector3.ONE * 0.001
+	mi.position = at
 	who._parts.append([holder, from, to, seat])
-	_pieces.append([holder, mi, late])
+	_pieces.append([holder, mi, late, moves])
 
 
 ## Takes it all off again.
@@ -84,9 +92,12 @@ func tick(dt: float) -> void:
 	grown = minf(grown + dt * 1.6, 1.0)
 	for p in _pieces:
 		var u := clampf((grown * 1.4 - p[2]) / 0.4, 0.0, 1.0)
+		if not p[3].is_empty(): p[1].basis = Basis(p[3][0], sin(_clock * p[3][2] + p[3][3]) * p[3][1])
 		p[1].scale = Vector3.ONE * maxf(1.0 - pow(1.0 - u, 3.0) + 0.18 * sin(u * PI), 0.001)
 	match kind:
 		"muscle": _bulk(1.0 + 0.85 * k_bulk())
+		"beast":
+			if _beast.has("bulk"): _bulk(1.0 + _beast.bulk * k_bulk())
 		"rage":
 			_bulk(1.0 + 0.7 * k_bulk())
 			_aura(Color("#ff3a24"), 0.35 + 0.12 * sin(_clock * 11.0))
@@ -105,7 +116,7 @@ func k_bulk() -> float: return grown * size()
 ## Arms, chest and thighs get thicker, never longer.
 func _bulk(by: float) -> void:
 	for p in who._parts:
-		if p[3] in ["head", "foot"] or p[3].begins_with("cape") or p[1] in [Fighter.KN_L, Fighter.KN_R]: continue
+		if p[0] is not MeshInstance3D or p[3] in ["head", "foot"] or p[3].begins_with("cape") or p[1] in [Fighter.KN_L, Fighter.KN_R]: continue
 		var more := by if p[3] != "torso" else lerpf(1.0, by, 0.5)
 		p[0].global_transform.basis = p[0].global_transform.basis.orthonormalized() * Basis.from_scale(Vector3(more, 1.0 if p[3] != "hand" else more, more))
 
@@ -125,6 +136,36 @@ func _rising(effect: String, every: float, dt: float) -> void:
 	for point in [Fighter.HA_L, Fighter.HA_R, Fighter.EL_L, Fighter.EL_R, Fighter.HEAD, Fighter.CHEST, Fighter.KN_L, Fighter.KN_R]:
 		var at := func() -> Vector3: return who.pts[point]
 		show.play("lick" if effect == "burning" else "aura_lick", at.call(), strength * 0.35, Vector3.ZERO, at)
+
+
+## Puts an animal together from its parts.
+func _animal(d: Dictionary, k: float) -> void:
+	var out := 0.0
+	if d.has("hide"):
+		out = d.hide[1] * k
+		_plates([d.hide[0], d.hide[1], maxf(d.hide[2], 0.01), Mesher.PLAIN], k)
+	if d.has("stripes"):
+		var g := Mesher.new()
+		for i in 5: g.box(Vector3(0, 0.22 - i * 0.12, 0), Vector3(0.62, 0.125, 0.4), Color(d.stripes[i % 2]), Mesher.PLAIN, 0.0, true)
+		_add(Fighter.PELVIS, Fighter.CHEST, "torso", g)
+	_add(Fighter.CHEST, Fighter.HEAD, "head", Beasts.head(d, k, out), 0.7)
+	_add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.back(d, k, out), 0.4)
+	if d.has("tail"): _add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.tail(d.tail, k), 0.5, Vector3(0, -0.3, -0.1 - out), [Vector3.UP, 0.22, 3.1, 0.0])
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		if d.has("wings"): _add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.wing(d.wings, side, k), 0.4, Vector3(side * 0.09, 0.14, -0.16 - out), [Vector3.UP, 0.3 * side, 3.6 if d.wings[2] != "clear" else 40.0, 0.0])
+		if d.has("arms"):
+			for n in int(d.arms[3] / 2.0):
+				var look: Array = d.arms.duplicate()
+				if look[0] == "skin":
+					var c := who.colours
+					look[0] = "#" + c.skin.to_html(false)
+					look[1] = "#" + c.coat.darkened(0.14).to_html(false)
+				var at := Vector3(side * 0.12, 0.12 - n * 0.24, -0.15 - out) if look[2] != "arm" else Vector3(side * 0.24, -0.06, 0.02)
+				_add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.arm(look, n, side, k), 0.3 + 0.2 * n, at, [Vector3(0.4, 1, 0.3).normalized(), 0.16, 2.6, n * 1.3 + i * 2.0])
+		if d.has("pincers"): _add(Fighter.EL_L + i, Fighter.HA_L + i, "hand", Beasts.pincer(Color(d.pincers), k), 0.8)
+		if d.has("scythes"): _add(Fighter.EL_L + i, Fighter.HA_L + i, "hand", Beasts.scythe(Color(d.scythes), k), 0.8)
+		if d.has("claws"): _add(Fighter.EL_L + i, Fighter.HA_L + i, "hand", _claws(k * d.claws), 0.9)
 
 
 # --- shapes. A limb's y runs from its end back to its start, and z is forward ---

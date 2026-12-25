@@ -9,6 +9,7 @@ uniform float held : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 held_colour : source_color = vec3(0.7, 0.3, 1.0);
 uniform float gone : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 gone_colour : source_color = vec3(0.3, 0.95, 0.7);
+uniform float stone = -100.0;   // turned to stone up to this height in the world
 uniform float heat = 0.0;        // how white the spreading edge glows
 varying vec3 at;
 varying float kind;
@@ -52,6 +53,10 @@ void fragment() {
 		light = frost * (0.16 + 0.5 * edge);
 		ROUGHNESS = 0.25;
 		SPECULAR = 0.7;
+	}
+	if (at.y + (speck(at * 12.0) - 0.5) * 0.16 < stone) {
+		col = pow(vec3(0.5, 0.49, 0.47) * mix(0.78, 1.08, speck(at * 16.0)) * mix(0.85, 1.15, dot(col, vec3(0.333))), vec3(g));
+		light = vec3(0.0);
 	}
 	light += pow(held_colour, vec3(g)) * held * (0.12 + 1.6 * edge);
 	if (gone > 0.0) {
