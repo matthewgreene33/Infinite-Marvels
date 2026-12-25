@@ -29,7 +29,6 @@ const CHARACTER := {
 	"old_quarter": {"kinds": ["hospital", "bank", "pawnshop", "office"], "homes": 14, "theme": "old_town"},
 	"suburb": {"kinds": ["clinic", "school", "garage"], "homes": 17, "theme": "old_town"},
 	"midtown": {"kinds": ["office", "garage", "bank", "lab"], "homes": 13, "theme": "port"}}
-const FLOORS := {"office": [9, 18], "newspaper": [4, 6], "lab": [3, 4], "hospital": [4, 6], "firehouse": [2, 2], "school": [2, 3], "factory": [2, 2], "cityhall": [3, 3], "garage": [1, 2]}
 const WIDE := {"home": [6, 7], "factory": [14, 16], "hospital": [13, 15], "school": [13, 15], "cityhall": [13, 14], "lab": [11, 13]}
 const DISTRICT_NAMES := {
 	"downtown": ["Downtown", "the Exchange", "Civic Center"], "science": ["Kepler Heights", "the Institute", "Meridian Park"],
@@ -473,7 +472,7 @@ func street_tile(rng: RandomNumberGenerator) -> Vector2i:
 # ---- the shape the 3D view draws. Metres, x east and z south.
 
 ## Everything here is read from the tiles, or is decoration that nobody can touch:
-## trees and lamps stand on tile corners, and upper floors are only a facade.
+## trees and lamps stand on tile corners. Nothing is shown that has no room behind it, so every building has one floor.
 func to_im_map(places: Array, seed_used: int) -> Dictionary:
 	var M := 2.0
 	var rng := RandomNumberGenerator.new()
@@ -514,28 +513,18 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		points[spot[0]] = out.nodes.size()
 		out.nodes.append({"id": out.nodes.size(), "kind": spot[0], "pos": [(spot[1].x + 0.5) * M, (spot[1].y + 0.5) * M], "floor": 0, "place": -1 if spot[0] == "front" else l.id, "room": room_of(spot[1])})
 	var style: String = l.kind
-	# A building is only as big as the people in it. A tower with one household would promise neighbours who do not exist.
-	var floors := 1
-	if l.kind == "home":
-		style = "house"
-		floors = rng.randi_range(1, 2)
-	elif l.kind in ["police", "bank"]: floors = 2
-	elif FLOORS.has(l.kind): floors = rng.randi_range(FLOORS[l.kind][0], FLOORS[l.kind][1])
-	# Windows on the ground floor are the simulation's own. Those above are facade.
+	if not shop: style = "house"
+	# The windows are the simulation's own.
 	var windows := []
 	var wide := r.size.x
 	for i in wide:
 		var tx := r.position.x + i if south else r.end.x - 1 - i
 		if tile(Vector2i(tx, l.door.y)) == WINDOW: windows.append({"side": 0, "floor": 0, "bay": i, "width": 1.3, "room": l.id * 2, "pos": [(tx + 0.5) * M, (l.door.y + 0.5) * M]})
-	for f in range(1, floors):
-		for side in 4:
-			for i in wide if side % 2 == 0 else DEPTH:
-				if i % 2 == (1 if side % 2 == 0 else 0) and (side != 0 or i < wide): windows.append({"side": side, "floor": f, "bay": i, "width": 1.3, "room": -1})
 	var ids := [l.id * 2, l.id * 2 + 1] if shop else [l.id * 2]
 	out.places.append({"id": l.id, "kind": l.kind, "group": "home" if not shop else (l.kind if l.kind in ["bank", "bar", "police"] else ("civic" if WIDE.has(l.kind) or l.kind in ["office", "newspaper", "firehouse"] else "shop")), "style": style,
 		"district": l.district, "theme": out.districts[l.district].theme,
 		"name": places[l.id].name if l.id < places.size() else l.address, "address": l.address,
-		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": floors, "facing": 2 if south else 0,
+		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": 1, "facing": 2 if south else 0,
 		"door_node": points.front, "door_x": ((l.door.x + 0.5) - (r.position.x + r.size.x / 2.0)) * M * (1 if south else -1),
 		"points": points, "windows": windows, "rooms": ids})
 	# Outer walls stand on the building line. The inner wall runs down the middle of its tile.
