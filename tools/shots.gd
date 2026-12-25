@@ -204,6 +204,29 @@ func outside_help() -> void:
 	main.cam._fly_to = Vector3.INF
 	main.caption.text = "Staged picture"
 
+## Two in the air over the police station, one flying and one hovering.
+func flying() -> void:
+	roofs()
+	var s: Dictionary = main.live.snapshot()
+	var it: Dictionary
+	for p in main.city.map.places: if p.kind == "police": it = p
+	for i in s.people.size():
+		var q: Dictionary = s.people[i]
+		q.room = 0
+		if i > 1: continue
+		q.act = "stroll"
+		q.pos = [it.rect[0] + 4.0 + i * 5.0, it.rect[1] + 6.0]
+		q.high = 7.0
+		q.erase("way")
+	main.city.apply_snapshot(s, false)
+	s.people[0].way = [s.people[0].pos, [s.people[0].pos[0] + 6.0, s.people[0].pos[1], 9.0]]
+	main.city.tick_seconds = 1.0
+	main.city.apply_snapshot(s, true)
+	main.cam.look(Vector3(it.rect[0] + 8.0, 6.5, it.rect[1] + 6.0), 14, 0.5, 0.25)
+	main.cam._fly_to = Vector3.INF
+	main.city._people_scale = 1.0
+	for i in 20: main.city._process(0.025)
+
 func cities() -> void: main.panel.show_cities()
 
 func poses() -> void:

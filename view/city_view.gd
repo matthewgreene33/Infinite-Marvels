@@ -105,10 +105,18 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			_scene.add_child(_people[id])
 		var way := PackedVector3Array()
 		var high: float = q.get("high", 0.0)    # metres above the ground: on a roof, or in the air
+		q.aloft = high > 0.0 and high - _ground_at(q.pos[0], q.pos[1]) > 0.3
 		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17 + (w[2] if w.size() > 2 else high), w[1]))
 		_people[id].update(q, way, smooth and not q.get("jumped", false))
 		var foe: int = q.get("facing", -1)
 		_people[id].foe = _people.get(foe) if here.has(foe) else null
+
+
+## Height of whatever is under a point: a roof, or the street. Only asked for people who are off the ground.
+func _ground_at(x: float, y: float) -> float:
+	for p in map.places:
+		if p.has("roof") and Geo.rect(p.rect).has_point(Vector2(x, y)): return Roofs.height(p.roof, p.rect, x, y)
+	return 0.0
 
 
 func _show_cars(list: Array, smooth: bool) -> void:
