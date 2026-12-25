@@ -19,6 +19,7 @@ var beds: Array = []         # greenhouse: [days watered, last day] for each bed
 var bare_day := 0            # when empty shelves are next worth telling
 var papers := {}             # {ed, n}: copies of the newspaper on the counter
 var notices: Array = []     # newspaper: crimes the police want witnesses for, for the next edition
+var old_papers := 0          # newspaper: unsold copies that came back, in a pile
 var sheets := 0              # newspaper: paper beside the press
 var ads: Array = []         # newspaper: shops that have paid for the next edition
 var loan := {}               # {to (bank), left, rate (a week), ev}: what the owner borrowed to build it up again

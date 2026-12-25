@@ -16,6 +16,7 @@ var stock := []          # the things really for sale here, by kind
 var food := 0            # crates of food in store, ten meals each
 var papers := 0              # copies of the newspaper on the counter
 var sheets := 0              # paper beside the press
+var old_papers := 0          # copies nobody bought
 var lift := 0.0          # height of the floor
 var beds := []           # days of water each greenhouse bed has had. At 5 it is ripe
 var rng := RandomNumberGenerator.new()
@@ -27,6 +28,7 @@ static func make(m: Dictionary, p: Dictionary, wall: Color, goods := {}, broken 
 	it.food = goods.get("food", 0)
 	it.papers = goods.get("papers", 0)
 	it.sheets = goods.get("sheets", 0)
+	it.old_papers = goods.get("old_papers", 0)
 	it.beds = goods.get("beds", []).duplicate()
 	it.wrecks = smashed
 	it.lift = level * Geo.FLOOR_H
@@ -132,6 +134,7 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 			"press":
 				_press(at, size)
 				_reams(at + Vector3(size.x / 2 + 0.9, 0, 0))
+				_old_papers(at - Vector3(size.x / 2 + 0.9, 0, 0))
 			"school desk": _top(at, size, Color("#a8744a"), Color("#e8c08a"))
 			"tool chest": _top(at, size, Color("#c43a3a"), Palettes.STEEL)
 			"machine":
@@ -203,6 +206,14 @@ func _booth(at: Vector3) -> void:
 func _reams(at: Vector3) -> void:
 	for i in ceili(sheets / 500.0):
 		g.box(at + Vector3((i % 3) * 0.5, 0.12 + (i / 3 % 6) * 0.22, (i / 18) * 0.42), Vector3(0.44, 0.2, 0.36), Color("#f1ece0").darkened(0.05 * (i % 2)))
+
+
+## Unsold copies on the other side of it, tied up in bundles of 50.
+func _old_papers(at: Vector3) -> void:
+	for i in ceili(old_papers / 50.0):
+		var here := at + Vector3((i % 3) * -0.5, 0.1 + (i / 3 % 6) * 0.17, (i / 18) * 0.42)
+		g.box(here, Vector3(0.42, 0.16, 0.36), Color("#d9cfb4").darkened(0.05 * (i % 2)))
+		g.box(here, Vector3(0.05, 0.17, 0.37), Color("#7a5a44"))      # string
 
 
 ## Two rollers in a frame, a table where the paper goes in, and one where the copies come out.

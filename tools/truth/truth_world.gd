@@ -183,7 +183,7 @@ func _used_power(id: int, was: Dictionary) -> void:
 			for b in x.beliefs:
 				if b.crime >= 0 and b.has("recalled") and b.get("of", -1) >= 0 and b.source == "saw" and _scene(plans[b.crime]) == d.target and b.ev in e.causes:
 					var y: Person = people[b.of]
-					if b.has("real") and (d.details.any(func(key): return b.looks.get(key, "") != b.real[key]) or "every detail" in story.line(e) and b.looks != b.real): bad = "a detail is not what they saw"
+					if b.has("real") and (d.get("of", b.of) == b.of and d.details.any(func(key): return b.looks.get(key, "") != b.real[key]) or "every detail" in story.line(e) and b.looks != b.real): bad = "a detail is not what they saw"
 					elif b.has("real"): pass
 					elif d.details.any(func(key): return b.looks.get(key, "") != {"height": y.height, "build": y.build, "coat": b.looks.get("coat", "")}[key]): bad = "a detail is wrong"
 					elif "every detail" in story.line(e) and (b.looks.get("height", "") != y.height or b.looks.get("build", "") != y.build): bad = "'every detail right', and one is still wrong or missing"
@@ -667,6 +667,9 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not near(who[0], who[1]) and (map.place_of(people[who[0]].pos) != map.place_of(people[who[1]].pos) or map.place_of(people[who[0]].pos) < 0): note("suspect_says: they are not together", id)
 			if d.did_it != did or d.how == "admits" and not did: note("suspect_says: wrong about whether they did it", id)
 			if d.named != (causes.size() > 2 and events[causes[-1]].kind in ["tells_press", "suspect_says"] and events[causes[-1]].who[-1] == who[0]): note("suspect_says: nobody had named them", id)
+		"bank_borrows":
+			if people[who[0]].job != place or map.place_of(people[who[0]].pos) != place or people[who[1]].job != d.from: note("bank_borrows: not at work in the banks", id)
+			if not paid.any(func(q): return q[0] == tick and q[1] == ["l", d.from] and q[2] == ["l", place] and q[3] == d.amt): note("bank_borrows: 'they lend', and did not", id)
 		"brings_paper":
 			fetched_sheets += d.n
 			if map.place_of(people[who[0]].pos) != place: note("brings_paper: is not at the newspaper", id)
@@ -897,7 +900,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				if d.spent != 0 or d.on_foot or x.car < 0 or cars[x.car].state != "away": note("day_out: on an errand, without a car", id)
 				if get("visitors").out.get(x.id, {}).get("for", "bricks") == "paper":
 					if x.job < 0 or places[x.job].kind != "newspaper" or places[x.job].get("sheets") >= 500: note("day_out: for paper nobody needs", id)
-				elif not get("fallen").any(func(f): return f.state == "building" and f.got < f.need and (f.boss == x.id or f.lived.any(func(q): return q[0] == x.id))): note("day_out: for bricks nobody needs", id)
+				elif not get("fallen").any(func(f): return f.state == "building" and f.got < f.need and (f.boss == x.id or x.job < 0 or f.lived.any(func(q): return q[0] == x.id))): note("day_out: for bricks nobody needs", id)
 			if not d.get("errand", false) and (d.spent <= 0 or not paid.any(func(x): return x[0] == tick and x[1] == ["p", who[0]] and x[2] == ["t", 0] and x[3] == d.spent)): note("day_out: did not spend that", id)
 		"taken_home":
 			var x: Person = people[who[0]]

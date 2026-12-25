@@ -172,8 +172,12 @@ func _show_cars(list: Array, smooth: bool) -> void:
 
 
 ## Draws a power the simulation says was used, with the effects from the powers thread.
-func show_power(fx: Dictionary, seconds := 1.6) -> void:
-	_scene.add_child(PowerFx.from_event(fx, seconds))
+func show_power(e: Dictionary) -> void: deeds.show_use(e, _people)
+
+
+## Somebody's power wakes.
+func show_waking(who: int, colour: Color) -> void:
+	if _people.has(who): deeds.wakes(_people[who], colour)
 
 
 ## Draws what somebody just did with a cataloged power, on the people it happened to.

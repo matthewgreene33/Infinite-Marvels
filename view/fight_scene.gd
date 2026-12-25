@@ -47,6 +47,7 @@ var _clinch := -1            # who is being held
 var _busy := {}              # people whose pose a blow is using
 var _moves := {}             # id -> [from, to, seconds, passed]
 var _flights := {}           # id -> [from, to, height, seconds, passed]
+var showing := {}            # the event on screen, for the checks
 var _clock := 0.0
 var _turn := 0.0
 var _tilt := 0.5
@@ -82,6 +83,7 @@ var _show: PowerShow         # the redone power effects, on the clock of the fig
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
 var _holds := {}             # id -> [PowerHold, whether they cannot get out of it any more]
 var _sizes := {}             # id -> PowerSize of somebody who is not their usual size, or who has to bend down to them
+var _touch: PowerTouch        # a power that throws nothing, while it works
 var _helpers := {}           # id -> [PowerHelper]: copies of them, or whatever they called up
 var _guards := {}            # id -> PowerGuard that is up
 var _rates := {}             # id -> [how fast time goes for them, until this moment of _clock]
@@ -195,6 +197,9 @@ func tick(dt: float) -> void:
 	if _show and g > 0.0:
 		for id in _worn: _worn[id].tick(g)
 		for id in _holds: _holds[id][0].tick(g)
+		if _touch:
+			_touch.tick(g)
+			if _touch.over: _touch = null
 		for id in _helpers:
 			for h in _helpers[id]: h.tick(g)
 		for id in _guards.keys():
@@ -519,6 +524,7 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 
 func _perform(e: Dictionary) -> void:
 	log.append(e.id)
+	showing = e
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
@@ -731,7 +737,7 @@ func _exchange(e: Dictionary) -> void:
 	_tempo_goal = main.live.w.brawl.pace(main.live.w.people[me.id])
 	_choose_view(false)
 	var hard: bool = d.dmg >= 11 or d.get("down", false) or not f.on and d.hit and d.dmg > 0
-	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and not d.get("dive", false) and _clinch < 0 and not ground and not foe.ragdoll:
+	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and not _through_the_air(d, me, foe) and _clinch < 0 and not ground and not foe.ragdoll:
 		await _meet(me, foe, 1.25)
 	if foe.ragdoll and not ground and d.move in ["shove", "throw", "clinch", "dodge"]:
 		foe.rise()
@@ -1097,6 +1103,8 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		await _cut(e, me, foe, hard)
 		return
 	if shot: shot.charge()
+	if _touch: _touch.off()
+	_touch = null if shot else PowerTouch.of(look.power, look.strength, _show, me, foe, effects)
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	_wear(look, me)
 	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
@@ -1105,8 +1113,9 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.12)
 	if not e.d.hit: past = _step_aside(me, foe, past)
 	await _wait(0.3)
-	me.play("Spell_Simple_Shoot")
-	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
+	if _touch: me.pose(_touch.stance(), 14.0)
+	else: me.play("Spell_Simple_Shoot")
+	if _touch == null: me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.root
 	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
@@ -1118,10 +1127,17 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
 		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
+	elif _touch:
+		_touch.go(e.d.hit, landed + Vector3.UP * 1.1)
+		await _wait(0.4)
 	else: await _wait(0.2)       # nothing crosses the street. What it does shows on the one it is done to.
-	me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
+	if _touch == null: me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
 	for b in e.d.struck.broke: _break(b)
 	if e.d.hit: _did_to(e, me, foe)
+	if e.d.hit and not foe.ragdoll and _takes(e) != "":
+		if _touch == null: _touch = PowerTouch.plain(look.power, look.strength, _show, me, foe)
+		_touch.landed([_takes(e)])
+		_busy[foe.id] = true
 	if e.d.hit and e.d.dmg == 0 and e.d.get("metres", 0.0) < 1.0:      # it did not hurt, so nobody reels
 		main.say(e.id)
 		await _wait(0.9)
@@ -1136,6 +1152,16 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_busy[foe.id] = true
 		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
 		await _wait(0.5)
+
+
+## The effect that shows in how they stand now, or "" if none of them does. Somebody held for good stands as the hold makes them.
+func _takes(e: Dictionary) -> String:
+	for what in e.d.get("did_to", []):
+		if what == "hold": return ""
+		if what == "grip":
+			for did in e.d.look.did: if did.effect in ["sleep", "paralyze"]: return did.effect
+		elif PowerTouch.TAKEN.has(what): return what
+	return ""
 
 
 ## Claws, blades and teeth, at arm's length.
@@ -1182,8 +1208,10 @@ func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 					if hold: _holds[foe.id] = [hold, what == "hold"]
 					break
 			"teleport_other":
-				_show.play("vanish", foe.middle(), look.strength)
-				foe.visible = false
+				if DOORS.has(look.power): _drop_through(foe, Color(DOORS[look.power]), look.strength)
+				else:
+					_show.play("vanish", foe.middle(), look.strength)
+					foe.visible = false
 			"banish":
 				_show.play("vanish", foe.middle(), look.strength)
 				_show.ghost(foe, Color("#b9a4ff"), 0.7, 0.8)
@@ -1215,8 +1243,12 @@ func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 				if not _sizes.has(foe.id): _sizes[foe.id] = PowerSize.of(foe)
 				_sizes[foe.id].to(0.75 - 0.0055 * look.strength, 0.9)
 			"age_other": foe.pose({"lean": 0.5, "drop": 0.16, "nod": 0.3, "l": Vector3(0.18, -0.3, 0.3), "r": Vector3(-0.18, -0.3, 0.3)}, 5.0)
-			"slow_time": _rates[foe.id] = [0.12, _clock + 4.0]
-			"stop_time": _rates[foe.id] = [0.0, _clock + 5.0]
+			"slow_time":
+				_rates[foe.id] = [0.12, _clock + 4.0]
+				_echo(foe, Color("#ffd98a"), 4.0, 0.3)
+			"stop_time":
+				_rates[foe.id] = [0.0, _clock + 5.0]
+				_echo(foe, Color("#a8e4ff"), 5.0, 0.12)
 			"drain_life": _drain(foe, me, ["#ff4a5a", "#c81e3a", "#ff8a7a"])
 			"take_power", "block_power":
 				var gone: PowerBody = _worn.get(foe.id)
@@ -1227,6 +1259,54 @@ func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 			"blind": foe.pose({"nod": 0.4, "lean": 0.2, "l": Vector3(-0.06, 0.36, 0.24), "r": Vector3(0.06, 0.36, 0.24)}, 16.0)
 			"poison": foe.pose(PowerPoses.COLD, 10.0)
 			"panic", "illusion": foe.pose(PowerPoses.SCARED, 16.0)
+
+
+## Prints of somebody that stay behind in the air while time drags or stands still for them.
+func _echo(g: Fighter, colour: Color, seconds: float, every: float) -> void:
+	var until := _clock + seconds
+	while _clock < until and _rates.has(g.id) and g.visible:
+		_show.ghost(g, colour, every * 3.0, 0.42)
+		var t := 0.0
+		while t < every: t += await _ticked
+
+
+## Powers that send somebody away through a hole in the ground, and the colour of its edge.
+const DOORS := {"portals": "#ffa03a", "bend_space": "#a98af0", "void": "#6a4fd0", "other_worlds": "#5fe0a8", "summon": "#7dffb0", "banish": "#b9a4ff", "drive_out": "#fff0b0"}
+
+## The hole opens under their feet, they fall in, and it closes.
+func _drop_through(g: Fighter, colour: Color, strength: float) -> void:
+	_busy[g.id] = true
+	_moves.erase(g.id)
+	_going.erase(g.id)
+	if g.ragdoll: g.rise()
+	var at := g.root
+	var wide := 0.62 + 0.2 * PowerShow.size(strength)
+	var hole := CylinderMesh.new()
+	hole.top_radius = 1.0
+	hole.bottom_radius = 1.0
+	hole.height = 0.01
+	hole.radial_segments = 14
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.94
+	rim.outer_radius = 1.12
+	rim.rings = 14
+	rim.ring_segments = 4
+	var parts := [PowerShow.solid(hole, Color("#07060d"), 0.01), PowerShow.solid(rim, colour, 1.0)]
+	for p in parts:
+		_show.add_child(p)
+		p.global_position = Vector3(at.x, at.y + 0.1, at.z)
+		p.scale = Vector3.ONE * 0.01
+	_noise.play("deep", -2.0, 1.4)
+	var t := 0.0
+	while t < 1.3:
+		t += await _ticked
+		for p in parts: p.scale = Vector3(1, 1, 1) * maxf(wide * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.95, 1.25, t)), 0.01)
+		var fell := maxf(t - 0.25, 0.0)
+		g.pose({"l": Vector3(0.3, 0.62, 0.05), "r": Vector3(-0.3, 0.62, 0.05), "nod": -0.3, "stance": 0.05}, 18.0)
+		g.root = Vector3(at.x, at.y - 6.0 * fell * fell, at.z)
+		if fell > 0.62: g.visible = false
+	g.root.y = at.y
+	for p in parts: p.queue_free()
 
 
 ## What they called up goes in and hits, while they stay where they are.
@@ -1523,7 +1603,7 @@ func _blow_for(part: String, tool: String, pick: int, close: bool) -> String:
 func _strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	var d: Dictionary = e.d
 	var kind := _blow_for(d.part, d.tool, hash(e.id) & 0xffff, _clinch == foe.id)
-	if d.get("dive", false):
+	if _through_the_air(d, me, foe):
 		await _dive(e, me, foe, d.hit)
 		if d.hit: await _after(e, me, foe, hard)
 		return
@@ -1671,9 +1751,9 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	_busy[foe.id] = true
 	var way := (foe.root - me.root).normalized()
 	var far: float = d.get("metres", 0.2)
-	if d.get("fall", 0.0) > 0.0 or d.get("dive", false) and far >= 4.0:
+	if d.get("fall", 0.0) > 0.0 or d.get("dive", false) and far >= 4.0 or far >= 9.0 and _clinch < 0:      # the camera goes along
 		_follow = foe.id
-		await _send(e, me, foe, true, clampf(0.2 + far * 0.06, 0.2, 1.2))
+		await _send(e, me, foe, true, clampf(0.2 + far * 0.06, 0.2, 1.2 if far < 20.0 else 2.4))
 		_follow = -1
 		return
 	if (d.get("into", "") != "" or d.has("through")) and _clinch < 0:
@@ -1712,6 +1792,8 @@ func _knock_down(foe: Fighter, way: Vector3, far: float, where: int, high := 0.1
 	_going.erase(foe.id)
 	var end := stop if stop != Vector3.INF else _floor_at(foe.root + way * far, _spot(foe.id))
 	var time := clampf(0.42 + far * 0.07, 0.42, 0.9)
+	var low := stop.y - FLOOR if stop != Vector3.INF else maxf(_goal_up.get(foe.id, 0.0), _storey(_cell(end)))
+	if _hangs_over(foe, low): time = maxf(time, _drop_to(foe, low))
 	foe.let_go(way * far / time, Vector3.UP.cross(way) * -(1.5 + far * 0.8))
 	foe.jolt(where, (way + Vector3.UP * 0.25) * (6.0 + far))
 	_flights[foe.id] = [foe.middle(), end, high, time, 0.0]
@@ -1770,8 +1852,8 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		end = _stop(e)
 		way = (end - foe.root).normalized() if end.distance_to(foe.root) > 0.2 else way
 	if e.d.has("through"): seconds = clampf(e.d.metres / 16.0, 0.5, 1.8)
-	if e.d.get("fall", 0.0) > 0.0:       # out of the air: gravity says how long that takes
-		seconds = maxf(seconds, _drop_to(foe, e.d.get("up", 0.0)))
+	if e.d.get("fall", 0.0) > 0.0 or e.d.get("down", false) and _hangs_over(foe, end.y - FLOOR):       # out of the air: gravity says how long that takes
+		seconds = maxf(seconds, _drop_to(foe, end.y - FLOOR if e.d.has("stop") else e.d.get("up", 0.0)))
 		end.y = foe.root.y
 	if e.d.get("down", false) or e.d.move == "throw" or e.d.get("fall", 0.0) > 0.0:
 		_let_loose()
@@ -1971,6 +2053,8 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 		await _wait(0.22)
 		_busy.erase(g.id)
 		_show.play("takeoff", g.root, e.d.strength)
+		var known: Dictionary = main.live.w.powers.state.known.get(g.id, {})
+		if not known.is_empty(): _wear({"power": known.id, "strength": known.strength}, g)      # wings, or a body that flies
 		_noise.play("swish", 1.0, 0.5)
 	elif e.d.what in ["fly_off", "land"]: main.say(e.id)
 	elif e.d.has("with"): main.say(e.id)
@@ -1984,13 +2068,18 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 		_dust(g.root, 6)
 
 
-## Comes down on them in a straight line, fist first, and does not slow down for the ground.
+## Down on them, or up at somebody who is well above.
+func _through_the_air(d: Dictionary, me: Fighter, foe: Fighter) -> bool:
+	return d.get("dive", false) or "fly" in d.get("power", []) and absf(me.root.y - foe.root.y) > 0.8
+
+
+## Comes at them in a straight line, fist first, and does not slow down for the ground.
 func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	_let_loose()
 	_moves.erase(me.id)
 	_going.erase(me.id)
 	if not _alt.has(me.id): _alt[me.id] = 0.0
-	if e.d.has("from_up") and absf(_alt[me.id] - e.d.from_up) > 1.0:
+	if e.d.has("from_up") and not e.d.has("fall") and absf(_alt[me.id] - e.d.from_up) > 1.0:
 		_goal_up[me.id] = e.d.from_up
 		await _wait(0.3)
 	var ram: bool = "throw" in e.d.get("power", [])
@@ -2038,7 +2127,7 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 		_dust(foe.root, 6)
 	# They swing back up on what is left of the speed.
 	me.set_meta("way", ((aim - from) * Vector3(1, 0, 1)).normalized() + Vector3.UP * 0.6)
-	_goal_up[me.id] = maxf(e.d.get("up", 0.0), 0.0) + 0.6
+	_goal_up[me.id] = maxf(_alt[me.id], 0.0) + 0.6
 	_hold_pose.erase(me.id)
 	_busy.erase(me.id)
 	_at[me.id] = _cell(me.root)
@@ -2090,6 +2179,10 @@ func _let_drop(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	_freeze = 0.05
 	await _wait(0.7)
 	_follow = -1
+
+
+## Still on the way down on screen when the simulation has them lower already.
+func _hangs_over(g: Fighter, up: float) -> bool: return _alt.get(g.id, 0.0) - up > 0.3
 
 
 ## From here on they are falling to `up`. Says how long that takes.
@@ -2424,6 +2517,7 @@ func _ending(e: Dictionary) -> void:
 		"down", "dead":
 			if not loser.ragdoll: _knock_down(loser, (loser.root - winner.root).normalized(), 0.7, Fighter.CHEST)
 			fallen[loser.id] = loser
+			if loser.root.distance_to(winner.root) > 9.0: _follow = loser.id      # too far off to be seen beside the winner
 			await _wait(0.6)
 			_busy[winner.id] = true
 			winner.rest({"lean": 0.22, "drop": 0.08, "l": Vector3(0.34, -0.42, 0.12), "r": Vector3(-0.34, -0.42, 0.12)}, 4.0)
@@ -2606,7 +2700,7 @@ func _film(dt: float) -> void:
 	_pull = move_toward(_pull, 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
-	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0)
+	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0) and absf(a.y - b.y) < (5.0 if _behind else 4.0)      # one far above the other: both have to be in the picture
 	if far: mid = _look_past(_lead, not _behind)
 	elif with < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
 	_behind = far

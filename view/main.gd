@@ -125,13 +125,13 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
-		if ring and e.kind == "death" and ring.cast.has(e.who[0]): continue
+		if ring and e.kind in ["death", "came_down"] and ring.cast.has(e.who[0]): continue      # the scene is not that far yet
 		if e.kind in ["power", "awakened", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())
 			continue
 		if e.kind in PowerDeeds.KINDS and live.speed <= 12.0: city.show_deed(e)
-		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
+		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e)
 		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
 		if e.kind == "collapse" and live.speed <= 12.0: waiting = []       # nothing else matters now
 		if e.kind == "moves_in" and e.t == live.w.tick and live.speed <= 12.0 and live.w.events[e.causes[0]].kind == "collapse": continue      # all of them at once: the panel lists them
@@ -186,7 +186,8 @@ func _show_marvel(dt: float) -> void:
 	_glide(city.person_pos(who), 26, dt * 1.6, 0.75, PI if inside >= 0 and int(city.map.places[inside].facing) == 0 else 0.0)
 	if marvel.left < 4.2 and not marvel.drawn:
 		marvel.drawn = true
-		if e.kind != "death": city.show_power(e.d.fx if e.d.has("fx") else live.first_glow(e), 4.0)
+		if e.d.has("fx"): city.show_power(e)
+		elif e.kind != "death": city.show_waking(who, Color(live.first_glow(e).color))
 	if marvel.left <= 0.0:
 		marvel = {}
 		if not next_marvels.is_empty(): return
