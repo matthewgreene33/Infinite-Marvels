@@ -476,7 +476,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_houses[id] = node
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
-		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(id, {}), _holes.get(id, []), _wrecks.get(id, [])).instance(node, "Inside")
+		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(id, {}), _holes.get(id, []), _wrecks.get(id, [])).instance(node, "Inside").set_instance_shader_parameter("thins", 1.0)
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)
@@ -486,7 +486,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		node.add_child(lamp)
 		_lamps[id] = lamp
 		return
-	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, [])).instance(node, "Mesh")
+	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, [])).instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
 	if _lit != null: _light(id, _lit.has(id))
 	if state < 2: _sign(p, node)
 	if state == 1: _add_smoke(p, node)

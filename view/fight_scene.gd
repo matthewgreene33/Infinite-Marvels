@@ -1552,10 +1552,10 @@ func _film(dt: float) -> void:
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
 	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
-	# Trees and lamps between the camera and the nearest of them fade out of the way.
+	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
 	var near: float = cast[_follow].middle().distance_to(eye) if _follow >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
-	_clear = maxf(_ease("clear", _clear, near - 0.8, 6.0, dt), 0.0)
+	_clear = maxf(_ease("clear", _clear, near - 0.5, 6.0, dt), 0.0)
 	Mesher.material().set_shader_parameter("clear_to", _clear)
 
 

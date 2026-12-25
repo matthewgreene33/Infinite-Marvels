@@ -3,7 +3,7 @@ shader_type spatial;
 uniform float night : hint_range(0.0, 1.0) = 0.0;
 instance uniform float awake : hint_range(0.0, 1.0) = 1.0;   // 0 when nobody is up inside
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
-instance uniform float thins : hint_range(0.0, 1.0) = 0.0;   // 1 for trees and lamps, which must not hide a fight
+instance uniform float thins : hint_range(0.0, 1.0) = 0.0;   // 1 for trees, lamps and walls, which must not hide a fight
 uniform float clear_to = 0.0;     // metres from the camera within which they fade away
 varying float kind;
 varying vec3 at;
@@ -16,7 +16,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (thins > 0.5 && clear_to > 0.0) {
+	if (thins > 0.5 && clear_to > 0.0 && at.y > 0.35) {
 		float seen = smoothstep(clear_to * 0.8, clear_to, distance(at, CAMERA_POSITION_WORLD));
 		vec2 dot_at = floor(mod(FRAGCOORD.xy, 4.0));
 		if (seen < fract(dot(dot_at, vec2(0.25, 0.5625)) + 0.03)) discard;
