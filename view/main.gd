@@ -80,7 +80,16 @@ func open(s: int, size := "") -> void:
 	fallen.clear()
 	panel.hide()
 	_set_auto(true)
+	_introduce()
 	city.apply_snapshot(live.snapshot(), false)
+
+
+## A new city opens on two people who already have a power: one who helps, and one who is after something.
+func _introduce() -> void:
+	for sort in [["protect"], ["profit", "rule"]]:
+		var some: Array = live.w.events.filter(func(e): return e.kind == "has_power" and e.d.choice in sort and live.w.people[e.who[0]].status == "free")
+		if some.is_empty(): continue
+		next_marvels.append(some.reduce(func(a, b): return b if b.d.strength > a.d.strength else a).id)
 
 
 # --- time ---
@@ -187,7 +196,7 @@ func _show_marvel(dt: float) -> void:
 	if marvel.left < 4.2 and not marvel.drawn:
 		marvel.drawn = true
 		if e.d.has("fx"): city.show_power(e)
-		elif e.kind != "death": city.show_waking(who, Color(live.first_glow(e).color))
+		elif e.kind not in ["death", "has_power"]: city.show_waking(who, Color(live.first_glow(e).color))
 	if marvel.left <= 0.0:
 		marvel = {}
 		if not next_marvels.is_empty(): return
@@ -342,6 +351,7 @@ func _watch_building(dt: float) -> bool:
 func _direct(dt: float) -> void:
 	if marvel.is_empty() and not next_marvels.is_empty():
 		marvel = {ev = next_marvels.pop_front(), left = 6.0, drawn = false}
+		if live.w.events[marvel.ev].kind == "has_power": marvel.left = 8.0      # more to read
 		waiting.erase(marvel.ev)
 		waiting.push_front(marvel.ev)
 		caption_left = minf(caption_left, 0.0)
@@ -534,6 +544,9 @@ func _build_ui() -> void:
 		buttons.append(b)
 	watch = _button("Director", func(): _set_auto(not auto))
 	_button("Next crime", _next_crime, Color("#a8323a"))
+	_button("Powers", func():
+		_set_auto(false)
+		panel.show_powers(), Color("#24756e"))
 	_button("Stories", func():
 		_set_auto(false)
 		panel.show_stories())
