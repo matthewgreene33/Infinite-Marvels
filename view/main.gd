@@ -65,7 +65,7 @@ func _arg(key: String, otherwise: String) -> String:
 
 func open(s: int, size := "") -> void:
 	if size == "": size = live.w.map.size if live.w else _arg("--size", "small")
-	live.start(s, size)
+	live.start(s, size, "--tall" in OS.get_cmdline_user_args())
 	live.run_to(live.w.HOUR * 7)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
@@ -232,7 +232,7 @@ func fight_tick() -> Array:
 
 
 func _in_ring(e: Dictionary) -> bool:
-	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and e.d.has("car")
+	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and (e.d.has("car") or e.causes.any(func(c): return ring.f.start in live.w.events[c].causes))   # the blow says it, when it lands
 
 
 ## Puts an event in the caption now, because the viewer is looking at it.
@@ -365,7 +365,17 @@ func _open_places() -> void:
 	if follow >= 0:
 		var at := live.w.map.place_of(live.w.people[follow].pos)
 		if at >= 0 and not at in want: want.append(at)
+	for id in want: _choose_floor(id)
 	city.open_places(want)
+
+
+## An open apartment building shows the floor of the flat that was asked for, or of whoever is being followed.
+func _choose_floor(id: int) -> void:
+	var l: Dictionary = live.w.map.lots[id]
+	if l.has("tower"): city.levels[l.tower] = l.level
+	if follow < 0: return
+	var pos: Vector2i = live.w.people[follow].pos
+	if live.w.map.place_of(pos) == id and l.has("floors"): city.levels[id] = live.w.map.level(pos)
 
 
 # --- what the viewer can do ---

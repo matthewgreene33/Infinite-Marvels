@@ -12,8 +12,8 @@ extends RefCounted
 
 const HOUR := 720
 const DAY := 17280
-const SIGHT := {"clear": 20, "heat": 20, "rain": 15, "storm": 11, "fog": 7}
-const HUSH := {"clear": 1.0, "heat": 1.0, "rain": 0.8, "storm": 0.55, "fog": 0.9}
+const SIGHT := {"clear": 20, "heat": 20, "rain": 15, "storm": 11, "fog": 7, "snow": 12}
+const HUSH := {"clear": 1.0, "heat": 1.0, "rain": 0.8, "storm": 0.55, "fog": 0.9, "snow": 0.5}
 const DREAMS := ["who", "danger", "peace", "anger", "guilt"]
 
 var w
@@ -59,7 +59,7 @@ func blame(kinds: Array) -> int:
 
 ## Waits until they next wake from sleep. One dream a night. Returns false if it cannot be sent.
 func dream(who: int, tells: String, about := {}) -> bool:
-	if tells not in DREAMS or w.people[who].status == "dead" or w.dreams.has(who):
+	if tells not in DREAMS or w.people[who].status in ["dead", "away"] or w.dreams.has(who):
 		return false
 	if tells == "who" and not (about.has("crime") and about.has("who")) or tells == "danger" and not about.has("place") or tells in ["peace", "anger"] and about.get("who", who) == who:
 		return false
@@ -74,8 +74,8 @@ func woke(p) -> void:
 	w.dreams.erase(p.id)
 	var a: Dictionary = d.about
 	# Sharp and steady people know a dream when they have had one.
-	var trust: float = 0.4 + 0.3 * (1.0 - p.sharp) + 0.2 * (1.0 - p.nerve) + 0.4 * w.rng.randf()
-	var ev: int = w.event("dream", [p.id] + ([a.who] if a.has("who") else []), p.home, [], {"tells": d.tells, "place": a.get("place", -1), "crime": a.get("crime", -1), "heeded": false})
+	var trust: float = 0.4 + 0.3 * (1.0 - p.sharp) + 0.2 * (1.0 - p.nerve) + 0.4 * w.rng.randf() + a.get("force", 0.0)
+	var ev: int = w.event("dream", [p.id] + ([a.who] if a.has("who") else []), p.home, [a.ev] if a.has("ev") else [], {"tells": d.tells, "place": a.get("place", -1), "crime": a.get("crime", -1), "heeded": false})
 	var did := false
 	match d.tells:
 		"who": did = _name(p, a, ev, trust)

@@ -53,7 +53,7 @@ func _look_round(f: Dictionary) -> void:
 	var here: int = w.map.place_of(b.pos)
 	for p in w.people:
 		if p.id == f.a or p.id == f.b or p.status != "free": continue
-		var near: int = mini((p.pos - a.pos).length_squared(), (p.pos - b.pos).length_squared())
+		var near: float = pow(minf(w.map.apart(p.pos, a.pos), w.map.apart(p.pos, b.pos)), 2)
 		var heard: bool = f.scare >= 0.3 and p.id in w.events[f.scary].seen
 		if not heard and (near > 400 or f.scare < 0.3 and near > 100): continue
 		var before: Array = f.crowd.get(p.id, [])
@@ -69,7 +69,7 @@ func _look_round(f: Dictionary) -> void:
 		if p.id not in w.events[f.start].seen: w.events[f.start].seen.append(p.id)
 		if p.role in ["officer", "detective"]:
 			f.crowd[p.id] = ["law", f.scare]
-			if f.over not in ["arrest", "robbery", "stop"] and w.life.shift_at(p, w.tick): _go_to(p, f, f.start)
+			if f.over not in ["arrest", "robbery", "stop"] and (p.visitor or w.life.shift_at(p, w.tick)): _go_to(p, f, f.start)
 			continue
 		_choose(f, p, sqrt(near), there, sees)
 
@@ -172,7 +172,7 @@ func _law_arrives(o, f: Dictionary, a: Dictionary) -> void:
 		_go_to(o, f, a.ev)
 		return
 	var how := "over"
-	if f.on: how = "keeps_back" if f.scare >= 0.6 or f.help >= 0 else "steps_in"
+	if f.on: how = "keeps_back" if f.scare >= 0.6 and not o.visitor or f.help >= 0 else "steps_in"
 	w.event("fight_law", [o.id], w.map.place_of(o.pos), [a.ev, f.start], {"how": how})
 	if how == "steps_in": w.brawl._comes(f, o)
 	elif how == "keeps_back":
@@ -191,7 +191,7 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 	for i in mini(LOOK, left): lane[p.path[i]] = i
 	var who = null
 	for q in w.people:
-		if q.id == p.id or q.id in c.around or q.status in ["held", "jailed"] or q.status == "dead" and q.buried >= 0 or q.act.has("car") and w.cars[q.car].driver == q.id: continue
+		if q.id == p.id or q.id in c.around or q.status in ["held", "jailed", "away"] or q.status == "dead" and q.buried >= 0 or q.act.has("car") and w.cars[q.car].driver == q.id: continue
 		var i: int = lane.get(q.pos, -1)
 		if i >= 0 and i < free:
 			free = i
@@ -214,6 +214,9 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 		return left
 	if who != null and who.status == "free" and lane[who.pos] == 0 or who != null and _too_late(c, lane[who.pos]):
 		if c.speed > 0 and who.status == "free" and who.act.get("k", "") in ["fight", "down", "run_off", "take_cover", "step_in"]:
+			if w.habits.deep.swerves(p, who):
+				c.around.append(who.id)
+				return free
 			_hit(p, c, who, lane[who.pos])
 			c.stopped = true
 			return 0
@@ -247,7 +250,8 @@ func _left_over(c: Dictionary, tiles: int) -> float:
 func _turn_back(p, c: Dictionary) -> bool:
 	var over: Vector2i = w.map.other_lane(p.pos, c.heading)
 	if over.x < 0 or not w.map.walkable(over): return false
-	var lane: Array = w.map.drive_from(over, (c.heading + 2) % 4, c.to)
+	var back: int = (c.heading + 2) % 4
+	var lane: Array = w.map.drive_from(over, back, c.to) if c.to >= 0 else w.map.drive_out(over, back)
 	if lane.is_empty(): return false
 	var rest: Array = p.path.slice(p.path.size() - p.act.lane[1])
 	p.act.lane[0] = lane.size() + rest.size()

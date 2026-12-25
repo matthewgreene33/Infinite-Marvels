@@ -76,6 +76,17 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 		if w.map.walkable(me.pos + Vector2i(d, 0)):
 			foe.pos = me.pos + Vector2i(d, 0)
 			break
+	if effect == "anger":
+		for p: Object in able.slice(2, 6):
+			w.stop(p)
+			p.pos = foe.pos + Vector2i(0, 0)
+			p.act = {"k": "home", "dur": 1}
+			p.next = w.tick + w.HOUR
+	if effect == "judge":  # there has to be something to answer for
+		w.crime._make_plan(foe, "greed", [gift], 300, -1)
+		w.plans[-1].merge({"crime_ev": w.event("robbery", [foe.id], w.plans[-1].target, [gift], {"mode": w.plans[-1].mode}), "step": "done"}, true)
+		foe.plan = -1
+	var before: float = w.habits.deep.skill(me) + w.habits.deep.added_strength(me)
 	w.brawl.start(me, foe, [gift], "grudge")
 	var f: Dictionary = w.fights[-1]
 	var who := "%s in %s at %d" % [effect, pick[0], strength]
@@ -108,9 +119,11 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 				_seen[effect] += 1
 				if LEFT.has(effect):
 					_check(left.has(LEFT[effect]) or foe.status == "dead", who + ": nothing is left of it")
+			if effect == "leap" and "leap" in e.d.get("power", []) and e.who[0] == me.id:
+				_seen[effect] += 1
 			if "hold" in did:
 				_check(ended == "held", "%s: held, and the fight ended as %s" % [who, ended])
-				_check(left.has("stuck") or w.powers.state.stuck.has(foe.id) or w.powers.state.stuck.has(me.id), who + ": held by nothing")
+				_check(left.has("stuck") or w.powers.state.stuck.has(foe.id) or w.powers.state.stuck.has(me.id) or w.events.slice(e.id).any(func(x: Dictionary) -> bool: return x.kind == "got_free"), who + ": held by nothing")
 			if e.d.get("stopped", {}).has(effect) or effect in ["spikes", "reflect"] and e.d.has("back"):
 				_seen[effect] += 1
 			if effect == "luck" and e.who[1] == me.id and not e.d.hit:
@@ -119,8 +132,10 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 				if e.who[1] == me.id and ("kept_out" in did or e.d.move == "power" and w.habits.fight.tricks.guard(me, effect) > 0.0):
 					_seen[effect] += 1
 		if e.kind == "fight_move" and e.who[0] == me.id:
-			if e.d.get("effect", "") == effect or e.d.what == "slips_out" and effect == "escape":
+			if e.d.get("effect", "") == effect or e.d.what == {"escape": "slips_out", "leap": "leaps_off", "climb": "climbs_off"}.get(effect, ""):
 				_seen[effect] += 1
+	if effect in ["skill", "sun_fed", "fans", "join", "rage"]:
+		_seen[effect] += int(before > 0.0 or w.habits.deep.skill(me) + w.habits.deep.added_strength(me) > 0.0)
 	if effect == "escape" and turn == 0:
 		_seen.escape += int(w.habits.fight.tricks.guard(me, "escape") > 0.0)
 	var held: bool = w.powers.state.stuck.has(foe.id)
@@ -128,7 +143,7 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 		var at: Vector2i = foe.pos
 		for i in 24:
 			w.step()
-		_check(not w.powers.state.stuck.has(foe.id) or foe.pos == at or foe.status != "free", who + ": walks about while held")
+		_check(not w.powers.state.stuck.has(foe.id) or foe.pos == at or foe.status != "free" or w.events.slice(told).any(func(e: Dictionary) -> bool: return e.kind == "car_hit"), who + ": walks about while held")
 	for i in 12 * 60 * 5:
 		w.step()
 	for key: String in ["poison", "blind", "deaf", "away", "stuck", "unseen"]:

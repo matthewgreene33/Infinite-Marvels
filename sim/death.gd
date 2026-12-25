@@ -192,6 +192,11 @@ func _bury(p) -> void:
 		elif d.to == ["p", p.id]:
 			d.open = false
 			w.event("debt_dies", [d.who, p.id], -1, [p.died_ev, d.ev], {"amt": d.amt, "kind": d.kind, "label": d.label, "owed_to": true})
+	if p.visitor:
+		w.event("taken_home", [p.id], -1, [p.died_ev], {"town": w.outside.town})
+		if p.car >= 0 and w.cars[p.car].get("kind", "car") == "car": w.cars[p.car].merge({"driver": -1, "spot": -1, "state": "away"}, true)
+		p.dirty = 0
+		return
 	var kin = null
 	var mourners := []
 	for q in w.people:

@@ -5,7 +5,7 @@ extends RefCounted
 const Furniture := preload("res://sim/furniture.gd")
 const HIGH := 1.15
 const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front": "#9fb0c9", "police back": "#9aa0a6", "bar front": "#8a5a42",
-	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b", "greenhouse front": "#b9b48f", "greenhouse back": "#a8a58a", "workshop front": "#a8917a", "workshop back": "#94897c",
+	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b", "flats stairs": "#b7b0a2", "greenhouse front": "#b9b48f", "greenhouse back": "#a8a58a", "workshop front": "#a8917a", "workshop back": "#94897c",
 	"lab front": "#cfdde2", "lab back": "#9fb8c4", "newspaper front": "#c9b08a", "newspaper back": "#8f8a80", "hospital front": "#bcdcd4", "hospital back": "#d5e2de",
 	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
@@ -14,27 +14,29 @@ var wrecks := []         # smashed furniture: [room kind, number of the piece]
 var holes := []          # middles of broken wall tiles, in metres
 var stock := []          # the things really for sale here, by kind
 var food := 0            # crates of food in store, ten meals each
+var lift := 0.0          # height of the floor
 var beds := []           # days of water each greenhouse bed has had. At 5 it is ripe
 var rng := RandomNumberGenerator.new()
 
 
-static func make(m: Dictionary, p: Dictionary, wall: Color, goods := {}, broken := [], smashed := []) -> Mesher:
+static func make(m: Dictionary, p: Dictionary, wall: Color, goods := {}, broken := [], smashed := [], level := 0) -> Mesher:
 	var it := Interior.new()
 	it.stock = goods.get("stock", []).duplicate()
 	it.food = goods.get("food", 0)
 	it.beds = goods.get("beds", []).duplicate()
 	it.wrecks = smashed
+	it.lift = level * Geo.FLOOR_H
 	for t in broken: it.holes.append(Vector2(t[0] * 2 + 1, t[1] * 2 + 1))
 	it.rng.seed = hash([int(m.seed), int(p.id), "inside"])
 	for r in m.rooms:
-		if int(r.place) == int(p.id) and int(r.get("floor", 0)) == 0: it._room(m, p, r, wall)
+		if int(r.place) == int(p.id) and int(r.get("floor", 0)) == level: it._room(m, p, r, wall)
 	return it.g
 
 
 func _room(m: Dictionary, p: Dictionary, r: Dictionary, wall: Color) -> void:
 	var box := Geo.rect(r.rect)
 	var c := box.get_center()
-	g.xf = Transform3D.IDENTITY
+	g.xf = Transform3D(Basis.IDENTITY, Vector3(0, lift, 0))
 	g.box(Vector3(c.x, 0.17, c.y), Vector3(box.size.x, 0.18, box.size.y), Color(FLOORS.get("%s %s" % [p.kind, r.kind], "#aaa195")), Mesher.BOARDS if p.kind in ["home", "bar", "pawnshop", "hardware", "school", "newspaper", "cityhall"] and r.kind != "back" else Mesher.PAVING if p.kind != "greenhouse" else Mesher.GRAIN)
 	if p.kind == "diner" and r.kind == "front":   # a checkered floor
 		for i in int(box.size.x / 2):
@@ -42,7 +44,7 @@ func _room(m: Dictionary, p: Dictionary, r: Dictionary, wall: Color) -> void:
 				if (i + j) % 2 == 0: g.box(Vector3(box.position.x + i * 2 + 1, 0.2, box.position.y + j * 2 + 1), Vector3(2, 0.14, 2), Color("#a8453f"))
 	var gaps := []
 	for q in m.doors:
-		if q.get("kind", "door") == "door" and int(q.get("floor", 0)) == 0 and int(r.id) in [int(q.a), int(q.b)]: gaps.append(Geo.v(q.pos))
+		if q.get("kind", "door") == "door" and int(q.get("floor", 0)) == int(r.get("floor", 0)) and int(r.id) in [int(q.a), int(q.b)]: gaps.append(Geo.v(q.pos))
 	var corners := [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]
 	for i in 4:
 		var a: Vector2 = corners[i]
@@ -77,10 +79,11 @@ func _room(m: Dictionary, p: Dictionary, r: Dictionary, wall: Color) -> void:
 ## The pieces come from sim/furniture.gd, because bodies in a fight are stopped by them. How each one looks is decided here.
 ## Here z+ is toward the front door.
 func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
+	if r.kind == "stairs": return _stairs(m, p, r, box)
 	var w := box.size.x
 	var d := box.size.y
 	var c := box.get_center()
-	g.xf = Transform3D(Basis(Vector3.UP, PI if int(p.facing) == 0 else 0.0), Vector3(c.x, 0.26, c.y))
+	g.xf = Transform3D(Basis(Vector3.UP, PI if int(p.facing) == 0 else 0.0), Vector3(c.x, 0.26 + lift, c.y))
 	var hw := w / 2 - 0.2
 	var hd := d / 2 - 0.2
 	var serve: Vector3 = g.xf.affine_inverse() * Vector3(m.nodes[p.points.counter].pos[0], 0.26, m.nodes[p.points.counter].pos[1])
@@ -145,6 +148,19 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 		["back", "greenhouse"]: _crates(Vector3(-hw + 0.7, 0, hd - 0.6), 1.0, int(w * 0.35))
 		["back", "grocery"], ["back", "diner"], ["back", "bar"], ["back", "police"]: _crates(Vector3(-hw + 0.7, 0, -hd + 0.6), 1.0, int(w / 1.0) - 1)
 		["home", _]: g.box(Vector3(0, 0.03, 0.1 * d), Vector3(w * 0.42, 0.05, d * 0.3), _pick(["#d9b45f", "#c97b63", "#7fa8a6"]))
+
+
+## Two flights side by side at the back: one that comes up from below, and one that goes on up.
+func _stairs(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
+	var c := box.get_center()
+	g.xf = Transform3D(Basis(Vector3.UP, PI if int(p.facing) == 0 else 0.0), Vector3(c.x, 0.26 + lift, c.y))
+	var back := -box.size.y / 2 + 2.0
+	var east := 1.0 if int(p.facing) == 2 else -1.0
+	if int(r.floor) < int(p.floors) - 1:
+		for i in 6: g.box(Vector3(east, 0.16 + i * 0.16, back + 3.6 - i * 0.55), Vector3(1.6, 0.32 + i * 0.32, 0.55), Color("#b9b2a4"), Mesher.PLAIN)
+	if int(r.floor) > 0:
+		g.box(Vector3(-east, 0.02, back + 2.0), Vector3(1.6, 0.05, 3.6), Palettes.DARK)
+		g.box(Vector3(-east * 0.15, 0.5, back + 2.0), Vector3(0.08, 1.0, 3.6), Palettes.STEEL)
 
 
 ## What is left of a piece: low boards and splinters where it stood.

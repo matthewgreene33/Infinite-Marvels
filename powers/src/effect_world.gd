@@ -13,7 +13,7 @@ const ALWAYS := {
 	"stretch": {"stretch": "value"}, "sight": {"sight": "value"}, "night_sight": {"night": 1.0, "sight": "value"},
 }
 const CURABLE := ["asleep", "blind", "deaf", "fooled", "stuck", "stone", "tiny", "pinned"]
-const STOPS_ACTING := ["asleep", "stuck", "stone", "stopped"]
+const STOPS_ACTING := ["asleep", "stuck", "stone", "stopped", "banished", "empty"]
 const HOURS_AWAKE := 20.0
 const HOLDS_BREATH := 2.0
 const DAYS_UNFED := 3.0
@@ -80,14 +80,15 @@ static func unlocked(power: Dictionary) -> Array:
 ## traits may hold ladder: [{id, strength}], or gifts: [{effect, value, strength}] to test an effect alone.
 func add_person(name: String, at: int, traits: Dictionary = {}) -> int:
 	var id := super(name, at, {"ladder": [], "gifts": [], "st": {}, "buffs": [], "rel": {}, "poison": 0.0, "shield": 0.0, "reflect": 0.0,
-			"age": 30.0, "frail": 0.0, "awake": 4.0, "under": 0.0, "lost_turns": 0, "boost": 0.0, "blocked": false, "lent": [], "died": -1, "killer": -1, "hold": 0.0, "tired": 0.0, "unfed": 0.0, "past": []})
+			"age": 30.0, "frail": 0.0, "awake": 4.0, "under": 0.0, "lost_turns": 0, "boost": 0.0, "blocked": false, "lent": [], "died": -1, "killer": -1, "hold": 0.0, "tired": 0.0, "unfed": 0.0, "past": [],
+			"taken": {}, "ill": 0.0, "cursed": 0.0, "practice": 0.0, "honesty": 0.8, "sins": 0, "told": false})
 	people[id].merge(traits, true)
 	return id
 
 
 func add_spot(name: String, links: Array, kind := "", indoors := false) -> int:
 	var id := super(name, links, kind)
-	places[id].merge({"indoors": indoors, "integrity": 1.0, "wall": 0.0, "flood": -1, "vines": -1, "ice": -1, "silent": -1, "wet": -1, "fog": -1, "portal": {}, "tunnel": {}})
+	places[id].merge({"indoors": indoors, "integrity": 1.0, "wall": 0.0, "flood": -1, "vines": -1, "ice": -1, "silent": -1, "wet": -1, "fog": -1, "peace": -1, "slick": -1, "portal": {}, "tunnel": {}})
 	return id
 
 
@@ -191,7 +192,7 @@ func can_see(p: Dictionary) -> Array:
 	var far := roundi(stat(p, "sight"))
 	var out: Array = []
 	for o: Dictionary in people:
-		if o.id == p.id or o.dead:
+		if o.id == p.id or o.dead or has(o, "banished") or has(o, "folded"):
 			continue
 		var steps := distance(p.at, o.at, true)
 		if steps == -1 or steps > far or ((places[o.at].fog > now or places[p.at].fog > now) and sharp < 0.5):
@@ -256,6 +257,8 @@ func take_harm(t: Dictionary, amount: float, kind := "blow", by := -1) -> float:
 		if back > 0.0:
 			_hurt(people[by], _lands(people[by], back, "blow"))
 	_hurt(t, harm)
+	if harm > 0.0:
+		t.taken[kind] = t.taken.get(kind, 0) + 1
 	if harm > 0.01:
 		t.st.erase("asleep")
 	if t.level <= 0.0:
@@ -268,6 +271,14 @@ func take_harm(t: Dictionary, amount: float, kind := "blow", by := -1) -> float:
 ## What is left after dodging, toughness and whatever else this person has.
 func _lands(t: Dictionary, amount: float, kind: String) -> float:
 	var out := amount
+	if t.taken.has(kind):
+		out *= 1.0 - stat(t, "adapt") * (1.0 - pow(0.5, t.taken[kind]))
+	if kind == "fall":
+		for o: Dictionary in people:
+			if o.id != t.id and o.at == t.at and can_act(o):
+				out *= 1.0 - clampf(stat(o, "catch_fall"), 0.0, 1.0)
+	if kind == "blow" and not t.dead:
+		out *= 1.0 - minf(0.6, stat(t, "skill") * 0.3 + believers(t) * stat(t, "fans") / 500.0)
 	if kind == "blow":
 		out = maxf(0.0, out - t.guard) * (1.0 - clampf(stat(t, "dodge") if can_act(t) else 0.0, 0.0, 1.0)) * (1.0 - stat(t, "luck"))
 	var proof: String = {"fire": "fireproof", "cold": "coldproof", "shock": "shockproof", "poison": "poisonproof", "fall": "soft_landing"}.get(kind, "")
@@ -281,12 +292,40 @@ func _lands(t: Dictionary, amount: float, kind: String) -> float:
 
 
 func hits_for(p: Dictionary) -> float:
-	return super(p) * (1.0 - p.frail) * (0.5 if p.unfed > maxf(DAYS_UNFED, stat(p, "no_food")) else 1.0) * (0.1 if has(p, "tiny") else 1.0) * (0.7 if has(p, "shaken") else 1.0)
+	var more: float = stat(p, "rage") * (1.0 - p.level) + (0.0 if night else stat(p, "sun_fed")) + stat(p, "fans") * minf(1.0, believers(p) / 5.0) + stat(p, "join") * friends_here(p).size()
+	return (super(p) + more / 100.0) * (1.0 + maxf(stat(p, "skill"), p.practice)) * (0.5 if p.cursed > now else 1.0) * (0.6 if p.ill > now else 1.0) * (1.0 - p.frail) * (0.5 if p.unfed > maxf(DAYS_UNFED, stat(p, "no_food")) else 1.0) * (0.1 if has(p, "tiny") else 1.0) * (0.7 if has(p, "shaken") else 1.0)
+
+
+## People who think well of someone.
+func believers(p: Dictionary) -> int:
+	return people.filter(func(o: Dictionary) -> bool: return not o.dead and o.id != p.id and o.rel.get(p.id, 0.0) >= 20.0).size()
+
+
+func friends_here(p: Dictionary) -> Array:
+	return people.filter(func(o: Dictionary) -> bool: return o.id != p.id and o.at == p.at and can_act(o) and o.rel.get(p.id, 0.0) >= 20.0)
+
+
+## What someone knows, with what their team knows if a power links them: [[event, who, how sure]].
+func knows(p: Dictionary) -> Array:
+	var sure := func(o: Dictionary, b: Dictionary) -> Array: return [b.ev, b.who, snappedf(b.level + (1.0 - b.level) * stat(o, "recall"), 0.001)]
+	var out: Array = p.beliefs.map(func(b: Dictionary) -> Array: return sure.call(p, b))
+	for o: Dictionary in people:
+		var far := maxf(stat(p, "link"), stat(o, "link"))
+		var steps := distance(p.at, o.at, true)
+		if o.id != p.id and far > 0.0 and steps != -1 and steps <= roundi(far) and maxf(o.rel.get(p.id, 0.0), p.rel.get(o.id, 0.0)) >= 20.0:
+			for b: Dictionary in o.beliefs:
+				if sure.call(o, b) not in out:
+					out.append(sure.call(o, b))
+	return out
 
 
 func strike(user: int, target: int) -> float:
 	var u: Dictionary = people[user]
 	var t: Dictionary = people[target]
+	if places[u.at].peace > now or places[t.at].peace > now or has(t, "banished"):
+		return 0.0
+	if places[u.at].slick > now and stat(u, "fly") <= 0.0:
+		return 0.0  # flat on their back
 	if not can_act(u) or u.rel.get(target, 0.0) > 50.0 or distance(u.at, t.at) not in range(0, 1 + roundi(stat(u, "stretch"))):
 		return 0.0
 	return take_harm(t, hits_for(u), "blow", user)
@@ -295,7 +334,7 @@ func strike(user: int, target: int) -> float:
 ## Share of health someone loses in the next hour if nothing changes.
 func hourly_harm(p: Dictionary) -> float:
 	var place: Dictionary = places[p.at]
-	var out := _lands(p, p.poison, "poison")
+	var out := _lands(p, p.poison + (0.02 if p.ill > now else 0.0), "poison")
 	if place.fire.form != "cold" and place.fire.controller == -1:
 		out += _lands(p, place.fire.level * 0.8, "fire")
 	if place.ice > now:
@@ -314,7 +353,12 @@ func advance(minutes: int) -> void:
 			if hours > 0.0 and now + minutes - p.died >= hours * 60.0:
 				p.dead = false
 				p.level = 0.5
+				for power: Dictionary in p.ladder:
+					power.strength = minf(100.0, power.strength + stat(p, "come_back"))
 			continue
+		if p.ill > now:
+			for o: Dictionary in _others_at(p, p.at):
+				o.ill = maxf(o.ill, now + (p.ill - now) * 0.5 * (1.0 - stat(o, "poisonproof")))
 		var harm := hourly_harm(p) * minutes / 60.0
 		if harm > 0.0:
 			p.level = maxf(0.0, p.level - harm)
@@ -382,11 +426,17 @@ func consequences() -> Dictionary:
 		out[k + "gifts"] = gifts_of(p).size()
 		out[k + "boost"] = p.boost
 		out[k + "facts"] = p.beliefs.size()
+		out[k + "knows of"] = knows(p)
+		out[k + "fights like"] = snappedf(maxf(p.practice, stat(p, "skill")), 0.001)
+		out[k + "walks"] = snappedf(1.0 + stat(p, "shortcut"), 0.001)
+		out[k + "hit by a car"] = snappedf(1.0 - stat(p, "good_driver"), 0.001)
+		out[k + "rises with"] = stat(p, "come_back")
+		out[k + "troubles"] = [p.ill > now, p.cursed > now, snappedf(p.honesty, 0.001), p.told]
 	for it: Dictionary in items:
 		out["item %d is" % it.id] = [it.material, it.gone, snappedf(it.level, 0.01)]
 	for pl: Dictionary in places:
 		var k := "place %d " % pl.id
 		out[k + "stands"] = snappedf(pl.integrity, 0.001)
 		out[k + "wall"] = pl.wall
-		out[k + "state"] = [pl.flood > now, pl.vines > now, pl.ice > now, pl.silent > now, pl.get("kind", ""), pl.get("opens_for", -1), pl.portal.is_empty(), pl.tunnel.is_empty(), pl.fog > now, pl.blocked]
+		out[k + "state"] = [pl.flood > now, pl.vines > now, pl.ice > now, pl.silent > now, pl.get("kind", ""), pl.get("opens_for", -1), pl.portal.is_empty(), pl.tunnel.is_empty(), pl.fog > now, pl.blocked, pl.peace > now, pl.slick > now]
 	return out

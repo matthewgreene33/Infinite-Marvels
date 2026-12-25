@@ -1,0 +1,23 @@
+import sys
+p=sys.argv[1]+'/sim/brawl.gd';s=open(p).read()
+def r(a,b,n=1):
+    global s
+    assert s.count(a)==n,(s.count(a),a[:90]); s=s.replace(a,b)
+r("(a.pos - b.pos).length_squared() < 500:","(a.pos - b.pos).length_squared() < pow(w.habits.fight.reach(f), 2):")
+r("- 0.15 * weight(me) + 0.15 * me.nerve)","- 0.15 * weight(me) + 0.15 * me.nerve) + w.habits.fight.extra_tiles(me)")
+r("clampf(odds, 0.12, 0.92)","clampf(odds, 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))")
+r("- 0.05 * _far(me, foe), 0.12, 0.92)","- 0.05 * _far(me, foe), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))")
+r("+ 0.12 * weight(me), 0.2, 0.85)","+ 0.12 * weight(me), 0.2, 0.85) * (1.0 - w.habits.fight.slips(foe))")
+r("	var force := Push.work_out(","	var force: Dictionary = more.force if more.has(\"force\") else Push.work_out(")
+r("	force.merge(more)\n","	force.merge(more)\n	force.erase(\"force\")\n")
+r("	var fatal := _fatal(foe, dmg, part, tool)\n	foe.injury","	var fatal: bool = foe.injury + dmg >= 95.0 if move == \"power\" else _fatal(foe, dmg, part, tool)\n	foe.injury")
+r("## Within reach, with no wall between.","func _far_from(p, at: Vector2i) -> int:\n	return maxi(absi(p.pos.x - at.x), absi(p.pos.y - at.y))\n\n\n## Within reach, with no wall between.")
+open(p,'w').write(s)
+p=sys.argv[1]+'/sim/story.gd';s=open(p).read()
+r('if d.move == "gadget" else','if d.move in ["gadget", "power"] else')
+r('"smashed": return "%s goes','"smashed": return w.powers.tell(e.id) if d.has("power") else "%s goes')
+open(p,'w').write(s)
+p=sys.argv[1]+'/tools/check_sim.gd';s=open(p).read()
+r('"weather", "dream"]\n\n','"weather", "dream", "gift"]\n\n')
+open(p,'w').write(s)
+import subprocess;subprocess.check_call(['python3','/tmp/w/world_patch.py',sys.argv[1]])

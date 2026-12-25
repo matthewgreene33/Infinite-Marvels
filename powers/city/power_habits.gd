@@ -18,6 +18,7 @@ var turns: SideTurns
 var names: HeroNames
 var known: KnownPowers
 var life: LifeTricks
+var deep: DeepTricks
 var fight: RefCounted
 var due := 0  # never saved: it follows from the rest
 
@@ -31,6 +32,7 @@ func _init(city_powers: CityPowers) -> void:
 	names = HeroNames.new(self)
 	known = KnownPowers.new(city_powers)
 	life = LifeTricks.new(self)
+	deep = DeepTricks.new(self)
 	if w.brawl.has_method("strength"):
 		fight = load("res://powers/city/fight_powers.gd").new(self)
 
@@ -48,6 +50,9 @@ func close() -> void:
 	if fight:
 		fight.habits = null
 		fight.w = null
+	deep.habits = null
+	deep.life = null
+	deep.w = null
 	life.habits = null
 	life.known = null
 	life.w = null
@@ -61,6 +66,8 @@ func step() -> void:
 	known.burn()
 	if fight.tricks.busy():
 		fight.tricks.step()
+	if deep.busy():
+		deep.tick()
 	if not powers.state.up.is_empty():
 		fight.flying.come_down()
 	var every := LIVE if w.crime.live or w.police.chasing else QUIET
@@ -121,7 +128,7 @@ func _pushed_by(e: Dictionary) -> Array:
 func _maybe_wake(who: int, push: String, cause: int) -> void:
 	var rules: Dictionary = PowerParts.data().awaken
 	var p: Object = w.people[who]
-	if powers.state.roles.has(who) or p.role in ["officer", "detective"] or p.status == "dead":
+	if p.get("visitor") or powers.state.roles.has(who) or p.role in ["officer", "detective"] or p.status == "dead":
 		return
 	if _living_holders() >= _room_for(rules) or w.rng.randf() >= float(rules.chance):
 		return

@@ -150,7 +150,7 @@ func _accomplice(p, plan: Dictionary):
 	var best = null
 	for id in p.rel:
 		var q = w.people[id]
-		if p.rel[id] >= 28.0 and id not in plan.asked and q.status == "free" and q.plan < 0 and q.job != plan.target \
+		if p.rel[id] >= 28.0 and id not in plan.asked and q.status == "free" and not q.visitor and q.plan < 0 and q.job != plan.target \
 				and q.role not in ["officer", "detective", "pawnbroker"] and q.injury < 25.0 and w.day() >= q.quiet_until:
 			if best == null or p.rel[id] - 60.0 * q.honesty > p.rel[best.id] - 60.0 * best.honesty:
 				best = q
@@ -434,7 +434,7 @@ func _holdup(plan: Dictionary, l, lead) -> void:
 	plan.rounds += 1
 	var c = w.people[staff[0]]
 	for id in staff:
-		if (w.people[id].pos - lead.pos).length_squared() < (c.pos - lead.pos).length_squared():
+		if w.map.apart(w.people[id].pos, lead.pos) < w.map.apart(c.pos, lead.pos):
 			c = w.people[id]
 	var press: float = THREAT[_tool_kind(plan)] + 0.3 * lead.nerve + 0.12 * (plan.crew.size() - 1)
 	# Someone may reach the button.
@@ -495,7 +495,7 @@ func open_killing(killer, victim, ev: int) -> Dictionary:
 	var here: int = w.map.place_of(victim.pos)
 	if here < 0:                          # in the street: known by the nearest door
 		for l in w.places:
-			if here < 0 or (l.front - victim.pos).length_squared() < (w.places[here].front - victim.pos).length_squared():
+			if here < 0 or w.map.apart(l.front, victim.pos) < w.map.apart(w.places[here].front, victim.pos):
 				here = l.id
 	var plan := {"id": w.plans.size(), "kind": "killing", "leader": killer.id, "crew": [killer.id], "motive": w.events[ev].d.over, "why": [], "need": 0,
 		"target": here, "mode": "killing", "step": "done", "deadline": w.tick, "tries": 0, "asked": [], "tool": -1, "go_at": w.tick,
@@ -599,7 +599,7 @@ func _flee(plan: Dictionary) -> void:
 			if p.hidden and k == "flee" and w.map.place_of(p.pos) != plan.target:
 				_glimpse(plan, p)
 				# The mask comes off once nobody is looking and the scene is well behind.
-				if (p.pos - w.places[plan.target].front).length_squared() > 400 and w.who_sees(p.pos).size() <= 1:
+				if w.map.apart(p.pos, w.places[plan.target].front) > 20.0 and w.who_sees(p.pos).size() <= 1:
 					p.hidden = false
 	if out and w.tick < plan.until:
 		return
@@ -640,6 +640,7 @@ func _noise(plan: Dictionary, at: Vector2i, loud: int, what: String) -> void:
 		if plan.calls < 2 and p.role not in ["officer", "detective"] and w.map.place_of(p.pos) != plan.target \
 				and w.rng.randf() < 0.12 + 0.3 * p.honesty * (0.5 if what == "noise" else 1.0):
 			plan.calls += 1
+			w.things.get_out(p)
 			p.act = {"k": "call", "plan": plan.id, "how": what}
 			p.path = []
 			p.next = w.tick + MIN
@@ -662,7 +663,7 @@ func _glimpse(plan: Dictionary, r) -> void:
 			w.events[plan.crime_ev].seen.append(id)
 		var b := belief(p, plan.id, r.id)
 		if b.is_empty():
-			var far := Vector2(p.pos - r.pos).length()
+			var far: float = w.map.apart(p.pos, r.pos)
 			var slip: float = 0.05 + far * 0.015 + 0.12 * (1.0 - p.sharp)
 			b = {"ev": plan.crime_ev, "crime": plan.id, "of": r.id, "who": -1, "sure": 0.0, "source": "saw", "near": int(far),
 				"looks": {"height": _misread(r.height, ["short", "average", "tall"], slip), "build": _misread(r.build, ["slim", "medium", "heavy"], slip), "coat": _misread(w.coat_of(r), w.Setup.COATS, slip)}}
@@ -695,6 +696,7 @@ func _glimpse(plan: Dictionary, r) -> void:
 			b.called = true
 			if w.rng.randf() < 0.25 + 0.6 * p.honesty and not _protects(p, b):
 				plan.calls += 1
+				w.things.get_out(p)
 				p.act = {"k": "call", "plan": plan.id, "how": "witness" if plan.mode == "killing" else "saw"}
 				p.path = []
 				p.next = w.tick + MIN
@@ -727,6 +729,7 @@ func _aftermath(plan: Dictionary) -> void:
 			continue
 		if plan.calls < (1 if plan.alarm else 2):
 			plan.calls += 1
+			w.things.get_out(p)
 			p.act = {"k": "call", "plan": plan.id, "how": "victim"}
 			p.path = []
 			p.next = w.tick + MIN
@@ -768,6 +771,7 @@ func discover(p, l) -> void:
 	for plan in w.plans:
 		if plan.crime_ev == broke:
 			plan.found_ev = ev
+			w.things.get_out(p)
 			p.act = {"k": "call", "plan": plan.id, "how": "found"}
 			p.path = []
 			p.next = w.tick + 2 * MIN

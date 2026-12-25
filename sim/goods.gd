@@ -144,6 +144,12 @@ func carry(p) -> bool:
 	return false
 
 
+## What it costs to fill the shelves again. Whoever runs a shop puts this aside before wages,
+## because a shop with nothing to sell cannot pay anybody next week either.
+func to_restock(l) -> int:
+	return maxi(0, WANT.get(l.kind, 0) - l.food) * FOOD_PRICE if l.kind != "police" else 0
+
+
 func shift_left(p) -> int:
 	return w.life.shift_ends(p) - w.tick
 

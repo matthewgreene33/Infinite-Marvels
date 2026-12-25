@@ -9,7 +9,7 @@ const MIN := 12
 ## What it takes, and the price.
 const NEEDS := {"wall": ["bricks", 320], "window": ["window glass", 110], "": ["timber", 90]}
 ## How hard a body has to hit it, in kg m/s, and how much of that it takes. Brick gives way to a throw of about 20 to 30 on the strength scale.
-const HOLDS := {"wall": [1450.0, 650.0], "window": [450.0, 150.0], "table": [600.0, 200.0], "desk": [700.0, 250.0], "school desk": [450.0, 150.0], "chair": [350.0, 100.0],
+const HOLDS := {"wall": [1450.0, 500.0], "window": [450.0, 150.0], "table": [600.0, 200.0], "desk": [700.0, 250.0], "school desk": [450.0, 150.0], "chair": [350.0, 100.0],
 	"shelf": [650.0, 250.0], "booth": [900.0, 250.0], "bench": [700.0, 250.0], "counter": [1000.0, 400.0], "back bar": [900.0, 350.0], "kitchen counter": [1000.0, 400.0],
 	"lab bench": [900.0, 350.0], "sofa": [900.0, 350.0], "bed": [900.0, 350.0], "bunk": [900.0, 350.0], "hospital bed": [700.0, 250.0], "plant": [250.0, 60.0],
 	"cabinet": [900.0, 350.0], "locker": [900.0, 350.0], "fridge": [1200.0, 500.0]}
@@ -50,13 +50,14 @@ func told(b: Dictionary, who: Array, blow: int, beat: int) -> void:
 ## Whose job it is: the people who live there, or work there.
 func chores(p) -> bool:
 	for b in w.smashed:
-		if b.place != p.home and b.place != p.job: continue
+		if b.place != p.home and b.place != p.job and not p.visitor: continue
+		if p.visitor and w.map.path(p.pos, _beside(b)).is_empty(): continue
 		if b.part >= 0:
 			_go_mend(p, b, 90 * MIN)
 			return true
 		var shop: int = w.nearest("hardware", p.pos)
 		if shop < 0 or b.try >= w.day() or p.job == shop and b.place != shop: continue
-		if not w.is_open(shop) or w.places[shop].close - w.hour() <= 0.5 or w.balance(_payer(b)[0]) < _needs(b)[1]: continue
+		if not w.is_open(shop) or w.places[shop].close - w.hour() <= 0.5 or w.balance((_payer(b) if not p.visitor else [["c", 0]])[0]) < _needs(b)[1] + (1500 if p.visitor else 0): continue
 		b.try = w.day()
 		w.go(p, "get_supplies", w.map.floor_tile(shop, false, w.rng), 15 * MIN, {"ev": b.ev})
 		return true
@@ -91,7 +92,7 @@ func finish(p, a: Dictionary) -> bool:
 
 func _buy(p, b: Dictionary) -> void:
 	var shop: int = w.map.place_of(p.pos)
-	var from := _payer(b)
+	var from := _payer(b) if not p.visitor else [["c", 0], "city"]
 	var need := _needs(b)
 	if shop < 0 or w.staff_in(shop).is_empty() or w.balance(from[0]) < need[1]: return
 	var it: Dictionary = w.off_shelf(shop, [need[0]])

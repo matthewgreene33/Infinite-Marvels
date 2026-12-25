@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift"]
+const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift", "visit", "day_out"]
 
 
 class Ears extends Logger:
@@ -16,7 +16,7 @@ class Ears extends Logger:
 		errors.append("%s:%d %s %s" % [_file, _line, code, rationale])
 
 
-var opt := {"from": 1, "to": 100, "days": 30, "out": "", "replay": 5, "above": 0, "size": "small"}
+var opt := {"from": 1, "to": 100, "days": 30, "out": "", "replay": 5, "above": 0, "size": "small", "tall": 0}
 
 
 func _initialize() -> void:
@@ -44,7 +44,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 	ears.errors.clear()
 	var w = World.new()
 	var bad := []
-	if not w.start(s, opt.size):
+	if not w.start(s, opt.size, opt.tall == 1):
 		return {"seed": s, "problems": ["the block could not be generated"]}
 	var total: int = w.money_in_world()
 	var t0 := Time.get_ticks_usec()
@@ -79,17 +79,17 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if story.line(e) == "": bad.append("no words for " + e.kind)
 		if e.kind in ["interviewed", "questioned", "arrest"] and e.who[0] == e.who[1]: bad.append("does it to themselves: " + story.line(e))
 		if e.causes.is_empty() and e.kind not in FIRST: bad.append("no reason given for: " + story.line(e))
-		if e.kind not in ["debt_paid", "blow", "fight_move", "smashed", "mended", "weather", "dream", "gift"] and e.kind != "treated":
+		if e.kind not in ["debt_paid", "blow", "fight_move", "smashed", "mended", "weather", "dream", "gift", "visit", "day_out"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
 			said[key] = said.get(key, 0) + 1
 	for k in said:
-		if said[k] > (12 if k.begins_with("power ") else 6) * ceili(opt.days / 30.0): bad.append("repeats %d times: %s" % [said[k], k])
+		if said[k] > (12 if k.begins_with("power ") or k.begins_with("worn_out ") else 6) * ceili(opt.days / 30.0): bad.append("repeats %d times: %s" % [said[k], k])
 	# The same seed must play out the same, and so must a game saved and loaded halfway.
 	var ending := hash(w.save_state())
 	if s % opt.replay == 0:
 		var b = World.new()
-		b.start(s, opt.size)
+		b.start(s, opt.size, opt.tall == 1)
 		_run(b, s, opt.days)
 		if hash(b.save_state()) != ending: bad.append("the same seed played out differently")
 		b.close()

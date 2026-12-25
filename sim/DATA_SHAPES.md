@@ -150,3 +150,13 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - `judgment`: who [judge, asker, the one accused], d {won, saw (witnesses who spoke), amt, place}. The judge is a neighbor over forty, the most honest one with no part in it.
 - `city_covers`: an officer broke it on duty and the city pays. `claim_dropped`: d.why unknown | never_in | dead.
 - New debt kinds: damage, judgment.
+
+## Added with help from outside, visitors and real floors
+- `World.start(seed, size, tall := false)`. `tall` adds apartment buildings to medium and large. Distances between people go through `map.apart(a, b)`, never plain subtraction. A sound loses 7 tiles for each floor.
+- Person `status` can be `away`: out of town. They see, hear and do nothing, are left out of `snapshot()`, and cannot be sent a dream. Everyone who will ever visit exists from the first day, so ids do not grow because of them. `p.visitor` is true for guards and visitors.
+- Car `state` can be `away` too; skip those. `snapshot()` cars have `kind` ("car", "army truck") and `riders`. People have `role` "guard", "hero" or "visitor".
+- `sim/outside.gd` (`world.aid`, `world.outside`): after enough smashed walls an officer counts them and phones the next town. Up to six named guards come by truck, paid $120 a day each from the city budget. Acts: survey, phone, come_in, go_home, drive_out, ration, patrol. Events: asked_outside, outside_came, outside_left, taken_home.
+- `sim/visitors.gd` (`world.guests`, `world.visitors`): people from the next town spend their own money here. Acts they use: come_in, dine, drink, browse, sell_own, treat, go_home. Events: visit and visit_over (minor unless they left scared), day_out (minor).
+- New account `["t", 0]`: the purse of the next town, `world.visitors.cash`. It starts at $650 for each person in the city, is filled only by people from here who spend a day there (`day_out`), and does reach zero. `money_in_world()` includes it and still never changes.
+- Shops keep back what filling their shelves costs before they pay wages (`goods.to_restock`).
+- `claim_dropped` has a new `why`: `refused`. Deaths are worded from the event that caused them.

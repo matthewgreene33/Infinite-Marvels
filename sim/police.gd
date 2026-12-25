@@ -62,7 +62,7 @@ func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 	for o in on_duty():
 		if o.act.get("k", "") in ["chase", "escort", "respond", "take_in", "fight"]:
 			continue
-		if best == null or (o.pos - w.places[plan.target].front).length_squared() < (best.pos - w.places[plan.target].front).length_squared():
+		if best == null or w.map.apart(o.pos, w.places[plan.target].front) < w.map.apart(best.pos, w.places[plan.target].front):
 			best = o
 	if best == null:
 		c.waiting = ev
@@ -163,6 +163,7 @@ func decide(o) -> bool:
 				c.busy = o.id
 				c.busy_until = w.tick + 2 * HOUR
 				return true
+	if o.hunger < 70.0 and w.aid.survey(o): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < {"storm": 0.25, "rain": 0.45}.get(w.sky.kind, 0.6):
 		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)
 		o.worked += 15 * MIN
@@ -344,7 +345,7 @@ func _take_in(o, c: Dictionary, ids: Array, why: int, got: Array) -> void:
 	if ids.is_empty():
 		if not got.is_empty(): w.go(o, "escort", w.places[desk(o.pos)].safe, 5 * MIN, {"who": got[0][0], "case": c.id, "ev": got[0][1], "also": got.slice(1)})
 		return
-	ids.sort_custom(func(a, b): return (w.people[a].pos - o.pos).length_squared() * 1000 + a < (w.people[b].pos - o.pos).length_squared() * 1000 + b)
+	ids.sort_custom(func(a, b): return w.map.apart(w.people[a].pos, o.pos) * 1000 + a < w.map.apart(w.people[b].pos, o.pos) * 1000 + b)
 	var q = w.people[ids[0]]
 	if (q.pos - o.pos).length_squared() > 2:
 		w.go(o, "take_in", q.pos, 1, {"case": c.id, "ids": ids, "ev": why, "got": got}, 5)

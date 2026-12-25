@@ -61,7 +61,13 @@ var _hold := ""              # the kind of hold
 var _things := []            # one node for each loose thing, in the order the simulation keeps them
 var _helper := -1
 var _chase: Car = null         # or with this car
+var _goal_up := {}           # id -> metres above the street they are on their way to
+var _alt := {}               # and where they are now
+var _wings := {}             # id -> PowerAir, for whoever is in the air
+var _hold_pose := {}         # id -> the pose they keep in the air while a move is shown
+var _aloft := []             # [who carries, who hangs from their hands]
 var _solid: Array[Car] = []    # cars thrown in this fight, which nobody passes through
+var _fallen := -1            # who lies in the street, while the other is still upstairs
 var _follow := -1            # the camera stays with this one while they fly through things
 var _lamp: OmniLight3D
 var _blocks := []
@@ -149,7 +155,7 @@ func _cast(id: int) -> Fighter:
 	add_child(g)
 	# The figure may still be on its way, or have been sitting in a car. Then start from where they really are.
 	var here := _tile(main.live.w.people[id].pos)
-	var seen := Vector3(figure.position.x, FLOOR, figure.position.z)
+	var seen := Vector3(figure.position.x, here.y, figure.position.z)
 	g.setup(id, figure.seen, seen if seen.distance_to(here) < 3.0 else here, figure.rotation.y)
 	g.limp = main.live.w.brawl.has_mark(main.live.w.people[id], "leg")
 	figure.doubled = true
@@ -213,6 +219,7 @@ func _animate(dt: float) -> void:
 		var u := clampf(m[3] / m[2], 0.0, 1.0)
 		cast[id].root = m[0].lerp(m[1], 1.0 - pow(1.0 - u, 2.0) if m[4] else smoothstep(0.0, 1.0, u))
 		if u >= 1.0: _moves.erase(id)
+	for id in cast: _climb(cast[id], dt)
 	for id in _going.keys():
 		var g: Fighter = cast[id]
 		var m: Array = _going[id]
@@ -230,7 +237,7 @@ func _animate(dt: float) -> void:
 			way.y = 0.0
 			if way.length() <= left:
 				left -= way.length()
-				g.root = Vector3(m[0][0].x, FLOOR, m[0][0].z)
+				g.root = Vector3(m[0][0].x, g.root.y, m[0][0].z)
 				m[0].pop_front()
 			else:
 				g.root += way.normalized() * left
@@ -245,13 +252,14 @@ func _animate(dt: float) -> void:
 				m[4] += dt
 				var u := clampf(m[4] / m[3], 0.0, 1.0)
 				var at: Vector3 = m[0].lerp(m[1], u)
-				at.y = lerpf(m[0].y, m[1].y if m.size() > 5 else FLOOR + 0.27, u * u) + m[2] * 4.0 * u * (1.0 - u)
+				at.y = lerpf(m[0].y, m[1].y if m.size() > 5 else g.root.y + 0.27, u * u) + m[2] * 4.0 * u * (1.0 - u)
 				g.follow(at, dt)
 				if u >= 1.0: _flights.erase(id)
 			else: g.follow(g._mid, dt)
 			_shoved(g)
 			g.draw(dt)
 			continue
+		if _in_air(g, dt): continue
 		g.arms_free = not _busy.has(id) and g.tool == ""
 		if not _busy.has(id): _stand_guard(g)
 		var other: Fighter = cast.get(_other(id))
@@ -411,6 +419,9 @@ func _show_beat(track: Array, events: Array) -> void:
 		var to := Vector2i(track[i][0], track[i][1])
 		# Somebody pushed or thrown gets there by being pushed or thrown.
 		if touch.any(func(e): return e.who[1] == ids[i] and e.d.hit and (e.d.move in ["shove", "throw", "slam"] or e.d.get("metres", 0.0) >= 1.0)): continue
+		# Whoever dives or lifts somebody is still where they were, and so is whoever they take along.
+		if events.any(func(e): return ids[i] in e.who and (e.kind == "fight_move" and e.d.what in ["lift", "swoop"] or e.kind == "blow" and (e.d.get("dive", false) or e.d.move == "drop"))): continue
+		if track[i].size() > 2 and not events.any(func(e): return ids[i] in e.who): _goal_up[ids[i]] = track[i][2]
 		if to != _at[ids[i]] and not cast[ids[i]].ragdoll:
 			runs = _go(ids[i], to) or runs
 		_at[ids[i]] = to
@@ -424,12 +435,18 @@ func _show_beat(track: Array, events: Array) -> void:
 	for i in 2:
 		_at[ids[i]] = Vector2i(track[i][0], track[i][1])
 		var g: Fighter = cast[ids[i]]
+		if track[i].size() > 2: _goal_up[ids[i]] = track[i][2]
 		if not g.ragdoll and _clinch < 0 and _pinned < 0 and not _going.has(g.id) and g.root.distance_to(_spot(g.id)) > 1.5:
 			_going[g.id] = [[_floor_at(g.root.lerp(_spot(g.id), 0.75), _spot(g.id))], 3.2]
 
 
 ## Runs along the way the simulation would walk it, so nobody cuts through a wall.
 func _go(id: int, to: Vector2i) -> bool:
+	if _goal_up.get(id, 0.0) > 0.5:          # straight through the air
+		var there: Vector3 = _tile(to) + Vector3.UP * _alt[id]
+		var gap: float = cast[id].root.distance_to(there)
+		_run_to(id, there, clampf(gap / 14.0, 0.6, 1.2))
+		return gap > 1.2
 	var way := []
 	for c in main.live.w.map.path(_at[id], to): way.append(_tile(c))
 	if way.is_empty(): return false
@@ -445,10 +462,17 @@ func _open_doors() -> void:
 	if not drives: return
 	var want := []
 	for id in [f.a, f.b]:
+		if _goal_up.get(id, 0.0) > 0.5: continue       # over it, not in it
 		var at: int = main.live.w.map.place_of(_at[id])
 		if at >= 0 and at not in want: want.append(at)
 	want.sort()
-	if want != main.opened:
+	var levels := {}
+	for id in [f.a, f.b]:
+		var at: int = main.live.w.map.place_of(_at[id])
+		if at in want: levels[main.city._shell.get(at, at)] = main.live.w.map.level(_at[id])
+	var other_floor := levels.keys().any(func(id): return main.city.levels.get(id, 0) != levels[id])
+	main.city.levels.merge(levels, true)
+	if want != main.opened or other_floor:
 		main.opened = want
 		main._open_places()
 		_choose_view(false)
@@ -485,7 +509,7 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 	for i in _things.size():
 		if f.things[i].kind == g.tool and not _things[i].visible:
 			_things[i].visible = true
-			_things[i].position = Vector3(at.x, FLOOR + Loose.resting(g.tool), at.z)
+			_things[i].position = Vector3(at.x, g.root.y + Loose.resting(g.tool), at.z)
 			break
 	g.hold("")
 
@@ -504,7 +528,7 @@ func _perform(e: Dictionary) -> void:
 				var c: Fighter = cast[e.who[0]]
 				_going.erase(c.id)
 				var mid: Vector3 = (cast[f.a].middle() + cast[f.b].middle()) * 0.5
-				_run_to(c.id, _floor_at(Vector3(mid.x, FLOOR, mid.z), c.root), 0.35)
+				_run_to(c.id, _floor_at(Vector3(mid.x, c.root.y, mid.z), c.root), 0.35)
 				_busy[c.id] = true
 				c.pose({"l": Vector3(0.75, 0.1, 0.1), "r": Vector3(-0.75, 0.1, 0.1), "drop": 0.1, "wide": 0.3}, 16.0)
 				await _wait(0.3)
@@ -561,6 +585,12 @@ func _moved(e: Dictionary) -> void:
 			await _wait(0.4)
 			_busy.erase(g.id)
 		"help": main.say(e.id)
+		"take_off", "climb", "land", "circle", "fly_off": await _rose(e, g)
+		"lift": await _lift(e, g, cast[e.who[1]])
+		"swoop":
+			await _dive(e, g, cast[e.who[1]], false)
+			_goal_up[g.id] = maxf(e.d.get("from_up", 3.0) * 0.6, 2.0)
+			await _wait(0.4)
 		"guard_up": await _guard_up(e, g)
 
 
@@ -602,25 +632,48 @@ func _slam_door(at: Vector3, along_z: bool) -> void:
 
 
 ## The middle of the tile the simulation has them on.
-func _spot(id: int) -> Vector3: return _tile(_at[id])
+func _spot(id: int) -> Vector3: return _tile(_at[id]) + Vector3.UP * _goal_up.get(id, 0.0)
 
-func _tile(t: Vector2i) -> Vector3: return Vector3(t.x * 2.0 + 1.0, FLOOR, t.y * 2.0 + 1.0)
+## Tiles upstairs are kept in rows beyond the edge of the city. This is where they really are.
+func _tile(t: Vector2i) -> Vector3:
+	var on: Vector2i = main.live.w.map.ground(t)
+	return Vector3(on.x * 2.0 + 1.0, FLOOR + _storey(t), on.y * 2.0 + 1.0)
+
+
+## How high the floor of this tile is above the ground floor.
+func _storey(t: Vector2i) -> float: return main.live.w.map.level(t) * Geo.FLOOR_H
+
+
+## A spot the simulation gives in metres on the plan of its floor.
+func _on_plan(x: float, z: float) -> Vector3:
+	var t := Vector2i(floori(x / 2.0), floori(z / 2.0))
+	var on: Vector2i = (main.live.w.map.ground(t) - t) * 2
+	return Vector3(x + on.x, FLOOR + _storey(t), z + on.y)
 
 
 ## The nearest place to `at` where there is floor to stand on, in the same room as `near`.
 func _floor_at(at: Vector3, near: Vector3) -> Vector3:
 	var m = main.live.w.map
-	var room: int = m.room_of(_cell(near))
+	var stood := _cell(near)
+	if near.y > FLOOR + 0.5 and m.level(stood) == 0: return Vector3(at.x, near.y, at.z)      # in the air, or on a roof
+	var room: int = m.room_of(stood)
 	for i in 11:
 		var p := at.lerp(near, i / 10.0)
+		p.y = near.y
 		var ok := true
 		for d in [Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
 			var c := _cell(p + d)
 			if not m.walkable(c) or m.room_of(c) != room: ok = false
-		if ok: return Vector3(p.x, FLOOR, p.z)
+		if ok: return p
 	return near
 
-func _cell(p: Vector3) -> Vector2i: return Vector2i(int(floor(p.x / 2.0)), int(floor(p.z / 2.0)))
+func _cell(p: Vector3) -> Vector2i:
+	var c := Vector2i(int(floor(p.x / 2.0)), int(floor(p.z / 2.0)))
+	var level := roundi((p.y - FLOOR) / Geo.FLOOR_H)
+	if level < 1: return c
+	for t in main.live.w.map.towers:
+		if t.rect.has_point(c) and level < t.floors: return main.live.w.map.on_floor(t, level, c - t.rect.position)
+	return c
 
 
 func _run_to(id: int, to: Vector3, seconds: float, ease_out := false) -> void:
@@ -648,7 +701,7 @@ func _exchange(e: Dictionary) -> void:
 	_tempo_goal = main.live.w.brawl.pace(main.live.w.people[me.id])
 	_choose_view(false)
 	var hard: bool = d.dmg >= 11 or d.get("down", false) or not f.on and d.hit and d.dmg > 0
-	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and _clinch < 0 and not ground and not foe.ragdoll:
+	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and not d.get("dive", false) and _clinch < 0 and not ground and not foe.ragdoll:
 		await _meet(me, foe, 1.25)
 	if foe.ragdoll and not ground and d.move in ["shove", "throw", "clinch", "dodge"]:
 		foe.rise()
@@ -675,6 +728,7 @@ func _exchange(e: Dictionary) -> void:
 		"flee": await _flee(e, me, foe)
 		"surrender": await _surrender(e, me)
 		"gadget": await _gadget(e, me, foe)
+		"drop": await _let_drop(e, me, foe)
 		"power": await _blast(e, me, foe, hard)
 	_busy.clear()
 	if d.get("metres", 0.0) >= 1.0: _at[foe.id] = Vector2i(d.to[0], d.to[1])
@@ -841,7 +895,7 @@ func _reverse(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		var spot := me.middle()           # rolls them over and comes up on top
 		_pinned = -1
 		foe.let_go(Vector3.UP * 2.0, me.ahead() * 6.0)
-		_flights[foe.id] = [foe.middle(), _floor_at((Vector3(spot.x, FLOOR, spot.z) + foe.to_world(Vector3(0.8, 0, 0))).lerp(_spot(foe.id), 0.35), _spot(foe.id)), 0.35, 0.35, 0.0]
+		_flights[foe.id] = [foe.middle(), _floor_at((Vector3(spot.x, foe.root.y, spot.z) + foe.to_world(Vector3(0.8, 0, 0))).lerp(_spot(foe.id), 0.35), _spot(foe.id)), 0.35, 0.35, 0.0]
 		_drop_sound(0.33, foe)
 		me.rise()
 		_pinned = foe.id
@@ -964,7 +1018,7 @@ func _hurl(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		for i in _things.size():
 			if f.things[i].kind == e.d.thing and not _things[i].visible:
 				_things[i].visible = true
-				_things[i].position = _floor_at(Vector3(aim.x, FLOOR, aim.z), foe.root) + Vector3.UP * Loose.resting(e.d.thing)
+				_things[i].position = _floor_at(Vector3(aim.x, foe.root.y, aim.z), foe.root) + Vector3.UP * Loose.resting(e.d.thing)
 				break
 	if e.d.hit: await _after(e, me, foe, hard)
 	else: await _wait(0.25)
@@ -1017,8 +1071,8 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.3)
 	me.play("Spell_Simple_Shoot")
 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
-	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
-	if not e.d.hit: landed = past * Vector3(1, 0, 1)
+	var landed: Vector3 = foe.root
+	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
@@ -1318,6 +1372,10 @@ func _blow_for(part: String, tool: String, pick: int, close: bool) -> String:
 func _strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	var d: Dictionary = e.d
 	var kind := _blow_for(d.part, d.tool, hash(e.id) & 0xffff, _clinch == foe.id)
+	if d.get("dive", false):
+		await _dive(e, me, foe, d.hit)
+		if d.hit: await _after(e, me, foe, hard)
+		return
 	var running: bool = d.get("speed", 0.0) >= 4.0
 	if running and d.part != "leg" and d.tool == "": kind = "cross"
 	var b: Array = BLOWS[kind]
@@ -1462,6 +1520,11 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	_busy[foe.id] = true
 	var way := (foe.root - me.root).normalized()
 	var far: float = d.get("metres", 0.2)
+	if d.get("fall", 0.0) > 0.0 or d.get("dive", false) and far >= 4.0:
+		_follow = foe.id
+		await _send(e, me, foe, true, clampf(0.2 + far * 0.06, 0.2, 1.2))
+		_follow = -1
+		return
 	if (d.get("into", "") != "" or d.has("through")) and _clinch < 0:
 		await _send(e, me, foe, true, clampf(0.2 + far * 0.08, 0.2, 0.6) if not d.has("through") else clampf(far / 16.0, 0.5, 1.8))
 		return
@@ -1545,6 +1608,9 @@ func _shove(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 ## Sends somebody back to the tile the simulation pushed them to, and into the wall if it says so.
 func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float) -> void:
 	_busy[foe.id] = true
+	if e.d.has("out"):
+		await _out_of_the_wall(e, me, foe)
+		return
 	var way := (foe.root - me.root).normalized()
 	var end := _floor_at(foe.root + way * maxf(e.d.get("metres", 0.8), 0.1), _spot(foe.id))
 	var into: String = e.d.get("into", "")
@@ -1553,7 +1619,10 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		end = _stop(e)
 		way = (end - foe.root).normalized() if end.distance_to(foe.root) > 0.2 else way
 	if e.d.has("through"): seconds = clampf(e.d.metres / 16.0, 0.5, 1.8)
-	if e.d.get("down", false) or e.d.move == "throw":
+	if e.d.get("fall", 0.0) > 0.0:       # out of the air: gravity says how long that takes
+		seconds = maxf(seconds, _drop_to(foe, e.d.get("up", 0.0)))
+		end.y = foe.root.y
+	if e.d.get("down", false) or e.d.move == "throw" or e.d.get("fall", 0.0) > 0.0:
 		_let_loose()
 		_moves.erase(foe.id)
 		_going.erase(foe.id)
@@ -1580,6 +1649,7 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		_freeze = 0.04
 		_dust(end + Vector3.UP * (1.1 if into == "wall" else 0.7), 9)
 		if into == "wall": _bits(end + Vector3.UP * 1.2, 7, Color("#e9e2d2"))
+		if into == "tree": _bits(end + Vector3.UP * 2.4, 12, Color("#6f9a4e"))
 		if not foe.ragdoll:
 			foe.pose({"lean": -0.1, "nod": -0.3, "drop": 0.22, "l": Vector3(0.5, -0.2, -0.05), "r": Vector3(-0.5, -0.2, -0.05)}, 30.0)
 			await _wait(0.4)
@@ -1589,19 +1659,68 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	await _wait(0.45 if foe.ragdoll else 0.12)
 
 
+## Across the room, out through the wall of an upper floor, and down to the street.
+func _out_of_the_wall(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var d: Dictionary = e.d
+	_let_loose()
+	_moves.erase(foe.id)
+	_going.erase(foe.id)
+	var edge := Vector3(d.out[0], foe.root.y, d.out[1])
+	var inside := clampf(foe.root.distance_to(edge) / 14.0, 0.15, 0.8)
+	var way := (edge - foe.root).normalized()
+	foe.let_go((edge - foe.root) / inside, Vector3.UP.cross(way) * -3.0)
+	_flights[foe.id] = [foe.middle(), edge + Vector3.UP, 0.1, inside, 0.0, true]
+	_go_through(e, foe, foe.root, edge, inside, d.inside if d.has("inside") else 0.0)
+	await _wait(inside)
+	_slow = 0.6
+	_at[foe.id] = Vector2i(d.to[0], d.to[1])
+	_fallen = foe.id
+	var from := foe.middle()
+	var end := _stop(e)
+	_look_at_the_fall(from, end, way)
+	var seconds := _drop_to(foe, 0.0)
+	_flights[foe.id] = [from, end, 0.0, seconds, 0.0]
+	await _wait(seconds * 0.4)
+	_slow = 1.0
+	await _wait(seconds * 0.6)
+	_noise.play("slam", 2.0, 0.7)
+	_dust(end, 18)
+	_bits(end + Vector3.UP * 0.4, 14, Color("#b5654a"))
+	_star(foe.middle(), 0.6, Color("#ffd75a"))
+	_freeze = 0.05
+	await _wait(0.9)
+	_close = 0.0
+	_follow = -1
+	_busy.erase(me.id)
+
+
+## From out in the street, on the side the camera is on already, wherever the least stands in the way.
+func _look_at_the_fall(from: Vector3, end: Vector3, way: Vector3) -> void:
+	_find_blocks(end)
+	var out := atan2(way.x, way.z)
+	var best := INF
+	for aside in [0.5, 0.9, 1.3, -0.5, -0.9, -1.3]:
+		for up in [0.3, 0.5, 0.75, 1.0]:
+			var cost: float = (_in_the_way(end + Vector3.UP, out + aside, up) + _in_the_way((from + end) * 0.5, out + aside, up)) * 4.0 + up * 0.6 + absf(angle_difference(out + aside, main.cam.turn)) * 0.5
+			if cost < best:
+				best = cost
+				_turn = out + aside
+				_tilt = up
+
+
 ## Each wall and table gives way at the moment the body reaches it, and sets it spinning.
-func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, seconds: float) -> void:
+func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, seconds: float, metres := 0.0) -> void:
 	var gone := 0.0
 	# Look down from the side, with the buildings they come through opened up.
 	_follow = foe.id
 	var side := atan2(end.x - from.x, end.z - from.z) + PI / 2
 	_turn = side if absf(angle_difference(side, main.cam.turn)) < PI / 2 else side + PI
 	_tilt = 0.82
-	for b in e.d.through:
+	for b in e.d.get("through", []):
 		if b.place not in main.opened: main.opened.append(b.place)
 	main._open_places()
-	for b in e.d.through:
-		var share := clampf(b.far / maxf(e.d.metres, 0.01), 0.0, 1.0)
+	for b in e.d.get("through", []):
+		var share := clampf(b.far / maxf(metres if metres > 0.0 else float(e.d.metres), 0.01), 0.0, 1.0)
 		await _wait(maxf((share - gone) * seconds, 0.0))
 		gone = share
 		main.city.smash(b.place, b.at, b.room, b.n)
@@ -1620,8 +1739,220 @@ func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, secon
 				foe.jolt(p, Vector3(_luck.randf_range(-1, 1), _luck.randf_range(-0.6, 1), _luck.randf_range(-1, 1)) * (9.0 if wall else 4.0))
 
 
+# --- in the air ---
+
+## How far off the ground, for the camera. Somebody lying down is not below it.
+func _over(g: Fighter) -> float: return maxf(g.middle().y - 1.2, 0.0) if _alt.get(g.id, 0.0) > 0.3 or g.ragdoll else 0.0
+
+
+## Height changes smoothly, and `root` carries it, so every blow and reach works the same up there.
+func _climb(g: Fighter, dt: float) -> void:
+	if g.ragdoll or not _at.has(g.id): return
+	var to: float = maxf(_goal_up.get(g.id, 0.0), _storey(_at[g.id]))
+	if to == 0.0 and not _alt.has(g.id): return
+	if _goal_up.get(g.id, 0.0) > 0.3: g.set_meta("flew", true)
+	var now: float = _alt.get(g.id, g.root.y - FLOOR)
+	_alt[g.id] = move_toward(now, to, clampf(absf(to - now) * 4.5, 0.6, 11.0) * dt)
+	g.root.y = FLOOR + _alt[g.id]
+
+
+## The roof they are over, or the street.
+func _under(g: Fighter) -> float:
+	var map = main.live.w.map
+	var place: int = map.place_of(_cell(g.root))
+	if place < 0: return 0.0
+	if _storey(_cell(g.root)) > 0.0: return _storey(_cell(g.root))
+	var top: float = map.roof_height(place, g.root.x, g.root.z)
+	return top if g.root.y - FLOOR > top - 0.3 else 0.0
+
+
+## Draws whoever is off the ground. False if they have their feet on something, or are busy with a blow.
+func _in_air(g: Fighter, dt: float) -> bool:
+	var hangs: bool = _aloft.size() == 2 and _aloft[1] == g.id
+	if not hangs and not g.has_meta("flew"): return false       # upstairs, or on the stairs
+	var up: bool = hangs or _alt[g.id] - _under(g) > 0.35
+	if up and _busy.has(g.id) and not _hold_pose.has(g.id) and not hangs: up = false
+	if not up:
+		if _wings.has(g.id):         # out of the flying pose into the standing one
+			_wings.erase(g.id)
+			g._was = Vector3.INF
+			g._rise = 0.4
+			g._rise_from = g.pts.duplicate()
+			g.place_feet()
+		elif _alt[g.id] - _under(g) > 0.35: g.place_feet()
+		return false
+	if not _wings.has(g.id):
+		_wings[g.id] = PowerAir.new(g)
+		_wings[g.id].set_meta("last", g.root)
+		_wings[g.id].set_meta("speed", Vector3.ZERO)
+	var air: PowerAir = _wings[g.id]
+	var speed: Vector3 = air.get_meta("speed").lerp((g.root - air.get_meta("last")) / maxf(dt, 0.001), 1.0 - exp(-10.0 * dt))
+	air.set_meta("last", g.root)
+	air.set_meta("speed", speed)
+	var other: Fighter = cast.get(_other(g.id))
+	var way := speed
+	var how: String = _hold_pose.get(g.id, "fly" if speed.length() > 3.5 else "hover")
+	if hangs and _wings.has(_aloft[0]):
+		var over: PowerAir = _wings[_aloft[0]]
+		air.tick(dt, "hang", over.hands() - Vector3.UP * 0.94 * g.tall, cast[_aloft[0]].ahead())
+		return true
+	if _aloft.size() == 2 and _aloft[0] == g.id: how = "carry"
+	if way.length() < 1.0 or how in PowerAir.UPRIGHT and Vector2(way.x, way.z).length() < 1.0: way = (other.root - g.root) * Vector3(1, 0, 1) if other else g.ahead()
+	if _hold_pose.has(g.id) and g.has_meta("way"): way = g.get_meta("way")
+	if way.length() < 0.1: way = g.ahead()
+	air.tick(dt, how, g.root + Vector3.UP * (0.98 * g.tall + (1.25 if how == "carry" else 0.0)), way)
+	return true
+
+
+## Up, down or round, in their own time.
+func _rose(e: Dictionary, g: Fighter) -> void:
+	if g.ragdoll:
+		g.rise()
+		await _wait(0.3)
+	if e.d.has("with"): _aloft = [g.id, e.d.with]
+	else: _aloft = []
+	var from: float = _alt.get(g.id, 0.0)
+	if not _alt.has(g.id): _alt[g.id] = 0.0
+	if e.d.what == "take_off":
+		main.say(e.id)
+		_busy[g.id] = true
+		g.pose({"drop": 0.4, "lean": 0.2, "stance": 0.3, "l": Vector3(0.35, -0.4, -0.2), "r": Vector3(-0.35, -0.4, -0.2)}, 16.0)
+		await _wait(0.22)
+		_busy.erase(g.id)
+		_show.play("takeoff", g.root, e.d.strength)
+		_noise.play("swish", 1.0, 0.5)
+	elif e.d.what in ["fly_off", "land"]: main.say(e.id)
+	elif e.d.has("with"): main.say(e.id)
+	_goal_up[g.id] = e.d.up
+	if e.d.has("with"):
+		_goal_up[e.d.with] = e.d.up
+		if not _alt.has(e.d.with): _alt[e.d.with] = 0.0
+	await _wait(0.45 + clampf(absf(e.d.up - from) * 0.06, 0.0, 0.4))
+	if e.d.what == "land":
+		_noise.play("thud", -4.0, 0.7)
+		_dust(g.root, 6)
+
+
+## Comes down on them in a straight line, fist first, and does not slow down for the ground.
+func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
+	_let_loose()
+	_moves.erase(me.id)
+	_going.erase(me.id)
+	if not _alt.has(me.id): _alt[me.id] = 0.0
+	if e.d.has("from_up") and absf(_alt[me.id] - e.d.from_up) > 1.0:
+		_goal_up[me.id] = e.d.from_up
+		await _wait(0.3)
+	var ram: bool = "throw" in e.d.get("power", [])
+	var grab: bool = e.kind == "fight_move"
+	_busy = {me.id: true}
+	_hold_pose[me.id] = "dive"
+	var from := me.root
+	var body := Vector3.UP * 0.98 * me.tall
+	if not lands:                 # out of its way
+		_busy[foe.id] = true
+		var side := ((foe.root - me.root) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+		if side == Vector3.ZERO: side = foe.ahead().cross(Vector3.UP)
+		me.set_meta("aim", foe.middle())
+		if not foe.ragdoll:
+			_run_to(foe.id, _floor_at(foe.root + side * 1.5, _spot(foe.id)), 0.42, true)
+			foe.pose({"drop": 0.4, "lean": 0.3, "side": 0.25, "l": Vector3(0.3, 0.4, 0.2), "r": Vector3(-0.3, 0.4, 0.2)}, 20.0)
+	var aim: Vector3 = me.get_meta("aim") if not lands else foe.middle()
+	var seconds := clampf(from.distance_to(foe.root) / maxf(e.d.get("speed", 12.0), 9.0), 0.28, 0.8)
+	main.say(e.id)
+	_noise.play("swish", 2.0, 0.5)
+	var t := 0.0
+	while t < seconds:
+		t += await _ticked
+		if lands: aim = foe.middle()
+		var line := (aim - from - body).normalized()
+		var to := aim - line * 1.05 - body
+		var u := clampf(t / seconds, 0.0, 1.0)
+		me.root = from.lerp(to, u * u * (1.6 - 0.6 * u))
+		_alt[me.id] = me.root.y - FLOOR
+		_goal_up[me.id] = _alt[me.id]
+		me.set_meta("way", line)
+		if u > 0.55: _hold_pose[me.id] = "ram" if ram else "carry" if grab else "strike"
+	if lands and e.kind == "blow":
+		var met := foe.gap_to(me.striker(Fighter.HA_R), "")
+		for i in 6:
+			if met[0] <= 0.0: break
+			var by: Vector3 = (met[1] - me.striker(Fighter.HA_R)[1]).limit_length(met[0] + 0.02)
+			me.shift(by)
+			_alt[me.id] += by.y
+			met = foe.gap_to(me.striker(Fighter.HA_R), "")
+		touches.append(["dive", met[0], true])
+		_hit(e, me, foe, met[1], true)
+		_show.play("thump", met[1], 60.0)
+	else:
+		_dust(foe.root, 6)
+	# They swing back up on what is left of the speed.
+	me.set_meta("way", ((aim - from) * Vector3(1, 0, 1)).normalized() + Vector3.UP * 0.6)
+	_goal_up[me.id] = maxf(e.d.get("up", 0.0), 0.0) + 0.6
+	_hold_pose.erase(me.id)
+	_busy.erase(me.id)
+	_at[me.id] = _cell(me.root)
+
+
+## Takes hold of them under the arms and goes up.
+func _lift(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_let_loose()
+	if foe.ragdoll:
+		foe.rise()
+		await _wait(0.35)
+	for g in [me, foe]:
+		_moves.erase(g.id)
+		_going.erase(g.id)
+		if not _alt.has(g.id): _alt[g.id] = maxf(g.root.y - FLOOR, 0.0)
+	_busy = {me.id: true, foe.id: true}
+	_hold_pose[me.id] = "carry"
+	_run_to(me.id, foe.root, 0.3)
+	_goal_up[me.id] = _alt[foe.id]
+	await _wait(0.3)
+	main.say(e.id)
+	_noise.play("block", 0.0, 0.7)
+	_hold_pose.erase(me.id)
+	_busy.clear()
+	_aloft = [me.id, foe.id]
+	_goal_up[me.id] = e.d.up
+	_goal_up[foe.id] = e.d.up
+	_show.play("takeoff", foe.root, e.d.strength)
+	await _wait(0.8)
+
+
+## Lets go, or loses hold of them. Gravity does the rest.
+func _let_drop(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	main.say(e.id)
+	await _wait(0.25)
+	_aloft = []
+	_alt[me.id] += 1.25           # they were above the one they carried, and stay there
+	_goal_up[me.id] = _alt[me.id]
+	foe.root = Vector3(foe.middle().x, foe.root.y, foe.middle().z)
+	var seconds := _drop_to(foe, e.d.get("up", 0.0))
+	foe.let_go(Vector3.ZERO, Vector3(_luck.randf_range(-2, 2), 0, _luck.randf_range(-2, 2)))
+	_wings.erase(foe.id)
+	_flights[foe.id] = [foe.middle(), foe.root, 0.0, seconds, 0.0]
+	_follow = foe.id
+	await _wait(seconds)
+	_noise.play("slam", 2.0, 0.8)
+	_dust(foe.root, 16)
+	_star(foe.middle(), 0.6, Color("#ffd75a"))
+	_freeze = 0.05
+	await _wait(0.7)
+	_follow = -1
+
+
+## From here on they are falling to `up`. Says how long that takes.
+func _drop_to(g: Fighter, up: float) -> float:
+	var high: float = maxf(_alt.get(g.id, 0.0) - up, 0.0)
+	_alt[g.id] = up
+	_goal_up[g.id] = up
+	g.root.y = FLOOR + up
+	_hold_pose.erase(g.id)
+	return maxf(sqrt(2.0 * high / 9.81), 0.2)
+
+
 ## The very spot where the simulation says the body stopped.
-func _stop(e: Dictionary) -> Vector3: return Vector3(e.d.stop[0], FLOOR, e.d.stop[1])
+func _stop(e: Dictionary) -> Vector3: return _on_plan(e.d.stop[0], e.d.stop[1]) + Vector3.UP * e.d.get("up", 0.0)
 
 
 func _throw(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
@@ -1960,7 +2291,8 @@ func _ending(e: Dictionary) -> void:
 			var away := (loser.root - winner.root).normalized()
 			loser.heading = atan2(away.x, away.z)
 			loser.pose({"lean": 0.34, "drop": 0.08, "l": Vector3(0.25, -0.2, 0.35), "r": Vector3(-0.25, -0.2, -0.1)}, 14.0)
-			_run_to(loser.id, _floor_at(loser.root + away * 4.0, _spot(loser.id)), 1.0)
+			if _alt.get(loser.id, 0.0) > 0.5: _goal_up[loser.id] = _alt[loser.id] + 4.0
+			_run_to(loser.id, _floor_at(loser.root + away * (14.0 if _wings.has(loser.id) else 4.0), _spot(loser.id)), 1.0)
 			await _wait(1.0)
 		_:
 			for id in [f.a, f.b]:
@@ -1988,6 +2320,7 @@ func _leave() -> void:
 
 ## A side-on place for the camera that no other building stands in the way of.
 func _choose_view(at_once: bool) -> void:
+	if _fallen >= 0 and not at_once: return
 	# Once it has a clear view it stays with it. Nothing twitches from blow to blow.
 	if not at_once:
 		if _held_view < 2.5 or _in_the_way((cast[f.a].middle() + cast[f.b].middle()) * 0.5, main.cam.turn, main.cam.tilt) <= 0.0: return
@@ -2045,11 +2378,16 @@ func _beside_throw(from: Vector3, to: Vector3) -> void:
 				_turn = t
 				_tilt = up
 	if drives and absf(angle_difference(_turn, main.cam.turn)) > 0.6:
-		main.cam.focus = mid
+		main.cam.focus = _between_throw(from, to)
 		main.cam.turn = _turn
 		main.cam.tilt = _tilt
 		main.cam.zoom_to(_reach_for_throw())
 		_drift.clear()
+
+
+## Halfway between the car and the one it is meant for. Across a long street it stays with the car until that comes close.
+func _between_throw(car: Vector3, foe: Vector3) -> Vector3:
+	return foe.lerp(car, clampf(0.5 + (car.distance_to(foe) - 13.0) / 30.0, 0.5, 0.92)) * Vector3(1, 0, 1)
 
 
 func _reach_for_throw() -> float:
@@ -2068,7 +2406,7 @@ func _eye(mid: Vector3, turn: float, tilt: float, reach: float) -> Vector3:
 func _hidden_from(eye: Vector3) -> float:
 	var hidden := 0.0
 	for who: Fighter in [cast[f.a], cast[f.b]]:
-		var chest: Vector3 = who.middle() * Vector3(1, 0, 1) + Vector3.UP * 0.9
+		var chest: Vector3 = who.middle() * Vector3(1, 0, 1) + Vector3.UP * (0.9 + _over(who))
 		var steps := ceili(chest.distance_to(eye) / 0.8)
 		for b in _blocks:
 			if b[2] in main.opened: continue
@@ -2106,25 +2444,26 @@ func _film(dt: float) -> void:
 	if not drives: return
 	var a: Vector3 = cast[f.a].middle()
 	var b: Vector3 = cast[f.b].middle()
+	var with := _follow if _follow >= 0 else _fallen
 	var mid := (a + b) * 0.5
-	mid.y = -0.15 + 0.75 * _larger()
-	if _follow >= 0: mid = cast[_follow].middle() * Vector3(1, 0, 1)
-	if _chase: mid = (_chase.position * 0.5 + cast[_other(_lead)].middle() * 0.5) * Vector3(1, 0, 1)
-	_pull = move_toward(_pull, 7.0 if _follow >= 0 else 3.0, 12.0 * dt)
+	mid.y = -0.15 + 0.75 * _larger() + (_over(cast[f.a]) + _over(cast[f.b])) * 0.5
+	if with >= 0: mid = cast[with].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[with])
+	if _chase: mid = _between_throw(_chase.position, cast[_other(_lead)].middle())
+	_pull = move_toward(_pull, 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
-	var far := _follow < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0)
+	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0)
 	if far: mid = _look_past(_lead, not _behind)
-	elif _follow < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
+	elif with < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
 	_behind = far
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
-	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
-	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 * clampf(_sizes[_follow].now if _sizes.has(_follow) else 1.0, 0.45, 2.4) if _follow >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
+	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if with < 0 else 3.0, dt)
+	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if with < 0 else 3.0, dt)
+	cam.zoom_to(_ease("reach", cam.reach, 17.0 * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if with < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
-	var near: float = cast[_follow].middle().distance_to(eye) if _follow >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
+	var near: float = cast[with].middle().distance_to(eye) if with >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
 	_clear = maxf(_ease("clear", _clear, near - 0.5, 6.0, dt), 0.0)
 	Mesher.material().set_shader_parameter("clear_to", _clear)
 
@@ -2132,14 +2471,15 @@ func _film(dt: float) -> void:
 ## People with powers fight across a street, so the camera stands farther back for them.
 func _reach_for_two() -> float:
 	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
-	return clampf(7.4 + apart, 8.4, 14.0 if apart < 9.0 else 34.0) * (_nearer() if apart < 6.0 else 1.0) + 2.9 * _larger()
+	var high := absf(_over(cast[f.a]) - _over(cast[f.b]))
+	return clampf(7.4 + apart + high * 0.7, 8.4, 14.0 if apart < 9.0 and high < 2.0 else 34.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
 
 
 ## Far apart, the camera stands behind the one who shoots and looks past them at the other.
 ## Returns the point it looks at.
 func _look_past(id: int, fresh: bool) -> Vector3:
-	var me: Vector3 = cast[id].middle() * Vector3(1, 0, 1)
-	var foe: Vector3 = cast[_other(id)].middle() * Vector3(1, 0, 1)
+	var me: Vector3 = cast[id].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[id])
+	var foe: Vector3 = cast[_other(id)].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[_other(id)])
 	var line := atan2(me.x - foe.x, me.z - foe.z)
 	var mid := me.move_toward(foe, minf(me.distance_to(foe) * 0.3, 5.0))
 	if fresh or _held_view > 2.5 and _hidden_from(_eye(mid, _turn, _tilt, BEHIND)) > 0.0:
@@ -2203,8 +2543,9 @@ func _bits(at: Vector3, count: int, col: Color) -> void:
 			b[1].y -= 9.8 * dt
 			b[0].position += b[1] * dt
 			b[0].rotation += b[1] * dt * 3.0
-			if b[0].position.y < FLOOR + 0.05:
-				b[0].position.y = FLOOR + 0.05
+			var low := FLOOR + 0.05 + (_storey(_at[f.a]) if _at.has(f.a) else 0.0)
+			if b[0].position.y < low:
+				b[0].position.y = low
 				b[1] *= Vector3(0.6, -0.3, 0.6)
 	for b in all: b[0].queue_free()
 

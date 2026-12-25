@@ -90,7 +90,7 @@ static func _put(out: Array, what: String, x: float, z: float, wide: float, high
 static func in_room(w, tile: Vector2i) -> Dictionary:
 	var place: int = w.map.place_of(tile)
 	var l: Dictionary = w.map.lots[place]
-	var south: bool = l.front.y > l.door.y
+	var south: bool = w.map.facing(place) == 2
 	var m: float = w.TILE_METRES
 	var r := Rect2(Vector2(l.rect.position) * m, Vector2(l.rect.size) * m)
 	var room := "home"

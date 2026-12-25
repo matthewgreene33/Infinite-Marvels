@@ -338,7 +338,7 @@ func _fall(f: Dictionary, by: Object, p: Object, ev: int) -> void:
 
 
 func _harm(f: Dictionary, by: Object, p: Object, ev: int, v: float) -> void:
-	var dmg := int(fall_harm(v) * (1.0 - fight._value(p, "soft_landing")) / habits.known.tough(p.id) * w.rng.randf_range(0.8, 1.2))
+	var dmg := int(fall_harm(v) * (1.0 - fight._value(p, "soft_landing")) * habits.deep.catches(p) / habits.known.tough(p.id) * w.rng.randf_range(0.8, 1.2))
 	var fatal: bool = p.injury + dmg >= 95.0
 	w.events[ev].d.dmg += dmg
 	w.events[ev].d.small = w.events[ev].d.dmg < 11
@@ -380,6 +380,13 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 	while gone < 600.0:
 		var next := Vector2i(((from + way * (gone + 0.5)) / m).floor())
 		if not w.map.inside(next) or f.over == "robbery" and w.map.place_of(next) != w.map.place_of(foe.pos):
+			break
+		var post: Dictionary = w.posts.stop_from(foe.pos, from + way * gone, way, 0.5) if w.get("posts") and height < 2.5 and w.map.place_of(foe.pos) < 0 else {}
+		if not post.is_empty():
+			gone += post.metres
+			out.what = post.what
+			out.v = v
+			height = 0.0
 			break
 		if _blocked(next, height):  # a wall they are not above. They drop to whatever is under them
 			out.what = "wall" if w.map.place_of(next) >= 0 else "fountain"
@@ -463,26 +470,26 @@ static func tell(e: Dictionary, name: String, other: String) -> String:
 	if e.kind == "came_down":
 		return "%s %s down to the street." % [name, "flies" if e.d.how == "flies" else "climbs"]
 	if e.kind == "fight_move":
-		var high := roundi(e.d.up)
+		var high := roundi(e.d.up * 3.281)
 		match e.d.what:
-			"take_off": return "%s leaves the ground. That is %s." % [name, KnownPowers.name_of(e.d.known).to_lower()]
-			"climb": return "%s goes up to %d meters%s." % [name, high, " with %s" % other if e.d.has("with") else ""]
+			"take_off": return "%s leaves the ground and flies up to %d feet." % [name, high]
+			"climb": return "%s goes up to %d feet%s." % [name, high, " with %s" % other if e.d.has("with") else ""]
 			"land": return "%s comes down %s." % [name, "on the roof" if e.d.roof else "to the street"]
 			"fly_off": return "%s has had enough, and flies off." % name
 			"swoop": return "%s swoops down to grab %s, and cannot get hold." % [name, other]
 			"lift": return "%s picks up %s and flies up." % [name, other]
-		return "%s circles %d meters up." % [name, high]
+		return "%s circles %d feet up." % [name, high]
 	if e.d.move == "drop":
 		if e.d.loose:
-			return "%s breaks free of %s %d meters up, and falls." % [other, name, roundi(e.d.get("from_up", 0.0))]
-		return "%s drops %s from %d meters up." % [name, other, roundi(e.d.get("from_up", 0.0))]
+			return "%s breaks free of %s %d feet up, and falls." % [other, name, roundi(e.d.get("from_up", 0.0) * 3.281)]
+		return "%s drops %s from %d feet up." % [name, other, roundi(e.d.get("from_up", 0.0) * 3.281)]
 	var ram: bool = "throw" in e.d.power
 	if not e.d.hit:
-		return "%s %s %s out of the air and misses." % [name, "dives at" if e.d.dive else "swings at", other]
+		return "%s %s %s from the air and misses." % [name, "dives at" if e.d.dive else "swings at", other]
 	var how: String = ("dives into" if ram else "dives and hits") if e.d.dive else ("rams" if ram else "hits")
 	var goes := ""
-	if e.d.get("fall", 0.0) > 0.0:
-		goes = " and %s falls %d meters" % [other, roundi(e.d.get("from_up", 0.0) - e.d.get("up", 0.0))]
+	if e.d.get("fall", 0.0) > 0.0 and e.d.get("from_up", 0.0) - e.d.get("up", 0.0) >= 1.0:
+		goes = " and %s falls %d feet" % [other, roundi((e.d.get("from_up", 0.0) - e.d.get("up", 0.0)) * 3.281)]
 	elif e.d.get("metres", 0.0) >= 2.0:
-		goes = " and throws them %d meters" % roundi(e.d.metres)
-	return "%s %s %s out of the air%s." % [name, how, other, goes]
+		goes = " and throws them %d feet" % roundi(e.d.metres * 3.281)
+	return "%s %s %s from the air%s." % [name, how, other, goes]

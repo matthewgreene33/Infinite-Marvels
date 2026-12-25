@@ -227,6 +227,39 @@ func flying() -> void:
 	main.city._people_scale = 1.0
 	for i in 20: main.city._process(0.025)
 
+func _tower(hour: float, reach: float, tilt: float) -> Dictionary:
+	_until(hour)
+	main.panel.hide()
+	for p in main.city.map.places:
+		if p.style != "flats" or p.floors < 4: continue
+		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, p.floors * 1.3, p.rect[1] + p.rect[3] / 2), reach, (PI if int(p.facing) == 0 else 0.0) + 0.5, tilt)
+		main.cam._fly_to = Vector3.INF
+		return p
+	return {}
+
+func tower_day() -> void: _tower(11.0, 46, 0.35)
+func tower_night() -> void: _tower(20.5, 46, 0.35)
+func tower_floor() -> void: _inside_tower(2)
+func tower_ground() -> void: _inside_tower(0)
+
+func tower_panel() -> void:
+	var p := _tower(20.5, 40, 0.6)
+	main.panel.show_place(int(p.id))
+func tower_flat() -> void:
+	var p := _tower(20.5, 40, 0.6)
+	for l in main.live.w.map.lots:
+		if l.get("tower", -1) == int(p.id) and l.level == 3:
+			main.panel.show_place(l.id)
+			break
+	_play(2.0)
+
+func _inside_tower(level: int) -> void:
+	var p := _tower(20.5, 34, 0.95)
+	main.city.levels[int(p.id)] = level
+	main.city.open_places([int(p.id)])
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main.city._people_scale = 1.0
+
 func cities() -> void: main.panel.show_cities()
 
 func poses() -> void:
