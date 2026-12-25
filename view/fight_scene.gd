@@ -297,7 +297,9 @@ func _stand_guard(g: Fighter) -> void:
 # --- the fight, one exchange after another ---
 
 func _run() -> void:
-	await _wait(0.5)
+	main.waiting.erase(f.start)
+	main.say(f.start)          # why it starts comes before the first blow, not after it
+	await _wait(1.6)
 	while true:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat

@@ -131,7 +131,7 @@ func _tell() -> void:
 			continue
 		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
 		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
-		if e.kind == "fight_move": continue
+		if e.kind == "fight_move" or ring and ring.f.start == i: continue
 		if e.kind == "blow":
 			if ring and ring.f.start in e.causes: continue   # the scene shows it and says it when it lands
 			if live.speed <= 12.0: city.show_blow(e)
