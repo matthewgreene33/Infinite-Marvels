@@ -27,7 +27,7 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready",
 	"groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt",
 	"press_hears", "tells_press", "writes_up", "prints", "papers_come", "takes_ad", "named_in_paper", "police_notice", "answers_notice",
-	"job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "suspect_says", "brings_paper"]
+	"job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "suspect_says", "brings_paper", "bank_borrows"]
 const WORDED := ["crate", "crate_collected", "treated", "bank_loan", "bank_refused", "loot", "funeral", "buried", "cut_out", "split", "turned", "came_to", "laid_off"]   # rules that depend on the wording
 const CUSTOMER := ["dine", "shop", "drink", "treat", "bank_loan", "pawn", "case", "buy_tool", "ask", "home", "stroll", "savings", "browse", "buy_part", "buy_gear"]
 const EATEN := ["grocery", "diner", "bar"]     # places that sell food and drink
@@ -238,7 +238,7 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	var n := super(from, to, amount)
 	if n <= 0: return n
 	paid.append([tick, from, to, n])
-	if from[0] == "l" and places[from[1]].kind == "bank" and get_stack().any(func(f): return f.source.ends_with("ruins.gd")):
+	if from[0] == "l" and places[from[1]].kind == "bank" and not (to[0] == "l" and places[to[1]].kind == "bank") and get_stack().any(func(f): return f.source.ends_with("ruins.gd")):
 		site_paid += n
 		if to[0] == "t": brick_pay += n
 	if from[0] == "l" and to[0] == "t" and places[from[1]].kind == "newspaper": paper_paid.append([tick, from[1], n])
@@ -390,7 +390,7 @@ func step() -> void:
 		if tick < r[0]: continue
 		var on: Dictionary = events[r[1]]
 		var mind: Dictionary = get("powers").state.known.get(on.who[0], {})
-		if not on.d.has("mind") and get("brawl").strength(people[on.who[0]]) < 30.0 and not events.slice(maxi(0, on.id - 60), on.id).any(func(q): return q.kind == "fight_move" and q.who[0] == on.who[0] and q.d.get("effect", "") == "grow_self") or on.d.has("mind") and (mind.get("id", "") != on.d.mind.power and not get("powers").state.away.has(on.who[0]) or on.d.mind.strength < 30): note("car_thrown: not strong enough to lift it", r[1])
+		if not on.d.has("mind") and r[2] < 30.0 and not events.slice(maxi(0, on.id - 60), on.id).any(func(q): return q.kind == "fight_move" and q.who[0] == on.who[0] and q.d.get("effect", "") == "grow_self") or on.d.has("mind") and (mind.get("id", "") != on.d.mind.power and not get("powers").state.away.has(on.who[0]) or on.d.mind.strength < 30): note("car_thrown: not strong enough to lift it", r[1])
 		var hit := events.slice(r[1]).any(func(q): return q.kind == "car_lands" and q.causes[0] == r[1] and q.who[0] == on.who[1])
 		if hit != on.d.hit: note("car_thrown: says it %s them, and it did not" % ("hit" if on.d.hit else "missed"), r[1])
 	landed = landed.filter(func(r): return tick < r[0])
@@ -671,6 +671,11 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			fetched_sheets += d.n
 			if map.place_of(people[who[0]].pos) != place: note("brings_paper: is not at the newspaper", id)
 			if not paper_paid.any(func(q): return q[0] == events[causes[0]].t and q[1] == place and q[2] == d.amt): note("brings_paper: nobody paid for it", id)
+		"bank_borrows":
+			if people[who[0]].job != place or map.place_of(people[who[0]].pos) != place or people[who[1]].job != d.from: note("bank_borrows: not at work in the banks", id)
+			if not paid.any(func(q): return q[0] == tick and q[1] == ["l", d.from] and q[2] == ["l", place] and q[3] == d.amt): note("bank_borrows: 'they lend', and did not", id)
+			if people[who[1]].status != "free" or asleep(people[who[1]]) or map.place_of(people[who[1]].pos) != d.from: note("bank_borrows: nobody at the other bank to ask", id)
+			if places[place].cash - d.amt >= 3000: note("bank_borrows: is not running out", id)
 		"job_gone":
 			if not collapse.is_down(place) or events[causes[0]].kind != "collapse" or map.lots[place].kind == "bank": note("job_gone: the place stands", id)
 			if had_job.get(who[0], [-1, ""])[0] != place or had_job[who[0]][1] != d.role: note("job_gone: did not work there", id)
@@ -920,7 +925,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if c.owner != who[2]: note("car_thrown: names the wrong owner", id)
 			if c.driver >= 0 or c.spot >= 0 or c.rest != d.path[-1]: note("car_thrown: the car is not where it landed", id)
 			if absf(d.path[0][0] - d.stood[0]) + absf(d.path[0][2] - d.stood[1]) > 9.0: note("car_thrown: picked up from far away", id)
-			landed.append([tick + 1, id])
+			landed.append([tick + 1, id, get("brawl").strength(people[who[0]])])
 		"car_lands":
 			var t: Dictionary = events[causes[0]]
 			var m := Vector2((d.from[0] + 0.5) * TILE_METRES, (d.from[1] + 0.5) * TILE_METRES)
