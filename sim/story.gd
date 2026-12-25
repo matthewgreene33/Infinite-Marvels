@@ -352,7 +352,7 @@ func _killed(e: Dictionary, d: Dictionary) -> String:
 
 ## What did it, read from the event that killed them. Where nothing fits, it says only who.
 func _how_killed(e: Dictionary, d: Dictionary, b: String, them: String) -> String:
-	var tool: String = {"pistol": "%s shot %s." % [b, them], "kitchen knife": "%s had the knife." % b, "crowbar": "%s had the crowbar." % b, "car": "%s threw a car at %s." % [b, them]}.get(d.tool, "")
+	var tool: String = {"pistol": "%s shot %s." % [b, them], "kitchen knife": "%s had the knife." % b, "crowbar": "%s had the crowbar." % b, "car": "%s threw a car, and it hit %s." % [b, them]}.get(d.tool, "")
 	if tool != "": return tool
 	var c: Dictionary = w.events[e.causes[0]] if not e.causes.is_empty() else {"kind": "", "d": {}}
 	if d.over == "fire": return "%s set %s on fire." % [b, them]
