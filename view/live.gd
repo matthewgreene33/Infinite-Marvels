@@ -5,6 +5,7 @@ extends RefCounted
 const World := preload("res://sim/world.gd")
 const Story := preload("res://sim/story.gd")
 
+const Furniture := preload("res://sim/furniture.gd")
 var w: World
 var story: Story
 var speed := 1.0             # ticks per second
@@ -109,6 +110,11 @@ func snapshot() -> Dictionary:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
+		if not p.bundle.is_empty() and p.bundle.n > 0: q.carry = "papers"
+		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
+		if p.act.get("k", "") == "write_up" and p.path.is_empty():
+			for d in Furniture.desks(w, p.job):
+				if d.tile == p.pos: q.chair = [d.chair.x, d.chair.y, d.desk.x, d.desk.y]
 		q.jumped = q.id in _jumped
 		if q.act in ["dig", "clear", "build"]:           # with their face to the heap
 			for it in w.fallen:
@@ -133,6 +139,8 @@ func snapshot() -> Dictionary:
 	for l in w.places:
 		var has := {}
 		if l.food > 0: has.food = ceili(l.food / 10.0)
+		if l.papers.get("n", 0) > 0: has.papers = l.papers.n
+		if l.kind == "newspaper" and l.sheets > 0: has.sheets = l.sheets
 		if not l.beds.is_empty(): has.beds = l.beds.map(func(b): return b[0])
 		if not has.is_empty(): s.goods[l.id] = has
 	for it in w.items:
