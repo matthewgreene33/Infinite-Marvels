@@ -86,7 +86,7 @@ func step() -> void:
 		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
-	if fight.tricks.busy() or life.busy():
+	if fight.tricks.busy() or life.busy() or deep.busy():
 		due = mini(due, (w.tick / w.MIN + 1) * w.MIN)
 	if not powers.state.burning.is_empty() or not powers.state.up.is_empty():
 		due = w.tick + 1

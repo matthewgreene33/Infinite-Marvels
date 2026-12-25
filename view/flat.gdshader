@@ -4,6 +4,7 @@ uniform float night : hint_range(0.0, 1.0) = 0.0;
 instance uniform float awake : hint_range(0.0, 1.0) = 1.0;   // 0 when nobody is up inside
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
 instance uniform float thins : hint_range(0.0, 1.0) = 0.0;   // 1 for trees, lamps and walls, which must not hide a fight
+instance uniform float indoors : hint_range(0.0, 1.0) = 0.0; // 1 for floors and furniture, which stay dry
 uniform float clear_to = 0.0;     // metres from the camera within which they fade away
 varying float kind;
 varying vec3 at;
@@ -69,7 +70,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
-	float soak = wet * (1.0 - side);   // rain darkens whatever faces the sky, and makes it shine
+	float soak = wet * (1.0 - side) * (1.0 - indoors);   // rain darkens whatever faces the sky, and makes it shine
 	ALBEDO *= 1.0 - 0.3 * soak;
 	ROUGHNESS = mix(0.95, 0.4, soak);
 	SPECULAR = mix(0.1, 0.5, soak);

@@ -8,28 +8,29 @@ const World := preload("res://sim/world.gd")
 const Story := preload("res://sim/story.gd")
 
 var tally := {}
-var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0, "gifts": 0, "size": "small", "tall": 0}
+var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0, "gifts": 0, "size": "small", "tall": 0, "only": ""}
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	for i in range(0, args.size() - 1, 2):
 		var k := args[i].trim_prefix("--")
-		opt[k] = args[i + 1] if k in ["out", "size"] else int(args[i + 1])
+		opt[k] = args[i + 1] if k in ["out", "size", "only"] else int(args[i + 1])
 	var Watched: GDScript = load((get_script() as Script).resource_path.get_base_dir().path_join(HERE))
-	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "made": {}, "meals": 0, "city_low": 1 << 40, "town_low": 1 << 40}
+	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "made": {}, "meals": 0, "city_low": 1 << 40, "town_low": 1 << 40, "effects": {}}
 	for s in range(opt.from, opt.to + 1):
 		_one(Watched, s, t)
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
-	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
 	for k in keys:
 		bad += 1
 		print("  %d of %d  %s\n        %s" % [t.wrong[k], t.said.get(k.split(":")[0], t.wrong[k]), k, t.example.get(k, "")])
+	if not t.effects.is_empty(): print("\npowers used outside fights: ", JSON.stringify(t.effects))
 	print("\nMONEY FROM OR TO NOWHERE")
 	for k in t.nowhere:
 		bad += 1
@@ -113,6 +114,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	for k in w.far: t.away[k] = t.away.get(k, 0) + w.far[k][1]
 	t.acts.merge(w.acts)
 	t.city_low = mini(t.city_low, w.city_low)
+	for k in w.effects: t.effects[k] = t.effects.get(k, 0) + w.effects[k]
 	t.town_low = mini(t.town_low, w.town_low)
 	for k in w.made: t.made[k] = t.made.get(k, 0) + w.made[k]
 	for k in w.unstocked:
@@ -141,6 +143,9 @@ func _gift(w, s: int) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = s * 100000 + w.tick
 	var ids := ["force_blast", "strength", "speed", "electricity", "fire", "metal_skin", "telekinesis", "teleport", "ice"].filter(func(x): return EffectWorld.catalog().has(x))
+	if opt.gifts == 3:
+		_everyday(w, r)
+		return
 	if opt.gifts > 1:
 		_staged(w, r)
 		return
@@ -185,3 +190,21 @@ func _staged(w, r: RandomNumberGenerator) -> void:
 	for d in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 5), Vector2i(0, -5)]:
 		if w.map.inside(at + d) and w.map.walkable(at + d) and w.map.place_of(at + d) < 0 and w.map.between(at, at + d).x == 0: b.pos = at + d
 	w.brawl.start(a, b, why, "grudge")
+
+
+## With --gifts 3: powers for people who help and for crooks, and nobody made to fight. This reads what powers do in ordinary days and robberies.
+func _everyday(w, r: RandomNumberGenerator) -> void:
+	var free: Array = w.people.filter(func(p): return p.status == "free" and not p.visitor and p.role not in ["officer", "detective"] and not w.powers.state.known.has(p.id) and not w.powers.state.away.has(p.id))
+	var crooks: Array = free.filter(func(p): return p.plan >= 0)
+	var quiet: Array = free.filter(func(p): return p.plan < 0)
+	var seen: Array = EffectWorld.catalog().keys()
+	for i in mini(3, quiet.size()): crooks.append(quiet.pop_at(r.randi_range(0, quiet.size() - 1)))
+	# Go round all the effects a power can have in ordinary life, so that the rare ones come up too.
+	var effects: Array = load("res://powers/city/known_powers.gd").get_script_constant_map().get("IN_LIFE", {}).keys() + ["curse", "sickness", "tempt", "carry", "slick", "peace", "invisible", "plants", "leap", "climb"]
+	if opt.only != "": effects = Array(opt.only.split(","))        # just these, to read the rare ones often
+	for p in crooks:
+		var strong := r.randi_range(50, 100)
+		var want: String = effects[r.randi_range(0, effects.size() - 1)]
+		var fits: Array = seen.filter(func(id): return w.habits.known.uses_of(id, strong).any(func(u): return want in u.calls))
+		if fits.is_empty(): fits = seen
+		w.habits.gift(p.id, fits[r.randi_range(0, fits.size() - 1)], strong, ["profit", "rule"][r.randi_range(0, 1)] if p.plan >= 0 else ["protect", "protect", "revenge", "profit"][r.randi_range(0, 3)])

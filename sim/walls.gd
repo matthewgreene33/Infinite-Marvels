@@ -131,7 +131,8 @@ func _beside(b: Dictionary) -> Vector2i:
 func _mend(p, b: Dictionary) -> void:
 	var at := Vector2i(b.at[0], b.at[1])
 	if w.map.place_of(p.pos) != b.place: return
-	if b.n < 0 and w.people.any(func(q): return q.pos == at or at in q.path):     # not with somebody in the gap
+	if p.visitor and w.outside.state != "here": return        # time to go home. Somebody who lives here can finish it
+	if b.n < 0 and w.people.any(func(q): return q.status != "away" and q.buried < 0 and (q.pos == at or at in q.path)):     # not with somebody in the gap
 		_go_mend(p, b, 10 * MIN)
 		return
 	w.smashed.erase(b)

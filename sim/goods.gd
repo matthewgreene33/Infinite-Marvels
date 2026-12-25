@@ -163,6 +163,7 @@ func _pieces(from, to) -> Array:
 	var out := []
 	for it in w.items:
 		if it.place != from.id or it.holder >= 0 or it.owner[0] != "l" or it.owner[1] != from.id: continue
+		if it.kind.begins_with("paid-for ") or it.kind.begins_with("fitted "): continue       # part of the building, or about to be
 		var worn: bool = it.kind.begins_with("broken ")
 		if worn if to.kind == "workshop" else (not worn and to.kind == shop_for(it.kind)): out.append(it)
 	return out

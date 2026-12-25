@@ -45,3 +45,7 @@ to `starter.cells` in `data/parts.json`. Once every pair has moved, delete the t
 Rules: armored inventors, scientists and trained heroes never have powers. They buy gear with their own money, and it loses charge, breaks when hit, costs money to mend and works for whoever steals it. Weaknesses switch off powers but not gear or training.
 
 **Not in the city yet.** All of this runs only in the test world. `city/` still uses the parts-based powers.
+
+## Every point counts
+
+From 1 to 100, each point makes every use of every power stronger. Its size grows (`EffectWorld.value_in(use, effect, strength)`), it takes less out of the user (`EffectWorld.effort`), and effects counted in whole people or streets also grow in time, harm or how far they knock someone off balance. `tests/run_effect_tests.gd` checks every point of every use in the catalog.

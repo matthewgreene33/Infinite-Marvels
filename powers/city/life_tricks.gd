@@ -114,7 +114,7 @@ func _notice(p: Object, k: Dictionary) -> void:
 			b.called = true
 			plan.calls += 1
 			if _has(k, "talk_mind"):  # no phone, no waiting
-				w.police.report(p, plan, "power")
+				w.police.report(p, plan, "mind")
 			else:
 				w.stop(p)
 				p.act = {"k": "call", "plan": plan.id, "how": "power"}
@@ -159,7 +159,30 @@ func _foresee(p: Object, k: Dictionary) -> void:
 			var hours: float = (plan.go_at - w.tick) / KnownPowers.HOUR
 			if hours < 0.0 or hours > _value(k, effect) or effect == "danger_sense" and plan.target not in [p.job, p.home]:
 				continue
-			_state("expects")[plan.id] = {"by": p.id, "ev": _used(p, k, effect, [], [plan.ev], {"target": plan.target, "hours": snappedf(hours, 0.1)})}
+			var ev := _used(p, k, effect, [], [plan.ev], {"target": plan.target, "hours": snappedf(hours, 0.1)})
+			_state("expects")[plan.id] = {"by": p.id, "ev": ev, "told": false}
+			warn(p, {"plan": plan.id, "ev": ev})
+			return
+
+
+## A minute on the phone with the police. Nothing comes of it if something stops them.
+func warn(p: Object, about: Dictionary) -> void:
+	w.stop(p)
+	p.act = {"k": "warn"}.merged(about)
+	p.next = w.tick + w.MIN
+
+
+func _warned(p: Object, a: Dictionary) -> void:
+	if a.has("body"):
+		var q: Object = w.people[a.body]
+		var case: Dictionary = w.death._killing(q)
+		if q.found or case.is_empty():
+			return
+		q.found = true
+		w.police.dispatch(case, w.event("warned", [p.id, q.id], w.map.place_of(p.pos), [a.ev], {"body": true}), q.pos)
+	elif _state("expects").has(a.plan):
+		_state("expects")[a.plan].told = true
+		_state("expects")[a.plan].ev = w.event("warned", [p.id], w.plans[a.plan].target, [a.ev], {"body": false})
 
 
 # --- finding out who it was ---
@@ -169,7 +192,7 @@ func _evidence(p: Object, k: Dictionary, plan: Dictionary) -> String:
 		return ""
 	var who: Object = w.people[plan.leader]
 	var hours: float = (w.tick - w.events[plan.crime_ev].t) / KnownPowers.HOUR
-	var far := _streets(_far(w.places[plan.target].front, w.places[who.home].front))
+	var far := _streets(_far(_scene(plan), w.places[who.home].front))
 	var tool: Dictionary = w.items[plan.tool] if plan.tool >= 0 else {}
 	if who.status != "free" or who.id == p.id or p.id in plan.crew:
 		return ""
@@ -181,7 +204,7 @@ func _evidence(p: Object, k: Dictionary, plan: Dictionary) -> String:
 		return "ask_dead"
 	if _has(k, "animals") and hours <= 24.0 and far <= 1.0 + 0.4 * _value(k, "animals"):
 		return "animals"
-	if _has(k, "read_object") and not tool.is_empty() and tool.place == plan.target and tool.holder < 0:
+	if _has(k, "read_object") and not tool.is_empty() and tool.place >= 0 and tool.place == _scene_place(plan) and tool.holder < 0:
 		return "read_object"
 	if _has(k, "find_metal") and not tool.is_empty() and tool.kind in ["crowbar", "pistol", "kitchen knife"] and far <= _value(k, "find_metal") and (tool.holder == who.id or tool.place == who.home):
 		return "find_metal"
@@ -189,6 +212,15 @@ func _evidence(p: Object, k: Dictionary, plan: Dictionary) -> String:
 
 
 ## Somebody who has heard of a crime and cannot let it go walks over there in their free time.
+## Where it happened. A killing out on the street belongs to the nearest place on paper, but that is not where it was.
+func _scene(plan: Dictionary) -> Vector2i:
+	return plan.at if plan.mode == "killing" and plan.has("at") else w.places[plan.target].front
+
+
+func _scene_place(plan: Dictionary) -> int:
+	return w.map.place_of(plan.at) if plan.mode == "killing" and plan.has("at") else plan.target
+
+
 func _look_into(p: Object, k: Dictionary) -> void:
 	if _choice(p) not in HELPS or p.plan >= 0 or p.hidden or p.role in ["officer", "detective"] or p.act.get("k", "") not in ["home", "rest", "drink", "browse", "wait"]:
 		return
@@ -203,13 +235,22 @@ func _look_into(p: Object, k: Dictionary) -> void:
 			continue
 		b.looked = w.day()
 		w.stop(p)
-		w.go(p, "look_into", w.places[plan.target].front, 8 * w.MIN, {"crime": plan.id, "how": how, "ev": b.get("rec_ev", b.ev)})
+		w.go(p, "look_into", _scene(plan), 8 * w.MIN, {"crime": plan.id, "how": how, "ev": b.get("rec_ev", b.ev)})
 		return
 
 
 ## The city asks this when somebody finishes what they were doing.
 func finish(p: Object, a: Dictionary) -> bool:
 	if habits.fight and habits.fight.flying.finish(p, a):
+		return true
+	if a.k == "warn":
+		_warned(p, a)
+		return true
+	if a.k == "run_to":
+		return true
+	if a.k == "lift":
+		if _state("known").has(p.id):
+			habits.deep._pick_up(p, _state("known")[p.id])
 		return true
 	if a.k == "carry_to":
 		for id: int in _state("carried").keys():
@@ -223,7 +264,7 @@ func finish(p: Object, a: Dictionary) -> bool:
 	if k.is_empty() or _evidence(p, k, plan) != a.how:
 		return true
 	var who: Object = w.people[plan.leader]
-	_name(p, who, plan, _used(p, k, a.how, [who.id], [plan.crime_ev, a.ev], {"target": plan.target}, w.places[who.home].front if a.how in ["track", "animals", "find_metal"] else p.pos), 0.9)
+	_name(p, who, plan, _used(p, k, a.how, [who.id], [plan.crime_ev, a.ev], {"target": _scene_place(plan)}, w.places[who.home].front if a.how in ["track", "animals", "find_metal"] else p.pos), 0.9)
 	return true
 
 
@@ -274,6 +315,8 @@ func _in_crime(p: Object, k: Dictionary) -> void:
 				_zone("flood", chased[0].pos, 6.0 + k.strength / 10.0, minf(value, 12.0) * 60.0, _used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(12 + k.strength / 5.0)}, chased[0].pos))
 			"leap", "climb":
 				if plan.step != "flee" or chased.is_empty() or w.map.place_of(p.pos) >= 0:
+					continue
+				if _far(p.pos, w.places[p.home].front) < 6.0:
 					continue
 				_over_the_roofs(p, k, effect, value, plan)
 			"portal":
@@ -358,7 +401,8 @@ func _block(p: Object, k: Dictionary, effect: String, behind: Array, causes: Arr
 	var ev := _used(p, k, effect, behind.map(func(o: Object) -> int: return o.id), causes, {"minutes": snappedf(minutes, 0.1), "tiles": put.map(func(t: Dictionary) -> Array: return t.at)}, Vector2i(middle.round()))
 	if not car.is_empty():
 		w.events[ev].d.car = car.id
-	_state("barriers").append({"tiles": put, "until": w.tick + FightTricks.share(minf(minutes, 60.0)), "ev": ev, "kind": effect})
+		car.merge({"from": car.spot, "spot": -1, "state": "lifted", "pos": Vector2i(put[put.size() / 2].at[0], put[put.size() / 2].at[1])}, true)
+	_state("barriers").append({"tiles": put, "until": w.tick + FightTricks.share(minf(minutes, 60.0)), "ev": ev, "kind": effect, "car": car.get("id", -1)})
 	_walk_round(put)
 	return true
 
@@ -395,7 +439,7 @@ func _stop_crime(p: Object, k: Dictionary) -> void:
 				if w.crime.belief(p, plan.id).is_empty():
 					w.crime._glimpse(plan, r)
 				_used(p, k, "talk_mind", [], [plan.crime_ev], {"target": plan.target})
-				w.police.report(p, plan, "power")
+				w.police.report(p, plan, "mind")
 			var law := _chasers(r)
 			if _has(k, "haste") and not law.is_empty() and not did.has("hurried"):
 				did.hurried = w.tick
@@ -451,7 +495,8 @@ func _share(p: Object, k: Dictionary) -> void:
 		var friend: bool = o.id in habits.teams.team_of(p.id).get("members", []) or p.rel.get(o.id, 0.0) >= 55.0
 		if not friend or o.role in ["officer", "detective"]:
 			continue
-		if _has(k, "boost_power") and not theirs.is_empty() and theirs.strength < 100 and _rested(k, "boost_power", 20.0):
+		if _has(k, "boost_power") and not theirs.is_empty() and theirs.strength < 100 and _rested(k, "boost_power", 120.0) \
+				and (o.persona >= 0 or o.plan >= 0):  # for somebody with a night ahead of them, not every day
 			var more: int = mini(100 - theirs.strength, roundi(_value(k, "boost_power")))
 			var ev := _used(p, k, "boost_power", [o.id], [theirs.ev], {"more": more, "theirs": theirs.id, "hours": 12}, o.pos)
 			_state("lent")[o.id] = {"until": w.tick + 12 * w.HOUR, "ev": ev, "more": more}
@@ -521,9 +566,13 @@ func cheats_death(p: Object, why: int) -> bool:
 			var theirs: Dictionary = _state("known")[id]
 			if id == p.id or not _has(theirs, "revive") or o.status != "free" or w.asleep(o) or _choice(o) not in HELPS or o.rel.get(p.id, 0.0) < -30.0 or o.energy < TIRED or o.id == w.events[why].who[0]:
 				continue
-			var minutes: float = w.map.path(o.pos, p.pos).size() / 36.0  # on foot, in a hurry
-			if minutes <= _value(theirs, "revive") and (w.can_see(o, p.pos) or o.rel.get(p.id, 0.0) > 30.0 and w.events[why].seen.has(o.id)):
-				hours = minutes / 60.0 + 0.05
+			var steps: int = w.map.path(o.pos, p.pos).size()  # they have to get there, and a body does not wait long
+			if steps <= 2 + theirs.strength / 6 and _far(o.pos, p.pos) <= steps + 1 and w.can_see(o, p.pos) and (steps <= 2 or not w.brawl.busy(o) and not o.act.has("car")):
+				var minutes := maxf(1.0, steps / 30.0)
+				hours = minutes / 60.0
+				if steps > 1:
+					w.stop(o)
+					w.go(o, "run_to", p.pos, 12, {}, 5)
 				ev = _used(o, theirs, "revive", [p.id], [why], {"minutes": snappedf(minutes, 0.1)}, p.pos)
 				break
 	if ev < 0:
@@ -595,6 +644,12 @@ func _run_out() -> void:
 			for t: Dictionary in b.tiles:
 				w.map.change(Vector2i(t.at[0], t.at[1]), t.was)
 			_state("barriers").erase(b)
+			if b.get("car", -1) >= 0:
+				var car: Dictionary = w.cars[b.car]
+				var taken: Dictionary = w.things._used()
+				w.things._park(car, w.map.spot_near(car.pos, taken) if taken.has(car.from) else car.from)
+				car.state = "fine"
+				car.erase("from")
 			w.event("way_clear", [w.events[b.ev].who[0]], -1, [b.ev], {"kind": b.kind})
 	for id: int in _state("lent").keys():
 		var on: Dictionary = _state("lent")[id]
@@ -627,8 +682,8 @@ func _run_out() -> void:
 	for id: int in _state("expects").keys():
 		var plan: Dictionary = w.plans[id]
 		var by: Object = w.people[_state("expects")[id].by]
-		if plan.crime_ev >= 0 and by.status != "dead":
-			var ev: int = w.event("called", [by.id], plan.target, [plan.crime_ev, _state("expects")[id].ev], {"how": "foresaw"})
+		if plan.crime_ev >= 0 and _state("expects")[id].told:
+			var ev: int = w.event("police_ready", [by.id], plan.target, [plan.crime_ev, _state("expects")[id].ev], {})
 			w.police.dispatch(plan, ev)
 		if plan.crime_ev >= 0 or plan.step in ["done", "dropped"]:
 			_state("expects").erase(id)
@@ -636,9 +691,16 @@ func _run_out() -> void:
 
 # --- telling it ---
 
+static func at(place: String) -> String:
+	return "on the street" if place == "the street" else "at " + place
+
+
 static func tell(e: Dictionary, name: String, other: String, place: String) -> String:
+	var here := at(place)
 	match e.kind:
-		"way_clear": return {"wall": "The wall in the street falls apart.", "plants": "The vines in the street wither.", "move_car": "The car is out of the way again."}[e.d.kind]
+		"warned": return "%s calls the police and tells them where to find %s." % [name, other] if e.d.body else "%s calls the police and warns them about %s." % [name, place]
+		"police_ready": return "The police know about it at once, because %s had warned them about %s." % [name, place]
+		"way_clear": return {"wall": "The wall in the street falls apart.", "plants": "The vines in the street wither.", "move_car": "The car goes back to a parking space."}[e.d.kind]
 		"lent_over": return "The extra strength leaves %s." % name if e.d.own else "%s has to give back %s." % [name, KnownPowers.name_of(e.d.known).to_lower()]
 		"faded": return "The %s that %s made fades away." % [e.d.what, name]
 	var power: String = KnownPowers.name_of(e.d.known).to_lower()
@@ -648,14 +710,14 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		"hearing": return "%s hears what is happening at %s, %s away, with \"%s\"." % [name, place, CityPowers.feet(e.d.metres), use]
 		"talk_mind": return "%s speaks straight into the minds at the police station about %s." % [name, place]
 		"true_sight": return "%s sees who is under the mask: %s." % [name, other]
-		"see_future": return "%s knows that %s will be robbed in %d hours, and tells the police to be ready." % [name, place, ceili(e.d.hours)]
-		"danger_sense": return "%s feels something coming for %s in the next %d hours, and tells the police to be ready." % [name, place, ceili(e.d.hours)]
+		"see_future": return "%s knows that %s will be robbed within %d hours." % [name, place, ceili(e.d.hours)]
+		"danger_sense": return "%s feels something coming for %s in the next %d hours." % [name, place, ceili(e.d.hours)]
 		"track": return "%s follows the trail from %s. It ends at %s's door." % [name, place, other]
-		"see_past": return "%s stands at %s and sees what happened there. It was %s." % [name, place, other]
-		"read_object": return "%s touches what was left at %s, and knows whose hands held it. It was %s." % [name, place, other]
+		"see_past": return "%s stands %s and sees what happened there. It was %s." % [name, here, other]
+		"read_object": return "%s touches what was left %s, and knows whose hands held it. It was %s." % [name, here, other]
 		"find_metal": return "%s feels where the metal from %s went. %s has it." % [name, place, other]
 		"animals": return "%s sends animals out from %s. They stop at %s's door." % [name, place, other]
-		"ask_dead": return "%s asks the dead at %s who did it. It was %s." % [name, place, other]
+		"ask_dead": return "%s asks the dead %s who did it. It was %s." % [name, here, other]
 		"invisible": return "%s fades from sight." % name
 		"darkness": return "%s lets darkness fall, %s around." % [name, CityPowers.feet(e.d.metres)]
 		"light": return "%s lights up the street, %s around." % [name, CityPowers.feet(e.d.metres)]
@@ -675,6 +737,6 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		"mend_thing": return "%s looks at the broken %s, and it is whole again." % [name, e.d.what] if e.d.done else "%s puts part of the broken %s back together." % [name, e.d.what]
 		"make_thing": return "%s holds out a hand, and there is a %s in it." % [name, e.d.what]
 		"undying": return "%s should be dead. %s will not allow it." % [name, KnownPowers.name_of(e.d.known)]
-		"revive": return "%s reaches %s and will not let them die." % [name, other]
+		"revive": return "%s is with %s in seconds, and will not let them die." % [name, other]
 	var says := DeepTricks.tell(e, name, other, place, use)
 	return says if says != "" else "%s uses %s." % [name, power]
