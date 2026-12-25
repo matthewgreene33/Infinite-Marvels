@@ -90,11 +90,11 @@ func show_blow(e: Dictionary) -> void:
 	if d.move in ["strike", "shove", "throw", "shoot", "disarm"]: two.play("hurt" if d.hit else "missed")
 	var from := one.position + Vector3.UP * 1.45 * one.scale.y
 	var to := two.position + Vector3.UP * ({"head": 1.7, "leg": 0.5}.get(d.part, 1.2) as float) * two.scale.y
-	if d.move == "shoot": _flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
+	if d.move == "shoot": flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
 	if d.hit and d.move in ["strike", "shove", "throw", "shoot"]: _burst(to, 0.35 + float(d.dmg) * 0.02)
 
 
-func _flash(a: Vector3, b: Vector3) -> void:
+func flash(a: Vector3, b: Vector3) -> void:
 	var g := Mesher.new()
 	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
 	var mi := g.instance(_scene, "Shot")
@@ -130,6 +130,13 @@ func person_at(at: Vector3, near: float) -> int:
 			near = far
 			best = id
 	return best
+
+
+## Out in the street, or in a building whose walls are down.
+func shows(f: Figure) -> bool: return f.room < 0 or _open.has(f.room / 2)
+
+
+func figure_of(id: int) -> Figure: return _people.get(id)
 
 
 func person_pos(id: int) -> Vector3: return _people[id].position if _people.has(id) else Vector3.ZERO
@@ -546,7 +553,7 @@ func _process(dt: float) -> void:
 	_clock += dt
 	animate(_clock)
 	for f in _people.values():
-		f.visible = f.room < 0 or _open.has(f.room / 2)
+		f.visible = not f.doubled and shows(f)
 		f.advance(dt / maxf(tick_seconds, 0.001), _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
 
 

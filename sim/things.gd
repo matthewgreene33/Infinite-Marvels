@@ -1,0 +1,66 @@
+extends RefCounted
+## Loose things a person can snatch up in a fight: stools, bottles, bins, crates.
+## The same room of the same city always holds the same things in the same places, so they need no saving
+## until somebody touches one. Whoever draws the city can ask for them too.
+
+## Harm when it lands, and whether it breaks on them.
+const KINDS := {"chair": [7, 15, true], "bar stool": [7, 15, true], "bottle": [5, 12, true], "plate": [3, 8, true], "tin": [3, 9, false],
+	"lamp": [5, 12, true], "frying pan": [6, 13, false], "bin lid": [5, 12, false], "crate": [8, 16, true], "plank": [7, 15, true], "tray": [4, 9, false], "toolbox": [8, 16, false]}
+const FOUND := {"home": ["chair", "lamp", "frying pan", "plate"], "bar": ["bar stool", "bottle", "bottle", "bar stool"], "diner": ["chair", "plate", "tray", "frying pan"],
+	"grocery": ["tin", "crate", "bottle"], "hardware": ["plank", "toolbox", "crate"], "pawnshop": ["lamp", "chair", "crate"], "clinic": ["tray", "chair"],
+	"bank": ["chair", "lamp"], "police": ["chair", "tray"], "": ["bin lid", "crate", "bottle", "plank"]}
+const PATCH := 8        # the street is cut into squares this many tiles wide
+
+
+## Everything loose within `far` tiles of a spot.
+static func near(w, at: Vector2i, far: int) -> Array:
+	var out := []
+	var room: int = w.map.room_of(at)
+	if room >= 0:
+		out = in_room(w, room, w.places[w.map.place_of(at)].kind, at)
+	else:
+		for x in range(floori((at.x - far) / float(PATCH)), floori((at.x + far) / float(PATCH)) + 1):
+			for y in range(floori((at.y - far) / float(PATCH)), floori((at.y + far) / float(PATCH)) + 1):
+				out.append_array(_in_patch(w, Vector2i(x, y)))
+	return out.filter(func(t): return absi(t.at[0] - at.x) <= far and absi(t.at[1] - at.y) <= far)
+
+
+## `inside` is any tile of the room.
+static func in_room(w, room: int, kind: String, inside: Vector2i) -> Array:
+	var tiles := []
+	var seen := {inside: true}
+	var edge := [inside]
+	while not edge.is_empty():
+		var c: Vector2i = edge.pop_back()
+		tiles.append(c)
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = c + d
+			if not seen.has(n) and w.map.walkable(n) and w.map.room_of(n) == room:
+				seen[n] = true
+				edge.append(n)
+	tiles.sort()                  # so it does not matter which tile we came in by
+	return _scatter(w, tiles, FOUND.get(kind, FOUND.home), hash([w.seed_used, "room", room]), clampi(tiles.size() / 6, 2, 5))
+
+
+static func _in_patch(w, p: Vector2i) -> Array:
+	var tiles := []
+	for x in PATCH:
+		for y in PATCH:
+			var c := p * PATCH + Vector2i(x, y)
+			if w.map.inside(c) and w.map.walkable(c) and w.map.room_of(c) < 0 and w.map.tile(c) not in [w.map.ROAD, w.map.CROSSING]:
+				tiles.append(c)
+	return _scatter(w, tiles, FOUND[""], hash([w.seed_used, "street", p.x, p.y]), 2)
+
+
+static func _scatter(w, tiles: Array, kinds: Array, dice: int, count: int) -> Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = dice
+	var out := []
+	# Against a wall if there is one: that is where people put things.
+	var edges := tiles.filter(func(c): return not w.map.walkable(c + Vector2i.LEFT) or not w.map.walkable(c + Vector2i.RIGHT) or not w.map.walkable(c + Vector2i.UP) or not w.map.walkable(c + Vector2i.DOWN))
+	if edges.is_empty(): edges = tiles
+	for i in count:
+		if edges.is_empty(): break
+		var c: Vector2i = edges.pop_at(r.randi_range(0, edges.size() - 1))
+		out.append({"kind": kinds[r.randi_range(0, kinds.size() - 1)], "at": [c.x, c.y], "by": -1, "gone": false})
+	return out

@@ -63,9 +63,15 @@ func power() -> void:
 	_before("power", 5)
 	await _roll(8.0)
 
+## The nth fight of the city, from just before it starts until it is over.
 func fight() -> void:
-	_before("fight_start", 6)
-	await _roll(14.0)
+	var args := OS.get_cmdline_user_args()
+	_before("fight_start", 2, int(args[2]) if args.size() > 2 else 0)
+	for i in 60:
+		if main.ring: break
+		await _roll(0.05)
+	while main.ring: await _roll(0.05)
+	await _roll(2.0)
 
 func why() -> void:
 	_before("mask_named", 14)
@@ -76,3 +82,38 @@ func why() -> void:
 		main.tick_view(0.05)
 		main.cam.move(0.05)
 	await _roll(13.0, func(t: float): main.panel.scroll.scroll_vertical = int(smoothstep(3.0, 11.5, t) * 1100))
+
+## The same two people and the same rule: a nudge, a standing punch, a running punch and a running shove.
+## The distances come from sim/push.gd, not from here.
+func pushes() -> void:
+	const Push := preload("res://sim/push.gd")
+	main.bar.visible = false
+	var w = main.live.w
+	while w.hour() < 11.0 or w.hour() > 12.0: w.step()
+	w.sky.kind = "clear"
+	main.story_time = w.events.size()
+	main.waiting = []
+	# Two people of the same build, and a long clear stretch of pavement.
+	var pair: Array = w.people.filter(func(p): return p.build == "medium" and p.status == "free").slice(0, 2)
+	var from := Vector2i.ZERO
+	for i in w.map.W * w.map.H:
+		var c := Vector2i(i % w.map.W, i / w.map.W)
+		if range(-3, 7).all(func(x): return w.map.inside(c + Vector2i(x, 0)) and w.map.walkable(c + Vector2i(x, 0)) and w.map.room_of(c + Vector2i(x, 0)) < 0 and w.map.tile(c + Vector2i(x, 0)) not in [w.map.ROAD, w.map.CROSSING]):
+			from = c
+	for shot in [["nudge", 0.0, 1.0, "A nudge"], ["strike", 0.0, 1.0, "A standing punch"], ["strike", 6.0, 1.0, "A running punch"], ["shove", 6.0, 1.0, "A running shove"]]:
+		pair[0].pos = from - Vector2i(3 if shot[1] > 0.0 else 0, 0)
+		pair[1].pos = from + Vector2i(1, 0)
+		main.city.apply_snapshot(main.live.snapshot(), false)
+		var force: Dictionary = Push.work_out(shot[0], "medium", 0.0, shot[1], "medium", 0.0, 0.5)
+		var d := {"move": "shove" if shot[0] == "nudge" else shot[0], "hit": true, "part": "body", "dmg": 4 + int(force.v * 1.7), "tool": "", "from": [from.x, from.y], "to": [from.x + 1 + roundi(force.metres / 2.0), from.y],
+			"small": true, "over": "", "into": "", "beat": 0, "held": -1, "pin": false, "speed": shot[1]}
+		d.merge(force)
+		var ring := FightScene.new()
+		main.ring = ring
+		main.add_child(ring)
+		ring.show_one(main, pair[0].id, pair[1].id, {"id": -1, "kind": "blow", "who": [pair[0].id, pair[1].id], "d": d})
+		main.caption.text = "%s: %s" % [shot[3], "%d inches" % roundi(force.metres * 39.4) if force.metres < 0.3 else "%d feet" % roundi(force.metres * 3.281)]
+		main.caption_left = 9.0
+		await _roll(3.4 if shot[1] > 0.0 else 2.4)
+		main._stop_fight()
+	await _roll(0.1)

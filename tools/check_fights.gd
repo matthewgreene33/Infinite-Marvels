@@ -1,0 +1,70 @@
+extends SceneTree
+## Plays fights in the city view with no graphics and checks that what is shown is what the simulation decided:
+## every blow, move and ending once and in order, and everybody left standing where the simulation has them.
+## godot --headless --path . -s tools/check_fights.gd -- <from seed> <to seed> <days>
+
+var bad := 0
+var fights := 0
+var shown := 0
+
+func _init() -> void: _go.call_deferred()
+
+func _go() -> void:
+	var a := OS.get_cmdline_user_args()
+	for s in range(int(a[0]), int(a[1]) + 1): await _city(s, int(a[2]))
+	print("%d fights, %d events shown, %d problems" % [fights, shown, bad])
+	quit(1 if bad else 0)
+
+func _wrong(s: int, f: Dictionary, what: String) -> void:
+	bad += 1
+	print("seed %d fight %d: %s" % [s, f.id, what])
+
+func _city(s: int, days: int) -> void:
+	var main: Node3D = load("res://view/main.tscn").instantiate()
+	main.set_process(false)
+	root.add_child(main)
+	main.cam.set_process(false)
+	main.open(s)
+	var w = main.live.w
+	var seen := 0
+	while w.tick < days * w.DAY:
+		w.step()
+		if w.fights.size() == seen: continue
+		seen = w.fights.size()
+		var f: Dictionary = w.fights[-1]
+		if not f.on: continue
+		main.story_time = w.events.size()
+		main.city.apply_snapshot(main.live.snapshot(), false)
+		main._set_auto(true)
+		main.live.speed = 1.0
+		main._look_for_fight()
+		if main.ring == null:
+			_wrong(s, f, "is not shown")
+			continue
+		fights += 1
+		var ring = main.ring
+		var log: Array = []
+		var spots := {}
+		for i in 24 * 200:
+			if main.ring == null: break
+			main.tick_view(1.0 / 24.0)
+			main.cam.move(1.0 / 24.0)
+			if main.ring:
+				log = ring.log
+				for id in [f.a, f.b]: spots[id] = [ring.cast[id].middle(), ring.cast[id].ragdoll, ring._tile(ring._at[id])]
+			if i % 40 == 0: await process_frame
+		if main.ring:
+			_wrong(s, f, "never ends on screen")
+			main._stop_fight()
+		var want: Array = w.events.filter(func(e): return e.id > f.start and (e.kind == "fight" and e.who == [f.a, f.b] and e.id <= log.max() or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "breakage", "broken_up"])).map(func(e): return e.id)
+		var got := log.duplicate()
+		shown += got.size()
+		got.sort()
+		if got != want: _wrong(s, f, "shows %s but %s happened" % [got, want])
+		if log.any(func(id): return w.events[id].kind == "fight" and w.events[id].d.how != "fled"):
+			for id in spots:
+				var off: Vector3 = spots[id][0] - spots[id][2]
+				off.y = 0.0
+				if off.length() > 2.9: _wrong(s, f, "%s ends %.1f m from where they are (%s)" % [w.people[id].name, off.length(), w.events[log[-1]].d.how])
+	main.queue_free()
+	await process_frame
