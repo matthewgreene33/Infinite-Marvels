@@ -2378,11 +2378,16 @@ func _beside_throw(from: Vector3, to: Vector3) -> void:
 				_turn = t
 				_tilt = up
 	if drives and absf(angle_difference(_turn, main.cam.turn)) > 0.6:
-		main.cam.focus = mid
+		main.cam.focus = _between_throw(from, to)
 		main.cam.turn = _turn
 		main.cam.tilt = _tilt
 		main.cam.zoom_to(_reach_for_throw())
 		_drift.clear()
+
+
+## Halfway between the car and the one it is meant for. Across a long street it stays with the car until that comes close.
+func _between_throw(car: Vector3, foe: Vector3) -> Vector3:
+	return foe.lerp(car, clampf(0.5 + (car.distance_to(foe) - 13.0) / 30.0, 0.5, 0.92)) * Vector3(1, 0, 1)
 
 
 func _reach_for_throw() -> float:
@@ -2443,7 +2448,7 @@ func _film(dt: float) -> void:
 	var mid := (a + b) * 0.5
 	mid.y = -0.15 + 0.75 * _larger() + (_over(cast[f.a]) + _over(cast[f.b])) * 0.5
 	if with >= 0: mid = cast[with].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[with])
-	if _chase: mid = (_chase.position * 0.5 + cast[_other(_lead)].middle() * 0.5) * Vector3(1, 0, 1)
+	if _chase: mid = _between_throw(_chase.position, cast[_other(_lead)].middle())
 	_pull = move_toward(_pull, 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
