@@ -113,7 +113,8 @@ func snapshot() -> Dictionary:
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		if w.items.any(func(x): return x.holder == p.id and x.has("dug")): q.carry = "things"
 		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
-		if not p.bundle.is_empty() and p.bundle.n > 0: q.carry = "papers"
+		if p.bundle.get("n", 0) + p.bundle.get("old", 0) > 0: q.carry = "papers"
+		if not p.reams.is_empty() and p.act.get("k", "") == "stack_paper": q.carry = "reams"
 		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
 		if p.act.get("k", "") == "write_up" and p.path.is_empty():
 			for d in Furniture.desks(w, p.job):
@@ -144,6 +145,7 @@ func snapshot() -> Dictionary:
 		if l.food > 0: has.food = ceili(l.food / 10.0)
 		if l.papers.get("n", 0) > 0: has.papers = l.papers.n
 		if l.sheets > 0: has.sheets = l.sheets
+		if l.old_papers > 0: has.old_papers = l.old_papers
 		if not l.beds.is_empty(): has.beds = l.beds.map(func(b): return b[0])
 		if not has.is_empty(): s.goods[l.id] = has
 	for it in w.items:

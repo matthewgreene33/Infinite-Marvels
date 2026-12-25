@@ -113,7 +113,7 @@ func pace(p: Object, tiles: int) -> int:
 
 func useful(me: Object, foe: Object, effect: String) -> bool:
 	match effect:
-		"sickness": return not _state("ill").has(foe.id) and on(foe, "poisonproof") < 1.0
+		"sickness": return not _state("ill").has(foe.id) and on(foe, "poisonproof") < 1.0 and _state("immune").get(foe.id, -1) < w.tick
 		"curse": return not _state("cursed").has(foe.id)
 		"tempt": return foe.honesty > 0.05
 		"judge": return _sins(foe) > 0

@@ -402,10 +402,17 @@ func last_help(p) -> int:
 	return -1
 
 
+## Who gets the money. While a shop is a heap, its till lies under it, and the owner takes what is owed.
+func _collects(d: Dictionary) -> Array:
+	if d.to[0] != "l" or not w.collapse.is_down(d.to[1]): return d.to
+	var owner: int = w.places[d.to[1]].owner
+	return ["p", owner] if owner >= 0 and w.people[owner].status != "dead" else d.to
+
+
 func settle_debt(p, d: Dictionary) -> void:
 	var stolen: int = mini(p.dirty, d.amt)     # stolen money goes first
 	p.dirty -= stolen
-	w.pay(["p", p.id], d.to, d.amt)
+	w.pay(["p", p.id], _collects(d), d.amt)
 	_property_tax(d, d.amt)
 	d.open = false
 	if not d.why.is_empty() or stolen > 0:
@@ -721,7 +728,7 @@ func midnight() -> void:
 		p.worked = 0
 		p.late_ev = -1             # yesterday's excuse
 	for l in w.places:                 # what a shop earns above its float is its owner's profit
-		if l.kind not in FLOAT or l.cash <= FLOAT[l.kind]:
+		if l.kind not in FLOAT or l.cash <= FLOAT[l.kind] or w.collapse.is_down(l.id):
 			continue
 		if l.kind == "clinic": w.pay(["l", l.id], ["c", 0], l.cash - FLOAT.clinic)
 		elif l.owner >= 0 and w.people[l.owner].status == "free": w.pay(["l", l.id], ["p", l.owner], l.cash - FLOAT[l.kind])
@@ -830,7 +837,7 @@ func _garnish(p, l, wage: int) -> void:
 	for d in open_debts(p):
 		if d.missed < (1 if d.kind == "judgment" else 5) or d.to[0] not in ["l", "c"]:
 			continue
-		var got: int = w.pay(["p", p.id], d.to, mini(d.amt, wage / 3))
+		var got: int = w.pay(["p", p.id], _collects(d), mini(d.amt, wage / 3))
 		if got <= 0: return
 		_property_tax(d, got)
 		d.amt -= got
