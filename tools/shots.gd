@@ -10,8 +10,8 @@ func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	var args := OS.get_cmdline_user_args()
 	main = load("res://view/main.tscn").instantiate()
-	main.set_process(false)
 	root.add_child(main)
+	main.set_process(false)    # after _ready, which turns it back on
 	main.open(int(args[1]))
 	main.cam.set_process(false)
 	for s in args.slice(2):

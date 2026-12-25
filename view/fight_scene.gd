@@ -36,8 +36,10 @@ var log := []                # what was shown, for the check that it matches the
 var drives := true           # false while the viewer moves the camera by hand
 var _noise := Noises.new()
 var _slow := 1.0
+var _slowed := 1.0           # _slow, reached smoothly
+var _tempo := 0.84           # how fast this moment plays, from sim/brawl.gd pace()
+var _tempo_goal := 0.84
 var _freeze := 0.0
-var _shake := 0.0
 var _clinch := -1            # who is being held
 var _busy := {}              # people whose pose a blow is using
 var _moves := {}             # id -> [from, to, seconds, passed]
@@ -55,9 +57,11 @@ var _pinned := -1            # who is held on the ground
 var _hold := ""              # the kind of hold
 var _things := []            # one node for each loose thing, in the order the simulation keeps them
 var _helper := -1
+var _follow := -1            # the camera stays with this one while they fly through things
 var _lamp: OmniLight3D
 var _blocks := []
-var _look_again := 1.2
+var _held_view := 0.0        # seconds since the camera last chose a new side
+var _drift := {}             # how fast each part of the camera is moving
 var _luck := RandomNumberGenerator.new()
 
 
@@ -145,8 +149,10 @@ func _toward(a: Fighter, b: Fighter) -> float: return atan2(b.root.x - a.root.x,
 ## Real seconds in; the fighters may get fewer, for a pause or slow motion.
 func tick(dt: float) -> void:
 	_freeze -= dt
-	var g := 0.0 if _freeze > 0.0 else dt * _slow
-	_shake = move_toward(_shake, 0.0, dt * 1.6)
+	# Everybody moves at their own pace. Falling is falling, so a body in the air is not slowed as much.
+	_tempo = lerpf(_tempo, maxf(_tempo_goal, 0.92) if not _flights.is_empty() else _tempo_goal, 1.0 - exp(-7.0 * dt))
+	_slowed = lerpf(_slowed, _slow, 1.0 - exp(-14.0 * dt))
+	var g := 0.0 if _freeze > 0.0 else dt * _slowed * _tempo
 	_clock += g
 	if g > 0.0: _animate(g)
 	_film(dt)
@@ -162,12 +168,20 @@ func _animate(dt: float) -> void:
 		var m: Array = _moves[id]
 		m[3] += dt
 		var u := clampf(m[3] / m[2], 0.0, 1.0)
-		cast[id].root = m[0].lerp(m[1], 1.0 - pow(1.0 - u, 2.0) if m[4] else u)
+		cast[id].root = m[0].lerp(m[1], 1.0 - pow(1.0 - u, 2.0) if m[4] else smoothstep(0.0, 1.0, u))
 		if u >= 1.0: _moves.erase(id)
 	for id in _going.keys():
 		var g: Fighter = cast[id]
 		var m: Array = _going[id]
-		var left: float = m[1] * dt
+		# Gets going and slows down again, like anybody with a weight.
+		var ahead := 0.0
+		var last := g.root
+		for q in m[0]:
+			ahead += Vector2(q.x - last.x, q.z - last.z).length()
+			last = q
+		if m.size() < 3: m.append(1.2)
+		m[2] = minf(move_toward(m[2], m[1], 16.0 * dt), sqrt(18.0 * ahead) + 0.4)
+		var left: float = m[2] * dt
 		while left > 0.0 and not m[0].is_empty():
 			var way: Vector3 = m[0][0] - g.root
 			way.y = 0.0
@@ -201,7 +215,7 @@ func _animate(dt: float) -> void:
 			var swing := sin(_clock * 15.0 + id) * 0.34
 			g.rest({"lean": 0.3, "drop": 0.08, "stance": 0.05, "l": Vector3(0.24, -0.16, 0.16 + swing), "r": Vector3(-0.24, -0.16, 0.16 - swing)}, 16.0)
 		if other and other != g and not fast and not g.has_meta("away"):
-			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-9.0 * dt))
+			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-6.0 * dt))
 		g.advance(dt)
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
@@ -256,7 +270,10 @@ func _run() -> void:
 		var last: int = f.beat
 		for i in f.track.size():
 			var beat: int = last - f.track.size() + 1 + i
+			var began := _clock
 			await _show_beat(f.track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
+			# A second of a fight takes a second to watch. Only the very fast get through more than that.
+			await _wait(0.75 - (_clock - began))
 		if not f.on: break
 	await _wait(0.9)
 	_leave()
@@ -279,7 +296,7 @@ func _show_beat(track: Array, events: Array) -> void:
 		_at[ids[i]] = to
 	_open_doors()
 	if events.is_empty():
-		await _wait(0.55 if runs else 0.35)
+		await _wait(0.7 if runs else 0.6)
 		return
 	if runs: await _wait(0.4 if touch.is_empty() else 0.25)
 	for e in events: await _perform(e)
@@ -401,7 +418,6 @@ func _moved(e: Dictionary) -> void:
 			var at := _tile(Vector2i(e.d.to[0], e.d.to[1]))
 			_slam_door(at, absf(g.root.x - at.x) > absf(g.root.z - at.z))
 			_noise.play("slam", -2.0, 1.2)
-			_shake = maxf(_shake, 0.3)
 			await _wait(0.2)
 		"topple":
 			var node := _thing_at(e.d.thing, e.d.to)
@@ -503,6 +519,8 @@ func _exchange(e: Dictionary) -> void:
 	if me.ragdoll and not ground:
 		me.rise()
 		await _wait(0.4)
+	_follow = -1
+	_tempo_goal = main.live.w.brawl.pace(main.live.w.people[me.id])
 	_choose_view(false)
 	var hard: bool = d.dmg >= 11 or d.get("down", false) or not f.on and d.hit and d.dmg > 0
 	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and _clinch < 0 and not ground and not foe.ragdoll:
@@ -582,7 +600,6 @@ func _slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.2)
 	_hit(e, me, foe, end + Vector3.UP * 0.2, true)
 	_noise.play("slam")
-	_shake = maxf(_shake, 0.6)
 	_dust(end, 12)
 	await _wait(0.1)
 	_slow = 1.0
@@ -917,14 +934,13 @@ func _point(g: Fighter, part: String) -> Vector3:
 ## The instant of contact: everything stops, the camera jumps, and the sound lands.
 func _hit(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3, hard: bool) -> void:
 	var dmg := maxf(float(e.d.dmg), e.d.get("v", 0.0) * 4.0)
-	_freeze = clampf(0.045 + dmg * 0.006, 0.05, 0.17)
-	_shake = maxf(_shake, clampf(0.12 + dmg * 0.022, 0.15, 0.7))
+	_freeze = clampf(0.02 + dmg * 0.001, 0.02, 0.06)
 	_star(at + (me.root - foe.root).normalized() * 0.16, 0.2 + dmg * 0.022, Color("#ffd75a"))
 	_noise.play("heavy" if hard else "thud", 0.0 if hard else -2.0, _luck.randf_range(0.9, 1.12))
 	if e.d.tool == "crowbar": _noise.play("clang", -6.0)
 	if hard:
 		_noise.play("deep", -3.0)
-		_slow = 0.22
+		_slow = 0.45
 		_close = 1.0
 		_bits(at, 8, Color("#fff6d8"))
 	if not e.d.small: main.say(e.id)
@@ -1035,7 +1051,7 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 			_flights[foe.id][2] = 0.5
 			_go_through(e, foe, foe.root, end, seconds)
 		if hard: await _wait(0.1)
-		_slow = 0.4 if hard and wall else 1.0
+		_slow = 0.55 if hard and wall else 1.0
 		await _wait(seconds - (0.1 if hard else 0.0))
 		_slow = 1.0
 		_close = 0.0
@@ -1049,8 +1065,7 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	if wall:
 		_noise.play("slam" if into == "wall" else "heavy", 0.0, 1.0 if into == "wall" else 0.8)
 		if into not in ["wall", "sofa", "bed", "bunk", "hospital bed", "plant"]: _noise.play("crash", -8.0, 0.7)
-		_shake = maxf(_shake, 0.55)
-		_freeze = 0.07
+		_freeze = 0.04
 		_dust(end + Vector3.UP * (1.1 if into == "wall" else 0.7), 9)
 		if into == "wall": _bits(end + Vector3.UP * 1.2, 7, Color("#e9e2d2"))
 		if not foe.ragdoll:
@@ -1058,7 +1073,6 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 			await _wait(0.4)
 	elif foe.ragdoll:
 		_noise.play("heavy", -2.0, 0.8)
-		_shake = maxf(_shake, 0.35)
 		_dust(end, 7)
 	await _wait(0.45 if foe.ragdoll else 0.12)
 
@@ -1066,6 +1080,14 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 ## Each wall and table gives way at the moment the body reaches it, and sets it spinning.
 func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, seconds: float) -> void:
 	var gone := 0.0
+	# Look down from the side, with the buildings they come through opened up.
+	_follow = foe.id
+	var side := atan2(end.x - from.x, end.z - from.z) + PI / 2
+	_turn = side if absf(angle_difference(side, main.cam.turn)) < PI / 2 else side + PI
+	_tilt = 0.82
+	for b in e.d.through:
+		if b.place not in main.opened: main.opened.append(b.place)
+	main._open_places()
 	for b in e.d.through:
 		var share := clampf(b.far / maxf(e.d.metres, 0.01), 0.0, 1.0)
 		await _wait(maxf((share - gone) * seconds, 0.0))
@@ -1077,8 +1099,7 @@ func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, secon
 		var wall: bool = b.n < 0
 		_noise.play("slam" if wall else "crash", 2.0 if wall else -2.0, _luck.randf_range(0.7, 0.9))
 		if b.what == "window": _noise.play("crash", 0.0, 1.3)
-		_shake = maxf(_shake, 0.8 if wall else 0.45)
-		_freeze = 0.05
+		_freeze = 0.03
 		_dust(spot, 14 if wall else 5)
 		_bits(spot, 22 if wall else 10, Color("#cfe6ee") if b.what == "window" else Color("#b5654a") if wall else Color("#9a7550"))
 		# A wall never meets a body evenly, so it tumbles on with arms and legs everywhere.
@@ -1159,7 +1180,6 @@ func _disarm(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		me.hold(e.d.tool)
 		_noise.play("clang", -4.0)
 		_star(me.pts[Fighter.HA_R], 0.2, Color("#ffffff"))
-		_shake = 0.25
 		main.say(e.id)
 		_back_off(me, 0.7)
 	else:
@@ -1185,7 +1205,6 @@ func _shoot(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	var to := _point(foe, e.d.part) if e.d.hit else foe.pts[Fighter.HEAD] + me.ahead() * 5.0 + me.to_world(Vector3(0.9, 0.3, 0))
 	main.city.flash(from, to)
 	_noise.play("shot", 3.0)
-	_shake = 0.6
 	me.pose({"r": Vector3(-0.05, 0.42, 0.68), "lean": -0.1}, 40.0)
 	main.say(e.id)
 	if e.d.hit:
@@ -1228,7 +1247,6 @@ func _bystander(e: Dictionary) -> void:
 	main.say(e.id)
 	_star(figure.position + Vector3.UP * 1.1, 0.4, Color("#ffd75a"))
 	_noise.play("heavy")
-	_shake = 0.4
 	figure.play("hurt")
 	await _wait(0.6)
 
@@ -1292,6 +1310,10 @@ func _leave() -> void:
 
 ## A side-on place for the camera that no other building stands in the way of.
 func _choose_view(at_once: bool) -> void:
+	# Once it has a clear view it stays with it. Nothing twitches from blow to blow.
+	if not at_once:
+		if _held_view < 2.5 or _in_the_way((cast[f.a].middle() + cast[f.b].middle()) * 0.5, main.cam.turn, main.cam.tilt) <= 0.0: return
+	_held_view = 0.0
 	var a: Fighter = cast[f.a]
 	var b: Fighter = cast[f.b]
 	var mid := (a.middle() + b.middle()) * 0.5
@@ -1304,7 +1326,7 @@ func _choose_view(at_once: bool) -> void:
 		var t := i * TAU / 24.0
 		for up in [0.34, 0.55, 0.85, 1.1]:
 			var score: float = absf(sin(t - line)) * 1.6 - up * 0.9
-			if not at_once: score -= absf(angle_difference(t, _turn)) * 0.7
+			if not at_once: score -= absf(angle_difference(t, _turn)) * 1.1
 			score -= _in_the_way(mid, t, up) * 4.0
 			if score > best:
 				best = score
@@ -1313,10 +1335,19 @@ func _choose_view(at_once: bool) -> void:
 	_turn = turn
 	_tilt = tilt
 	if at_once and drives:
+		main.cam._fly_to = Vector3.INF     # drop whatever it was on its way to
 		main.cam.focus = mid
-		main.cam.turn = turn - 0.5
-		main.cam.tilt = tilt + 0.25
-		main.cam.zoom_to(15.0)
+		main.cam.turn = turn
+		main.cam.tilt = tilt
+		main.cam.zoom_to(_reach_for_two())
+		main.cam.fov = 38.0
+		main.cam.h_offset = 0.0
+		main.cam.v_offset = 0.0
+		_drift.clear()
+	elif drives and absf(angle_difference(turn, main.cam.turn)) > 1.3:    # too far to swing round, so cut to it
+		main.cam.turn = turn
+		main.cam.tilt = tilt
+		_drift.clear()
 
 
 func _in_the_way(mid: Vector3, turn: float, tilt: float) -> float:
@@ -1355,21 +1386,31 @@ func _film(dt: float) -> void:
 	var b: Vector3 = cast[f.b].middle()
 	var mid := (a + b) * 0.5
 	mid.y = -0.15
-	var k := 1.0 - exp(-4.5 * dt)
+	var pull := 3.0
+	if _follow >= 0:
+		mid = cast[_follow].middle() * Vector3(1, 0, 1)
+		pull = 8.0
 	var cam: GodCamera = main.cam
-	cam.focus = cam.focus.lerp(mid, k)
-	_look_again -= dt
-	if _look_again <= 0.0 and _in_the_way(cam.focus, cam.turn, cam.tilt) > 0.0:    # cut to a clear view, do not swing through a house
-		_look_again = 0.7
-		_choose_view(false)
-		cam.turn = _turn
-		cam.tilt = _tilt
-	cam.turn = lerp_angle(cam.turn, _turn + sin(_clock * 0.35) * 0.12, 1.0 - exp(-2.4 * dt))
-	cam.tilt = lerpf(cam.tilt, _tilt, 1.0 - exp(-2.4 * dt))
-	cam.zoom_to(lerpf(cam.reach, clampf(6.6 + a.distance_to(b) * 1.0, 7.2, 13.0), k))
-	cam.fov = lerpf(cam.fov, 30.0 if _close > 0.0 else 38.0, 1.0 - exp(-(14.0 if _close > 0.0 else 4.0) * dt))
-	cam.h_offset = _luck.randf_range(-1, 1) * _shake * 0.16
-	cam.v_offset = _luck.randf_range(-1, 1) * _shake * 0.16
+	_held_view += dt
+	if _follow < 0 and _held_view > 2.5: _choose_view(false)
+	cam.focus = _ease("focus", cam.focus, mid, pull, dt)
+	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
+	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
+	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
+	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
+
+
+func _reach_for_two() -> float: return clampf(7.4 + cast[f.a].middle().distance_to(cast[f.b].middle()), 8.4, 14.0)
+
+
+## Glides to a value: starts gently, never overshoots, never jumps.
+func _ease(what: String, at, to, stiff: float, dt: float):
+	var off = at - to
+	var v = _drift.get(what, off * 0.0)
+	var step = (v + off * stiff) * dt
+	var fade := exp(-stiff * dt)
+	_drift[what] = (v - step * stiff) * fade
+	return to + (off + step) * fade
 
 
 # --- marks in the air ---

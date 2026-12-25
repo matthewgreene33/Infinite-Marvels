@@ -6,6 +6,10 @@ extends SceneTree
 var bad := 0
 var fights := 0
 var shown := 0
+var cuts := 0            # how often the camera jumps during a fight
+var jolt := 0.0          # the most it changes speed between two frames, in m/s, cuts left out
+var seconds := 0.0
+var beats := 0
 
 func _init() -> void: _go.call_deferred()
 
@@ -13,6 +17,7 @@ func _go() -> void:
 	var a := OS.get_cmdline_user_args()
 	for s in range(int(a[0]), int(a[1]) + 1): await _city(s, int(a[2]))
 	print("%d fights, %d events shown, %d problems" % [fights, shown, bad])
+	print("camera: %d cuts, roughest change of speed %.2f m/s in a frame. %.2f seconds to show each second" % [cuts, jolt, seconds / maxi(beats, 1)])
 	quit(1 if bad else 0)
 
 func _wrong(s: int, f: Dictionary, what: String) -> void:
@@ -21,8 +26,8 @@ func _wrong(s: int, f: Dictionary, what: String) -> void:
 
 func _city(s: int, days: int) -> void:
 	var main: Node3D = load("res://view/main.tscn").instantiate()
-	main.set_process(false)
 	root.add_child(main)
+	main.set_process(false)    # after _ready, which turns it back on
 	main.cam.set_process(false)
 	main.open(s)
 	var w = main.live.w
@@ -48,10 +53,22 @@ func _city(s: int, days: int) -> void:
 		var ring = main.ring
 		var log: Array = []
 		var spots := {}
-		for i in 24 * 200:
+		var eye: Vector3 = main.cam.position
+		var moved := Vector3.INF
+		for i in 24 * 300:
 			if main.ring == null: break
 			main.tick_view(1.0 / 24.0)
 			main.cam.move(1.0 / 24.0)
+			if main.ring:
+				seconds += 1.0 / 24.0
+				var now: Vector3 = main.cam.position - eye
+				if now.length() > 0.9:
+					cuts += 1
+					moved = Vector3.INF
+				else:
+					if moved != Vector3.INF: jolt = maxf(jolt, (now - moved).length() * 24.0)
+					moved = now
+				eye = main.cam.position
 			if main.ring:
 				log = ring.log
 				for id in [f.a, f.b]: spots[id] = [ring.cast[id].middle(), ring.cast[id].ragdoll, ring._tile(ring._at[id])]
@@ -59,6 +76,7 @@ func _city(s: int, days: int) -> void:
 		if main.ring:
 			_wrong(s, f, "never ends on screen")
 			main._stop_fight()
+		beats += f.beat
 		var want: Array = w.events.filter(func(e): return e.id > f.start and (e.kind == "fight" and e.who == [f.a, f.b] and e.id <= log.max() or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"])).map(func(e): return e.id)
 		var got := log.duplicate()
 		shown += got.size()

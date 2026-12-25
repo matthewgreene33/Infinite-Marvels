@@ -1,9 +1,9 @@
 extends SceneTree
-## Films one scene of the real project. Godot's movie writer keeps the frame rate steady.
-## godot --path . --write-movie out.avi --fixed-fps 24 -s tools/film.gd -- <seed> <scene>
-## Scenes: day, crime, mask, why, power, fight
+## Films one scene of the real project. Finish the video at the same 30 frames a second, or it stutters. Godot's movie writer keeps the frame rate steady.
+## godot --path . --write-movie out.avi --fixed-fps 30 -s tools/film.gd -- <seed> <scene>
+## Scenes: day, crime, mask, why, power, fight, pushes, strong, mend
 
-const FPS := 24.0
+const FPS := 30.0
 var main: Node3D
 
 func _init() -> void: _go.call_deferred()
@@ -18,8 +18,8 @@ func _roll(seconds: float, each := Callable()) -> void:
 func _go() -> void:
 	var args := OS.get_cmdline_user_args()
 	main = load("res://view/main.tscn").instantiate()
-	main.set_process(false)
 	root.add_child(main)
+	main.set_process(false)    # after _ready, which turns it back on
 	main.cam.set_process(false)
 	main.open(int(args[0]))
 	await call(args[1])
@@ -142,9 +142,11 @@ func strong() -> void:
 			p.act = {}
 			p.path = []
 		w.powers.state.strong[pair[0].id] = float(args[i])
+		for b in w.smashed:                # every throw starts with whole buildings
+			if b.n < 0: w.map.change(Vector2i(b.at[0], b.at[1]), b.was)
+		w.smashed.clear()
 		main.story_time = w.events.size()
 		main.city.apply_snapshot(main.live.snapshot(), false)
-		var known: int = w.events.size()
 		w.brawl.start(pair[0], pair[1], [0], "grudge", {}, -1)
 		var f: Dictionary = w.fights[-1]
 		var ev: int = w.brawl._wound(f, pair[0], pair[1], "throw", 6, "")
@@ -165,4 +167,48 @@ func strong() -> void:
 		main._stop_fight()
 		pair[1].pos = Vector2i(int(stop[0] / 2), int(stop[1] / 2))
 		w.tick += 1
-	await _roll(0.1)
+
+
+## Somebody mends a hole that a fight left: the last seconds of the work, and the wall back in place.
+func mend() -> void:
+	main.bar.visible = false
+	var w = main.live.w
+	while w.hour() < 11.0 or w.hour() > 12.0: w.step()
+	var pair: Array = w.people.filter(func(p): return p.build == "medium" and p.status == "free").slice(0, 2)
+	var place: int = w.places.filter(func(l): return l.kind == "diner")[0].id
+	var r: Rect2i = w.map.lots[place].rect
+	var row: int = w.map.lots[place].counter.y + (2 if w.map.lots[place].front.y > w.map.lots[place].door.y else -2)
+	var way := 1 if r.get_center().x < w.map.W / 2 else -1
+	pair[0].pos = Vector2i(r.get_center().x, row)
+	pair[1].pos = pair[0].pos + Vector2i(way, 0)
+	w.powers.state.strong[pair[0].id] = 30.0
+	w.brawl.start(pair[0], pair[1], [0], "grudge", {}, -1)
+	w.brawl._wound(w.fights[-1], pair[0], pair[1], "throw", 6, "")
+	w.brawl._end(w.fights[-1], pair[0].id, "down")
+	w.wake = 0
+	var copy = main.live.World.new()
+	copy.load_state(w.save_state())
+	var hits := []
+	while hits.is_empty() and copy.day() < 12:
+		copy.step()
+		hits = copy.events.filter(func(e): return e.kind == "mended" and e.d.what == "wall")
+	var done: Dictionary = hits[0]
+	var line: String = main.live.Story.new(copy).line(done)
+	copy.close()
+	main.live.run_to(done.t - 5)
+	w.sky.kind = "clear"
+	main.story_time = w.events.size()
+	main.waiting = []
+	main._set_auto(false)
+	main.opened = [place]
+	main.live.speed = 0.0
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main._open_places()
+	main.cam.look(Vector3(done.d.at[0] * 2 + 1, 0, done.d.at[1] * 2 + 1), 12, -1.0, 0.95)
+	print(line, " day ", w.day() + 1, " pays ", w.events.filter(func(e): return e.kind == "got_supplies").map(func(e): return main.live.story.line(e)))
+	await _roll(2.0)
+	main.live.speed = 1.0
+	main.caption.text = line
+	await _roll(6.0, func(t: float):
+		if t > 4.0: main.caption.text = line
+		main.caption_left = 9.0 if t > 4.0 else 0.0)

@@ -11,7 +11,7 @@ const PARTS := ["head", "body", "body", "body", "arm", "arm", "leg", "leg"]
 const HARM := {"": [4, 12], "kitchen knife": [10, 24], "crowbar": [12, 26], "pistol": [32, 58]}
 const LONGEST := 60          # blows
 const BEATS := 5             # in one tick
-const TIRED_OUT := 110       # beats
+const TIRED_OUT := 150       # beats
 const HOLDS := ["headlock", "bear hug", "waist lock", "arm lock"]
 const Push := preload("res://sim/push.gd")
 const Things := preload("res://sim/loose_things.gd")
@@ -34,6 +34,16 @@ func skill(p) -> float:
 	elif p.record > 0: s += 0.12
 	if p.age > 45: s -= 0.012 * (p.age - 45)
 	return s - (0.12 if has_mark(p, "arm") else 0.0) - (0.08 if has_mark(p, "leg") else 0.0) - p.injury / 220.0
+
+
+## Super speed, from 0 for nearly everybody to 1 for the fastest there is.
+func quick(p) -> float:
+	return clampf(float(w.powers.state.get("fast", {}).get(p.id, 0.0)) / 100.0, 0.0, 1.0)
+
+
+## How fast somebody moves in a fight, for whoever draws it. Around 0.84 is an ordinary person, and only super speed gets past 0.95.
+func pace(p) -> float:
+	return clampf(0.86 + 0.1 * (skill(p) - 0.4) - 0.05 * weight(p) - 0.12 * p.injury / 90.0, 0.68, 0.95) + 0.9 * quick(p)
 
 
 ## 0 is an ordinary person and 100 is the strongest anybody gets.
@@ -139,6 +149,15 @@ func _beat(f: Dictionary) -> void:
 		return
 	var a = w.people[f.a]
 	var b = w.people[f.b]
+	# After a clash people need a moment: they circle, get their hands up and look for an opening.
+	if f.get("breather", 0) > 0:
+		f.breather -= 1
+		if f.held < 0 and f.run < 0 and f.floor < 0 and _near(a, b):
+			for me in [a, b]:
+				f.ran[me.id] = 0.0
+				if f.wait[me.id] > 0: f.wait[me.id] -= 1
+				else: _step_round(f, me, b if me == a else a, w.rng.randf() < 0.4)
+			return
 	# Whoever is quicker this second moves first. If that ends in contact, the other spends the second dealing with it.
 	var order := [a, b]
 	if skill(b) + w.rng.randf() * 0.9 > skill(a) + w.rng.randf() * 0.9 + (0.3 if f.beat == 1 else 0.0): order = [b, a]
@@ -151,6 +170,7 @@ func _beat(f: Dictionary) -> void:
 				_note(f, me, "up")
 			continue
 		if _decide(f, me, order[1] if me == order[0] else order[0]):
+			f.breather = int(w.rng.randf() < 0.7 * (1.0 - maxf(quick(a), quick(b))))
 			break
 	if f.on and (f.n >= LONGEST or f.beat >= TIRED_OUT):
 		if f.run >= 0: _end(f, _other(f, f.run), "fled")

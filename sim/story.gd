@@ -252,6 +252,10 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 	var a := n(e.who[0])
 	var b := n(e.who[1])
 	var on: String = PARTS.get(d.part, "")
+	var walls: int = d.get("through", []).filter(func(q): return q.n < 0).size()
+	if walls > 0:
+		var how: String = {"throw": "throws", "slam": "throws", "shove": "shoves", "strike": "hits", "smash": "hits", "tackle": "tackles", "takedown": "tackles"}.get(d.move, "sends")
+		return "%s %s %s through %s." % [a, how, b, ("a window" if d.through.filter(func(q): return q.n < 0)[0].what == "window" else "a wall") if walls == 1 else "%d walls" % walls]
 	match d.move:
 		"strike":
 			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s runs in and hits %s in the %s%s" % [a, b, on, ". %s hits the %s." % [b, d.into] if d.into != "" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]

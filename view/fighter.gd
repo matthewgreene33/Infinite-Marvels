@@ -33,6 +33,7 @@ var limp := false
 var tool := ""
 var now := STAND.duplicate()
 var goal := STAND.duplicate()
+var _speed := {}            # how fast each part of the pose is changing, so that nothing starts or stops with a jerk
 var rate := 10.0
 var stiff := false           # keeps still, for the frozen moment of a hit
 var _feet := [Vector3.ZERO, Vector3.ZERO]
@@ -153,8 +154,15 @@ func rest(want: Dictionary, how_fast := 8.0) -> void:
 
 func advance(dt: float) -> void:
 	if dt > 0.0 and not ragdoll:
-		var k := 1.0 - exp(-rate * dt)
-		for key in now: now[key] = lerp(now[key], goal[key], k)
+		# A spring that never overshoots.
+		var stiff := rate * 1.25
+		var fade := exp(-stiff * dt)
+		for key in now:
+			var off = now[key] - goal[key]
+			var v = _speed.get(key, off * 0.0)
+			var step = (v + off * stiff) * dt
+			_speed[key] = (v - step * stiff) * fade
+			now[key] = goal[key] + (off + step) * fade
 		_walk(dt)
 		_rise = minf(1.0, _rise + dt / 0.75)
 		pts = _posed()
