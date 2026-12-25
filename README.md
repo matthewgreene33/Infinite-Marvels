@@ -46,6 +46,10 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s powers/tests/run_hero_tests.gd
     godot --headless --path . -s force/tests/run_tests.gd
 
+Is every story line true, and does every dollar have an account? This one fails today, see `tools/truth/README.md`:
+
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 1 --to 25 --days 30
+
 `--above 1` sends dreams every night and changes the weather at random.
 
 Write one city's story to a file: `godot --headless --path . -s tools/run_sim.gd -- --seed 7 --days 30 --out log.txt`

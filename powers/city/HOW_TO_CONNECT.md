@@ -81,7 +81,7 @@ which kind of power they get.
 
 `lab_crates.gd` makes these from things the city already has. Tune them under `lab` in `data/parts.json`.
 
-1. Every 5 to 14 days a courier leaves a lab crate at a shop that is open. The `crate` event is a first cause, so
+1. Every 5 to 14 days a lab crate from out of town arrives at a shop that is open and staffed. The `crate` event is a first cause, so
    it belongs in `FIRST` in `check.gd`.
 2. A fight, a robbery or a power used there can break it open. Everyone in the building breathes it in. Each has
    a 60% chance to change, and the rest get sick enough to need the clinic.
