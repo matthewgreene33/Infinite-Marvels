@@ -154,7 +154,7 @@ func _used_power(id: int, was: Dictionary) -> void:
 			elif d.effect == "true_sight" and not o.persona >= 0 and crime.belief(x, plan.id).is_empty(): bad = "nobody in a mask"
 			elif d.effect == "ask_dead" and (_scene(plan) != d.target or not people.any(func(q): return q.status == "dead" and events[q.died_ev].place == d.target and (plan.mode != "killing" or q.died_ev >= plan.crime_ev))): bad = "nobody died there"
 			elif d.effect == "find_metal" and items[plan.tool].holder != o.id and items[plan.tool].place != o.home: bad = "they do not have it"
-			elif d.effect in ["see_past", "read_object"] and (_scene(plan) != d.target or x.pos.distance_squared_to(places[d.target].front if d.target >= 0 else plan.at) > 64 and (d.target < 0 or map.place_of(x.pos) != d.target)): bad = "they are not there"
+			elif d.effect in ["see_past", "read_object"] and (_scene(plan) != d.target or x.pos.distance_squared_to(places[d.target].front if d.target >= 0 else plan.at) > 64 and (plan.get("mode", "") != "killing" or not plan.has("at") or x.pos.distance_squared_to(plan.at) > 64) and (d.target < 0 or map.place_of(x.pos) != d.target)): bad = "they are not there"
 		"see_future", "danger_sense":
 			if not st.expects.values().any(func(q): return q.ev == id): bad = "nothing is coming"
 			elif "tells the police" in story.line(e) and not events.slice(id).any(func(q): return q.kind == "called" and x.id in q.who): bad = "'tells the police to be ready', and tells nobody"
@@ -667,9 +667,6 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not near(who[0], who[1]) and (map.place_of(people[who[0]].pos) != map.place_of(people[who[1]].pos) or map.place_of(people[who[0]].pos) < 0): note("suspect_says: they are not together", id)
 			if d.did_it != did or d.how == "admits" and not did: note("suspect_says: wrong about whether they did it", id)
 			if d.named != (causes.size() > 2 and events[causes[-1]].kind in ["tells_press", "suspect_says"] and events[causes[-1]].who[-1] == who[0]): note("suspect_says: nobody had named them", id)
-		"bank_borrows":
-			if people[who[0]].job != place or map.place_of(people[who[0]].pos) != place or people[who[1]].job != d.from: note("bank_borrows: not at work in the banks", id)
-			if not paid.any(func(q): return q[0] == tick and q[1] == ["l", d.from] and q[2] == ["l", place] and q[3] == d.amt): note("bank_borrows: 'they lend', and did not", id)
 		"brings_paper":
 			fetched_sheets += d.n
 			if map.place_of(people[who[0]].pos) != place: note("brings_paper: is not at the newspaper", id)
@@ -798,6 +795,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not paid.any(func(x): return x[0] == tick and x[1][0] == "l" and places[x[1][1]].kind == "bank" and x[2] == ["l", place] and x[3] == d.amt): note("buys_bricks: 'the bank pays', and no money moved", id)
 		"brings_bricks":
 			brick_came += d.amt
+			if d.get("wage", 0) > 0 and (people[who[0]].job >= 0 or not paid.any(func(x): return x[0] == tick and x[1][0] == "l" and places[x[1][1]].kind == "bank" and x[2] == ["p", who[0]] and x[3] == d.wage)): note("brings_bricks: paid 'for the trip', and was not", id)
 			if people[who[0]].car < 0 or cars[people[who[0]].car].state not in ["away", "fine"]: note("brings_bricks: without a car", id)
 			if brick_came > brick_pay: note("brings_bricks: 'the bank paid', and it did not", id)
 		"site_cleared", "rebuilt":
