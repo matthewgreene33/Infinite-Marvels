@@ -307,10 +307,11 @@ func _run() -> void:
 	while true:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
-		for i in f.track.size():
-			var beat: int = last - f.track.size() + 1 + i
+		var track: Array = f.track.duplicate()     # something else may step the city while this waits
+		for i in track.size():
+			var beat: int = last - track.size() + 1 + i
 			var began := _clock
-			await _show_beat(f.track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
+			await _show_beat(track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
 			# A second of a fight takes a second to watch. Only the very fast get through more than that.
 			await _wait(0.75 - (_clock - began))
 		if not f.on: break
