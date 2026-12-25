@@ -118,7 +118,7 @@ func _danger(p, place: int, ev: int) -> bool:
 
 
 func dreads(p, place: int) -> bool:
-	return p.dread.get("place", -1) == place and p.dread.day == w.day()
+	return place >= 0 and p.dread.get("place", -1) == place and p.dread.day == w.day()
 
 
 func _peace(p, q, trust: float) -> bool:
