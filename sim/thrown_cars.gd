@@ -184,6 +184,7 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	if not mind.is_empty(): w.events[ev].d.mind = {"power": mind.id, "strength": mind.strength}
 	w.events[ev].seen = w.who_sees(me.pos)
 	c.ev = ev
+	w.court.car_hurt(c, me, ev)
 	f.last = ev
 	for q in broke:
 		w.walls.told(q, [me.id, foe.id], ev, f.beat)

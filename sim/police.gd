@@ -163,7 +163,7 @@ func decide(o) -> bool:
 				c.busy = o.id
 				c.busy_until = w.tick + 2 * HOUR
 				return true
-	if o.hunger < 70.0 and w.aid.survey(o): return true
+	if o.hunger < 70.0 and (w.aid.survey(o) or w.wrecks.clear(o)): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < 0.5 and w.beat.decide(o): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < {"storm": 0.25, "rain": 0.45}.get(w.sky.kind, 0.6):
 		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)

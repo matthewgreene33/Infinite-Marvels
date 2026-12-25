@@ -18,7 +18,7 @@ func _init(world) -> void:
 
 
 func meet() -> void:
-	w.visitors = {"cash": PURSE * w.people.size(), "people": [], "trips": {}, "out": {}, "dead": [], "size": w.people.size() * 6 / 5}
+	w.visitors = {"cash": PURSE * w.people.size(), "people": [], "trips": {}, "out": {}, "dead": [], "lot": maxi(3, w.people.size() / 10), "size": w.people.size() * 6 / 5}
 	for i in w.visitors.size: _new_one()          # everyone who will ever come exists from the first day, with what they own
 
 
@@ -226,10 +226,10 @@ func finish(p, a: Dictionary) -> bool:
 
 ## A day off, a car that runs and money to spare: a day out in the next town.
 func day_out(p) -> bool:
-	if p.cash < 350 or p.dirty > 0 or p.fun > 75.0 or p.injury > 10.0 or p.plan >= 0 or p.persona >= 0 or not p.load.is_empty(): return false
-	if w.hour() < 9.0 or w.hour() > 13.0 or w.sky.kind == "storm" or w.life.until_shift(p) < 8 * HOUR + HOUR / 2 or w.day() < p.out_day or p.role in ["officer", "detective"]: return false
+	if p.cash < 350 or p.dirty > 0 or (p.fun > 75.0 and not w.wrecks.can_buy(p)) or p.injury > 10.0 or p.plan >= 0 or p.persona >= 0 or not p.load.is_empty(): return false
+	if w.hour() < 9.0 or w.hour() > 13.0 or w.sky.kind == "storm" or w.life.until_shift(p) < 8 * HOUR + HOUR / 2 or (w.day() < p.out_day and not w.wrecks.can_buy(p)) or p.role in ["officer", "detective"]: return false
 	var c: Dictionary = w.cars[p.car] if p.car >= 0 else {}
-	if c.is_empty() or c.state != "fine" or c.driver >= 0 or c.spot < 0 or c.owner != p.id or c.wear > 25000:      # no car: the coach stops where the road leaves the city
+	if c.is_empty() or c.state != "fine" or c.driver >= 0 or c.spot < 0 or c.owner != p.id or c.wear > 25000:      # no car: on foot, along the road out
 		p.out_day = w.day() + w.rng.randi_range(6, 14)
 		w.visitors.out[p.id] = {"spot": -1, "ev": -1}
 		w.go(p, "day_out", w.map.gate().leave, 1)
@@ -260,8 +260,16 @@ func off_they_go(p) -> bool:
 
 ## They have crossed the edge. What they spend over there is what the people there have to spend here.
 func gone(p) -> void:
+	if w.wrecks.can_buy(p) and p.cash >= w.wrecks.VALUE + 300:        # the dealer over there has only so many
+		w.visitors.lot -= 1
+		w.pay(["p", p.id], ["t", 0], w.wrecks.VALUE)
+		p.car = w.cars.size()
+		w.cars.append(w.aid.new_car(p.id, PAINT[w.rng.randi_range(0, 5)], "car"))
+		w.event("bought_car", [p.id], -1, [p.lost_car], {"town": w.outside.town, "amt": w.wrecks.VALUE, "car": p.car})
+		p.lost_car = -1
+		w.visitors.out[p.id].drove = true
 	var spent: int = w.pay(["p", p.id], ["t", 0], clampi(p.cash * w.rng.randi_range(30, 60) / 100, 60, 900))
-	w.visitors.out[p.id].ev = w.event("day_out", [p.id], -1, [], {"town": w.outside.town, "spent": spent, "coach": w.visitors.out[p.id].spot < 0})
+	w.visitors.out[p.id].ev = w.event("day_out", [p.id], -1, [], {"town": w.outside.town, "spent": spent, "on_foot": w.visitors.out[p.id].spot < 0})
 	w.visitors.out[p.id].spent = spent
 	w.soon.append([w.tick + w.rng.randi_range(4, 7) * HOUR, "back", p.id, ""])
 	w.soon.sort()
@@ -270,7 +278,7 @@ func gone(p) -> void:
 func back(id: int) -> void:
 	var p = w.people[id]
 	if p.status != "away": return
-	var coach: bool = w.visitors.out[id].spot < 0
+	var on_foot: bool = w.visitors.out[id].spot < 0 and not w.visitors.out[id].has("drove")
 	w.visitors.out.erase(id)
 	p.status = "free"
 	p.pos = w.map.gate().enter
@@ -279,7 +287,7 @@ func back(id: int) -> void:
 	p.energy = maxf(20.0, p.energy - 25.0)
 	p.hunger = 30.0                # they ate over there
 	p.fun = 100.0
-	if coach:
+	if on_foot:
 		p.act = {}
 		p.path = []
 		p.next = w.tick + 1

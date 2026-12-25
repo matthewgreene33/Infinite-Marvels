@@ -95,7 +95,7 @@ func decide(p) -> void:
 		return
 	if p.hunger > 55.0 and _eat(p):
 		return
-	if not night and w.hour() >= 7.0 and (w.things.chores(p) or w.walls.chores(p) or w.court.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
+	if not night and w.hour() >= 7.0 and (w.wrecks.chores(p) or w.things.chores(p) or w.walls.chores(p) or w.court.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
 		return
 	if w.places[p.home].pantry < 4 and p.cash >= 45 and w.places[p.home].broken.get("what", "") != "pipes":
 		var g: int = w.nearest("grocery", p.pos)
@@ -104,7 +104,7 @@ func decide(p) -> void:
 			return
 	# Money to spare gets spent: something for the house, bought over a counter.
 	var spare: int = p.cash + p.saved - 600
-	if spare > 150 and p.cash > 200 and p.dirty == 0 and p.fun < 75.0 and w.day() >= p.treat_day:
+	if spare > 150 and p.lost_car < 0 and p.cash > 200 and p.dirty == 0 and p.fun < 75.0 and w.day() >= p.treat_day:
 		var store: int = w.nearest("hardware" if w.rng.randf() < 0.5 else "pawnshop", p.pos)
 		if w.is_open(store) and w.places[store].close - w.hour() > 0.5 and p.job != store:
 			p.treat_day = w.day() + w.rng.randi_range(2, 5)
@@ -125,7 +125,7 @@ func decide(p) -> void:
 func _work(p) -> void:
 	if p.hunger > 78.0 and _eat(p):       # nothing to eat at work: a late lunch
 		return
-	if w.goods.carry(p) or w.outings.lunch(p):
+	if w.wrecks.duty(p) or w.goods.carry(p) or w.outings.lunch(p):
 		return
 	var back: bool = p.role in ["cook", "stock clerk", "detective"]
 	var left: int = shift_ends(p) - w.tick
@@ -414,7 +414,7 @@ func _money(p) -> bool:
 		return true
 	var debts := open_debts(p)
 	if debts.is_empty():
-		return p.cash > 900 and p.dirty == 0 and p.role != "pawnbroker" and w.day() > p.bank_day and _to_bank(p, p.cash - 500)
+		return p.cash > 900 and not w.wrecks.can_buy(p) and p.dirty == 0 and p.role != "pawnbroker" and w.day() > p.bank_day and _to_bank(p, p.cash - 500)
 	w.crime.fetch_stash(p)
 	for d in debts:
 		if p.cash >= d.amt + (10 if w.places[p.home].pantry > 0 else 40) and (d.due <= w.day() + 2 or p.dirty > 0):
