@@ -338,7 +338,7 @@ func _fall(f: Dictionary, by: Object, p: Object, ev: int) -> void:
 
 
 func _harm(f: Dictionary, by: Object, p: Object, ev: int, v: float) -> void:
-	var dmg := int(fall_harm(v) * (1.0 - fight._value(p, "soft_landing")) / habits.known.tough(p.id) * w.rng.randf_range(0.8, 1.2))
+	var dmg := int(fall_harm(v) * (1.0 - fight._value(p, "soft_landing")) * habits.deep.catches(p) / habits.known.tough(p.id) * w.rng.randf_range(0.8, 1.2))
 	var fatal: bool = p.injury + dmg >= 95.0
 	w.events[ev].d.dmg += dmg
 	w.events[ev].d.small = w.events[ev].d.dmg < 11
@@ -420,39 +420,69 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 
 # --- after the fight ---
 
-## Everybody who is still up comes down when their fight is over. From a roof they need a way down first.
+## Everybody who is still up comes down when their fight is over, and it takes time. Fliers sink as fast as they fly.
+## The rest are on a roof and have to climb down: a minute for every 2 metres, longer when hurt.
 func come_down() -> void:
 	for id: int in habits.powers.state.up.keys():
 		var p: Object = w.people[id]
 		if w.brawl.busy(p) or p.act.get("k", "") == "down" or p.status == "dead":
 			continue
-		habits.powers.state.up.erase(id)
-		p.pos = _street_by(p.pos)
+		if can(p):
+			habits.powers.state.up[id] -= speed(habits.powers.state.known[id].strength) * 5.0
+			p.path = []
+			if habits.powers.state.up[id] <= 0.0:
+				_reach_street(p, "flies")
+		elif p.act.get("k", "") != "climb_down":
+			w.stop(p)
+			var minutes: float = up(p) / 2.0 * (1.0 + p.injury / 50.0)
+			p.act = {"k": "climb_down", "dur": 1}
+			p.next = w.tick + maxi(1, int(minutes * w.MIN))
+
+
+func _reach_street(p: Object, how: String) -> void:
+	var was: int = habits.powers.state.known.get(p.id, {}).get("ev", -1)
+	for i in range(w.fights.size() - 1, -1, -1):
+		if p.id in [w.fights[i].a, w.fights[i].b]:
+			was = w.fights[i].last
+			break
+	habits.powers.state.up.erase(p.id)
+	p.pos = _street_by(p.pos)
+	w.event("came_down", [p.id], w.map.place_of(p.pos), [was], {"how": how})
+
+
+func finish(p: Object, a: Dictionary) -> bool:
+	if a.k != "climb_down":
+		return false
+	if up(p) > 0.0:
+		_reach_street(p, "climbs")
+	return true
 
 
 ## For the city's story.
 static func tell(e: Dictionary, name: String, other: String) -> String:
+	if e.kind == "came_down":
+		return "%s %s down to the street." % [name, "flies" if e.d.how == "flies" else "climbs"]
 	if e.kind == "fight_move":
-		var high := roundi(e.d.up)
+		var high := roundi(e.d.up * 3.281)
 		match e.d.what:
-			"take_off": return "%s leaves the ground. That is %s." % [name, KnownPowers.name_of(e.d.known).to_lower()]
-			"climb": return "%s goes up to %d meters%s." % [name, high, " with %s" % other if e.d.has("with") else ""]
+			"take_off": return "%s leaves the ground and flies up to %d feet." % [name, high]
+			"climb": return "%s goes up to %d feet%s." % [name, high, " with %s" % other if e.d.has("with") else ""]
 			"land": return "%s comes down %s." % [name, "on the roof" if e.d.roof else "to the street"]
 			"fly_off": return "%s has had enough, and flies off." % name
 			"swoop": return "%s swoops down to grab %s, and cannot get hold." % [name, other]
 			"lift": return "%s picks up %s and flies up." % [name, other]
-		return "%s circles %d meters up." % [name, high]
+		return "%s circles %d feet up." % [name, high]
 	if e.d.move == "drop":
 		if e.d.loose:
-			return "%s breaks free of %s %d meters up, and falls." % [other, name, roundi(e.d.get("from_up", 0.0))]
-		return "%s drops %s from %d meters up." % [name, other, roundi(e.d.get("from_up", 0.0))]
+			return "%s breaks free of %s %d feet up, and falls." % [other, name, roundi(e.d.get("from_up", 0.0) * 3.281)]
+		return "%s drops %s from %d feet up." % [name, other, roundi(e.d.get("from_up", 0.0) * 3.281)]
 	var ram: bool = "throw" in e.d.power
 	if not e.d.hit:
-		return "%s %s %s out of the air and misses." % [name, "dives at" if e.d.dive else "swings at", other]
+		return "%s %s %s from the air and misses." % [name, "dives at" if e.d.dive else "swings at", other]
 	var how: String = ("dives into" if ram else "dives and hits") if e.d.dive else ("rams" if ram else "hits")
 	var goes := ""
-	if e.d.get("fall", 0.0) > 0.0:
-		goes = " and %s falls %d meters" % [other, roundi(e.d.get("from_up", 0.0) - e.d.get("up", 0.0))]
+	if e.d.get("fall", 0.0) > 0.0 and e.d.get("from_up", 0.0) - e.d.get("up", 0.0) >= 1.0:
+		goes = " and %s falls %d feet" % [other, roundi((e.d.get("from_up", 0.0) - e.d.get("up", 0.0)) * 3.281)]
 	elif e.d.get("metres", 0.0) >= 2.0:
-		goes = " and throws them %d meters" % roundi(e.d.metres)
-	return "%s %s %s out of the air%s." % [name, how, other, goes]
+		goes = " and throws them %d feet" % roundi(e.d.metres * 3.281)
+	return "%s %s %s from the air%s." % [name, how, other, goes]

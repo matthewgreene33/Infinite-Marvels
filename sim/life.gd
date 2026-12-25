@@ -110,7 +110,7 @@ func decide(p) -> void:
 			p.treat_day = w.day() + w.rng.randi_range(2, 5)
 			w.go(p, "browse", w.map.floor_tile(store, false, w.rng), 15 * MIN, {"spend": mini(p.cash - 80, spare * w.rng.randi_range(15, 35) / 100)})
 			return
-	if w.guests.day_out(p): return
+	if w.guests.day_out(p) or w.outings.decide(p): return
 	var bar: int = w.nearest("bar", p.pos)
 	if p.fun < 55.0 and p.cash > 45 and w.sky.kind != "storm" and not w.above.dreads(p, bar) and w.is_open(bar) and until_shift(p) > 3 * HOUR and p.job != bar and w.hour() > 16.5:
 		w.go(p, "drink", w.map.floor_tile(bar, false, w.rng), w.rng.randi_range(40, 110) * MIN)
@@ -125,7 +125,7 @@ func decide(p) -> void:
 func _work(p) -> void:
 	if p.hunger > 78.0 and _eat(p):       # nothing to eat at work: a late lunch
 		return
-	if w.goods.carry(p):
+	if w.goods.carry(p) or w.outings.lunch(p):
 		return
 	var back: bool = p.role in ["cook", "stock clerk", "detective"]
 	var left: int = shift_ends(p) - w.tick
@@ -223,7 +223,7 @@ func finish(p, a: Dictionary) -> void:
 			var l = w.places[p.job] if p.job >= 0 else null
 			if l != null and l.unfound >= 0:
 				w.crime.discover(p, l)
-			elif p.hunger > 70.0:
+			elif p.hunger > 58.0:
 				var home = w.places[p.home]
 				var from = home if home.pantry > 0 else (l if l != null and l.food > 0 else null)
 				if from != null:               # a packed lunch, or a plate from the kitchen
@@ -676,6 +676,7 @@ func after_grudge(p, q, ev: int) -> void:
 
 
 func _treated(p, clinic: int) -> void:
+	w.habits.deep.treats(p, clinic)
 	var staff: Array = w.staff_in(clinic)
 	if staff.is_empty():
 		p.injury = maxf(0.0, p.injury - 5.0)

@@ -112,7 +112,7 @@ func fill(w) -> bool:
 	w.map._shuffle(order, rng)
 	for i in w.slots.size():
 		if small: take_job(w, w.people[order[i]], i)
-		else: _nearest_job(w, order, i)
+		else: _nearest_job(w, order, i, rng.randf() < 0.45)
 	for p in w.people:
 		match p.role:
 			"officer", "detective":
@@ -145,6 +145,7 @@ func fill(w) -> bool:
 		if rng.randf() < 0.45:
 			w.new_item(_pick(KEEPSAKES, rng), ["p", p.id], p.id, -1)
 	w.things.hand_out_cars()
+	w.beat.hand_out()
 	for l in w.places:
 		for k in SHELF.get(l.kind, {}):
 			for i in SHELF[l.kind][k]:
@@ -155,11 +156,12 @@ func fill(w) -> bool:
 
 
 ## Work close to home, while there is any.
-static func _nearest_job(w, order: Array, i: int) -> void:
+## Nearly half of them cross the city for it, as people do.
+static func _nearest_job(w, order: Array, i: int, far: bool) -> void:
 	var lots: Array = w.map.lots
 	var here: int = lots[w.slots[i].place].district
 	for id in order:
-		if w.people[id].job < 0 and lots[w.people[id].home].district == here:
+		if w.people[id].job < 0 and (lots[w.people[id].home].district == here) != far:
 			take_job(w, w.people[id], i)
 			return
 	for id in order:

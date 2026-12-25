@@ -5,6 +5,8 @@ const BlockMap := preload("res://sim/block_map.gd")
 const Person := preload("res://sim/person.gd")
 const Place := preload("res://sim/place.gd")
 const Life := preload("res://sim/life.gd")
+const Beat := preload("res://sim/beat.gd")
+const Outings := preload("res://sim/outings.gd")
 const Crime := preload("res://sim/crime.gd")
 const Police := preload("res://sim/police.gd")
 const Talk := preload("res://sim/talk.gd")
@@ -59,6 +61,8 @@ var faults: Array = []       # what the checker reads: {t, kind, who, note}
 
 var wake := 0                # nothing happens before this tick; a pure speed-up, never saved
 var life: Life
+var outings: Outings
+var beat: Beat
 var crime: Crime
 var police: Police
 var talk: Talk
@@ -80,6 +84,8 @@ var habits: PowerHabits
 
 func _init() -> void:
 	life = Life.new(self)
+	outings = Outings.new(self)
+	beat = Beat.new(self)
 	crime = Crime.new(self)
 	police = Police.new(self)
 	talk = Talk.new(self)
@@ -102,6 +108,8 @@ func _init() -> void:
 ## Modules point back at the world, so break the loop when finished with it.
 func close() -> void:
 	life.w = null
+	outings.w = null
+	beat.w = null
 	crime.w = null
 	police.w = null
 	talk.w = null
@@ -143,6 +151,9 @@ func step() -> void:
 		elif soon[0][1] == "visit":
 			soon.pop_front()
 			guests.set_out()
+		elif soon[0][1] == "fetch":
+			soon.pop_front()
+			guests.fetch()
 		elif soon[0][1] == "back": guests.back(soon.pop_front()[2])
 		else: things.strike(soon.pop_front())
 	if tick % DAY == 0:
@@ -192,7 +203,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -240,6 +251,7 @@ func stop(p: Person) -> void:
 func move(p: Person, tiles: int) -> void:
 	if tiles > 1 and not p.marks.is_empty() and brawl.has_mark(p, "leg"):
 		tiles -= 1
+	tiles = habits.life.pace(p, tiles) if not p.act.has("car") else tiles
 	if p.act.has("car"):
 		things.roll(p, tiles)
 	else:
@@ -263,6 +275,7 @@ func settle(p: Person) -> void:
 	if h <= 0.0 or p.status in ["dead", "away"]:
 		return
 	p.settled = tick
+	outings.breathe(p, h)
 	if p.act.get("k", "") == "sleep" or p.status != "free":
 		p.energy = minf(100.0, p.energy + things.rest(p) * h)
 		p.hunger = minf(100.0, p.hunger + 2.5 * h)
@@ -327,6 +340,7 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	var n := clampi(amount, 0, maxi(0, balance(from)))
 	_add(from, -n)
 	_add(to, n)
+	if from[0] == "p" and visitors.get("trips", {}).has(from[1]): visitors.trips[from[1]].paid += n
 	if from[0] == "p" and people[from[1]].dirty > people[from[1]].cash:
 		people[from[1]].dirty = people[from[1]].cash
 	return n
@@ -413,11 +427,11 @@ func hidden_from(p: Person, at: Vector2i) -> bool:
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
-	if asleep(p) or p.status in ["dead", "away"] or hidden_from(p, at):
+	if asleep(p) or p.status in ["dead", "away"] or hidden_from(p, at) or habits.life.dark(p, at):
 		return false
 	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
 	if night() and map.place_of(at) < 0:
-		far = mini(far, 9)
+		far = mini(far, habits.life.night_eyes(p, at))
 	if (p.pos - at).length_squared() > far * far:
 		return false
 	return map.between(p.pos, at).x == 0
@@ -434,7 +448,7 @@ func who_sees(at: Vector2i) -> Array:
 ## Loudness is the range in tiles on open ground. Walls eat 7 tiles each, glass 3.
 func who_hears(at: Vector2i, loud: int) -> Array:
 	var out := []
-	loud = int(loud * Above.HUSH[sky.kind])
+	loud = 2 if habits.life.silent(at) else int(loud * Above.HUSH[sky.kind])
 	for p in people:
 		if p.status in ["dead", "away"] or habits.fight.tricks.deaf(p):
 			continue

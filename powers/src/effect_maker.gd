@@ -23,6 +23,13 @@ func use(user: int, u: Dictionary, strength: float, aim: Dictionary = {}) -> Arr
 		var says := make(user, effect, EffectWorld.value_in(u, effect, strength), strength, aim)
 		if says != "":
 			out.append(says)
+		if "everyone" in u.calls and effect != "everyone" and says != "":
+			var many := maxi(1, roundi(EffectWorld.value_in(u, "everyone", strength)))
+			for o: Dictionary in _others(w.people[user], w.people[user].at).slice(1, many):
+				w.people[user].tired = 0.0  # one effort for all of them
+				var again := make(user, effect, EffectWorld.value_in(u, effect, strength), strength, aim.merged({"person": o.id}, true))
+				if again != "" and again not in out:
+					out.append(again)
 	return out
 
 
@@ -902,3 +909,196 @@ func _haste(_u: Dictionary, a: Dictionary) -> String:
 func _heavy_other(_u: Dictionary, a: Dictionary) -> String:
 	var t := _target(a)
 	return "%s is too heavy to lift a foot for %s" % [t.name, _time(a.value)] if not t.is_empty() and w.stat(t, "strength") < 60.0 and _put(t, "pinned", a.value) else ""
+
+
+# --- skills, sickness, dreams and fate ---
+
+func _pay_in_blood(u: Dictionary, a: Dictionary) -> String:
+	var t := _target(a)
+	var price: float = minf(a.value * 0.5, u.level * 0.8)
+	if t.is_empty() or price <= 0.0:
+		return ""
+	w._hurt(u, price)
+	var harm := w.take_harm(t, price * 2.0, "blow", u.id)
+	_shake(t, a)
+	return "%s bleeds for it, and %s loses %s of their health" % [u.name, t.name, _share(harm)]
+
+
+func _slick(_u: Dictionary, a: Dictionary) -> String:
+	w.places[a.place].slick = _until(a.value)
+	return "nobody can stand in %s for %s" % [_in(a.place), _time(a.value)]
+
+
+func _confess(u: Dictionary, a: Dictionary) -> String:
+	var far := 0
+	for id: int in _around(u.at, a.value).map(func(p: Dictionary) -> int: return p.id):
+		for t: Dictionary in _others(u, id):
+			if t.sins > 0 and not t.told and w.mind_is_open(t, a.force):
+				t.told = true
+				t.honesty = minf(1.0, t.honesty + 0.1 * a.force)
+				far += 1
+	return "" if far == 0 else "%d %s what they did" % [far, "person tells everyone" if far == 1 else "people tell everyone"]
+
+
+func _tempt(_u: Dictionary, a: Dictionary) -> String:
+	var t := _target(a)
+	if t.is_empty() or not w.mind_is_open(t, a.force):
+		return ""
+	t.honesty = maxf(0.0, t.honesty - a.value)
+	return "%s cares %s less about what is right" % [t.name, _share(a.value)]
+
+
+func _judge(u: Dictionary, a: Dictionary) -> String:
+	for t: Dictionary in _crowd(u, a, 99):
+		if t.sins > 0:
+			var harm := w.take_harm(t, a.value * (1.0 - pow(0.5, t.sins)), "judgment", u.id)
+			_shake(t, a)
+			return "%s feels all they did to others, and loses %s of their health" % [t.name, _share(harm)]
+	return ""
+
+
+func _curse(_u: Dictionary, a: Dictionary) -> String:
+	var t := _target(a)
+	if t.is_empty():
+		return ""
+	t.cursed = _until(a.value * 1440.0)
+	return "nothing goes right for %s for %s" % [t.name, _time(a.value * 1440.0)]
+
+
+func _sickness(_u: Dictionary, a: Dictionary) -> String:
+	var t := _target(a)
+	var takes := 0.0 if t.is_empty() else 1.0 - w.stat(t, "poisonproof")
+	if takes <= 0.0:
+		return ""
+	t.ill = _until(a.value * takes * 1440.0)
+	return "%s is ill for %s" % [t.name, _time(a.value * takes * 1440.0)]
+
+
+## Only sleepers dream.
+func _dream(u: Dictionary, a: Dictionary) -> String:
+	for id: int in _around(u.at, a.value).map(func(p: Dictionary) -> int: return p.id):
+		for t: Dictionary in _others(u, id):
+			if w.has(t, "asleep") and w.mind_is_open(t, a.force):
+				t.rel[u.id] = t.rel.get(u.id, 0.0) + 30.0 * a.force
+				_learn(t, {"what": "a dream", "who": u.id})
+				return "%s dreams of %s, and wakes up thinking about it" % [t.name, u.name]
+	return ""
+
+
+func _possess(u: Dictionary, a: Dictionary) -> String:
+	var says := _control_mind(u, a)
+	if says == "" or not _put(u, "empty", a.value):
+		return ""
+	return "%s is inside %s for %s, and their own body lies empty" % [u.name, _target(a).name, _time(a.value)]
+
+
+func _banish(_u: Dictionary, a: Dictionary) -> String:
+	var t := _target(a)
+	return "%s is nowhere for %s" % [t.name, _time(a.value)] if not t.is_empty() and _put(t, "banished", a.value) else ""
+
+
+func _hide(u: Dictionary, a: Dictionary) -> String:
+	return "%s is where nobody looks for %s" % [u.name, _time(a.value)] if _put(u, "folded", a.value) else ""
+
+
+func _hide_others(u: Dictionary, a: Dictionary) -> String:
+	var hidden: Array = _crowd(u, a, a.value) + [u]
+	for o: Dictionary in hidden:
+		_put(o, "folded", _longer(a, 10.0))
+	return _all_do(hidden, "vanishes", "vanish")
+
+
+## By itself it only makes everyone look up. Beside another effect it carries that to all of them. See use().
+func _everyone(u: Dictionary, a: Dictionary) -> String:
+	var hit := _crowd(u, a, a.value)
+	for o: Dictionary in hit:
+		o.lost_turns += 1
+		_shake(o, a)
+	return "" if hit.is_empty() or _others(u, a.place).is_empty() else _all_do(hit, "stops and stares", "stop and stare")
+
+
+func _rumor(u: Dictionary, a: Dictionary) -> String:
+	if w.events.is_empty() or a.person < 0:
+		return ""
+	var near: Array = w.people.filter(func(o: Dictionary) -> bool: return o.id not in [u.id, a.person] and not o.dead)
+	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return w.distance(u.at, x.at, true) < w.distance(u.at, y.at, true))
+	var told: Array = near.slice(0, maxi(1, roundi(a.value)))
+	for o: Dictionary in told:
+		w.add_belief(o.id, 0, a.person, 0.3 + 0.4 * a.force).source = "told"
+		o.rel[a.person] = o.rel.get(a.person, 0.0) - 20.0 * a.force
+	return "%s that %s did it" % [_all_do(told, "hears", "hear"), w.people[a.person].name]
+
+
+func _awaken(u: Dictionary, a: Dictionary) -> String:
+	for t: Dictionary in _crowd(u, a, 99):
+		if t.ladder.is_empty():
+			t.ladder = [{"id": u.ladder[0].id if not u.ladder.is_empty() else "strength", "strength": a.value}]
+			return "%s has a power of their own now, at %d out of 100" % [t.name, roundi(a.value)]
+	return ""
+
+
+func _swap_power(u: Dictionary, a: Dictionary) -> String:
+	var t := _powered(a)
+	if t.is_empty():
+		return ""
+	var mine := [u.gifts, u.ladder]
+	for pair: Array in [["gifts", t.gifts, mine[0]], ["ladder", t.ladder, mine[1]]]:
+		w._for_a_while(u, pair[0], pair[1].duplicate(true), a.value)
+		w._for_a_while(t, pair[0], pair[2].duplicate(true), a.value)
+	return "%s and %s have each other's powers for %s" % [u.name, t.name, _time(a.value)]
+
+
+func _random_power(u: Dictionary, a: Dictionary) -> String:
+	var ids: Array = EffectWorld.catalog().keys()
+	var id: String = ids[(w.now * 7 + u.id * 131 + w.events.size() * 17) % ids.size()]
+	w._for_a_while(u, "lent", [{"id": id, "strength": clampf(a.value * a.force * 100.0, 1.0, 100.0)}], _longer(a, 720.0))
+	return "today %s has \"%s\"" % [u.name, EffectWorld.catalog()[id].name]
+
+
+## People move half as fast in it, and it is cold.
+func _snow(_u: Dictionary, a: Dictionary) -> String:
+	for p: Dictionary in _around(a.place, 3.0):
+		if not p.indoors:
+			p.ice = _until(a.value * 60.0)
+	return "snow lies in the streets for %s" % _time(a.value * 60.0)
+
+
+func _peace(_u: Dictionary, a: Dictionary) -> String:
+	w.places[a.place].peace = _until(a.value)
+	return "nobody can hurt anybody in %s for %s" % [_in(a.place), _time(a.value)]
+
+
+func _change_past(u: Dictionary, a: Dictionary) -> String:
+	for ev: Dictionary in w.events:
+		if ev.kind == "robbery" and not ev.d.get("undone", false) and w.now - ev.t <= a.value * 60.0:
+			ev.d.undone = true
+			_buff(u, {"dodge": a.force * 0.3}, _longer(a, 5.0))  # they have seen these minutes before
+			return "the robbery never happened, and the money is where it was"
+	return ""
+
+
+func _sense_hurt(u: Dictionary, a: Dictionary) -> String:
+	var out: Array = []
+	for p: Dictionary in _around(u.at, a.value):
+		for o: Dictionary in w.people:
+			if o.id != u.id and o.at == p.id and (o.dead or o.level < 0.55) and _learn(u, {"what": "hurt" if not o.dead else "dead", "who": o.id, "at": p.id}):
+				out.append(o)
+	return "" if out.is_empty() else "%s knows that %s in trouble" % [u.name, _all_do(out, "is", "are")]
+
+
+func _take_wounds(u: Dictionary, a: Dictionary) -> String:
+	for t: Dictionary in _others(u, a.place):
+		var takes: float = minf((1.0 - t.level) * a.value, u.level * 0.8 * a.value)
+		if takes > 0.0:
+			t.level = minf(1.0, t.level + takes)
+			w._hurt(u, takes * (1.0 - 0.3 * a.force))
+			return "%s takes %s of %s's wounds" % [u.name, _share(takes), t.name]
+	return ""
+
+
+func _teach(_u: Dictionary, a: Dictionary) -> String:
+	var t := _target(a)
+	if t.is_empty() or t.practice >= a.value:
+		return ""
+	t.practice = a.value
+	return "%s learns to fight, with %s of a master's skill" % [t.name, _share(a.value)]

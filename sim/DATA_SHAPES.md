@@ -160,3 +160,11 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - New account `["t", 0]`: the purse of the next town, `world.visitors.cash`. It starts at $650 for each person in the city, is filled only by people from here who spend a day there (`day_out`), and does reach zero. `money_in_world()` includes it and still never changes.
 - Shops keep back what filling their shelves costs before they pay wages (`goods.to_restock`).
 - `claim_dropped` has a new `why`: `refused`. Deaths are worded from the event that caused them.
+
+## Added with busier streets (25 December, second version)
+- `sim/outings.gd`: `p.air` runs down indoors. New acts: `sit_out` (in the park or on a pavement), `break` (lunch outside, from work), `drop_in` (calling on somebody they like). A walk is `stroll` with several legs.
+- `sim/beat.gd`: one car per police station, `kind` "police car", `owner` -1, `station` its place. During a round the officer's act is still `patrol`; their own car waits in `c.own`. New acts: `fetch_battery`, `fit_battery`.
+- In medium and large cities nearly half the jobs go to people from another district, and most of them own a car.
+- `day_out` has `d.coach`: without a car they walk to where the road leaves the city and take the coach. They come back on foot from the same place.
+- `taken_home`: `who` is [the person who came, the dead]. They arrive on foot, ask at the clinic, and drive the dead person's car home if it runs. Act: `collect`. The dead who still wait are in `world.visitors.dead`.
+- `visit_over` `spent` is the sum of what they really paid.
