@@ -219,9 +219,9 @@ func show_place(id: int) -> void:
 	_start(_place_name(id))
 	if l.kind != "home":
 		_note("%s. %s now. %s in the till." % [l.address, "Open" if w.is_open(id) else "Closed", live.story.money(l.cash)], INK)
-	var inside: Array = live.snapshot().goods.get(id, {}).get("stock", [])
-	var shelf := inside.filter(func(k): return not k.begins_with("broken ") and not k.begins_with("paid-for "))
-	var worn := inside.filter(func(k): return k.begins_with("broken ")).size()
+	var things: Array = live.snapshot().goods.get(id, {}).get("stock", [])
+	var shelf := things.filter(func(k): return not k.begins_with("broken ") and not k.begins_with("paid-for "))
+	var worn := things.filter(func(k): return k.begins_with("broken ")).size()
 	if worn > 0: _note("%d broken %s here to be mended." % [worn, "thing" if worn == 1 else "things"])
 	if l.kind != "home" and not shelf.is_empty():
 		var count := {}
