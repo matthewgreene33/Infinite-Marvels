@@ -7,7 +7,7 @@ const HERE := "truth_world.gd"
 const World := preload("res://sim/world.gd")
 const Story := preload("res://sim/story.gd")
 
-var opt := {"from": 1, "to": 25, "days": 30, "out": ""}
+var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0}
 
 
 func _initialize() -> void:
@@ -16,7 +16,7 @@ func _initialize() -> void:
 		var k := args[i].trim_prefix("--")
 		opt[k] = args[i + 1] if k == "out" else int(args[i + 1])
 	var Watched: GDScript = load((get_script() as Script).resource_path.get_base_dir().path_join(HERE))
-	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}}
+	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "city_low": 1 << 40}
 	for s in range(opt.from, opt.to + 1):
 		_one(Watched, s, t)
 	_panel(t)
@@ -32,6 +32,10 @@ func _initialize() -> void:
 	for k in t.nowhere:
 		bad += 1
 		print("  $%d  %s" % [t.nowhere[k], k])
+	for k in t.unstocked:
+		bad += 1
+		print("  %d sales at the %s, $%d, for food or drink that was never on a shelf" % [t.unstocked[k][0], k, t.unstocked[k][1]])
+	if t.city_low < 1 << 40: print("  (the city budget's lowest point in any city: $%d)" % t.city_low)
 	for b in t.books:
 		bad += 1
 		print("  " + b)
@@ -47,6 +51,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 		w.close()
 		return
 	for d in opt.days:
+		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
 			if i % 180 == 0: w.sample_acts()
@@ -56,7 +61,9 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	if s % 25 == 0:          # the witness must not change what it watches
 		var plain = World.new()
 		plain.start(s)
-		plain.run_days(opt.days)
+		for d in opt.days:
+			_nudge(plain, s)
+			plain.run_days(1)
 		if hash(plain.save_state()) != hash(w.save_state()): t.books.append("seed %d played out differently because it was watched" % s)
 		plain.close()
 	var bad := {}
@@ -89,7 +96,25 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 		if "NOWHERE" in k: t.nowhere[k] = t.nowhere.get(k, 0) + w.flows[k][1]
 	for k in w.far: t.away[k] = t.away.get(k, 0) + w.far[k][1]
 	t.acts.merge(w.acts)
+	t.city_low = mini(t.city_low, w.city_low)
+	for k in w.unstocked:
+		if not t.unstocked.has(k): t.unstocked[k] = [0, 0]
+		for i in 2: t.unstocked[k][i] += w.unstocked[k][i]
 	w.close()
+
+
+## With --above 1: dreams every night and odd weather, on dice of its own.
+func _nudge(w, s: int) -> void:
+	if opt.above == 0: return
+	var r := RandomNumberGenerator.new()
+	r.seed = s * 1000 + w.day()
+	if r.randf() < 0.4: w.above.weather(["clear", "rain", "fog", "heat", "storm"][r.randi_range(0, 4)], r.randi_range(2, 30))
+	for i in 3:
+		var about := {"who": r.randi_range(0, w.people.size() - 1), "place": r.randi_range(0, w.places.size() - 1)}
+		var tells: String = w.above.DREAMS[r.randi_range(0, 4)]
+		if not w.plans.is_empty(): about.crime = r.randi_range(0, w.plans.size() - 1)
+		if tells in ["guilt", "danger"]: about.erase("who")
+		w.above.dream(r.randi_range(0, w.people.size() - 1), tells, about)
 
 
 ## The side panel names what each person is doing. Anything it has no words for shows as "between things".
