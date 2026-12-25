@@ -443,7 +443,7 @@ func _draw_props() -> void:
 				g.drum(Vector3(0, 0.5, 0), 0.35, 0.25, 1.5, 8, Palettes.CONCRETE)
 				g.drum(Vector3(0, 1.9, 0), 0.5, 1.1, 0.3, 10, Palettes.CONCRETE)
 				g.drum(Vector3(0, 2.18, 0), 0.95, 0.95, 0.06, 10, Color("#8fd8e6"))
-	for k in parts: parts[k].instance(_scene, "Props%d_%d" % [k.x, k.y])
+	for k in parts: parts[k].instance(_scene, "Props%d_%d" % [k.x, k.y]).set_instance_shader_parameter("thins", 1.0)
 	var pools := SurfaceTool.new()
 	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for q in map.props:

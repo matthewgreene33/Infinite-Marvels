@@ -260,6 +260,7 @@ func _stop_fight() -> void:
 
 func _reset_lens() -> void:
 	ring = null
+	Mesher.material().set_shader_parameter("clear_to", 0.0)
 	cam.fov = 40
 	cam.h_offset = 0.0
 	cam.v_offset = 0.0
