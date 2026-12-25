@@ -15,6 +15,7 @@ var w: Object
 var teams: PowerTeams
 var gear: HeroGear
 var turns: SideTurns
+var names: HeroNames
 var due := 0  # never saved: it follows from the rest
 
 
@@ -24,6 +25,7 @@ func _init(city_powers: CityPowers) -> void:
 	teams = PowerTeams.new(self)
 	gear = HeroGear.new(self)
 	turns = SideTurns.new(self)
+	names = HeroNames.new(self)
 
 
 ## The city calls this when it is finished with everything.
@@ -34,6 +36,8 @@ func close() -> void:
 	gear.w = null
 	turns.habits = null
 	turns.w = null
+	names.habits = null
+	names.w = null
 	w = null
 
 
@@ -46,8 +50,10 @@ func step() -> void:
 		for id: int in powers.state.held:
 			_consider(w.people[id])
 		teams.step()
-		# gear.step() waits until shops hold real gear on their shelves and fights can use it
+		if w.brawl.has_method("strength"):
+			gear.step()  # nobody buys gear that the city's fights cannot use
 		turns.step()
+		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
 
@@ -145,6 +151,11 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 	var ev: int = w.event("awakened", [who], w.map.place_of(p.pos), [cause], {"push": push, "choice": decision.choice,
 			"scores": decision.scores, "verb": power.verb, "target": power.target})
 	powers.give(who, power, ev)
+	# Only a city whose fights can throw people has a use for super strength.
+	if w.brawl.has_method("strength") and w.rng.randf() < float(rules.strong_share):
+		var range_of: Array = rules.starting_strength
+		powers.state.strong[who] = w.rng.randi_range(int(range_of[0]), int(range_of[1]))
+		w.event("stronger", [who], w.map.place_of(p.pos), [ev], {"strength": powers.state.strong[who]})
 	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}, "shown": []}
 
 

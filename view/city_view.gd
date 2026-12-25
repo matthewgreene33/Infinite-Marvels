@@ -21,7 +21,7 @@ var _sun := DirectionalLight3D.new()
 var _env := Environment.new()
 var night := 0.0
 var _scene := Node3D.new()  # everything that belongs to the current map
-var _stock := {}            # place id -> what is on its shelves
+var _goods := {}            # place id -> what is really inside: stock, food, beds
 var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
 var _people_scale := 1.0
@@ -48,7 +48,7 @@ func show_map(m: Dictionary) -> void:
 	_smoke.clear()
 	damage.clear()
 	_open.clear()
-	_stock.clear()
+	_goods.clear()
 	_draw_beyond()
 	_draw_ground()
 	_draw_props()
@@ -66,10 +66,10 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		for id in _houses:
 			if _lit == null or s.lit.has(id) != _lit.has(id): _light(id, s.lit.has(id))
 		_lit = s.lit
-	var before := _stock
-	_stock = s.get("stock", {})
+	var before := _goods
+	_goods = s.get("goods", {})
 	for id in _open:   # somebody bought something while we were looking in
-		if _houses.has(id) and before.get(id, []) != _stock.get(id, []): set_damage(id, damage.get(id, 0))
+		if _houses.has(id) and before.get(id, {}) != _goods.get(id, {}): set_damage(id, damage.get(id, 0))
 	var now := {}
 	for id in s.get("damage", {}): now[int(id)] = int(s.damage[id])
 	for id in _houses:
@@ -447,7 +447,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_houses[id] = node
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
-		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _stock.get(id, [])).instance(node, "Inside")
+		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(id, {})).instance(node, "Inside")
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)

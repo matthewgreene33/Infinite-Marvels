@@ -16,11 +16,12 @@ enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID }
 const COST := {ROAD: 5.0, GRASS: 1.4}
 
 const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware"]
+const MAKERS := ["greenhouse", "workshop"]        # where food is grown and worn things are mended
 const STREETS := ["Alder", "Mercer", "Juniper", "Foundry", "Quarry", "Harbor", "Lantern", "Tanner", "Orchard", "Cooper"]
 const THEMES := ["port", "lab_boom", "old_town"]
 
 ## In bigger cities every district has these, and its character decides the rest.
-const EVERYWHERE := ["police", "bar", "grocery", "diner"]
+const EVERYWHERE := ["police", "bar", "grocery", "diner"] + MAKERS   # one greenhouse feeds about 30 people
 const CHARACTER := {
 	"downtown": {"kinds": ["bank", "newspaper", "office", "office", "cityhall"], "homes": 12, "theme": "lab_boom"},
 	"science": {"kinds": ["lab", "school", "clinic", "hardware"], "homes": 14, "theme": "lab_boom"},
@@ -80,7 +81,7 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	_plan_districts(rng)
 	for d in districts:
 		if size == "small":
-			if not _fill_district(d, BUSINESSES, homes, names, rng): return false
+			if not _fill_district(d, BUSINESSES + MAKERS, homes, names, rng): return false
 			continue
 		var kinds: Array = EVERYWHERE + CHARACTER[d.kind].kinds
 		var done := false
@@ -339,6 +340,7 @@ func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGene
 ## Every kind of building this size of city must have.
 func kinds_wanted() -> Array:
 	var out: Array = BUSINESSES + ["home"]
+	out += MAKERS
 	if size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
 	return out
 

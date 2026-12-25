@@ -109,9 +109,13 @@ These are for rivals, unmasking and blamed heroes in `tropes/STORY_ENGINES.md`.
 
 ## Gear for people without powers
 
-`city/hero_gear.gd`, reached as `world.habits.gear`. A masked vigilante, or a robber who got away, buys one piece at a time from a staffed shop. The foam gun and magnet glove are bought as parts and built at home. Every piece is an ordinary item with `charge` and `wear`, so whoever holds it can use it.
+`city/hero_gear.gd`, reached as `world.habits.gear`. A masked vigilante, or a robber who got away, buys one piece at a time from a staffed shop. Every piece comes off a real shelf through `world.off_shelf(shop, [kind])`, and an empty shelf means no sale. Nothing restocks and nothing is mended.
 
-`sim/brawl.gd` needs four calls:
+Add these to `SHELF` in `sim/setup.gd`: hardware `"smoke pellets": 3`, pawnshop `"shock baton": 2, "armored vest": 2`, and a clinic shelf `{"field kit": 4}`. The foam gun is built at home from a paint set and the magnet glove from a radio, so those two use shelves you already have.
+
+People only buy gear when `sim/brawl.gd` has a `strength` method, which the new fights have. On the old fights this part stays off.
+
+`sim/brawl.gd` needs four calls (branch fun-fights already has them):
 
 ```gdscript
 if not w.habits.gear.fight_move(f, me, foe).is_empty(): return   # before an ordinary move; may end the fight
@@ -134,3 +138,18 @@ Prices and odds are in `data/parts.json` under `gear`.
 - **Mind control.** The power `control.people` borrows the victim's honesty and greed, so the city's own recruiting finds a willing partner. Time, a hard knock, the controller's arrest or death, or three signs noticed by people who love them (`acts_wrong`) end it with `came_to`. The victim gets themselves back, holds a grudge, and can name the controller to the police.
 
 Numbers are in `data/parts.json` under `turns`. New event kinds: `turned`, `acts_wrong`, `came_to`, `power_grew`, and the gear kinds in `HeroGear.KINDS`.
+
+## Super strength
+
+The first catalog power in the city. `habits.gear.strength(person)` gives 0 to 100, and `sim/brawl.gd` turns it into how far a
+hit sends people. When a power wakes, 40% of people also get a strength of 8 to 25, logged as `stronger` and caused by
+`awakened`. This only happens in a city whose `brawl.gd` has `strength()`. Numbers: `strong_share` and `starting_strength` under `awaken` in
+`data/parts.json`.
+
+## When a vigilante becomes a hero
+
+`city/hero_names.gd`, reached as `world.habits.names`. It needs no calls from you. A masked person with 3 good deeds is called a hero once 40% of the living people in the city saw a deed or heard of one. Word spreads only when somebody who knows talks to somebody who doesn't.
+
+`world.habits.names.is_hero(persona_id)` says whether the title holds now. It ends when they stop wearing the mask. People take it back out loud (`hero_no_more`) only if they killed someone, hurt the wrong person or changed sides.
+
+New event kinds: `told_of_mask`, `called_hero`, `hero_no_more`. `world.powers.tell(id)` gives their lines. The numbers are in `data/parts.json` under `hero_name`.

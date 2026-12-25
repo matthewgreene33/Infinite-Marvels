@@ -73,6 +73,7 @@ func snapshot() -> Dictionary:
 		var p = w.people[q.id]
 		q.role = p.role
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
+		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		q.jumped = q.id in _jumped
 		if _way.has(q.id) and not _way[q.id].is_empty():
 			q.way = _way[q.id].map(func(c): return [(c.x + 0.5) * w.TILE_METRES, (c.y + 0.5) * w.TILE_METRES])
@@ -85,11 +86,17 @@ func snapshot() -> Dictionary:
 		if c.driver >= 0 or c.spot < 0: continue
 		var at: Dictionary = w.map.spots[c.spot]
 		c.pos = [(at.tile.x + at.tile2.x + 1) * w.TILE_METRES / 2.0, (at.tile.y + at.tile2.y + 1) * w.TILE_METRES / 2.0]
-	s.stock = {}
+	s.goods = {}   # what is really inside each place
+	for l in w.places:
+		var has := {}
+		if l.food > 0: has.food = ceili(l.food / 10.0)
+		if not l.beds.is_empty(): has.beds = l.beds.map(func(b): return b[0])
+		if not has.is_empty(): s.goods[l.id] = has
 	for it in w.items:
 		if it.holder < 0 and it.place >= 0 and it.owner[0] == "l" and it.owner[1] == it.place:
-			if not s.stock.has(it.place): s.stock[it.place] = []
-			s.stock[it.place].append(it.kind)
+			if not s.goods.has(it.place): s.goods[it.place] = {}
+			if not s.goods[it.place].has("stock"): s.goods[it.place].stock = []
+			s.goods[it.place].stock.append(it.kind)
 	s.tape = []
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)

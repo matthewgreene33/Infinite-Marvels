@@ -9,13 +9,14 @@ extends RefCounted
 const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
 ## Every event kind this module logs. The city's story text calls tell() for these.
-const KINDS := ["power", "awakened", "teamed_up",
-		"bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
+const KINDS := ["power", "awakened", "teamed_up", "stronger",
+		"told_of_mask", "called_hero", "hero_no_more",
+		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 		"turned", "acts_wrong", "came_to", "power_grew"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": []}
+		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -70,6 +71,11 @@ func give(person: int, power: Dictionary, cause_event: int) -> int:
 
 func powers_of(person: int) -> Array:
 	return state.held.get(person, [])
+
+
+## Super strength from the catalog, 0 to 100. Someone whose powers have been lost has none.
+func strength_of(person: int) -> float:
+	return float(state.get("strong", {}).get(person, 0.0))
 
 
 ## For planners: powers this person holds that suit a job, such as "theft", "escape" or "investigate".
@@ -183,11 +189,15 @@ func tell(event_id: int) -> String:
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
 	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:
 		return HeroGear.tell(ev, name, other, place)
+	if ev.kind in HeroNames.KINDS:
+		return HeroNames.tell(ev, name, other)
 	if ev.kind in SideTurns.KINDS:
 		return SideTurns.tell(ev, name, other)
 	match ev.kind:
 		"power_grew":
 			return "%s's power is stronger than it was." % name
+		"stronger":
+			return "%s has also become far stronger than anyone should be: %d on a scale to 100." % [name, ev.d.strength]
 		"teamed_up":
 			return "%s and %s %s. %s" % [name, other, "were both there for the accident" if ev.d.shared else "know about each other now",
 					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]

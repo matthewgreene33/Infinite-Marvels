@@ -4,18 +4,22 @@ extends RefCounted
 
 const HIGH := 1.15
 const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front": "#9fb0c9", "police back": "#9aa0a6", "bar front": "#8a5a42",
-	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b",
+	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b", "greenhouse front": "#b9b48f", "greenhouse back": "#a8a58a", "workshop front": "#a8917a", "workshop back": "#94897c",
 	"lab front": "#cfdde2", "lab back": "#9fb8c4", "newspaper front": "#c9b08a", "newspaper back": "#8f8a80", "hospital front": "#bcdcd4", "hospital back": "#d5e2de",
 	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
 var g := Mesher.new()
 var stock := []          # the things really for sale here, by kind
+var food := 0            # crates of food in store, ten meals each
+var beds := []           # days of water each greenhouse bed has had. At 5 it is ripe
 var rng := RandomNumberGenerator.new()
 
 
-static func make(m: Dictionary, p: Dictionary, wall: Color, stock := []) -> Mesher:
+static func make(m: Dictionary, p: Dictionary, wall: Color, goods := {}) -> Mesher:
 	var it := Interior.new()
-	it.stock = stock.duplicate()
+	it.stock = goods.get("stock", []).duplicate()
+	it.food = goods.get("food", 0)
+	it.beds = goods.get("beds", []).duplicate()
 	it.rng.seed = hash([int(m.seed), int(p.id), "inside"])
 	for r in m.rooms:
 		if int(r.place) == int(p.id) and int(r.get("floor", 0)) == 0: it._room(m, p, r, wall)
@@ -143,11 +147,23 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 				for s in [-1.0, 1.0]:
 					g.box(Vector3(s * (hw - 1.4), 0.55, z * d), Vector3(2.4, 1.1, 1.1), Color("#4f7f78"))
 					g.drum(Vector3(s * (hw - 1.4), 1.1, z * d), 0.4, 0.4, 0.4, 8, Palettes.GOLD)
+		["front", "greenhouse"]:
+			for s in [-1.0, 1.0]: _racks(Vector3(s * (hw - 0.5), 0, 0), Vector3(0, 0, (d - 1.6) / 6), 6)
+		["back", "greenhouse"]:
+			_racks(Vector3(0, 0, -hd + 0.5), Vector3((w - 2.0) / 12, 0, 0), 12)
+			_crates(Vector3(-hw + 0.7, 0, hd - 0.6), 1.0, int(w * 0.35))
+		["front", "workshop"]:
+			for s in [-1.0, 1.0]:
+				_top(Vector3(s * (hw - 0.6), 0, 0), Vector3(0.9, 0.9, d * 0.55), wood, Palettes.STEEL)
+				g.box(Vector3(s * (hw - 0.6), 1.05, -d * 0.18), Vector3(0.3, 0.25, 0.4), Color("#4f7f78"))   # a vice
+		["back", "workshop"]:
+			_shelf(Vector3(-hw + 0.35, 0, 0), d * 0.7)   # what is waiting to be mended, or to go out
+			_shelf(Vector3(hw - 0.35, 0, 0), d * 0.7)
 		["front", _]:
 			for s in [-1.0, 1.0]: _shelf(Vector3(s * (hw - 0.35), 0, 0), d * 0.8)
 			_shelf(Vector3(float(p.door_x) - w * 0.27, 0, hd - 0.7), 0.9)
 		["back", _]:
-			pass   # empty until the simulation has stock to put here
+			_crates(Vector3(-hw + 0.7, 0, -hd + 0.6), 1.0, int(w / 1.0) - 1)
 		_:
 			_top(Vector3(0, 0, -hd + 0.45), Vector3(w * 0.55, 0.95, 0.65), Color("#e9e4d6"), Palettes.STEEL)
 			g.box(Vector3(hw - 0.5, 0.8, -hd + 0.5), Vector3(0.75, 1.6, 0.75), Color("#f1f1ec"))
@@ -181,6 +197,31 @@ func _desk(at: Vector3) -> void:
 	_top(at, Vector3(1.5, 0.72, 0.75), Color("#6d5a48"), Color("#a8845f"))
 	g.box(at + Vector3(0, 1.0, 0), Vector3(0.6, 0.4, 0.08), Palettes.DARK)
 	g.box(at + Vector3(0, 0.25, 0.7), Vector3(0.45, 0.5, 0.45), Palettes.DARK)
+
+## Two tiers of beds in a line. Each plant is as tall as the water it has had, and ripe ones turn red.
+func _racks(middle: Vector3, step: Vector3, count: int) -> void:
+	for i in count:
+		for tier in 2:
+			var at := middle + step * (i - (count - 1) / 2.0) + Vector3(0, 0.35 + tier * 0.85, 0)
+			var size := Vector3(0.75, 0.14, 0.75) + step.abs() * 0.0
+			size[0 if step.x > 0.1 else 2] = step.length() * 0.9
+			g.box(at, size, Color("#7a5a44"), 1.0, 0.0, true)
+			if tier == 0: g.box(at + Vector3(0, 0.3, 0), Vector3(0.07, 1.3, 0.07), Palettes.STEEL)
+			if beds.is_empty(): continue
+			var days: int = beds.pop_front()
+			if days <= 0: continue
+			var tall := 0.09 * days
+			g.box(at + Vector3(0, 0.07 + tall / 2, 0), Vector3(size.x * 0.8, tall, size.z * 0.8), Color("#7fbf5a").darkened(0.04 * days))
+			if days >= 5:
+				for k in 3: g.box(at + Vector3(size.x * 0.28 * (k - 1), 0.12 + tall, 0.12 * (k % 2)), Vector3(0.13, 0.13, 0.13), Color("#d8453c"))
+
+
+func _crates(from: Vector3, step: float, across: int) -> void:
+	for i in mini(food, across * 3):
+		var at := from + Vector3((i % across) * step, 0.3 + (i / across) * 0.58, 0)
+		g.box(at, Vector3(0.85, 0.54, 0.75), Color("#b98a55"))
+		g.box(at + Vector3(0, 0.29, 0), Vector3(0.7, 0.08, 0.6), Color("#7fbf5a"))
+
 
 func _shelf(at: Vector3, length: float) -> void:
 	g.box(at + Vector3(0, 0.6, 0), Vector3(0.4, 1.2, length), Color("#8a5f3f"))

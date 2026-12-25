@@ -99,6 +99,44 @@ func shop() -> void:
 		main.panel.show_place(int(p.id))
 		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 30, PI if int(p.facing) == 0 else 0.0, 0.95)
 
+func _open(kind: String) -> void:
+	for p in main.city.map.places:
+		if p.kind != kind: continue
+		main.city.open_places([int(p.id)])
+		main.panel.show_place(int(p.id))
+		main.city._process(0.05)
+		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 32, PI if int(p.facing) == 0 else 0.0, 0.95)
+		main.cam._fly_to = Vector3.INF
+		return
+
+func greenhouse() -> void:
+	_until(11.0)
+	_open("greenhouse")
+func workshop() -> void:
+	_until(11.0)
+	_open("workshop")
+func grocery() -> void:
+	_until(12.0)
+	_open("grocery")
+func outside() -> void:
+	_until(14.0)
+	for p in main.city.map.places:
+		if p.kind == "greenhouse": main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 55, (PI if int(p.facing) == 0 else 0.0) + 0.4, 0.55)
+func delivery() -> void:
+	_until(8.0)
+	var w = main.live.w
+	for i in 4 * w.DAY:
+		main.live._step_watched()
+		for q in w.people:
+			if q.load.is_empty() or w.map.place_of(q.pos) >= 0: continue
+			main.city.apply_snapshot(main.live.snapshot(), false)
+			for k in 3: main.city._process(0.05)
+			main.panel.show_person(q.id)
+			main.tick_view(0.0)
+			main.cam.look(main.city.person_pos(q.id), 22, 0.6, 0.6)
+			main.cam._fly_to = Vector3.INF
+			return
+
 func small_hours() -> void: _until(3.0)
 func street() -> void:
 	_until(16.0)

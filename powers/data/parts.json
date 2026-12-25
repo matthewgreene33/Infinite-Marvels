@@ -762,6 +762,11 @@
  "awaken": {
   "note": "Which city events can push someone, and how often a push wakes a power. Everything here is a number to tune.",
   "chance": 0.3,
+  "strong_share": 0.4,
+  "starting_strength": [
+   8,
+   25
+  ],
   "holding_power_pulls": 0.2,
   "suits": {
    "protect": [
@@ -880,14 +885,16 @@
    },
    "foam gun": {
     "shop": "hardware",
-    "price": 130,
+    "built_from": "paint set",
+    "price": 45,
     "charge": 6,
     "build_hours": 5,
     "sharp": 0.5
    },
    "magnet glove": {
     "shop": "hardware",
-    "price": 190,
+    "built_from": "radio",
+    "price": 70,
     "charge": 8,
     "build_hours": 8,
     "sharp": 0.55
@@ -905,7 +912,6 @@
   ],
   "days_between": 2,
   "wait": 2,
-  "refill": 0.4,
   "use_chance": 0.7,
   "glove_hits": 0.75,
   "foam_hits": 0.65,
@@ -913,6 +919,13 @@
   "baton_hits": 0.7,
   "vest_stops": 0.5,
   "vest_lasts": 45
+ },
+ "hero_name": {
+  "note": "When people start to call a vigilante a hero: deeds that worked, and the share of the city that has seen or heard of one.",
+  "deeds": 3,
+  "share": 0.4,
+  "talks_a_day": 2,
+  "chance": 0.1
  },
  "starter": {
   "note": "What works on the city's fields as they are today. Add to these lists when the city gains the field.",

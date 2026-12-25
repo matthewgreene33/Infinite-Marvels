@@ -13,6 +13,7 @@ const Brawl := preload("res://sim/brawl.gd")
 const Death := preload("res://sim/death.gd")
 const Above := preload("res://sim/above.gd")
 const Things := preload("res://sim/things.gd")
+const Goods := preload("res://sim/goods.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -41,6 +42,7 @@ var cars: Array = []         # {id, owner, driver, spot, pos, heading, state, ..
 var wakes: Array = []        # {dead, kin, place, at, asked, ev}: people gathering for someone
 var slots: Array = []        # {place, role, shift, off, wage}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
+var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
 var city := 0                # the city budget: taxes in; police wages, benefits and the cemetery out
 var faults: Array = []       # what the checker reads: {t, kind, who, note}
 
@@ -54,6 +56,7 @@ var brawl: Brawl
 var death: Death
 var above: Above
 var things: Things
+var goods
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -68,6 +71,7 @@ func _init() -> void:
 	death = Death.new(self)
 	above = Above.new(self)
 	things = Things.new(self)
+	goods = Goods.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -83,6 +87,7 @@ func close() -> void:
 	death.w = null
 	above.w = null
 	things.w = null
+	goods.w = null
 	powers.link.world = null
 	habits.close()
 
@@ -144,7 +149,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (things.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (goods.finish(p, a) or things.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -219,7 +224,11 @@ func settle(p: Person) -> void:
 		p.energy = minf(100.0, p.energy + things.rest(p) * h)
 		p.hunger = minf(100.0, p.hunger + 2.5 * h)
 		if p.status != "free":
-			p.hunger = minf(p.hunger, 60.0)   # cells are fed
+			var cells: Place = places[police.desk()]
+			if p.hunger >= 60.0 and cells.food > 0:       # the city buys the meals
+				cells.food -= 1
+				goods.eat(1)
+				p.hunger = 8.0
 	else:
 		p.energy = maxf(0.0, p.energy - 4.8 * h)
 		p.hunger = minf(100.0, p.hunger + 6.0 * h)
@@ -463,7 +472,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
