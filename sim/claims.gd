@@ -61,6 +61,45 @@ func car_paid(car: int, p, amt: int, ev: int) -> void:
 			c.ev = ev
 
 
+## A whole building. It belongs to the bank, so somebody who works there asks for the money. What was still open for its walls goes with it.
+func fell(it: Dictionary) -> void:
+	var saw := {}
+	for c in w.claims:
+		if c.place in it.places and c.step != "closed" and not c.has("car"):
+			c.bank = it.bank
+			if c.did == it.by: saw.merge(c.saw)
+			if c.amt <= 0: c.step = "closed"
+	var v = w.people[it.by]
+	var evs: Array = w.events[it.ev].causes.filter(func(e): return w.events[e].kind == "smashed")
+	if evs.is_empty(): return
+	var start: int = w.events[w.events[evs[0]].causes[0]].causes[0]
+	var c := {"id": w.claims.size(), "bank": it.bank, "fell": it.ev, "fight": start, "place": it.place, "did": v.id, "hidden": v.hidden, "mask": v.persona if v.hidden and v.plan < 0 else -1, "plan": v.plan, "saw": saw, "evs": evs, "amt": 0,
+		"payer": [], "by": -1, "who": -1, "told": [], "step": "open", "day": w.day(), "began": w.day(), "tries": 0, "ev": it.ev,
+		"duty": v.role in ["officer", "detective"] and w.events[start].d.over not in ["grudge", "debt"] and (v.visitor or w.life.shift_at(v, w.tick))}
+	for e in evs:
+		for id in w.events[e].seen:
+			if id != v.id and not saw.has(id): saw[id] = not v.hidden and _knows(w.people[id], v)
+	w.claims.append(c)
+
+
+## It stands again, and this is what it cost.
+func built(it: Dictionary, _p, ev: int) -> void:
+	for c in w.claims:
+		if c.get("fell", -1) != it.ev: continue
+		c.amt = it.cost
+		c.payer = ["l", it.bank]
+		c.day = w.day()
+		c.began = w.day()
+		c.ev = ev
+
+
+## Who may ask: the owner of a car, somebody from the bank for a building, and otherwise anybody who lives or works there.
+func _may(p, c: Dictionary) -> bool:
+	if c.has("car"): return p.id == c.by
+	if c.has("bank"): return p.job == c.bank
+	return p.home == c.place or p.job == c.place or p.visitor and p.id == c.by
+
+
 func _harm(c: Dictionary) -> String:
 	return "the damage to a car" if c.has("car") else "the damage at " + w.places[c.place].name
 
@@ -86,9 +125,8 @@ func paid_for(p, b: Dictionary, amt: int, payer: Array) -> void:
 func chores(p) -> bool:
 	for c in w.claims:
 		if c.amt <= 0 or c.step == "closed" or c.day >= w.day() or c.did == p.id: continue
-		if c.has("car") and c.by != p.id: continue
 		if c.by != p.id:
-			if w.people[c.by].status == "free" and (w.people[c.by].home == c.place or w.people[c.by].job == c.place) or p.home != c.place and p.job != c.place: continue
+			if not _may(p, c) or c.by >= 0 and w.people[c.by].status == "free" and _may(w.people[c.by], c): continue
 			c.by = p.id
 		if _go(p, c): return true
 	return false
@@ -148,14 +186,14 @@ func _find_out(p, c: Dictionary) -> void:
 func _drop(p, c: Dictionary, why: String) -> void:
 	if why == "unknown" and c.get("silent", false): why = "silent"
 	c.step = "closed"
-	c.end = w.event("claim_dropped", [p.id] + ([c.who] if c.who >= 0 else []), c.place, [c.ev, c.evs[0]], {"why": why, "amt": c.amt, "car": c.get("car", -1)})
+	c.end = w.event("claim_dropped", [p.id] + ([c.who] if c.who >= 0 else []), c.place, [c.ev, c.evs[0]], {"why": why, "amt": c.amt, "car": c.get("car", -1), "fell": c.has("fell")})
 
 
 ## Nobody here is paid to be a judge. The town asks the most honest person over forty who has no part in it.
 func judge(c: Dictionary):
 	var best = null
 	for q in w.people:
-		if q.age < 40 or q.status != "free" or q.record > 0 or q.role in ["officer", "detective"] or q.id in [c.by, c.who, c.did] or q.home == c.place or q.job == c.place or q.home == w.people[c.who].home: continue
+		if q.age < 40 or q.status != "free" or q.record > 0 or q.role in ["officer", "detective"] or q.id in [c.by, c.who, c.did] or _may(q, c) or q.home == w.people[c.who].home: continue
 		if best == null or q.honesty > best.honesty: best = q
 	return best
 
@@ -164,14 +202,14 @@ func finish(p, a: Dictionary) -> bool:
 	if a.k not in ["ask_damage", "demand", "hearing"]: return false
 	var c: Dictionary = w.claims[a.claim]
 	var q = w.people[a.who]
-	if c.step == "closed" or (p.id != c.by if c.has("car") else p.home != c.place and p.job != c.place and not p.get("visitor")) or q.status != "free" or w.asleep(q) or w.brawl.busy(q) or q.act.get("k", "") == "down" or not w.reached(p, q): return true
+	if c.step == "closed" or not _may(p, c) or q.status != "free" or w.asleep(q) or w.brawl.busy(q) or q.act.get("k", "") == "down" or not w.reached(p, q): return true
 	var here: int = w.map.place_of(p.pos)
 	match a.k:
 		"ask_damage":
 			var told: bool = q.rel.get(c.did, 0.0) + 40.0 * q.loyalty - 50.0 * q.honesty <= 30.0
 			c.told.append(q.id)
 			var how := "silent" if not told else "names" if c.saw[q.id] else "face" if _knows(p, w.people[c.did]) else "stranger"
-			c.ev = w.event("asks_damage", [p.id, q.id, c.did], here, [c.ev, c.evs[0]], {"how": how, "place": c.place, "car": c.get("car", -1)})
+			c.ev = w.event("asks_damage", [p.id, q.id, c.did], here, [c.ev, c.evs[0]], {"how": how, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell")})
 			if how == "silent": c.silent = true
 			if how in ["names", "face"]:
 				c.who = c.did
@@ -185,7 +223,7 @@ func finish(p, a: Dictionary) -> bool:
 func _demand(p, v, c: Dictionary, here: int) -> void:
 	if c.get("duty", false) and w.city >= c.amt + 1000:       # done on the city's business
 		w.pay(["c", 0], c.payer, c.amt)
-		c.end = w.event("city_covers", [p.id, v.id], here, [c.ev, c.evs[0]], {"amt": c.amt, "place": c.place, "car": c.get("car", -1)})
+		c.end = w.event("city_covers", [p.id, v.id], here, [c.ev, c.evs[0]], {"amt": c.amt, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell")})
 		c.step = "closed"
 		return
 	var willing: float = 0.35 + 0.6 * v.honesty - 0.25 * v.greed + 0.05 * c.told.size()
@@ -193,7 +231,7 @@ func _demand(p, v, c: Dictionary, here: int) -> void:
 	if c.who != c.did: willing = 0.0
 	var how := "refuses"
 	if w.rng.randf() < willing: how = "pays" if v.cash >= c.amt + 40 else "agrees"
-	c.ev = w.event("demand", [p.id, v.id], here, [c.ev, c.evs[0]], {"how": how, "amt": c.amt, "place": c.place, "car": c.get("car", -1), "right": c.who == c.did})
+	c.ev = w.event("demand", [p.id, v.id], here, [c.ev, c.evs[0]], {"how": how, "amt": c.amt, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell"), "right": c.who == c.did})
 	match how:
 		"pays":
 			w.pay(["p", v.id], c.payer, c.amt)
@@ -214,7 +252,7 @@ func _hearing(p, j, c: Dictionary, here: int) -> void:
 	var saw: int = c.told.filter(func(id): return c.saw.has(id)).size()
 	var odds: float = 0.2 + 0.3 * saw + (0.4 if c.plan >= 0 else 0.0) + (j.rel.get(p.id, 0.0) - j.rel.get(v.id, 0.0)) / 400.0
 	var won: bool = w.rng.randf() < clampf(odds, 0.05, 0.95)
-	c.end = w.event("judgment", [j.id, p.id, v.id], here, [c.ev, c.evs[0]], {"won": won, "saw": saw, "amt": c.amt, "place": c.place, "car": c.get("car", -1)})
+	c.end = w.event("judgment", [j.id, p.id, v.id], here, [c.ev, c.evs[0]], {"won": won, "saw": saw, "amt": c.amt, "place": c.place, "car": c.get("car", -1), "fell": c.has("fell")})
 	c.step = "closed"
 	if won:
 		w.life.owe(v, "judgment", c.payer, c.amt, 7, [c.end], _harm(c))

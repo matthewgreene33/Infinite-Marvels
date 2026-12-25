@@ -123,6 +123,12 @@ func line(e: Dictionary) -> String:
 			if not d.trapped.is_empty(): after.append("%s under the rubble" % ("one is" if d.trapped.size() == 1 else "%d are" % d.trapped.size()))
 			return "%s comes down.%s" % [cap(_building(e.place)), " Nobody was inside." if d.inside == 0 else " Everybody inside gets out alive." if after.is_empty() else " %s." % cap(" and ".join(after))]
 		"moves_in": return "%s has nowhere to live, and moves %s." % [a, "in with %s" % b if e.who.size() > 1 else "to " + at(e.place)]
+		"signs_for": return "%s signs for the work on %s: the bank will pay to have it cleared and built up again." % [a, _building(d.place)]
+		"buys_bricks": return "%s buys a load of bricks from %s for %s. The bank pays %s." % [a, b, _building(d.place), money(d.amt)]
+		"brings_bricks": return "%s comes back from %s with %d load%s of bricks for %s. The bank paid %s." % [a, d.town, d.n, "" if d.n == 1 else "s", _building(d.place), money(d.amt)]
+		"site_cleared": return "The last of the rubble of %s is gone. %s%s" % [_building(e.place), "%d things that people owned come out of it, %d of them broken." % [d.found, d.broken] if d.found > 0 else "Nothing anybody owned was left in it.", " The city keeps %s that nobody can account for." % money(d.cash) if d.cash > 0 else ""]
+		"rebuilt": return "%s puts in the last bricks, and %s stands again, %d days after it fell. It cost the bank %s." % [a, _building(e.place), d.days, money(d.cost)]
+		"moves_back": return "%s moves back to %s." % [a, at(e.place)]
 		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
@@ -141,7 +147,7 @@ func line(e: Dictionary) -> String:
 		"car_mended": return "%s has the car of %s back on its wheels and running. %s" % [a, b, "%s pays %s." % [b, money(d.amt)] if d.paid else "%s owes %s for it." % [b, money(d.amt)]]
 		"car_scrapped": return "%s takes the car apart and clears it away.%s" % [a, " %s gets %s for the scrap." % [b, money(d.got)] if d.got > 0 else ""]
 		"bought_car": return "%s buys a car in %s for %s, and drives it home." % [a, d.town, money(d.amt)]
-		"asks_damage": return "%s asks %s who %s. %s" % [a, b, "threw the car" if d.get("car", -1) >= 0 else "broke things at " + at(d.place), {"names": "It was %s." % n(e.who[2]), "silent": "%s will not say." % b, "stranger": "%s saw it, but neither of them knows the face." % b,
+		"asks_damage": return "%s asks %s who %s. %s" % [a, b, "threw the car" if d.get("car", -1) >= 0 else "brought down " + _building(d.place) if d.get("fell", false) else "broke things at " + at(d.place), {"names": "It was %s." % n(e.who[2]), "silent": "%s will not say." % b, "stranger": "%s saw it, but neither of them knows the face." % b,
 			"face": "%s only knows the face, but from that %s knows it was %s." % [b, a, n(e.who[2])]}[d.how]]
 		"demand": return "%s asks %s to pay %s for the damage %s. %s" % [a, b, money(d.amt), _where(d, d.get("place", -1)), {"pays": "%s pays it." % b, "agrees": "%s agrees, and will pay when there is money." % b, "refuses": "%s refuses." % b}[d.how]]
 		"judgment": return "%s hears %s's claim against %s for the damage %s, and rules that %s" % [a, b, n(e.who[2]), _where(d, d.get("place", -1)), "%s owes %s." % [n(e.who[2]), money(d.amt)] if d.won else "there is not enough to go on."]

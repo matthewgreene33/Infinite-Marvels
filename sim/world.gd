@@ -7,6 +7,7 @@ const Place := preload("res://sim/place.gd")
 const Life := preload("res://sim/life.gd")
 const Beat := preload("res://sim/beat.gd")
 const Wrecks := preload("res://sim/wrecks.gd")
+const Ruins := preload("res://sim/ruins.gd")
 const Outings := preload("res://sim/outings.gd")
 const Crime := preload("res://sim/crime.gd")
 const Police := preload("res://sim/police.gd")
@@ -67,6 +68,7 @@ var faults: Array = []       # what the checker reads: {t, kind, who, note}
 var wake := 0                # nothing happens before this tick; a pure speed-up, never saved
 var life: Life
 var outings: Outings
+var ruins: Ruins
 var wrecks: Wrecks
 var beat: Beat
 var crime: Crime
@@ -93,6 +95,7 @@ var habits: PowerHabits
 func _init() -> void:
 	life = Life.new(self)
 	outings = Outings.new(self)
+	ruins = Ruins.new(self)
 	wrecks = Wrecks.new(self)
 	beat = Beat.new(self)
 	crime = Crime.new(self)
@@ -120,6 +123,7 @@ func _init() -> void:
 func close() -> void:
 	life.w = null
 	outings.w = null
+	ruins.w = null
 	wrecks.w = null
 	beat.w = null
 	crime.w = null
@@ -165,10 +169,10 @@ func step() -> void:
 		elif soon[0][1] == "visit":
 			soon.pop_front()
 			guests.set_out()
-		elif soon[0][1] == "falls": collapse.falls(soon.pop_front()[2])
 		elif soon[0][1] == "fetch":
 			soon.pop_front()
 			guests.fetch()
+		elif soon[0][1] == "falls": collapse.falls(soon.pop_front()[2])
 		elif soon[0][1] == "back": guests.back(soon.pop_front()[2])
 		else: things.strike(soon.pop_front())
 	if tick % DAY == 0:
@@ -218,7 +222,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or habits.life.finish(p, a)):
+	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -518,6 +522,7 @@ func inside(place: int) -> Array:
 
 func is_open(place: int) -> bool:
 	var l: Place = places[place]
+	if not fallen.is_empty() and collapse.is_down(place): return false
 	var h := hour()
 	if not ((h >= l.open and h < l.close) or h + 24.0 < l.close):
 		return false

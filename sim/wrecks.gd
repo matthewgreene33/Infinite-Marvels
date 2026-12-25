@@ -38,11 +38,11 @@ func _hours(c: Dictionary) -> int:
 func _beside(c: Dictionary) -> Vector2i:
 	var under: Array = w.thrown.tiles(c)
 	var road := Vector2i(-1, -1)
-	for reach in range(1, 5):
+	for reach in range(1, 4):
 		for x in range(-reach, reach + 1):
 			for y in range(-reach, reach + 1):
 				var t: Vector2i = c.pos + Vector2i(x, y)
-				if maxi(absi(x), absi(y)) == reach and t not in under and w.map.walkable(t) and w.map.place_of(t) < 0:
+				if (reach < 3 or road.x < 0) and maxi(absi(x), absi(y)) == reach and t not in under and w.map.walkable(t) and w.map.place_of(t) < 0:
 					if w.map.tile(t) not in [w.map.ROAD, w.map.CROSSING]: return t
 					if road.x < 0: road = t
 	return road
@@ -105,6 +105,7 @@ func duty(p) -> bool:
 
 
 func finish(p, a: Dictionary) -> bool:
+	if a.k == "park_car": return true
 	if a.k not in ["see_car", "order_car", "mend_car"]: return false
 	var c: Dictionary = w.cars[a.of]
 	if not lying(c): return true
@@ -140,11 +141,12 @@ func _done(p, c: Dictionary) -> void:
 		else: w.life.owe(v, "bill", shop, amt, 7, [ev], "the car")
 		_whole(c)
 		c.state = "fine"
-		w.things._park(c, w.map.spot_near(c.pos, w.things._used()))
+		_put_away(p, c)
 	else:
 		amt = VALUE
 		var got := 0
 		if mine: got = w.pay(shop, ["p", v.id], SCRAP)
+		amt -= got
 		if job.city: w.pay(["c", 0], shop, CLEARING)
 		ev = w.event("car_scrapped", [p.id] + ([v.id] if mine else []), -1, [job.ev, c.ev], {"car": c.id, "got": got, "city": job.city})
 		_whole(c)
@@ -153,6 +155,25 @@ func _done(p, c: Dictionary) -> void:
 			v.car = -1
 			v.lost_car = ev
 	if mine: w.court.car_paid(c.id, v, amt, ev)
+
+
+## Into a space right there, or the mender drives it to the nearest free one, slowly and by the shortest way.
+func _put_away(p, c: Dictionary) -> void:
+	var spot: int = w.map.spot_near(c.pos, w.things._used())
+	var kerb: Vector2i = w.map.spots[spot].kerb
+	var from: Vector2i = c.pos if w.map.walkable(c.pos) and w.map.place_of(c.pos) < 0 else p.pos
+	var lane: Array = w.map.path(from, kerb) if w.map.apart(c.pos, w.map.spots[spot].tile) > 5.0 else []
+	if lane.is_empty():
+		w.things._park(c, spot)
+		return
+	c.own = p.car            # as with a police car: theirs until it is parked
+	c.user = p.id
+	p.car = c.id
+	p.pos = from
+	c.merge({"driver": p.id, "pos": from, "spot": -1, "to": spot, "turned": false, "around": [], "waited": 0, "speed": 0}, true)
+	p.path = lane + [kerb]
+	p.act = {"k": "park_car", "dur": 1, "speed": 3, "car": c.id, "lane": [lane.size() + 1, 1], "deadline": w.tick + lane.size() + 30 * MIN}
+	p.next = w.tick + 1
 
 
 func _whole(c: Dictionary) -> void:

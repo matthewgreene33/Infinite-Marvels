@@ -127,9 +127,10 @@ func falls(shell: int) -> void:
 	it.was = w.map.flatten(shell, all)
 	for p in w.people:                   # nobody goes on walking to a door that is not there
 		if p not in here and p.status == "free" and (p.path.any(func(c): return not w.map.walkable(c))): w.stop(p)
+	w.ruins.fell(it)
 	for p in here: _caught(p, it, all.size())
 	for p in w.people:
-		if p.home in places and p.status != "dead": rehome(p, ev)
+		if p.home in places and p.status != "dead": w.ruins.rehome(p, ev)
 	w.wake = 0
 
 
@@ -164,27 +165,6 @@ func _dies(p, it: Dictionary) -> void:
 	var by = w.people[it.by]
 	w.death.die(p, by, it.ev, "collapse" if by.id != p.id else "accident", "rubble")
 	if p.status == "dead" and p.died_ev >= 0: w.events[p.died_ev].place = it.place
-
-
-## Until there is a ruins.gd to ask, they move in with whoever they like best that has room.
-func rehome(p, ev: int) -> void:
-	if w.get("ruins"):
-		w.ruins.rehome(p, ev)
-		return
-	var best := -1
-	var most := -INF
-	for l in w.places:
-		if l.kind != "home" or is_down(l.id): continue
-		var there: Array = w.people.filter(func(q): return q.home == l.id and q.status != "dead")
-		var warm := 0.0
-		for q in there: warm = maxf(warm, p.rel.get(q.id, 0.0))
-		var score: float = warm - 25.0 * there.size() - w.map.apart(l.front, w.places[p.home].front) * 0.2
-		if score > most:
-			most = score
-			best = l.id
-	if best >= 0:
-		p.home = best
-		w.event("moves_in", [p.id] + w.people.filter(func(q): return q.home == best and q.id != p.id and q.status == "free").map(func(q): return q.id).slice(0, 1), best, [ev])
 
 
 # ---- digging
