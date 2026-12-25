@@ -338,7 +338,7 @@ func _fall(f: Dictionary, by: Object, p: Object, ev: int) -> void:
 
 
 func _harm(f: Dictionary, by: Object, p: Object, ev: int, v: float) -> void:
-	var dmg := int(fall_harm(v) * (1.0 - fight._value(p, "soft_landing")) / habits.known.tough(p.id) * w.rng.randf_range(0.8, 1.2))
+	var dmg := int(fall_harm(v) * (1.0 - fight._value(p, "soft_landing")) * habits.deep.catches(p) / habits.known.tough(p.id) * w.rng.randf_range(0.8, 1.2))
 	var fatal: bool = p.injury + dmg >= 95.0
 	w.events[ev].d.dmg += dmg
 	w.events[ev].d.small = w.events[ev].d.dmg < 11
@@ -381,7 +381,7 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 		var next := Vector2i(((from + way * (gone + 0.5)) / m).floor())
 		if not w.map.inside(next) or f.over == "robbery" and w.map.place_of(next) != w.map.place_of(foe.pos):
 			break
-		var post: Dictionary = w.posts.stop_from(foe.pos, from + way * gone, way, 0.5) if height < 2.5 and w.map.place_of(foe.pos) < 0 else {}
+		var post: Dictionary = w.posts.stop_from(foe.pos, from + way * gone, way, 0.5) if w.get("posts") and height < 2.5 and w.map.place_of(foe.pos) < 0 else {}
 		if not post.is_empty():
 			gone += post.metres
 			out.what = post.what

@@ -103,7 +103,7 @@ func line(e: Dictionary) -> String:
 		"threat": return "%s finds %s %s and tells %s what happens to people who owe %s." % [a, b, where(e.place, j), him(j), money(d.amt)]
 		"cleaned_out": return "%s comes back and takes everything %s has, %s, and calls the %s debt closed." % [a, b, money(d.amt), money(d.owed)] if d.amt > 0 else "%s comes back for the %s, finds %s with nothing at all, and gives up on it." % [a, money(d.owed), b]
 		"fight_start": return _start(e, d)
-		"blow": return w.powers.tell(e.id) if d.move in ["gadget", "power"] or "fly" in d.get("power", []) else _blow(e, d)
+		"blow": return w.powers.tell(e.id) if d.move in ["gadget", "power"] or "fly" in d.get("power", []) or "leap" in d.get("power", []) or d.has("known") and not d.hit else _blow(e, d)
 		"fight": return _fight(e, d)
 		"bystander": return "%s is caught in it when %s's power goes off." % [a, b] if d.has("power") else "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
 		"got_supplies": return "%s buys %s at %s for %s: %s, from %s." % [a, d.label, pl, at(d.place), money(d.amt), {"till": "the till", "bank": "the bank, which owns the house", "city": "the city budget"}[d.payer]]

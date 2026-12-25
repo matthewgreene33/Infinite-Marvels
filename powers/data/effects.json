@@ -928,6 +928,286 @@
    "unit": "minutes",
    "at_1": 0.5,
    "at_100": 240.0
+  },
+  "skill": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Fights, picks locks and works like someone with years of practice",
+   "unit": "share of a master's skill, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "recall": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Remembers every detail they saw",
+   "unit": "share of the details that stay, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "shortcut": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Always knows the quickest way there",
+   "unit": "share faster on foot, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.5
+  },
+  "adapt": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "What hurt them before hurts less every time",
+   "unit": "most it can stop, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 0.95
+  },
+  "rage": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger with every blow they take",
+   "unit": "strength added when badly hurt, 0 to 100",
+   "at_1": 5.0,
+   "at_100": 100.0
+  },
+  "sun_fed": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger by day",
+   "unit": "strength added at noon, 0 to 100",
+   "at_1": 3.0,
+   "at_100": 60.0
+  },
+  "fans": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger the more people believe in them",
+   "unit": "strength added by a crowd, 0 to 100",
+   "at_1": 3.0,
+   "at_100": 80.0
+  },
+  "join": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger beside a friend",
+   "unit": "strength added by each friend, 0 to 100",
+   "at_1": 3.0,
+   "at_100": 50.0
+  },
+  "catch_fall": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Slows other people who fall nearby",
+   "unit": "share of the fall stopped, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "link": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Everyone on the team knows what one of them knows",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "come_back": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Comes back from death stronger than before",
+   "unit": "points gained each time",
+   "at_1": 1.0,
+   "at_100": 15.0
+  },
+  "good_driver": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Cars stop or swerve in time",
+   "unit": "share of the crash avoided, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "pay_in_blood": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Gives up their own health for a harder hit",
+   "unit": "share of a person's health",
+   "at_1": 0.03,
+   "at_100": 0.6
+  },
+  "slick": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Nobody can stand on the ground there",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 600.0
+  },
+  "confess": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Someone has to say what they did",
+   "unit": "streets it reaches",
+   "at_1": 0.1,
+   "at_100": 4.0
+  },
+  "tempt": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Makes someone a little less honest for good",
+   "unit": "honesty lost, 0 to 1",
+   "at_1": 0.02,
+   "at_100": 0.5
+  },
+  "judge": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Hurts people by what they did to others",
+   "unit": "share of a person's health for the worst",
+   "at_1": 0.05,
+   "at_100": 1.2
+  },
+  "curse": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Bad luck follows someone around",
+   "unit": "days",
+   "at_1": 0.5,
+   "at_100": 30.0
+  },
+  "sickness": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Someone falls ill, and others can catch it",
+   "unit": "days",
+   "at_1": 0.5,
+   "at_100": 14.0
+  },
+  "dream": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Enters someone's sleep and changes what they do next",
+   "unit": "streets away",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "possess": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Moves into someone else's body while their own lies empty",
+   "unit": "minutes",
+   "at_1": 5.0,
+   "at_100": 1440.0
+  },
+  "banish": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Shuts someone out of the world for a while",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "hide": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Folds away somewhere nobody looks",
+   "unit": "minutes",
+   "at_1": 2.0,
+   "at_100": 600.0
+  },
+  "hide_others": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "People nearby cannot be seen either",
+   "unit": "people",
+   "at_1": 1.0,
+   "at_100": 30.0
+  },
+  "everyone": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "The power reaches everyone around, not one person",
+   "unit": "people",
+   "at_1": 2.0,
+   "at_100": 60.0
+  },
+  "rumor": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Starts a story that people pass on",
+   "unit": "people who hear it",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "awaken": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Gives someone a power of their own for good",
+   "unit": "its strength, 1 to 100",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "swap_power": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Two people's powers change places",
+   "unit": "minutes",
+   "at_1": 5.0,
+   "at_100": 100000.0
+  },
+  "random_power": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Has a different power every time",
+   "unit": "its share of their level, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "snow": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Snow fills the streets",
+   "unit": "hours",
+   "at_1": 0.5,
+   "at_100": 48.0
+  },
+  "peace": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Nobody can hurt anybody in one place",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 600.0
+  },
+  "change_past": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "A theft from a while ago never happened",
+   "unit": "hours back",
+   "at_1": 0.5,
+   "at_100": 72.0
+  },
+  "sense_hurt": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Knows where somebody is dying or dead",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "take_wounds": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Takes someone's wounds onto themselves",
+   "unit": "share of them, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.9
+  },
+  "teach": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Shows someone else how to fight",
+   "unit": "share of a master's skill, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.9
   }
  }
 }

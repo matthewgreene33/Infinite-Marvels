@@ -244,6 +244,7 @@ func stop(p: Person) -> void:
 func move(p: Person, tiles: int) -> void:
 	if tiles > 1 and not p.marks.is_empty() and brawl.has_mark(p, "leg"):
 		tiles -= 1
+	tiles = habits.life.pace(p, tiles) if not p.act.has("car") else tiles
 	if p.act.has("car"):
 		things.roll(p, tiles)
 	else:

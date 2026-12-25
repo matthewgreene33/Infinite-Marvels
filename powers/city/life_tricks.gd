@@ -41,7 +41,7 @@ static func _streets(tiles: float) -> float:
 
 
 func _far(a: Vector2i, b: Vector2i) -> float:
-	return Vector2(a - b).length()
+	return w.map.apart(a, b) if w.map.has_method("apart") else Vector2(a - b).length()
 
 
 ## Logs one use, makes it cost something, and lets them get better at it. Whoever sees them do it will know.
@@ -80,6 +80,7 @@ func step() -> void:
 		_for_others(p, k)
 		_look_into(p, k)
 		_craft(p, k)
+		habits.deep.step(p, k)
 
 
 func busy() -> bool:
@@ -210,6 +211,11 @@ func _look_into(p: Object, k: Dictionary) -> void:
 func finish(p: Object, a: Dictionary) -> bool:
 	if habits.fight and habits.fight.flying.finish(p, a):
 		return true
+	if a.k == "carry_to":
+		for id: int in _state("carried").keys():
+			if _state("carried")[id].by == p.id:
+				habits.deep.set_down(w.people[id])
+		return true
 	if a.k != "look_into":
 		return false
 	var k: Dictionary = _state("known").get(p.id, {})
@@ -235,12 +241,15 @@ func _in_crime(p: Object, k: Dictionary) -> void:
 	if p.act.get("k", "") != here:
 		return
 	var did: Dictionary = plan.get_or_add("tricks", {})
-	for effect: String in ["invisible", "darkness", "silence", "haste", "portal", "wall", "plants", "move_car"]:
+	for effect: String in ["invisible", "darkness", "silence", "haste", "portal", "wall", "plants", "move_car", "flood", "leap", "climb", "snow", "slick", "hide_others", "hide"]:
 		if not _has(k, effect) or did.has(effect) or p.energy < TIRED:
 			continue
 		var value := _value(k, effect)
 		var chased := _chasers(p)
 		match effect:
+			"snow", "slick", "hide_others", "hide":
+				if not habits.deep.in_crime(p, k, effect, plan, chased):
+					continue
 			"invisible":
 				if _state("unseen").has(p.id):
 					continue
@@ -259,6 +268,14 @@ func _in_crime(p: Object, k: Dictionary) -> void:
 				if plan.step != "flee" or crew.is_empty():
 					continue
 				_hurry(p, k, crew, [plan.crime_ev])
+			"flood":
+				if plan.step != "flee" or chased.is_empty():
+					continue
+				_zone("flood", chased[0].pos, 6.0 + k.strength / 10.0, minf(value, 12.0) * 60.0, _used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(12 + k.strength / 5.0)}, chased[0].pos))
+			"leap", "climb":
+				if plan.step != "flee" or chased.is_empty() or w.map.place_of(p.pos) >= 0:
+					continue
+				_over_the_roofs(p, k, effect, value, plan)
 			"portal":
 				if plan.step != "flee" or w.map.place_of(p.pos) == p.home:
 					continue
@@ -290,6 +307,18 @@ func _open_way(p: Object, k: Dictionary, plan: Dictionary) -> void:
 		o.path = []
 		o.next = w.tick + 1 if o.act.k == "flee" else o.next
 	_used(p, k, "portal", through.map(func(o: Object) -> int: return o.id), [plan.crime_ev], {"to": p.home, "followed": through.any(func(o: Object) -> bool: return o.act.k == "chase")}, from)
+
+
+## Home is that way, whatever stands in between. Climbing takes as long as it takes.
+func _over_the_roofs(p: Object, k: Dictionary, effect: String, value: float, plan: Dictionary) -> void:
+	var from: Vector2i = p.pos
+	var home := Vector2(w.places[p.home].front - from)
+	var tiles := minf(home.length(), clampf(value * KnownPowers.TILES_PER_STREET, 10.0, 80.0) if effect == "leap" else 16.0)
+	p.pos = habits.fight.flying._street_by(from + Vector2i((home.normalized() * tiles).round()))
+	p.path = w.map.path(p.pos, w.places[p.home].safe)
+	if effect == "climb":
+		_state("climbing")[p.id] = w.tick + maxi(1, int(16.0 * 12.0 / (value * KnownPowers.TILES_PER_STREET)))
+	_used(p, k, effect, [], [plan.crime_ev], {"metres": int(_far(from, p.pos) * w.TILE_METRES)}, from)
 
 
 ## Something solid across the way of whoever is behind them. They have to go round it.
@@ -354,6 +383,8 @@ func _stop_crime(p: Object, k: Dictionary) -> void:
 			var r: Object = w.people[id]
 			if r.act.get("k", "") not in ["rob", "flee"] or not w.can_see(p, r.pos):
 				continue
+			if habits.deep.against_crime(p, k, r, plan, did):
+				return
 			if _has(k, "light") and w.night() and w.map.place_of(r.pos) < 0 and not did.has("light"):
 				did.light = w.tick
 				var tiles: float = 4.0 + _value(k, "light") * KnownPowers.TILES_PER_STREET
@@ -376,18 +407,33 @@ func _stop_crime(p: Object, k: Dictionary) -> void:
 func _for_others(p: Object, k: Dictionary) -> void:
 	if _choice(p) not in HELPS and habits.teams.team_of(p.id).is_empty():
 		return
-	var near: Callable = func(o: Object) -> bool: return o.id != p.id and o.status != "dead" and _far(o.pos, p.pos) <= 6.0 and w.map.between(o.pos, p.pos).x == 0
+	var near: Callable = func(o: Object) -> bool: return o.id != p.id and o.status == "free" and _far(o.pos, p.pos) <= 6.0 and w.map.between(o.pos, p.pos).x == 0
+	if _has(k, "rewind") and _rested(k, "rewind", 1.0):
+		for o: Object in w.people:
+			if not (o == p or near.call(o)) or o.injury < 10.0 or o.hurt_ev < 0 or w.tick - w.events[o.hurt_ev].t > _value(k, "rewind") * w.MIN or o.act.has("held"):
+				continue
+			var lost := 0.0
+			for i in range(o.hurt_ev, -1, -1):
+				var e: Dictionary = w.events[i]
+				if w.tick - e.t > _value(k, "rewind") * w.MIN:
+					break
+				if e.kind == "blow" and e.who[1] == o.id or e.kind == "bystander" and e.who[0] == o.id:
+					lost += e.d.dmg
+			if lost >= 1.0:
+				_used(p, k, "rewind", [] if o == p else [o.id], [o.hurt_ev], {"dmg": int(minf(lost, o.injury)), "minutes": snappedf(_value(k, "rewind"), 0.1)}, o.pos)
+				o.injury = maxf(0.0, o.injury - lost)
+				return
 	if _has(k, "cure"):
-		var ill: Array = w.people.filter(func(o: Object) -> bool: return near.call(o) and ["poison", "blind", "deaf", "stuck"].any(func(key: String) -> bool: return _state(key).has(o.id) and _state(key)[o.id].get("kind", "") != "death"))
+		var ill: Array = w.people.filter(func(o: Object) -> bool: return near.call(o) and ["poison", "blind", "deaf", "stuck", "ill"].any(func(key: String) -> bool: return _state(key).has(o.id) and _state(key)[o.id].get("kind", "") not in ["death", "empty"]))
 		if not ill.is_empty():
 			var ids: Array = ill.slice(0, int(_value(k, "cure"))).map(func(o: Object) -> int: return o.id)
 			var why: Array = []
 			var of: Array = []
 			for id: int in ids:
-				for key: String in ["poison", "blind", "deaf", "stuck"]:
+				for key: String in ["poison", "blind", "deaf", "stuck", "ill"]:
 					if _state(key).has(id):
 						why.append(_state(key)[id].ev)
-						of.append(FightTricks.HOLDS[_state(key)[id].kind] if key == "stuck" else {"poison": "poisoned", "blind": "blind", "deaf": "deaf"}[key])
+						of.append(FightTricks.HOLDS[_state(key)[id].kind] if key == "stuck" else {"ill": "ill", "poison": "poisoned", "blind": "blind", "deaf": "deaf"}[key])
 						_state(key).erase(id)
 				if w.people[id].act.has("held"):
 					w.stop(w.people[id])
@@ -517,7 +563,24 @@ func silent(at: Vector2i) -> bool:
 
 
 func _in_zone(kind: String, at: Vector2i) -> bool:
-	return _state("zones").any(func(z: Dictionary) -> bool: return z.kind == kind and Vector2(at.x - z.at[0], at.y - z.at[1]).length() <= z.r)
+	return _state("zones").any(func(z: Dictionary) -> bool: return z.kind == kind and _far(at, Vector2i(z.at[0], z.at[1])) <= z.r)
+
+
+## Tiles somebody gets through in a tick. Water slows everybody who cannot swim like a fish, and so does a wall they climb.
+func pace(p: Object, tiles: int) -> int:
+	if _state("burning").has(p.id):
+		return 0  # down on the ground, rolling
+	if _state("climbing").has(p.id):
+		if _state("climbing")[p.id] > w.tick:
+			return 0
+		_state("climbing").erase(p.id)
+	tiles = habits.deep.pace(p, tiles)
+	if _state("zones").is_empty() or tiles <= 1 or not _in_zone("flood", p.pos):
+		return tiles
+	var k: Dictionary = _state("known").get(p.id, {})
+	if not k.is_empty() and _has(k, "swim"):
+		return maxi(tiles, int(_value(k, "swim") * KnownPowers.TILES_PER_STREET / 12.0))
+	return tiles if not k.is_empty() and _has(k, "flood") else 1
 
 
 # --- what ends ---
@@ -581,8 +644,8 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 	var power: String = KnownPowers.name_of(e.d.known).to_lower()
 	var use: String = EffectWorld.catalog()[e.d.known].uses[e.d.look.use].name
 	match e.d.effect:
-		"sight": return "%s sees what is happening at %s, %d meters away, with \"%s\"." % [name, place, e.d.metres, use]
-		"hearing": return "%s hears what is happening at %s, %d meters away, with \"%s\"." % [name, place, e.d.metres, use]
+		"sight": return "%s sees what is happening at %s, %s away, with \"%s\"." % [name, place, CityPowers.feet(e.d.metres), use]
+		"hearing": return "%s hears what is happening at %s, %s away, with \"%s\"." % [name, place, CityPowers.feet(e.d.metres), use]
 		"talk_mind": return "%s speaks straight into the minds at the police station about %s." % [name, place]
 		"true_sight": return "%s sees who is under the mask: %s." % [name, other]
 		"see_future": return "%s knows that %s will be robbed in %d hours, and tells the police to be ready." % [name, place, ceili(e.d.hours)]
@@ -594,13 +657,17 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		"animals": return "%s sends animals out from %s. They stop at %s's door." % [name, place, other]
 		"ask_dead": return "%s asks the dead at %s who did it. It was %s." % [name, place, other]
 		"invisible": return "%s fades from sight." % name
-		"darkness": return "%s lets darkness fall, %d meters around." % [name, e.d.metres]
-		"light": return "%s lights up the street, %d meters around." % [name, e.d.metres]
+		"darkness": return "%s lets darkness fall, %s around." % [name, CityPowers.feet(e.d.metres)]
+		"light": return "%s lights up the street, %s around." % [name, CityPowers.feet(e.d.metres)]
 		"silence": return "%s takes every sound out of the air." % name
 		"haste": return "%s makes %s run faster than anyone can." % [name, other]
 		"portal": return "%s opens a way home and steps through%s." % [name, ". The police step through behind them" if e.d.followed else (" with %s" % other if e.who.size() > 1 else "")]
 		"wall": return "%s puts a wall across the street behind them." % name
 		"plants": return "%s closes the street behind them with vines." % name
+		"flood": return "%s sends water rushing down the street at %s." % [name, other]
+		"leap": return "%s leaps over the roofs, %s in one go." % [name, CityPowers.feet(e.d.metres)]
+		"climb": return "%s goes up a wall and away over the roofs." % name
+		"rewind": return "%s turns the last %d minutes back for %s. The wounds were never there." % [name, ceili(e.d.minutes), other if e.who.size() > 1 else "their own body"]
 		"move_car": return "%s drops a car across the street behind them." % name
 		"cure": return "%s lays a hand on %s, who is no longer %s." % [name, other, e.d.of]
 		"boost_power": return "%s makes %s stronger, by %d out of 100." % [name, other, e.d.more]
@@ -609,4 +676,5 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		"make_thing": return "%s holds out a hand, and there is a %s in it." % [name, e.d.what]
 		"undying": return "%s should be dead. %s will not allow it." % [name, KnownPowers.name_of(e.d.known)]
 		"revive": return "%s reaches %s and will not let them die." % [name, other]
-	return "%s uses %s." % [name, power]
+	var says := DeepTricks.tell(e, name, other, place, use)
+	return says if says != "" else "%s uses %s." % [name, power]

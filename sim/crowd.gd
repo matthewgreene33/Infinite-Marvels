@@ -214,6 +214,9 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 		return left
 	if who != null and who.status == "free" and lane[who.pos] == 0 or who != null and _too_late(c, lane[who.pos]):
 		if c.speed > 0 and who.status == "free" and who.act.get("k", "") in ["fight", "down", "run_off", "take_cover", "step_in"]:
+			if w.habits.deep.swerves(p, who):
+				c.around.append(who.id)
+				return free
 			_hit(p, c, who, lane[who.pos])
 			c.stopped = true
 			return 0

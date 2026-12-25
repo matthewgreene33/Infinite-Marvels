@@ -25,6 +25,11 @@ static func make(setup: int) -> EffectWorld:
 	w.add_person("a stranger", 7)
 	w.add_person("the bystander", 0, {"level": 0.5})
 	w.add_person("the drinker", 6)
+	w.people[0].taken = {"blow": 1, "fire": 1}
+	w.people[1].sins = 1
+	w.people[4].rel = {0: 40.0}
+	w.people[4].taken = {"blow": 1}
+	w.people[3].rel = {0: 30.0}
 	w.add_item("pistol", "iron", -1, 1, ["p", 1])
 	w.add_item("window pane", "glass", 0, -1, ["l", 0])
 	var car := w.add_item("car", "iron", 0, -1, ["l", 0])
@@ -34,6 +39,7 @@ static func make(setup: int) -> EffectWorld:
 	w.add_belief(1, theft, 3, 0.7)
 	w.plans.append({"leader": 1, "target": 0, "at": 30})
 	w.places[0].fire.level = 0.3
+	w.events[theft].d = {"amt": 200, "undone": false}
 	w.places[0].grid.level = 1.0
 	w.night = false
 	match setup:
@@ -42,6 +48,7 @@ static func make(setup: int) -> EffectWorld:
 			w.places[0].grid.level = 0.0
 			w.people[4].poison = 0.2
 			w.people[4].st.asleep = 999
+			w.people[0].ladder = [{"id": "stretch", "strength": 20.0}]
 			w.people[1].form = "afraid"
 			w.items[0].level = 0.4
 		2:  # a death a moment ago, a stolen face, a hidden neighbor
