@@ -95,7 +95,7 @@ func _make(z: Dictionary) -> Node3D:
 		"light":
 			_pool(out, z.r)
 		"peace":
-			_sheet(out, z.r, dice, Color("#ffcf70", 0.18), 1.0, 0.1, true)
+			_pool(out, z.r, 0.28, false)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			var petal := BoxMesh.new()
@@ -119,7 +119,7 @@ func _make(z: Dictionary) -> Node3D:
 
 
 ## A flat sheet with a ragged edge, in facets that each tilt a little so that they catch the light one by one.
-func _sheet(on: Node3D, r: float, dice: RandomNumberGenerator, col: Color, rough: float, tilt: float, lit := false) -> void:
+func _sheet(on: Node3D, r: float, dice: RandomNumberGenerator, col: Color, rough: float, tilt: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings := [[Vector3.ZERO]]
@@ -147,9 +147,6 @@ func _sheet(on: Node3D, r: float, dice: RandomNumberGenerator, col: Color, rough
 	m.metallic_specular = 0.9 if rough < 0.2 else (0.35 if rough < 0.5 else 0.1)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if col.a < 1.0: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if lit:                              # light on the ground adds to what it falls on, and never dulls it
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = m
@@ -184,10 +181,10 @@ func _water(on: Node3D, r: float, dice: RandomNumberGenerator) -> void:
 
 ## A pool of light on the ground that fades to its edge, under the bright ball it comes from.
 ## Drawn like the pools under the street lamps, because the ground can only take a few real lights at once.
-func _pool(on: Node3D, r: float) -> void:
+func _pool(on: Node3D, r: float, bright := 1.0, lamp := true) -> void:
 	var fade := Gradient.new()
 	fade.offsets = [0.0, 0.55, 1.0]
-	fade.colors = [Color(1, 0.95, 0.8, 0.62), Color(1, 0.9, 0.7, 0.45), Color(1, 0.85, 0.6, 0.0)]
+	fade.colors = [Color(1, 0.95, 0.8, 0.62 * bright), Color(1, 0.9, 0.7, 0.45 * bright), Color(1, 0.85, 0.6, 0.0)]
 	var tex := GradientTexture2D.new()
 	tex.gradient = fade
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -210,7 +207,7 @@ func _pool(on: Node3D, r: float) -> void:
 	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	hot.albedo_color = Color("#fff6d8")
 	ball.material = hot
-	for q in [[flat, 0.0], [ball, 5.0]]:
+	for q in [[flat, 0.0], [ball, 5.0]] if lamp else [[flat, 0.0]]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = q[0]
 		mi.position.y = q[1]

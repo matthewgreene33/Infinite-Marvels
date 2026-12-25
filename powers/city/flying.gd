@@ -418,8 +418,7 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 	out.stop = [snappedf(from.x + way.x * gone, 0.01), snappedf(from.y + way.y * gone, 0.01)]
 	force.from_up = up(foe)
 	_set_up(f, foe, ground(foe.pos, height))
-	if up(foe) > 0.0:
-		force.up = up(foe)
+	force.up = up(foe)  # where they end, also when that is the street, or the height they were hit at would stand for it
 	if out.has("fell"):
 		force.fall = snappedf(out.fell, 0.1)
 	return out

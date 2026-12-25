@@ -11,6 +11,12 @@ const KINDS := {"force_blast": "force", "fire": "fire", "cold": "ice", "lightnin
 	"make_weapons": "blades", "sharpen": "blades", "mind_weapon": "mind_blade", "body_guns": "gun", "fireworks": "rocket",
 	"breath_weapon": "breath", "dragon": "breath", "strong_breath": "gust", "acid": "acid", "spikes": "quills", "body_light": "light"}
 
+## Powers that throw something only in uses with one of these effects. Otherwise they look like PowerTouch.
+const ONLY_WITH := {"star_power": ["light", ["ignite", "blast"]], "all_elements": ["odd_fire", ["ignite", "blast"]], "disaster": ["lava", ["ignite"]], "explode_self": ["boom", ["blast"]],
+	"wire_travel": ["arc", ["shock"]], "like_eel": ["arc", ["shock"]], "body_lightning": ["arc", ["shock"]], "trap_maker": ["arc", ["shock"]], "many_heads": ["breath", ["blast"]], "boost": ["life", ["blast"]],
+	"power_form": ["life", ["blast"]], "jets": ["fire", ["ignite", "blast"]], "body_fire": ["fire", ["ignite", "blast"]], "burning_body": ["fire", ["ignite"]], "phoenix": ["fire", ["blast", "ignite"]],
+	"like_hedgehog": ["quills", ["blast"]], "robot_body": ["eyes", ["blast"]], "giant_robot": ["eyes", ["blast"]], "weather": ["wind", ["wind"]], "speed": ["wind", ["wind"]], "wings": ["wind", ["wind"]], "sound": ["scream", ["scream"]]}
+
 ## travel: seconds until it arrives. charge, beam, jet and hit: effects in vfx/. from: the part of the body it leaves.
 const LOOKS := {
 	"force": {"travel": 0.09, "charge": "force_charge", "beam": "force_bolt", "hit": "force_hit"},
@@ -59,9 +65,10 @@ var _hammer: Node3D
 
 
 static func of(power: String, how_strong: float, on: PowerShow, who: Fighter, from := Callable(), effects := []) -> PowerShot:
-	if not KINDS.has(power): return null
+	var some: Array = ONLY_WITH.get(power, ["", []])
+	if not KINDS.has(power) and not effects.any(func(x: String) -> bool: return x in some[1]): return null
 	var s := PowerShot.new()
-	s.kind = KINDS[power]
+	s.kind = KINDS.get(power, some[0])
 	if power == "oil" and "ignite" not in effects and "blast" not in effects: s.kind = "oil"      # it burns only when it is lit
 	s.strength = how_strong
 	s.show = on
