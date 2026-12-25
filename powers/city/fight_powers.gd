@@ -9,6 +9,7 @@ const REST := 8.0  # energy below which nobody can force out another shot
 var habits: PowerHabits
 var w: Object
 var flying: Flying
+var clashes: Clashes
 var tricks: FightTricks
 var Push: GDScript = load("res://sim/push.gd")  # loaded here, because only cities with the new fights have them
 var Walls: GDScript = load("res://sim/walls.gd")
@@ -19,6 +20,7 @@ func _init(power_habits: PowerHabits) -> void:
 	w = habits.w
 	flying = Flying.new(self)
 	tricks = FightTricks.new(self)
+	clashes = Clashes.new(self)
 
 
 func _known(p: Object) -> Dictionary:
@@ -61,6 +63,13 @@ func slips(p: Object) -> float:
 		if f.on and p.id in [f.a, f.b]:
 			open *= 1.0 - tricks.slips(f, p, w.people[f.b if p.id == f.a else f.a])
 	return 1.0 - open
+
+
+## A power carries the body that holds it, so the strong can take what would finish anybody else.
+## 1 for an ordinary person, 2 at strength 50 and 3 at 100.
+func sturdy(p: Object) -> float:
+	var k := _known(p)
+	return 1.0 if k.is_empty() else 1.0 + 0.02 * k.strength
 
 
 ## How far apart two fighters can get, in tiles, before the fight is over.
@@ -142,11 +151,17 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
 	ready[me.id] = f.beat + w.rng.randi_range(2, 4)
 	f.n += 1
+	var met := clashes.meet(f, me, foe, use, did)
+	if met.has("done"):
+		return met.done
+	if met.has("share"):  # theirs got through what was sent back at it, with this much left
+		harm *= met.share
+		push *= met.share
 	if f.held >= 0:  # nobody keeps their grip through this
 		f.held = -1
 		f.pin = 0
 	var odds: float = clampf(0.72 + 0.4 * (me.sharp - 0.5) - 0.015 * far - me.injury / 250.0, 0.15, 0.95) * (1.0 - slips(foe))
-	var hit: bool = w.rng.randf() < odds
+	var hit: bool = w.rng.randf() < odds or met.has("share")
 	var from: Vector2i = me.pos
 	var at: Vector2i = foe.pos
 	var broke: Array = []
@@ -155,6 +170,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		at = past.at
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
+	if met.has("share"):
+		more.clash = met.ev
 	if hit and "ignite" in did and tricks.keeps_out(foe, "ignite") < 1.0:
 		harm = maxf(harm, 2.0 + 0.04 * k.strength)  # it singes, even when nothing catches fire
 	var ev := -1

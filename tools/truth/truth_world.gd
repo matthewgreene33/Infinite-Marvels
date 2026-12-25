@@ -448,7 +448,9 @@ func step() -> void:
 			if b.kind != "car_thrown" or b.d.car != e.d.car or not b.d.broke.any(func(q): return q.at == e.d.at and q.what == e.d.what): note("smashed: 'the car breaks it', and that car never touched it", r[1])
 		elif e.d.has("shaken"):
 			if b.d.get("known", "") != e.d.power or not ["quake", "scream"].any(func(q): return q in b.d.get("power", [])) or map.apart(Vector2i(b.d.to[0], b.d.to[1]), Vector2i(e.d.at[0], e.d.at[1])) > 60.0: note("smashed: 'shakes', by nothing", r[1])
-		elif not b.d.hit: note("smashed: says a person went through it, but it was a shot that missed them", r[1])
+		elif e.d.has("clash"):
+			if b.d.get("move", "") != "clash" or "goes through" in story.line(e): note("smashed: 'breaks from the force of it', and nothing met there", r[1])
+		elif not b.d.hit and b.d.move not in ["block", "clash"]: note("smashed: says a person went through it, but it was a shot that missed them", r[1])
 	smashes = smashes.filter(func(r): return tick < r[0])
 	for r in gifts: if tick >= r[2] and get("powers").state.known.get(r[0], {}).get("id", "") != r[1] and not get("powers").state.away.has(r[0]): note("gift: they do not have the power", r[3])
 	gifts = gifts.filter(func(r): return tick < r[2])

@@ -2,7 +2,8 @@ extends RefCounted
 ## Trouble between two people, second by second. A tick is five seconds, so each tick of it is five beats.
 ## Nobody is locked into trading blows: on every beat both decide what to do from what they want, how hurt and
 ## scared they are, and what is around them. They close in, back off, circle, run, slam doors, shout for help,
-## snatch things up, wrestle and get away. When it ends, whoever started it is told the result
+## snatch things up, wrestle and get away. Blows are not traded in turns either: a punch can be blocked or caught
+## and answered in the same second, followed by another, or thrown by both at once. When it ends, whoever started it is told the result
 ## and the rest of the city carries on from there.
 
 const MIN := 12
@@ -163,7 +164,7 @@ func _beat(f: Dictionary) -> void:
 			for me in [a, b]:
 				f.ran[me.id] = 0.0
 				if f.wait[me.id] > 0: f.wait[me.id] -= 1
-				else: _step_round(f, me, b if me == a else a, w.rng.randf() < 0.4)
+				elif w.rng.randf() < 0.35: _step_round(f, me, b if me == a else a, w.rng.randf() < 0.4)
 			return
 	# Whoever is quicker this second moves first. If that ends in contact, the other spends the second dealing with it.
 	var order := [a, b]
@@ -178,7 +179,7 @@ func _beat(f: Dictionary) -> void:
 				_note(f, me, "up")
 			continue
 		if _decide(f, me, order[1] if me == order[0] else order[0]):
-			f.breather = int(w.rng.randf() < 0.7 * (1.0 - maxf(quick(a), quick(b))))
+			f.breather = int(w.rng.randf() < 0.22 * (1.0 - maxf(quick(a), quick(b))))
 			break
 	# Two who cannot get at each other do not stand there glaring for ever.
 	f.stuck = int(f.get("stuck", 0)) + 1 if f.held < 0 and f.pin == 0 and stood == [a.pos, b.pos, f.n, f.last] else 0
@@ -300,7 +301,7 @@ func _close_in(f: Dictionary, me, foe) -> bool:
 	# Someone who did not want this lets the other come to them, and looks for something to hold.
 	if got < 0 and _armed(f, me) == "" and w.rng.randf() < 0.3 + 0.3 * float(_armed(f, foe) != "") and _reach_for(f, me, foe):
 		return false
-	if me.id == f.b and w.rng.randf() < 0.5 and f.over not in ["arrest"]:
+	if me.id == f.b and w.rng.randf() < 0.25 and f.over not in ["arrest"]:
 		return false
 	_walk(f, me, foe.pos, 2, true)
 	return false
@@ -615,14 +616,14 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 			_step_round(f, me, foe, true)
 			return false
 	# Safety first: the hurt, the frightened and the unarmed do not stand there and take it.
-	var careful: float = 0.12 + 0.35 * clampf(0.6 - f.heart[me.id], 0.0, 0.6) + (0.2 if against != "" and tool == "" else 0.0) + (0.1 if how == "scared" else 0.0) + f.hurt[me.id] / 250.0
+	var careful: float = 0.05 + 0.35 * clampf(0.6 - f.heart[me.id], 0.0, 0.6) + (0.2 if against != "" and tool == "" else 0.0) + (0.1 if how == "scared" else 0.0) + f.hurt[me.id] / 250.0
 	var charge: bool = f.speed >= 4.0 and f.arms[me.id] < 0 and w.rng.randf() < 0.7       # they came to hit, not to stop
 	var r: float = 1.0 if charge else w.rng.randf()
 	if r < careful:
-		if not law and w.rng.randf() < 0.5 and _break_off(f, me, foe): return _dash(f, me, foe)
+		if not law and w.rng.randf() < 0.35 and _break_off(f, me, foe): return _dash(f, me, foe)
 		_step_round(f, me, foe, true)
 		return false
-	if r < careful + {"trained": 0.2, "masked": 0.3, "plain": 0.16, "brawler": 0.08, "scared": 0.2}[how]:
+	if r < careful + {"trained": 0.05, "masked": 0.08, "plain": 0.05, "brawler": 0.02, "scared": 0.1}[how]:
 		_step_round(f, me, foe, false)
 		return false
 	if f.arms[me.id] >= 0: return _swing_thing(f, me, foe, false)
@@ -635,7 +636,10 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 	elif law and r < 0.55: move = "clinch"
 	elif tool == "" and r < {"trained": 0.4, "masked": 0.35, "brawler": 0.32, "plain": 0.24, "scared": 0.12}[how] + 0.12 * weight(me): move = "clinch"
 	elif tool == "" and weight(me) >= weight(foe) and r > 0.9: move = "throw"
-	elif tool == "" and r > 0.78: move = "shove"
+	elif tool == "" and r > 0.84: move = "shove"
+	if move == "strike":
+		_trade(f, me, foe, tool)
+		return true
 	var odds: float = 0.55 + 0.6 * (skill(me) - skill(foe))
 	var hit: bool = w.rng.randf() < clampf(odds, 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
 	match move:
@@ -654,13 +658,143 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 			_blow(f, me, foe, "clinch", hit, "", 0, true, "", "", {"hold": HOLDS[w.rng.randi_range(0, HOLDS.size() - 1)]})
 		"shove", "throw": _hurl_body(f, me, foe, move, hit)
 		"takedown": _take_down(f, me, foe, hit)
-		_:
-			if hit: _wound(f, me, foe, "strike", _punch(me, tool), tool)
-			else:
-				_blow(f, foe, me, "dodge", true, "", 0, true)
-				_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
 	_enough(f, me, foe)
 	return true
+
+
+# ---- blows that are answered
+
+## Can they do anything about the next blow?
+func _ready(f: Dictionary, p) -> bool:
+	return f.on and f.held < 0 and f.pin == 0 and f.floor != p.id and f.wait[p.id] == 0 and p.status == "free" and _armed(f, p) != "pistol"
+
+
+func _odds(me, foe) -> float:
+	return clampf(0.55 + 0.6 * (skill(me) - skill(foe)), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+
+
+## A second of real fighting. One swings, and whatever comes of it leads to the next: a punch that lands is followed by
+## another, one that is stopped is answered on the spot, and sometimes both swing at the same moment.
+func _trade(f: Dictionary, me, foe, tool: String) -> void:
+	if _ready(f, foe) and f.heart[foe.id] > 0.2 and w.rng.randf() < 0.1 + 0.16 * foe.temper + (0.15 if f.ran[foe.id] >= 4.0 else 0.0):
+		_at_once(f, me, foe, tool)
+		return
+	var by = me
+	var to = foe
+	var luck := 0.0
+	for i in 4:
+		if i > 0: f.n += 1
+		tool = _armed(f, by)
+		var more := {} if i == 0 else {"after": f.last}
+		if w.rng.randf() < clampf(_odds(by, to) + luck, 0.05, 0.95):
+			_wound(f, by, to, "strike", _punch(by, tool), tool, "", more)
+			_enough(f, by, to)
+			f.speed = 0.0          # the run went into the first one
+			if not f.on or f.floor == to.id or not _near(by, to) or w.rng.randf() > 0.4 + 0.5 * (skill(by) - skill(to)) + 0.15 * by.temper: return
+			luck = -0.05          # they are ready for the next one
+			continue
+		var how := _stop_it(f, by, to, tool, more)
+		f.speed = 0.0
+		if how == "" or not f.on or not _near(by, to): return
+		if w.rng.randf() > {"dodge": 0.4, "block": 0.5, "catch": 1.0}[how] + 0.3 * (skill(to) - 0.5) - (0.25 if f.heart[to.id] < 0.3 else 0.0): return
+		if how == "catch":
+			f.n += 1
+			var r: float = w.rng.randf()
+			if r < 0.75:
+				if r < 0.45: _hurl_body(f, to, by, "throw", true)
+				else:
+					f.held = by.id
+					_drop(f, by)
+					_blow(f, to, by, "clinch", true, "", 0, true, "", "", {"hold": "arm lock"})
+				_enough(f, to, by)
+				return
+		luck = 0.12 if how != "catch" else 0.4          # the one who swung is still open
+		var was = by
+		by = to
+		to = was
+
+
+## What the other one does about a blow that does not land: gets out of its way, takes it on the arms, or catches the
+## fist. Nobody blocks a blade, and nobody stops a fist that would go straight through them.
+func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
+	var how := "dodge"
+	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	# Arms and legs take the half of it, and strong ones more than that.
+	force.v = maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / Push.KG[foe.build]
+	if tool == "" and _ready(f, foe) and w.habits.fight.flying.level(me, foe):
+		var r: float = w.rng.randf()
+		var hands := 0.12 + 0.3 * (skill(foe) - 0.4) + 0.004 * maxf(strength(foe) - strength(me), 0.0)
+		if strength(me) > strength(foe) + 12.0 or f.speed >= 4.0 or _armed(f, foe) != "": hands = 0.0
+		if r < hands: how = "catch"
+		elif force.v < 6.0 and r < hands + {"trained": 0.55, "masked": 0.35, "brawler": 0.5, "plain": 0.4, "scared": 0.5}[style(foe)]: how = "block"
+	if how == "dodge":
+		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
+		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
+		return how if _ready(f, foe) else ""
+	var d := more.duplicate()
+	if how == "block": d.merge(_slide(f, me, foe, force.v))
+	var ev := _blow(f, me, foe, how, false, "", 0, how == "block", "", d.get("into", ""), d)
+	for b in d.get("through", []): w.walls.told(b, [me.id, foe.id], ev, f.beat)
+	f.heart[foe.id] += 0.02
+	f.heart[me.id] -= 0.02 if how == "block" else 0.06
+	return how
+
+
+## Pushed back on their feet, at this speed. {} if it is not even a step.
+func _slide(f: Dictionary, me, foe, v: float) -> Dictionary:
+	if Push.metres_for(v) < 0.6: return {}
+	var gone := _push(f, me, foe, {"metres": minf(Push.metres_for(v), 9.0)})
+	var d := {"v": snappedf(v, 0.01), "metres": gone.metres, "stop": gone.stop, "into": gone.what}
+	if gone.has("out"): d.merge({"out": gone.out, "inside": gone.inside, "fall": gone.fell, "from_up": gone.high, "down": true})
+	if not gone.through.is_empty(): d.through = gone.through
+	return d
+
+
+## Both swing in the same instant. Either can land, or both, or their fists meet.
+func _at_once(f: Dictionary, me, foe, tool: String) -> void:
+	var one: bool = w.rng.randf() < _odds(me, foe) + 0.1
+	var two: bool = w.rng.randf() < _odds(foe, me) + 0.1
+	var other := _armed(f, foe)
+	var least := minf(strength(me), strength(foe))
+	f.n += 1
+	if tool == "" and other == "" and (not one and not two or least >= 20.0 and w.rng.randf() < 0.45):
+		_fists_meet(f, me, foe, least)
+		return
+	if not one and not two: one = true
+	var speed: float = f.speed
+	if one: _wound(f, me, foe, "strike", _punch(me, tool), tool, "", {"both": true, "lands": 2 if two else 1})
+	if two and f.dead < 0:
+		f.speed = 0.0 if one else speed
+		_wound(f, foe, me, "strike", _punch(foe, other), other, "", {"both": true, "lands": 2 if one else 1})
+	f.speed = 0.0
+	_enough(f, me, foe)
+
+
+## Fist against fist. Between ordinary people it hurts their hands. Between the very strong the air itself gives way:
+## both are pushed apart, and windows near them break.
+func _fists_meet(f: Dictionary, me, foe, least: float) -> void:
+	var d := {"with": "fists", "both": true, "strengths": [strength(me), strength(foe)]}
+	var ev := _blow(f, me, foe, "clash", false, "", 0, least < 20.0, "", "", d)
+	f.speed = 0.0
+	if least < 20.0: return
+	_thrown_apart(f, me, foe, ev, Push.of_strength(strength(me)) * 0.3, Push.of_strength(strength(foe)) * 0.3)
+	w.events[ev].d.broke = w.habits.fight.clashes.windows(f, me, foe, ev, 1 + int(least / 15.0), 2 + int(least / 14.0))
+
+
+## Both go backwards from where the two met, each by what the other put into it.
+func _thrown_apart(f: Dictionary, me, foe, ev: int, mine: float, theirs: float) -> void:
+	var d: Dictionary = w.events[ev].d
+	var here: Vector2i = me.pos
+	var far := _slide(f, me, foe, maxf(mine - Push.BRACED, 0.0) / Push.KG[foe.build])
+	d.merge(far, true)
+	var there: Vector2i = foe.pos
+	foe.pos = Vector2i(d.to[0], d.to[1])          # it pushes from where they stood
+	me.pos = here
+	var back := _slide(f, foe, me, maxf(theirs - Push.BRACED, 0.0) / Push.KG[me.build])
+	foe.pos = there
+	if not back.is_empty(): d.back = back
+	for q in [far, back]:
+		for b in q.get("through", []): w.walls.told(b, [me.id, foe.id], ev, f.beat)
 
 
 func _punch(me, tool: String) -> int:
@@ -772,7 +906,9 @@ func _enough(f: Dictionary, me, foe) -> void:
 			_end(f, _other(f, p.id), "down")
 			return
 	var a = w.people[f.a]
-	if f.over == "debt" and f.hurt[f.b] >= 18.0 + 14.0 * a.temper or f.over in ["grudge", "visit"] and f.hurt[f.b] >= 20.0 + 25.0 * a.temper:
+	# Two with powers have more to settle, and more to settle it with.
+	var more: float = 1.0 + 0.7 * minf(w.habits.fight.sturdy(a) - 1.0, w.habits.fight.sturdy(w.people[f.b]) - 1.0)
+	if f.over == "debt" and f.hurt[f.b] >= (18.0 + 14.0 * a.temper) * more or f.over in ["grudge", "visit"] and f.hurt[f.b] >= (20.0 + 25.0 * a.temper) * more:
 		_end(f, f.a, "made_point")
 
 
@@ -816,6 +952,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	force.merge(more)
 	force.erase("force")
 	if w.habits.get("gear"): dmg = w.habits.gear.soften(foe, dmg, tool, f)
+	dmg = int(ceilf(dmg / w.habits.fight.sturdy(foe)))
 	var lasting := dmg >= 11
 	var ev := _blow(f, me, foe, move, true, part, dmg, not lasting, tool, into, force)
 	for b in through: w.walls.told(b, [me.id, foe.id], ev, f.beat)
