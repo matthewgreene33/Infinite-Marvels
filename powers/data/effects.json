@@ -6,8 +6,8 @@
    "always_on": true,
    "does": "Flies over walls, roofs, water and blocked streets",
    "unit": "streets per minute",
-   "at_1": 1.0,
-   "at_100": 80.0
+   "at_1": 2.0,
+   "at_100": 600.0
   },
   "speed": {
    "group": "Getting around",

@@ -3,7 +3,7 @@ extends RefCounted
 ## People only react to what they can really see, and each one decides from their own nerve and how bad it looks.
 
 const MIN := 12
-const BUSY := ["fight", "down", "call", "chase", "escort", "respond", "rob", "flee", "step_in", "run_off", "take_cover", "watch", "to_fight", "prowl"]
+const BUSY := ["fight", "down", "call", "chase", "escort", "respond", "take_in", "rob", "flee", "step_in", "run_off", "take_cover", "watch", "to_fight", "prowl"]
 const LOOK := 16              # tiles a driver watches ahead
 const TILE_SPEED := 0.4       # m/s for each tile a tick
 const BRAKES := 7.0           # m/s2

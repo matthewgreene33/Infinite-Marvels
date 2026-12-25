@@ -700,6 +700,7 @@ func midnight() -> void:
 		if p.job >= 0 and p.worked > 2 * HOUR:
 			_payday(p)
 		p.worked = 0
+		p.late_ev = -1             # yesterday's excuse
 	for l in w.places:                 # what a shop earns above its float is its owner's profit
 		if l.kind not in FLOAT or l.cash <= FLOAT[l.kind]:
 			continue
