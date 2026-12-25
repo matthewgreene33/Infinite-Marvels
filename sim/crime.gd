@@ -163,7 +163,7 @@ func _get_tool(p, plan: Dictionary) -> bool:
 	if not have.is_empty():
 		_ready(plan, have.id)
 		return false
-	var shop: int = w.first_of("hardware" if want == "crowbar" else "pawnshop")
+	var shop: int = w.nearest("hardware" if want == "crowbar" else "pawnshop", p.pos)
 	var price := 35 if want == "crowbar" else 180
 	if p.cash >= price + 20 and (plan.motive == "greed" or want == "crowbar" or plan.need > 2 * price) and plan.get("shop_tries", 0) < 3 and not (want == "pistol" and p.temper + p.greed < 0.75) and p.job != shop:
 		if w.is_open(shop) and w.places[shop].close - w.hour() > 0.5:
@@ -811,13 +811,13 @@ func _share_out(p) -> bool:
 			b.wants_tip = false
 			if w.people[b.who].status != "free":     # everyone knows already
 				continue
-			w.go(p, "tip", w.map.floor_tile(w.first_of("police"), false, w.rng), 10 * MIN, {"crime": b.crime})
+			w.go(p, "tip", w.map.floor_tile(w.police.desk(p.pos), false, w.rng), 10 * MIN, {"crime": b.crime})
 			return true
 	if not p.conscience.is_empty():
 		var todo: Dictionary = p.conscience
 		p.conscience = {}
 		if p.id not in w.cases[todo.case].arrested:
-			w.go(p, "own_up", w.map.floor_tile(w.police.desk(), false, w.rng), 5 * MIN, todo)
+			w.go(p, "own_up", w.map.floor_tile(w.police.desk(p.pos), false, w.rng), 5 * MIN, todo)
 			return true
 	for c in w.cases:            # someone else is in a cell for it
 		if p.id not in w.plans[c.crime].crew or p.id in c.arrested or c.has("weighed_%d" % p.id):
@@ -827,7 +827,7 @@ func _share_out(p) -> bool:
 				continue
 			c["weighed_%d" % p.id] = true
 			if 0.55 * p.honesty + 0.3 * p.loyalty + p.rel.get(id, 0.0) / 250.0 > 0.62:
-				w.go(p, "own_up", w.map.floor_tile(w.police.desk(), false, w.rng), 5 * MIN, {"case": c.id})
+				w.go(p, "own_up", w.map.floor_tile(w.police.desk(p.pos), false, w.rng), 5 * MIN, {"case": c.id})
 				return true
 			w.event("lets_them", [p.id, id], w.map.place_of(p.pos), [w.people[id].arrest_ev, w.plans[c.crime].crime_ev], {})
 	for plan in w.plans:
@@ -876,7 +876,7 @@ func _cheated(q, p, ev: int, plan: Dictionary) -> void:
 func _tip(p, a: Dictionary) -> void:
 	for b in p.beliefs:
 		if b.crime == a.crime and b.who >= 0:
-			if w.police.on_duty().any(func(o): return w.map.place_of(o.pos) == w.police.desk()):
+			if w.police.on_duty().any(func(o): return w.map.place_of(o.pos) == w.police.desk(p.pos)):
 				w.police.tipped(p, w.plans[a.crime], b)
 			else:                     # nobody at the desk: come back another time
 				b.tip_tries = b.get("tip_tries", 0) + 1

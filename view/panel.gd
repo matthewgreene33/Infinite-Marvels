@@ -12,24 +12,26 @@ const BACK := Color(0.07, 0.09, 0.16, 0.93)
 const TINT := {crime = Color("#ff5a4d"), police = Color("#5aa2ff"), money = Color("#f0bf3f"), hurt = Color("#ff9a4a"), talk = Color("#b48cff"), mask = Color("#ff7fc0"), power = Color("#4fe0d0"), above = Color("#cfe6ff"), other = Color("#a9b2c8")}
 const KIND := {
 	crime = ["plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
-	police = ["called", "arrived", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
-	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again"],
-	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them"],
+	police = ["called", "arrived", "fight_call", "fight_law", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
+	money = ["asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "got_supplies", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
+	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
-	power = ["power", "awakened", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned"],
+	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger"],
 	above = ["weather", "dream", "stays_away"],
-	hurt = ["fight", "fight_start", "blow", "bystander", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
-const DOING := {sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
-	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in",
+	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "healed_fast", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
+const DOING := {demand = "asking for the damage to be paid", ask_damage = "finding out who broke it", hearing = "at a hearing about the damage", run_off = "getting away from a fight", take_cover = "taking cover from a fight", watch = "watching a fight", to_fight = "on the way to a fight", step_in = "stepping in to stop a fight", escorted = "being taken in", get_supplies = "buying what it takes to mend the damage", mend = "mending the damage", sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
+	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in", take_in = "going to arrest someone",
 	recruit = "looking for a partner", buy_tool = "buying a tool", tip = "talking to the police", collect = "collecting a debt", confront = "looking for a fight", ask = "asking for a loan", pawn = "at the pawnshop",
 	repay = "paying a debt back", bank_loan = "asking the bank for money",
 	call = "calling the police", take_knife = "picking up a knife", interview = "asking a witness what they saw", question = "questioning a suspect", ask_shop = "asking around at the shop", chase = "chasing someone",
 	share = "taking a partner their cut", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
+	load = "loading up", haul = "carrying a delivery", hand_in = "handing in something worn out",
 	drive = "driving", browse = "looking around the shop", savings = "seeing to their savings at the bank", buy_part = "buying a spare part", fix = "repairing something", stuck = "stuck with a broken car",
 	mourn = "at a wake", look_in = "checking on someone nobody has seen", buy_gear = "buying gear", tinker = "working on their gear", holdup = "robbing the place",
 	fight = "in a fight", down = "on the ground, hurt",
 	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
 
+var open_city: Callable     # set by the main screen: opens a new city of this size
 var live: Live
 var title := Label.new()
 var body := VBoxContainer.new()
@@ -171,10 +173,11 @@ func show_person(id: int) -> void:
 	if p.persona >= 0:
 		var x: Dictionary = w.personas[p.persona]
 		_row("Secretly %s%s" % [x.name if x.name != "" else "a masked vigilante, still without a name", "" if x.active else ", retired"], TINT.mask, show_event.bind(x.ev))
-	for k in w.powers.powers_of(id):
-		var power: Dictionary = w.powers.state.powers[k]
-		_row("Can %s" % live.can(id, power), TINT.power, show_event.bind(power.from_event))
+	for g in live.gifts(id): _row(g[0], TINT.power, show_event.bind(g[1]))
 	if p.status != "dead": _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
+	if not p.load.is_empty():
+		var what: String = "%d meals" % p.load.food if p.load.food > 0 else ", ".join(p.load.things.map(func(i): return w.items[i].kind))
+		_row("Carrying %s to %s" % [what, w.places[p.load.to].name], TINT.money, show_place.bind(p.load.to))
 	if p.car >= 0:
 		var c: Dictionary = w.cars[p.car]
 		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet."}[c.state]
@@ -182,7 +185,7 @@ func show_person(id: int) -> void:
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
 		else: _note(said)
 	var home_trouble: Dictionary = w.places[p.home].broken
-	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "No kitchen at home: a pipe has burst"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
+	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "A pipe has burst at home"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
 	_note("Lives at %s. Has %s." % [w.places[p.home].address, live.story.money(p.cash)] + (" Hurt." if p.injury > 25 else "") + (" Arrested %s." % ("once" if p.record == 1 else "%d times" % p.record) if p.record > 0 else ""))
 	var close: Array = p.rel.keys()
 	close.sort_custom(func(a, b): return p.rel[a] > p.rel[b])
@@ -215,12 +218,18 @@ func show_place(id: int) -> void:
 	_start(_place_name(id))
 	if l.kind != "home":
 		_note("%s. %s now. %s in the till." % [l.address, "Open" if w.is_open(id) else "Closed", live.story.money(l.cash)], INK)
-	var shelf: Array = live.snapshot().stock.get(id, [])
+	var things: Array = live.snapshot().goods.get(id, {}).get("stock", [])
+	var shelf := things.filter(func(k): return not k.begins_with("broken ") and not k.begins_with("paid-for "))
+	var worn := things.filter(func(k): return k.begins_with("broken ")).size()
+	if worn > 0: _note("%d broken %s here to be mended." % [worn, "thing" if worn == 1 else "things"])
 	if l.kind != "home" and not shelf.is_empty():
 		var count := {}
 		for k in shelf: count[k] = count.get(k, 0) + 1
 		_note("On the shelves: %s." % ", ".join(count.keys().map(func(k): return "%s x%d" % [k, count[k]])))
-	if l.kind in ["grocery", "diner", "bar"]: _note("What it serves is not real yet. The simulation does not know where the food and drink come from.")
+	if l.kind != "home" and (l.food > 0 or w.goods.WANT.has(l.kind)): _note("Food in store: %s." % ("%d meals" % l.food if l.food > 0 else "none"))
+	if not l.beds.is_empty():
+		var ripe: int = l.beds.filter(func(b): return b[0] >= w.goods.RIPE).size()
+		_note("%d beds: %d ripe to pick, %d growing." % [l.beds.size(), ripe, l.beds.filter(func(b): return b[0] > 0).size() - ripe])
 	if l.owner >= 0: _row("Run by " + w.people[l.owner].name, TINT.money, show_person.bind(l.owner))
 	var lives: Array = w.people.filter(func(p): return p.status != "dead" and (p.home == id if l.kind == "home" else p.job == id))
 	if not lives.is_empty():
@@ -313,6 +322,17 @@ func _dream_row(id: int, text: String, tells: String, about: Dictionary) -> void
 		else: show_above("That dream could not be sent."))
 
 
+const SIZES := [["small", "Small", "One district, about 30 people. The best choice for a phone."],
+	["medium", "Medium", "Several districts, about 100 people."],
+	["large", "Large", "The biggest so far, about 260 people. It needs a computer."]]
+
+## Asks how big the next city should be.
+func show_cities() -> void:
+	_start("New city")
+	_note("Every city has its own streets, people and troubles.")
+	for s in SIZES: _row("%s\n%s" % [s[1], s[2]], TINT.other, open_city.bind(s[0]), live.w.map.size == s[0])
+
+
 func show_stories() -> void:
 	var w := live.w
 	_start("Stories so far")
@@ -322,7 +342,9 @@ func show_stories() -> void:
 	for x in w.personas:
 		_row("%s\nIn the mask since day %d" % [live.story.cap(x.name) if x.name != "" else "A masked vigilante with no name yet", x.since + 1], TINT.mask, show_event.bind(x.ev))
 	for e in w.events:
-		if e.kind == "awakened": _row("%s can %s\nSince day %d" % [live.story.n(e.who[0]), live.can(e.who[0], e.d), e.t / w.DAY + 1], TINT.power, show_event.bind(e.id))
+		if e.kind in ["awakened", "gift"]:
+			var what: String = "has " + KnownPowers.words(e.d) if e.d.has("known") else "can " + live.can(e.who[0], e.d)
+			_row("%s %s\nSince day %d" % [live.story.n(e.who[0]), what, e.t / w.DAY + 1], TINT.power, show_event.bind(e.id))
 	for q in plans:
 		var done: bool = q.step in ["done", "dropped"]
 		_row("%s\nDay %d%s" % [live.story.title(q) if done else live.story.n(q.leader) + " is planning something", w.events[q.ev].t / w.DAY + 1, "" if done else ", still going"], TINT.crime if q.step != "dropped" else TINT.other, show_story.bind(q))

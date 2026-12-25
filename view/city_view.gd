@@ -21,7 +21,9 @@ var _sun := DirectionalLight3D.new()
 var _env := Environment.new()
 var night := 0.0
 var _scene := Node3D.new()  # everything that belongs to the current map
-var _stock := {}            # place id -> what is on its shelves
+var _goods := {}            # place id -> what is really inside: stock, food, beds
+var _wrecks := {}           # place id -> its smashed furniture, [room kind, number]
+var _holes := {}            # place id -> its broken wall tiles
 var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
 var _people_scale := 1.0
@@ -48,7 +50,9 @@ func show_map(m: Dictionary) -> void:
 	_smoke.clear()
 	damage.clear()
 	_open.clear()
-	_stock.clear()
+	_goods.clear()
+	_holes.clear()
+	_wrecks.clear()
 	_draw_beyond()
 	_draw_ground()
 	_draw_props()
@@ -66,12 +70,21 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		for id in _houses:
 			if _lit == null or s.lit.has(id) != _lit.has(id): _light(id, s.lit.has(id))
 		_lit = s.lit
-	var before := _stock
-	_stock = s.get("stock", {})
+	var before := _goods
+	_goods = s.get("goods", {})
 	for id in _open:   # somebody bought something while we were looking in
-		if _houses.has(id) and before.get(id, []) != _stock.get(id, []): set_damage(id, damage.get(id, 0))
+		if _houses.has(id) and before.get(id, {}) != _goods.get(id, {}): set_damage(id, damage.get(id, 0))
 	var now := {}
-	for id in s.get("damage", {}): now[int(id)] = int(s.damage[id])
+	var broken := {}   # damage is either a whole building's state or the wall tiles that are gone
+	for id in s.get("damage", {}):
+		if s.damage[id] is Array: broken[int(id)] = s.damage[id].map(func(t): return [int(t[0]), int(t[1])] if t is Array else [t.x, t.y])
+		else: now[int(id)] = int(s.damage[id])
+	for id in _houses:
+		var smashed: Array = s.get("wrecks", {}).get(id, [])
+		if broken.get(id, []) == _holes.get(id, []) and smashed == _wrecks.get(id, []): continue
+		_holes[id] = broken.get(id, [])
+		_wrecks[id] = smashed
+		set_damage(id, damage.get(id, 0))
 	for id in _houses:
 		var want: int = now.get(id, 0)
 		if want != damage.get(id, 0): set_damage(id, want)
@@ -91,7 +104,8 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			_people[id].setup(id, q)
 			_scene.add_child(_people[id])
 		var way := PackedVector3Array()
-		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17, w[1]))
+		var high: float = q.get("high", 0.0)    # metres above the ground: on a roof, or in the air
+		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17 + (w[2] if w.size() > 2 else high), w[1]))
 		_people[id].update(q, way, smooth and not q.get("jumped", false))
 		var foe: int = q.get("facing", -1)
 		_people[id].foe = _people.get(foe) if here.has(foe) else null
@@ -104,6 +118,7 @@ func _show_cars(list: Array, smooth: bool) -> void:
 		var id := int(q.id)
 		here[id] = true
 		if int(q.get("driver", -1)) >= 0: _riding[int(q.driver)] = true
+		for rider in q.get("riders", []): _riding[int(rider)] = true
 		var fresh := not _cars.has(id)
 		if fresh:
 			_cars[id] = Car.new()
@@ -131,11 +146,19 @@ func show_blow(e: Dictionary) -> void:
 	if d.move in ["strike", "shove", "throw", "shoot", "disarm"]: two.play("hurt" if d.hit else "missed")
 	var from := one.position + Vector3.UP * 1.45 * one.scale.y
 	var to := two.position + Vector3.UP * ({"head": 1.7, "leg": 0.5}.get(d.part, 1.2) as float) * two.scale.y
-	if d.move == "shoot": _flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
+	if d.move == "shoot": flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
 	if d.hit and d.move in ["strike", "shove", "throw", "shoot"]: _burst(to, 0.35 + float(d.dmg) * 0.02)
 
 
-func _flash(a: Vector3, b: Vector3) -> void:
+## A car hits somebody.
+func show_crash(e: Dictionary) -> void:
+	if not _people.has(e.who[1]): return
+	var who: Figure = _people[e.who[1]]
+	who.play("hurt")
+	_burst(who.position + Vector3.UP * who.scale.y, 0.35 + float(e.d.harm) * 0.02)
+
+
+func flash(a: Vector3, b: Vector3) -> void:
 	var g := Mesher.new()
 	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
 	var mi := g.instance(_scene, "Shot")
@@ -173,6 +196,13 @@ func person_at(at: Vector3, near: float) -> int:
 	return best
 
 
+## Out in the street, or in a building whose walls are down.
+func shows(f: Figure) -> bool: return f.room < 0 or f.seen.get("high", 0.0) > 0.0 or _open.has(f.room / 2)
+
+
+func figure_of(id: int) -> Figure: return _people.get(id)
+
+
 func person_pos(id: int) -> Vector3: return _people[id].position if _people.has(id) else Vector3.ZERO
 
 
@@ -187,6 +217,15 @@ func name_people(who: Dictionary) -> void:
 			if other == id: break
 			if _people[other].position.distance_to(_people[id].position) < 5.0: above += 1
 		_people[id].tag(who.get(id, Color.TRANSPARENT), above)
+
+
+## Shows one thing breaking at once, at the moment a body goes through it.
+func smash(id: int, tile: Array, room: String, n: int) -> void:
+	var list: Dictionary = _holes if n < 0 else _wrecks
+	var one: Array = [int(tile[0]), int(tile[1])] if n < 0 else [room, n]
+	if one in list.get(id, []): return
+	list[id] = list.get(id, []) + [one]
+	set_damage(id, damage.get(id, 0))
 
 
 func set_damage(id: int, state: int) -> void:
@@ -254,10 +293,10 @@ func set_time(minute: float) -> void:
 	sky = sky.lightened(weather.flash * 0.35)
 	_env.background_color = sky
 	_env.fog_light_color = sky
-	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#c79ab8"), low * 0.7)
+	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#a3a2d0"), low * 0.7)
 	_env.ambient_light_energy = lerpf(0.46, 0.58, day)
-	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffa35c"), low)
-	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.35
+	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffc08a"), low * 0.9)
+	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.25
 	_sun.light_energy *= 1.0 - air.gloom * 0.62 - air.haze * 0.15
 	_sun.light_color = _sun.light_color.lerp(Color("#ffd48a"), air.warm * day * 0.6).lerp(Color("#c3d0e6"), air.gloom * 0.7)
 	_sun.shadow_opacity = 1.0 - air.gloom * 0.45 - air.haze * 0.3
@@ -288,14 +327,19 @@ func _draw_beyond() -> void:
 	var g := Mesher.new()
 	var grass := Color(pal.ground).lerp(Color(pal.sky), 0.18)
 	var south := land if not map.water.is_empty() else land + 900
-	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass)
+	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass, Mesher.GRAIN)
 	if not map.water.is_empty(): g.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
 	var edge := maxf(w, land) / 2
+	var gate: float = map.get("gate", -1.0)   # the road out of the city, for whoever comes from outside
+	if gate >= 0.0:
+		g.box(Vector3(gate, -0.11, -300), Vector3(8, 0.1, 600), Palettes.ROAD, Mesher.GRAIN)
+		for i in 70: g.box(Vector3(gate, -0.05, -5 - i * 6.0), Vector3(0.18, 0.02, 2.2), Color("#e9e0c0"))
 	for i in 46:   # hills and trees
 		var luck := float(hash([map.seed, i]) % 1000) / 1000.0
 		var turn := TAU * i / 46.0
 		var at := Vector3(w / 2 + cos(turn) * (edge + 190 + luck * 170), -4, land / 2 + sin(turn) * (edge + 190 + luck * 170))
 		if not map.water.is_empty() and at.z > land - 75: continue
+		if gate >= 0.0 and at.z < 0 and absf(at.x - gate) < 85: continue
 		g.blob(at, Vector3(60 + luck * 50, 18 + luck * 34, 60 + luck * 40), grass.darkened(0.06 + luck * 0.1), i)
 	for i in 260:
 		var a := float(hash([map.seed, i, "x"]) % 10000) / 10000.0
@@ -303,6 +347,7 @@ func _draw_beyond() -> void:
 		var at := Vector3(w / 2 + (a - 0.5) * (w + 330), -0.15, land / 2 + (b - 0.5) * (land + 330))
 		if Rect2(-9, -9, w + 18, land + 18).has_point(Vector2(at.x, at.z)): continue
 		if not map.water.is_empty() and at.z > land - 6: continue
+		if gate >= 0.0 and at.z < 0 and absf(at.x - gate) < 9: continue
 		var leaf := Color(pal.leaf[i % 3])
 		g.drum(at, 0.3, 0.2, 2.4, 5, Color("#7a5a44"))
 		g.blob(at + Vector3(0, 3.8, 0), Vector3(1.9, 2.2, 1.9) * (0.8 + a * 0.5), leaf, i)
@@ -316,7 +361,7 @@ func _draw_ground() -> void:
 	var w: float = map.size[0]
 	var depth: float = map.size[1]
 	var land: float = map.water[1] if not map.water.is_empty() else depth
-	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD)
+	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD, Mesher.GRAIN)
 	if land < depth:
 		g.box(Vector3(w / 2, -0.8, land - 0.4), Vector3(w, 1.5, 1.0), Palettes.CONCRETE)
 		for i in 40:  # little waves
@@ -326,17 +371,17 @@ func _draw_ground() -> void:
 	for b in map.blocks:
 		var r := Geo.rect(b.rect)
 		var c := r.get_center()
-		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY)
+		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY, Mesher.PAVING)
 		var inner := r.grow(-Geo.WALK)
-		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY)
+		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY, Mesher.GRAIN)
 	for y in map.get("yards", []):
 		var r := Geo.rect(y.rect)
 		var c := r.get_center()
-		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground))
+		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground), Mesher.GRAIN)
 	for p in map.places:
 		if p.style == "house":
 			var r := Geo.rect(p.rect)
-			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground))
+			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground), Mesher.GRAIN)
 	# Crossings and park paths are drawn from the tiles people really walk on.
 	var t: Dictionary = map.tiles
 	for y in int(t.h):
@@ -355,7 +400,7 @@ func _draw_ground() -> void:
 				var path: bool = t.data[x + y * int(t.w)] in [0, 8] and x < int(r.end.x / 2) - 1
 				if path and from < 0: from = x
 				if not path and from >= 0:
-					g.box(Vector3(from + x, 0.13, y * 2 + 1), Vector3((x - from) * 2, 0.13, 2.02), Color("#ddd2b8"))
+					g.box(Vector3(from + x, 0.13, y * 2 + 1), Vector3((x - from) * 2, 0.13, 2.02), Color("#ddd2b8"), Mesher.PAVING)
 					from = -1
 	for road in map.roads:  # lane dashes, left out where roads meet
 		var r := Geo.rect(road.rect)
@@ -414,7 +459,7 @@ func _draw_props() -> void:
 				g.drum(Vector3(0, 0.5, 0), 0.35, 0.25, 1.5, 8, Palettes.CONCRETE)
 				g.drum(Vector3(0, 1.9, 0), 0.5, 1.1, 0.3, 10, Palettes.CONCRETE)
 				g.drum(Vector3(0, 2.18, 0), 0.95, 0.95, 0.06, 10, Color("#8fd8e6"))
-	for k in parts: parts[k].instance(_scene, "Props%d_%d" % [k.x, k.y])
+	for k in parts: parts[k].instance(_scene, "Props%d_%d" % [k.x, k.y]).set_instance_shader_parameter("thins", 1.0)
 	var pools := SurfaceTool.new()
 	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for q in map.props:
@@ -447,7 +492,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_houses[id] = node
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
-		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _stock.get(id, [])).instance(node, "Inside")
+		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(id, {}), _holes.get(id, []), _wrecks.get(id, [])).instance(node, "Inside").set_instance_shader_parameter("thins", 1.0)
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)
@@ -457,7 +502,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		node.add_child(lamp)
 		_lamps[id] = lamp
 		return
-	Building.make(p, _look(p), int(map.seed), state).instance(node, "Mesh")
+	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, [])).instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
 	if _lit != null: _light(id, _lit.has(id))
 	if state < 2: _sign(p, node)
 	if state == 1: _add_smoke(p, node)
@@ -486,7 +531,7 @@ func _light(id: int, on: bool) -> void:
 
 func _sign(p: Dictionary, node: Node3D) -> void:
 	if p.group == "home": return
-	var words: String = {police = "POLICE", clinic = "CLINIC", hospital = "HOSPITAL", firehouse = "FIRE STATION", school = "SCHOOL", cityhall = "CITY HALL"}.get(p.style, p.name.trim_prefix("the ").to_upper())
+	var words: String = {police = "POLICE", clinic = "CLINIC", hospital = "HOSPITAL", firehouse = "FIRE STATION", school = "SCHOOL", cityhall = "CITY HALL"}.get(p.style if not p.name.begins_with("the empty ") else "", p.name.trim_prefix("the ").to_upper())
 	var text := TextMesh.new()
 	text.text = words
 	text.font_size = 64
@@ -509,7 +554,7 @@ func _sign(p: Dictionary, node: Node3D) -> void:
 	var at := Vector3(0, 3.65, d / 2 + 0.22)
 	if p.style in ["bank", "cityhall"]: at = Vector3(0, p.floors * Geo.FLOOR_H + 0.36, d / 2 + 1.12)
 	elif p.style == "police": at.y = 4.2
-	elif p.floors == 1: at.y = 2.85
+	elif p.floors == 1: at.y = Geo.FLOOR_H + 1.0   # stands on the edge of the roof, clear of the awning
 	if not p.style in ["bank", "cityhall"]:
 		var board := Mesher.new()
 		var back: Color = {police = Palettes.POLICE, bar = Color("#2c1c2a"), clinic = Color("#ffffff"), hospital = Color("#ffffff"), firehouse = Color("#7f221c"), garage = Palettes.DARK, lab = Color("#1f5f6a")}.get(p.style, Color("#3a4250"))
@@ -588,8 +633,9 @@ func _process(dt: float) -> void:
 	animate(_clock)
 	for c in _cars.values(): c.advance(dt / maxf(tick_seconds, 0.001), _clock, dt)
 	for f in _people.values():
-		var seen: bool = (f.room < 0 or _open.has(f.room / 2)) and not _riding.has(f.id)
-		if f.visible != seen: f.visible = seen
+		var seen: bool = shows(f) and not _riding.has(f.id)
+		var drawn: bool = seen and not f.doubled   # a fighter has a jointed double, but still has to keep up
+		if f.visible != drawn: f.visible = drawn
 		var share := dt / maxf(tick_seconds, 0.001)
 		if not seen:   # out of sight, so only remember how far they have come
 			f.owed += share

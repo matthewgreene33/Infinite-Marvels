@@ -167,7 +167,7 @@ static func _do(w: EffectWorld, me: int, foe: int, option: Dictionary) -> String
 		"force":
 			return "Rips the locked door open at strength %d." % roundi(w.stat(p, "strength")) if w.force_open(me, BANK) else ""
 	var u: Dictionary = option.use
-	var says := EffectMaker.new(w).make(me, option.effect, u.get("values", {}).get(option.effect, EffectWorld.value_at(option.effect, option.strength)),
+	var says := EffectMaker.new(w).make(me, option.effect, EffectWorld.value_in(u, option.effect, option.strength),
 			option.strength, {"person": foe, "to": option.to})
 	return "" if says == "" else "%s: %s." % [u.name, says]
 

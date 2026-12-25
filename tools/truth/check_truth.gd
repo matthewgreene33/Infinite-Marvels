@@ -7,21 +7,23 @@ const HERE := "truth_world.gd"
 const World := preload("res://sim/world.gd")
 const Story := preload("res://sim/story.gd")
 
-var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0}
+var tally := {}
+var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0, "gifts": 0, "size": "small"}
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	for i in range(0, args.size() - 1, 2):
 		var k := args[i].trim_prefix("--")
-		opt[k] = args[i + 1] if k == "out" else int(args[i + 1])
+		opt[k] = args[i + 1] if k in ["out", "size"] else int(args[i + 1])
 	var Watched: GDScript = load((get_script() as Script).resource_path.get_base_dir().path_join(HERE))
-	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "city_low": 1 << 40}
+	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "made": {}, "meals": 0, "city_low": 1 << 40}
 	for s in range(opt.from, opt.to + 1):
 		_one(Watched, s, t)
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
@@ -34,33 +36,43 @@ func _initialize() -> void:
 		print("  $%d  %s" % [t.nowhere[k], k])
 	for k in t.unstocked:
 		bad += 1
-		print("  %d sales at the %s, $%d, for food or drink that was never on a shelf" % [t.unstocked[k][0], k, t.unstocked[k][1]])
+		print("  %d sales at the %s ($%d) of food or drink that never left a shelf" % [t.unstocked[k][0], k, t.unstocked[k][1]])
+	for k in t.made:
+		bad += 1
+		print("  %d of '%s' appeared out of nothing after the first day" % [t.made[k], k])
+	if t.meals != 0:
+		bad += 1
+		print("  %d meals appeared or vanished" % t.meals)
 	if t.city_low < 1 << 40: print("  (the city budget's lowest point in any city: $%d)" % t.city_low)
 	for b in t.books:
 		bad += 1
 		print("  " + b)
 	if opt.out != "": FileAccess.open(opt.out, FileAccess.WRITE).store_string(JSON.stringify(t, "  "))
 	print("\n%d kinds of problem" % bad)
-	quit(1 if bad else 0)
+	quit(1 if bad or t.seeds < opt.to - opt.from + 1 else 0)          # a check that could not run is not a pass
 
 
 func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	var w = Watched.new()
 	w.story = Story.new(w)
-	if not w.start(s):
+	if not (w.start(s) if opt.size == "small" else w.start(s, opt.size)):
 		w.close()
 		return
 	for d in opt.days:
 		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
+			if opt.gifts > 0 and i % (w.DAY / 6) == w.DAY / 12: _gift(w, s)
+			if i == 0: t.meals += absi(w.meals_missing())
 			if i % 180 == 0: w.sample_acts()
 	w.look_back()
+	for k in w.said: tally[k] = tally.get(k, 0) + w.said[k]
 	t.seeds += 1
 	t.books.append_array(w.books().map(func(b): return "seed %d: %s" % [s, b]))
-	if s % 25 == 0:          # the witness must not change what it watches
+	if s % 25 == 0 and opt.gifts == 0:          # the witness must not change what it watches
 		var plain = World.new()
-		plain.start(s)
+		if opt.size == "small": plain.start(s)
+		else: plain.start(s, opt.size)
 		for d in opt.days:
 			_nudge(plain, s)
 			plain.run_days(1)
@@ -97,6 +109,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	for k in w.far: t.away[k] = t.away.get(k, 0) + w.far[k][1]
 	t.acts.merge(w.acts)
 	t.city_low = mini(t.city_low, w.city_low)
+	for k in w.made: t.made[k] = t.made.get(k, 0) + w.made[k]
 	for k in w.unstocked:
 		if not t.unstocked.has(k): t.unstocked[k] = [0, 0]
 		for i in 2: t.unstocked[k][i] += w.unstocked[k][i]
@@ -115,6 +128,25 @@ func _nudge(w, s: int) -> void:
 		if not w.plans.is_empty(): about.crime = r.randi_range(0, w.plans.size() - 1)
 		if tells in ["guilt", "danger"]: about.erase("who")
 		w.above.dream(r.randi_range(0, w.people.size() - 1), tells, about)
+
+
+## With --gifts 1: gives two people who are near each other a power from above and has them fight it out, six times a day.
+func _gift(w, s: int) -> void:
+	if not w.habits.has_method("gift"): return
+	var r := RandomNumberGenerator.new()
+	r.seed = s * 100000 + w.tick
+	var ids := ["force_blast", "strength", "speed", "electricity", "fire", "metal_skin", "telekinesis", "teleport", "ice"].filter(func(x): return EffectWorld.catalog().has(x))
+	var able: Array = w.people.filter(func(p): return p.status == "free" and p.plan < 0 and p.injury < 30.0 and p.path.is_empty() and not w.asleep(p) and p.role not in ["officer", "detective"] and p.act.get("k", "") in ["work", "home", "dine", "shop", "drink", "stroll"])
+	for a in able:
+		for b in able:
+			if a.id >= b.id or (a.pos - b.pos).length_squared() > 40 or not w.can_see(a, b.pos): continue
+			var why := []
+			for p in [a, b]:
+				if w.powers.state.known.has(p.id): continue
+				why.append(w.habits.gift(p.id, ids[r.randi_range(0, ids.size() - 1)], r.randi_range(10, 90)))
+				w.stop(p)
+			w.brawl.start(a, b, why, "grudge")
+			return
 
 
 ## The side panel names what each person is doing. Anything it has no words for shows as "between things".

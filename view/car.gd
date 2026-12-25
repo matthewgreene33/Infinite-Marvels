@@ -11,7 +11,10 @@ var _gone := 1.0
 var _state := ""
 var _smoke: Array = []
 var _beams: MeshInstance3D
+var _brakes: MeshInstance3D
+var _dents := 0
 var moving := false
+var kind := "car"
 
 
 static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
@@ -32,15 +35,40 @@ static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
 		g.tri(Vector3(-long * 0.5 - 1.19, 0.02, -0.4), Vector3(-long * 0.5 - 1.19, 0.02, 0.4), Vector3(-long * 0.5 - 1.19, 0.75, 0), Color("#ff5a2a"), Mesher.GLOW, 0.0, Vector3(1, 0, 0))
 
 
+## The army truck that brings people from the next town: a cab in front and a canvas cover over the back.
+static func truck(g: Mesher, open := false) -> void:
+	var green := Color("#5b6b45")
+	var canvas := Color("#7d8560")
+	g.box(Vector3(0, 0.62, 0), Vector3(6.4, 0.3, 1.9), Palettes.DARK, 1.0, 0.0, true)
+	g.box(Vector3(2.75, 1.05, 0), Vector3(1.0, 0.75, 1.9), green, 1.0, 0.0, true)               # bonnet
+	g.box(Vector3(1.65, 1.45, 0), Vector3(1.3, 1.5, 2.1), green, 1.0, 0.0, true)                # cab
+	g.box(Vector3(2.32, 1.75, 0), Vector3(0.06, 0.6, 1.8), Palettes.GLASS)
+	for z in [-1.06, 1.06]: g.box(Vector3(1.75, 1.75, z), Vector3(0.8, 0.55, 0.05), Palettes.GLASS)
+	g.box(Vector3(-1.15, 1.1, 0), Vector3(4.1, 0.65, 2.2), green.darkened(0.08), 1.0, 0.0, true) # sides of the back
+	g.box(Vector3(-1.15, 1.95, 0), Vector3(4.0, 1.1, 2.1), canvas, 1.0, 0.0, true)
+	g.box(Vector3(-1.15, 2.56, 0), Vector3(4.0, 0.16, 1.6), canvas.lightened(0.08))
+	for i in 4: g.box(Vector3(-2.95 + i * 1.2, 1.98, 0), Vector3(0.08, 1.2, 2.16), canvas.darkened(0.2))
+	g.box(Vector3(-3.18, 1.85, 0), Vector3(0.04, 0.9, 1.5), Palettes.DARK)                       # the opening behind
+	for x in [2.4, -1.5, -2.5]:
+		for z in [-0.95, 0.95]:
+			g.box(Vector3(x, 0.42, z), Vector3(0.84, 0.82, 0.3), Palettes.DARK)
+			g.box(Vector3(x, 0.42, z * 1.17), Vector3(0.34, 0.34, 0.04), Palettes.STEEL)
+	g.box(Vector3(3.28, 0.72, 0), Vector3(0.14, 0.28, 2.0), Palettes.STEEL)
+	if open: g.box(Vector3(2.4, 1.85, 0), Vector3(1.0, 0.07, 1.8), green, 1.0, 0.0, true, Basis(Vector3.BACK, 1.15))
+
+
 ## A picture of the car from the snapshot. `glide` is false when time has jumped.
 func update(q: Dictionary, glide: bool) -> void:
-	if _state != q.state:
+	kind = q.get("kind", "car")
+	if _state != q.state or _dents != int(q.get("dents", 0)):
 		_state = q.state
+		_dents = int(q.get("dents", 0))
 		_dress(int(q.id), q.color)
 	var to := Vector3(q.pos[0], 0.12, q.pos[1])
 	var was := position
 	moving = int(q.get("driver", -1)) >= 0
 	_beams.visible = moving
+	_brakes.visible = moving and q.get("stopped", false)
 	_way = PackedVector3Array([was])
 	for w in q.get("way", []): _way.append(Vector3(w[0], 0.12, w[1]))
 	if _way[-1].distance_to(to) > 0.01: _way.append(to)
@@ -64,11 +92,19 @@ func _dress(look: int, paint: String) -> void:
 		c.queue_free()
 	_smoke.clear()
 	var g := Mesher.new()
-	shape(g, look, _state != "fine", paint)
+	var big := kind == "army truck"
+	if big: truck(g, _state != "fine")
+	else:
+		shape(g, look, _state != "fine", paint)
+		_crumple(g, look, paint)
 	g.instance(self, "Shape")
 	var b := Mesher.new()
-	for z in [-0.6, 0.6]: b.box(Vector3(2.35, 0.56, z), Vector3(0.1, 0.22, 0.34), Color("#fff2c0"), Mesher.GLOW)
+	for z in [-0.6, 0.6]: b.box(Vector3(3.37 if big else 2.35, 0.95 if big else 0.56, z), Vector3(0.1, 0.22, 0.34), Color("#fff2c0"), Mesher.GLOW)
 	_beams = b.instance(self, "Lights")
+	var r := Mesher.new()
+	for z in [-0.6, 0.6]: r.box(Vector3(-3.24 if big else -(2.15 if look % 5 else 2.5), 0.62, z), Vector3(0.12, 0.26, 0.42), Color("#ff3a2a"), Mesher.GLOW)
+	_brakes = r.instance(self, "Brakes")
+	_brakes.visible = false
 	if _state != "broken": return
 	for i in 4:
 		var s := Mesher.new()
@@ -76,6 +112,20 @@ func _dress(look: int, paint: String) -> void:
 		var mi := s.instance(self, "Smoke%d" % i)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_smoke.append(mi)
+
+
+## What knocks have done: the bonnet buckles higher with each one, then a headlight side caves in, then the doors.
+func _crumple(g: Mesher, look: int, paint: String) -> void:
+	if _dents <= 0: return
+	var nose := 2.1 if look % 5 else 2.45
+	var col := Color(COLORS.get(paint, PAINTS[look % 7])).darkened(0.18)
+	var bend := 0.18 + 0.1 * mini(_dents, 4)
+	for s in [-1.0, 1.0]:   # two halves that no longer lie flat
+		g.box(Vector3(nose - 0.45 + s * 0.24, 0.83 + sin(bend) * 0.25, 0), Vector3(0.5, 0.06, 1.6), col, 1.0, 0.0, true, Basis(Vector3.BACK, -s * bend))
+	if _dents >= 2: g.box(Vector3(nose - 0.02, 0.5, 0.55), Vector3(0.2, 0.62, 0.75), Palettes.DARK, 1.0, 0.0, true, Basis(Vector3.UP, 0.35))
+	for i in clampi(_dents - 2, 0, 4):
+		var z := 0.9 if i % 2 else -0.9
+		g.box(Vector3(0.35 - 0.9 * (i / 2), 0.52, z), Vector3(0.7, 0.4, 0.05), col.darkened(0.35), 1.0, 0.0, true, Basis(Vector3.BACK, 0.15 * (i + 1)))
 
 
 ## Moves it on by a share of one tick.

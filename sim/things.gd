@@ -8,7 +8,7 @@ const HOUR := 720
 const DAY := 17280
 const PAINT := ["red", "white", "blue", "silver", "green", "black"]
 const DRIVES := ["work", "shop", "dine", "home", "eat", "sleep", "treat", "bank_loan", "savings", "browse", "pawn", "buy_part", "drink", "rest"]
-const DRIVE_SPEED := 8
+const DRIVE_SPEED := 12             # tiles a tick, about 17 km/h: the blocks are short and the streets narrow
 const CAR_LIFE := 26000              # tiles a car battery lasts
 const HOME_LIFE := {"boiler": 9600, "pipes": 9600}     # hours of use before it gives out
 const PARTS := {"car": [480, "the car", "car battery"], "boiler": [420, "the boiler", "boiler valve"], "pipes": [300, "the burst pipe", "copper pipe"]}
@@ -28,7 +28,7 @@ func hand_out_cars() -> void:
 			if spot < 0: return
 			p.car = w.cars.size()
 			w.cars.append({"id": p.car, "owner": p.id, "driver": -1, "spot": spot, "pos": w.map.spots[spot].tile, "heading": w.map.spots[spot].heading, "way": [],
-				"state": "fine", "color": PAINT[w.rng.randi_range(0, PAINT.size() - 1)], "ev": -1, "bill": -1, "part": false, "back": -1, "trips": 0, "wear": w.rng.randi_range(0, CAR_LIFE - 1000)})
+				"state": "fine", "color": PAINT[w.rng.randi_range(0, PAINT.size() - 1)], "ev": -1, "bill": -1, "part": false, "back": -1, "trips": 0, "speed": 0, "stopped": false, "waited": 0, "turned": false, "around": [], "dents": 0, "wear": w.rng.randi_range(0, CAR_LIFE - 1000)})
 
 
 func _used() -> Dictionary:
@@ -36,6 +36,15 @@ func _used() -> Dictionary:
 	for c in w.cars:
 		out[c.spot if c.driver < 0 else c.to] = true
 	return out
+
+
+## The car standing on this tile, or -1. A parked car covers both tiles of its spot. A moving one covers the tile it is on.
+func car_on(c: Vector2i) -> int:
+	for q in w.cars:
+		if q.driver >= 0:
+			if q.pos == c: return q.id
+		elif c == w.map.spots[q.spot].tile or c == w.map.spots[q.spot].tile2: return q.id
+	return -1
 
 
 # ---- driving
@@ -87,10 +96,17 @@ func roll(p, tiles: int) -> void:
 			c.driver = p.id
 			c.spot = -1
 			c.trips += 1
+			c.speed = 0
+			c.waited = 0
+			c.turned = false
+			c.around = []
 			if c.back >= 0:
 				w.event("drives_again", [p.id], w.map.place_of(p.path[-1]), [c.back, c.ev], {"days": w.day() - w.events[c.ev].t / DAY})
 				c.back = -1
-		for i in mini(DRIVE_SPEED, left - p.act.lane[1]):
+		var room: int = w.crowd.road_ahead(p, c, left - p.act.lane[1])
+		c.speed = mini(DRIVE_SPEED, mini(room, p.path.size() - p.act.lane[1]))
+		if not p.act.has("car"): return
+		for i in c.speed:
 			var n: Vector2i = p.path.pop_front()
 			var d: Vector2i = n - p.pos
 			if absi(d.x) + absi(d.y) == 1:
@@ -108,6 +124,8 @@ func roll(p, tiles: int) -> void:
 
 func _park(c: Dictionary, spot: int) -> void:
 	c.driver = -1
+	c.stopped = false
+	c.speed = 0
 	c.spot = spot
 	c.pos = w.map.spots[spot].tile
 	c.heading = w.map.spots[spot].heading
@@ -143,7 +161,7 @@ func midnight() -> void:
 			continue
 		for what in HOME_LIFE:
 			var left: int = HOME_LIFE[what] - l.wear.get(what, 0)
-			if left > 0 and left <= 24: w.soon.append([w.tick + left * HOUR - 1, "burst", l.id, what])
+			if left <= 24 and l.broken.is_empty(): w.soon.append([w.tick + maxi(1, left) * HOUR - 1, "burst", l.id, what])
 			l.wear[what] = l.wear.get(what, 0) + 24
 	w.soon.sort()
 
@@ -154,7 +172,9 @@ func strike(t: Array) -> void:
 	if here.is_empty() or not l.broken.is_empty(): return
 	var ev: int = w.event("burst", here, l.id, [], {"what": t[3], "food": l.pantry if t[3] == "pipes" else 0})
 	l.broken = {"what": t[3], "ev": ev, "bill": -1, "part": false}
-	if t[3] == "pipes": l.pantry = 0
+	if t[3] == "pipes":
+		w.food.spoiled += l.pantry
+		l.pantry = 0
 
 
 ## How well someone sleeps, in energy an hour.
@@ -237,22 +257,21 @@ func _fix(p, a: Dictionary) -> void:
 		if l.broken.get("part", false) and w.map.place_of(p.pos) == p.home:
 			w.event("fixed", [p.id], p.home, [l.broken.bill, l.broken.ev], {"what": l.broken.what, "days": w.day() - w.events[l.broken.ev].t / DAY})
 			l.wear[l.broken.what] = 0
-			w.items[l.broken.item].kind = "fitted " + PARTS[l.broken.what][2]
+			l.fitted[l.broken.what] = _swap(p, l.broken.item, l.fitted.get(l.broken.what, -1), PARTS[l.broken.what][2])
 			l.broken = {}
 	elif p.car >= 0 and w.cars[p.car].part and w.cars[p.car].state != "fine":
 		var c: Dictionary = w.cars[p.car]
 		c.back = w.event("fixed", [p.id], -1, [c.bill, c.ev], {"what": "car", "days": w.day() - w.events[c.ev].t / DAY})
 		c.state = "fine"
 		c.wear = 0
-		w.items[c.item].kind = "fitted car battery"
+		c.fitted = _swap(p, c.item, c.get("fitted", -1), "car battery")
 		c.part = false
 
 
-## The shop gave up on being paid. If there is a car behind the debt, it is the shop's now.
-func repossess(p, d: Dictionary) -> bool:
-	if d.label != PARTS.car[1] or p.car < 0 or w.cars[p.car].driver >= 0:
-		return false
-	w.event("repossessed", [p.id], d.to[1], [d.ev], {"amt": d.amt})
-	w.cars[p.car].owner = -1
-	p.car = -1
-	return true
+## The new part goes in and the dead one comes out, to be handed in and mended.
+func _swap(p, new: int, old: int, kind: String) -> int:
+	w.items[new].kind = "fitted " + kind
+	var it: Dictionary = w.items[old] if old >= 0 else w.new_item("", ["p", p.id], -1, p.home)     # the one that was there from the start
+	it.kind = "broken " + kind
+	it.owner = ["p", p.id]
+	return new

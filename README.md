@@ -45,11 +45,14 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s powers/tests/run_city_tests.gd
     godot --headless --path . -s powers/tests/run_hero_tests.gd
     godot --headless --path . -s powers/tests/run_effect_tests.gd
+    godot --headless --path . -s powers/looks/tests/run_look_tests.gd
     godot --headless --path . -s force/tests/run_tests.gd
+    godot --headless --path . -s tools/check_fights.gd -- 1 5 10
+    godot --headless --path . -s tools/check_midfight.gd -- --from 1 --to 5
     godot --headless --path . -s tools/check_above.gd -- 1 4
     godot --headless --path . -s tools/check_cars.gd -- 1 3 10
 
-Is every story line true, and does every dollar have an account? This one fails today, see `tools/truth/README.md`:
+Is every story line true, and does every dollar have an account? This one must pass before anything goes in, see `tools/truth/README.md`:
 
     godot --headless --path . -s tools/truth/check_truth.gd -- --from 1 --to 25 --days 30
 

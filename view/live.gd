@@ -9,17 +9,19 @@ var w: World
 var story: Story
 var speed := 1.0             # ticks per second
 var halt_on := []             # kinds of event that end a fast run at once, so the viewer can see them
+var shown_broken := {}       # events of things the viewer has already seen break
 var _left := 0.0
 var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
 
 
-func start(s: int) -> bool:
+func start(s: int, size := "small") -> bool:
 	if w: w.close()
 	w = World.new()
-	if not w.start(s): return false
+	if not w.start(s, size): return false
 	story = Story.new(w)
 	_left = 0.0
+	shown_broken.clear()
 	_way.clear()
 	return true
 
@@ -33,7 +35,7 @@ func advance(dt: float, budget_ms := 11) -> int:
 	while _left >= 1.0:
 		_left -= 1.0
 		var known: int = w.events.size()
-		if speed <= 12.0: _step_watched()
+		if speed <= 12.0: step_watched()
 		else: w.step()
 		n += 1
 		if not halt_on.is_empty() and w.events.slice(known).any(func(e): return e.kind in halt_on):
@@ -45,7 +47,7 @@ func advance(dt: float, budget_ms := 11) -> int:
 	return n
 
 
-func _step_watched() -> void:
+func step_watched() -> void:
 	var before := {}
 	for p in w.people: before[p.id] = [p.pos, p.path.slice(0, 8)]
 	var known: int = w.events.size()
@@ -69,10 +71,16 @@ func run_to(tick: int) -> void:
 
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
+	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
+	for b in w.smashed:
+		if b.t < w.tick or shown_broken.has(b.ev): continue
+		if b.n < 0: s.damage[b.place].erase(b.at)
+		else: s.wrecks[b.place].erase([b.room, b.n])
 	for q in s.people:
 		var p = w.people[q.id]
 		q.role = p.role
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
+		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		q.jumped = q.id in _jumped
 		if _way.has(q.id) and not _way[q.id].is_empty():
 			q.way = _way[q.id].map(func(c): return [(c.x + 0.5) * w.TILE_METRES, (c.y + 0.5) * w.TILE_METRES])
@@ -85,11 +93,17 @@ func snapshot() -> Dictionary:
 		if c.driver >= 0 or c.spot < 0: continue
 		var at: Dictionary = w.map.spots[c.spot]
 		c.pos = [(at.tile.x + at.tile2.x + 1) * w.TILE_METRES / 2.0, (at.tile.y + at.tile2.y + 1) * w.TILE_METRES / 2.0]
-	s.stock = {}
+	s.goods = {}   # what is really inside each place
+	for l in w.places:
+		var has := {}
+		if l.food > 0: has.food = ceili(l.food / 10.0)
+		if not l.beds.is_empty(): has.beds = l.beds.map(func(b): return b[0])
+		if not has.is_empty(): s.goods[l.id] = has
 	for it in w.items:
 		if it.holder < 0 and it.place >= 0 and it.owner[0] == "l" and it.owner[1] == it.place:
-			if not s.stock.has(it.place): s.stock[it.place] = []
-			s.stock[it.place].append(it.kind)
+			if not s.goods.has(it.place): s.goods[it.place] = {}
+			if not s.goods[it.place].has("stock"): s.goods[it.place].stock = []
+			s.goods[it.place].stock.append(it.kind)
 	s.tape = []
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)
@@ -143,6 +157,19 @@ func next_crime(days := 25) -> int:
 
 
 ## What a power lets this person do, such as "pull metal through the air".
+## Everything somebody can do by a power, as [words, the event it came from].
+func gifts(id: int) -> Array:
+	var out := []
+	if w.powers.state.known.has(id):   # one from the catalog, with the uses they have found so far
+		var k: Dictionary = w.powers.state.known[id]
+		var uses: Array = w.habits.known.uses_of(k.id, k.strength).map(func(u): return u.name)
+		out.append(["Has " + KnownPowers.words({"known": k.id, "strength": k.strength, "uses": uses}), k.ev])
+	for i in w.powers.powers_of(id):
+		var power: Dictionary = w.powers.state.powers[i]
+		if not power.has("known"): out.append(["Can " + can(id, power), power.from_event])
+	return out
+
+
 func can(id: int, power: Dictionary) -> String:
 	return PowerParts.data().short[power.verb + "." + power.target].replace("%s", ["her", "his", "their"][w.people[id].pro])
 
@@ -151,6 +178,7 @@ func can(id: int, power: Dictionary) -> String:
 func first_glow(e: Dictionary) -> Dictionary:
 	var at: Vector2i = w.people[e.who[0]].pos
 	var fx := {color = "#4fe0d0", effect = "", shape = "aura", verb = "", rank = 1, from = [at.x, at.y], to = []}
+	if e.d.has("known"): return fx
 	for power in w.powers.state.powers:
 		if power.from_event == e.id:
 			fx.color = PowerParts.data().hex[power.look.color]

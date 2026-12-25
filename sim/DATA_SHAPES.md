@@ -120,4 +120,33 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - **Events:** `broke_down` (d {going, late}), `burst` (d {what, food}), `bill` (causes = the break; d {label, amt, cash, paid}), `fixed` (d {what, days}), `drives_again`, `docked`, `repossessed`, `garnished` (d {amt, to}), `vault_short`, `found_casing`, `wake`. `alibi` has d.phone: true means the witness said it on the phone.
 - **Guns:** item.charge is the shots left.
 - **Hours:** `life.wakes_at(p)` and `life.bed_left(p)` come from their job.
-- **Known gap:** food. Nobody grows or delivers it. The grocery and the diner sell meals without a stock count.
+
+## Food and goods (sim/goods.gd)
+
+- **Two new kinds of place** on the small map: `greenhouse` and `workshop`. The bigger maps do not have them yet and need them, or nobody there eats.
+- **Food** is counted in meals. `place.food` is the store of the greenhouse, grocery, diner, bar and police station; `place.pantry` is a home's; `person.load` `{food, things, from, to, home}` is what somebody is carrying. `place.beds` is `[days watered, last day]` for each greenhouse bed; 5 days of water make it ripe. `world.goods.missing()` must be 0: every meal grown is stored, carried, eaten or spoiled. The first day starts with some food in store.
+- **Goods** wear out with use (`item.used`) and become `"broken <kind>"`. They are handed in, carried to the workshop, mended (`item.mend` minutes) and carried back to a shelf. A dead battery, valve or pipe is mended the same way. So a part on a shelf need not have been there on the first day, but it was always handed in and mended.
+- **Actions:** `load`, `haul`, `hand_in`. **Events:** `crop_lost`, `sold_out`, `worn_out`, `food_relief` (the city pays for food for someone who is broke). `repossessed` is gone.
+- **Money:** owners cover wages from their own pocket when the till is short; savings above $400 are taxed weekly; what the city holds above $200 a head goes back to everyone alike.
+
+## Added with bigger cities and the street around a fight
+
+- `World.start(seed, size := "small")`: small (30 people), medium (about 108 people, 43 cars), large (about 258 people, 97 cars). check.gd and run.gd take `--size`.
+- `react`: who [person, fighter a, fighter b], d {how: run | hide | watch, from [x, y], at [x, y] (where they go), call (they will phone), saw (false if they only heard it)}. Act names: run_off, take_cover, watch.
+- `fight_call`: who [caller], d {sent}. `fight_law`: who [officer], d {how: steps_in | keeps_back | over}. Act name on the way: to_fight.
+- `brake`: who [driver, fighter or the person lying there], d {car, at, how: "wait" | "turn back", lying}.
+- `car_hit`: who [driver, person hit], d {car, at, to (where they land), harm, speed in m/s when it hit}. `down` is true if it knocked them off their feet in a fight.
+- Each car in the snapshot also has `stopped` (true while it waits in the road) and `dents`. A car drives up to 12 tiles a tick.
+- Fights carry `scare` (0 to 1: how bad it looks) and `crowd` (person id -> [choice, scare at that moment]).
+- `world.touched`: loose things moved or broken in earlier fights. Things.near() already applies it.
+- The greenhouse "driver" is now called "carrier": deliveries are made on foot.
+- map: `drive_from(tile, heading, to_spot)` and `other_lane(tile, heading)`, used by cars that turn back.
+
+## Added with claims for damage (sim/claims.gd, `world.court`, saved in `world.claims`)
+
+- The bill is what the repair really cost. Whoever paid for it acts on it in free time, act names ask_damage, demand, hearing.
+- `asks_damage`: who [asker, witness, who did it], d {how: names | face | stranger | silent, place}. For silent and stranger the asker does not learn the third name.
+- `demand`: who [asker, the one who broke it], d {how: pays | agrees | refuses, amt, place, right}. `right` is false if they have the wrong person under a mask.
+- `judgment`: who [judge, asker, the one accused], d {won, saw (witnesses who spoke), amt, place}. The judge is a neighbor over forty, the most honest one with no part in it.
+- `city_covers`: an officer broke it on duty and the city pays. `claim_dropped`: d.why unknown | never_in | dead.
+- New debt kinds: damage, judgment.

@@ -7,7 +7,6 @@ const HOUR := 720
 const DAY := 17280
 
 var w
-var station := -1
 var chasing := true          # recomputed on the first step after a load
 
 
@@ -15,10 +14,9 @@ func _init(world) -> void:
 	w = world
 
 
-func desk() -> int:
-	if station < 0:
-		station = w.first_of("police")
-	return station
+## The station nearest to someone.
+func desk(at: Vector2i) -> int:
+	return w.nearest("police", at)
 
 
 func on_duty() -> Array:
@@ -62,7 +60,7 @@ func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 		return
 	var best = null
 	for o in on_duty():
-		if o.act.get("k", "") in ["chase", "escort", "respond", "fight"]:
+		if o.act.get("k", "") in ["chase", "escort", "respond", "take_in", "fight"]:
 			continue
 		if best == null or (o.pos - w.places[plan.target].front).length_squared() < (best.pos - w.places[plan.target].front).length_squared():
 			best = o
@@ -75,7 +73,7 @@ func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 
 
 func tipped(p, plan: Dictionary, b: Dictionary) -> void:
-	var ev: int = w.event("tipped", [p.id, b.who], desk(), [b.get("rec_ev", -1)], {})
+	var ev: int = w.event("tipped", [p.id, b.who], desk(p.pos), [b.get("rec_ev", -1)], {})
 	var c := case_for(plan, ev)
 	c.clues.append({"by": p.id, "who": b.who, "looks": {}, "sure": b.sure, "ev": ev})
 	c.done.erase(b.who)
@@ -98,7 +96,7 @@ func heard_rumor(_o, b: Dictionary) -> void:
 func owned_up(p, c: Dictionary, why := -1) -> void:
 	var o = null
 	for x in on_duty():
-		if w.map.place_of(x.pos) == desk():
+		if w.map.place_of(x.pos) == desk(p.pos):
 			o = x
 	if o == null or p.status != "free":
 		c.erase("weighed_%d" % p.id)
@@ -107,7 +105,7 @@ func owned_up(p, c: Dictionary, why := -1) -> void:
 	var inno := -1
 	for id in c.arrested:
 		if id not in w.plans[c.crime].crew: inno = id
-	var ev: int = w.event("owned_up", [p.id, o.id] + ([inno] if inno >= 0 else []), desk(), [why, w.people[inno].arrest_ev if inno >= 0 else -1, w.plans[c.crime].crime_ev], {})
+	var ev: int = w.event("owned_up", [p.id, o.id] + ([inno] if inno >= 0 else []), desk(p.pos), [why, w.people[inno].arrest_ev if inno >= 0 else -1, w.plans[c.crime].crime_ev], {})
 	if not c.open:
 		c.open = true
 		c.end = ""
@@ -120,7 +118,7 @@ func _clear_innocent(c: Dictionary, by, ev: int) -> void:
 		if id not in w.plans[c.crime].crew and x.status in ["held", "jailed"] and x.arrest_ev in c.arrest_evs:
 			c.arrested.erase(id)
 			x.record = maxi(0, x.record - 1)
-			w.event("cleared", [id, by.id], desk(), [ev, x.arrest_ev], {"days": w.day() - w.events[x.arrest_ev].t / DAY, "job": x.job >= 0})
+			w.event("cleared", [id, by.id], desk(x.pos), [ev, x.arrest_ev], {"days": w.day() - w.events[x.arrest_ev].t / DAY, "job": x.job >= 0})
 			x.status = "free"
 			x.release_day = -1
 			x.arrest_ev = -1
@@ -285,8 +283,10 @@ func finish(o, a: Dictionary) -> bool:
 			if q.status == "free" and w.reached(o, q) and q.act.get("k", "") != "rob":
 				_drop_task(c, "question", a.who)
 				_question(o, c, q)
+		"take_in": _take_in(o, w.cases[a.case], a.ids, a.ev, a.got)
 		"escort":
 			_booked(o, a)
+			for x in a.get("also", []): _booked(o, {"who": x[0], "ev": x[1], "case": a.case})
 		_: return false
 	return true
 
@@ -321,7 +321,7 @@ func _arrive(o, c: Dictionary, why: int) -> void:
 	for it in w.items:
 		if it.place == c.place and not it.history.is_empty() and it.id == plan.tool:
 			c.tool = it.id
-			w.give(it, -1, desk(), w.event("found_tool", [o.id], c.place, [plan.get("left_tool", ev), ev], {"item": it.kind}))
+			w.give(it, -1, desk(o.pos), w.event("found_tool", [o.id], c.place, [plan.get("left_tool", ev), ev], {"item": it.kind}))
 			c.tool_ev = it.history[-1]
 	if plan.get("shots", 0) > 0 and not c.has("tool") and plan.tool >= 0:
 		c.tool = plan.tool
@@ -335,8 +335,22 @@ func _arrive(o, c: Dictionary, why: int) -> void:
 	for id in w.staff_in(c.place):
 		if not w.crime.belief(w.people[id], c.crime).is_empty():
 			_statement(w.people[id], c, ev)
-	for id in down:
-		_arrest(o, w.people[id], c, "scene", [plan.end_ev, ev])
+	if not down.is_empty(): _take_in(o, c, down, ev, [])
+
+
+## Goes to each of them in turn, nearest first, and brings them all in together.
+func _take_in(o, c: Dictionary, ids: Array, why: int, got: Array) -> void:
+	ids = ids.filter(func(id): return w.people[id].status == "free" and w.people[id].act.get("k", "") == "down")
+	if ids.is_empty():
+		if not got.is_empty(): w.go(o, "escort", w.places[desk(o.pos)].safe, 5 * MIN, {"who": got[0][0], "case": c.id, "ev": got[0][1], "also": got.slice(1)})
+		return
+	ids.sort_custom(func(a, b): return (w.people[a].pos - o.pos).length_squared() * 1000 + a < (w.people[b].pos - o.pos).length_squared() * 1000 + b)
+	var q = w.people[ids[0]]
+	if (q.pos - o.pos).length_squared() > 2:
+		w.go(o, "take_in", q.pos, 1, {"case": c.id, "ids": ids, "ev": why, "got": got}, 5)
+		return
+	_arrest(o, q, c, "scene", [w.plans[c.crime].end_ev, why])
+	_take_in(o, c, ids.slice(1), why, got + [[q.id, q.arrest_ev]])
 
 
 ## Does this officer see someone running with a mask on?
@@ -452,7 +466,7 @@ func _ask_shop(o, c: Dictionary, seller) -> void:
 	var it: Dictionary = w.items[c.tool]
 	var buyer: int = w.events[it.sold].who[0]
 	var tells: bool = seller.honesty > 0.3
-	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "tells": tells, "casing": it.place != desk()})
+	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "tells": tells, "casing": it.place < 0 or w.places[it.place].kind != "police"})
 	c.last_ev = ev
 	if tells:
 		c.done.erase(buyer)
@@ -525,7 +539,7 @@ func _question(o, c: Dictionary, q) -> void:
 
 func _recover(bag: Dictionary, to: int, ev: int) -> void:
 	var amt: int = w.pay(["i", bag.id], ["l", to], bag.cash)
-	w.give(bag, -1, desk(), ev)
+	w.give(bag, -1, desk(w.places[to].front), ev)
 	if amt > 0:
 		w.event("recovered", [], to, [ev], {"amt": amt})
 
@@ -541,8 +555,8 @@ func _arrest(o, q, c: Dictionary, how: String, causes: Array) -> void:
 		if it.holder == q.id and it.kind == "bag of cash":
 			_recover(it, c.place, ev)
 		elif it.holder == q.id and it.id == w.plans[c.crime].tool:
-			w.give(it, -1, desk(), ev)
-	var cell: Vector2i = w.places[desk()].safe
+			w.give(it, -1, desk(q.pos), ev)
+	var cell: Vector2i = w.places[desk(q.pos)].safe
 	w.stop(q)
 	q.status = "held"
 	q.hidden = false
@@ -560,7 +574,7 @@ func _booked(o, a: Dictionary) -> void:
 	var c: Dictionary = w.cases[a.case]
 	var plan: Dictionary = w.plans[c.crime]
 	if q.id not in plan.crew:
-		w.event("says_innocent", [q.id, o.id], desk(), [a.ev], {})
+		w.event("says_innocent", [q.id, o.id], desk(q.pos), [a.ev], {})
 		return
 	_clear_innocent(c, q, a.ev)
 	for id in plan.crew:
@@ -569,13 +583,13 @@ func _booked(o, a: Dictionary) -> void:
 			continue
 		c["gave_%d" % q.id] = true
 		if q.loyalty + q.rel.get(id, 0.0) / 250.0 + w.rng.randf() * 0.3 < 0.75:
-			var ev: int = w.event("gave_up", [q.id, id, o.id], desk(), [a.ev], {})
+			var ev: int = w.event("gave_up", [q.id, id, o.id], desk(q.pos), [a.ev], {})
 			r.rel[q.id] = r.rel.get(q.id, 0.0) - 60.0
 			r.grudges.append({"who": q.id, "place": -1, "ev": ev, "heat": 0.4 + 0.5 * r.temper, "done": false})
 			c.done.erase(id)
 			c.clues.append({"by": q.id, "who": id, "looks": {}, "sure": 0.95, "ev": ev})
 		else:
-			w.event("held_tongue", [q.id, id], desk(), [a.ev], {})
+			w.event("held_tongue", [q.id, id], desk(q.pos), [a.ev], {})
 
 
 func midnight() -> void:
@@ -597,7 +611,7 @@ func midnight() -> void:
 				killed = true
 		var days := 75 if killed else 12 + 6 * hurt
 		p.release_day = w.day() + days
-		var ev: int = w.event("jailed", [p.id], desk(), [p.arrest_ev], {"days": days, "hurt": hurt > 0, "killed": killed})
+		var ev: int = w.event("jailed", [p.id], desk(p.pos), [p.arrest_ev], {"days": days, "hurt": hurt > 0, "killed": killed})
 		p.plan = -1
 		if p.job >= 0:
 			w.life.lose_job(p, "fired", [ev])
@@ -631,5 +645,5 @@ func release(p, _why: String) -> void:
 	for e in w.events:
 		if e.kind == "jailed" and e.who[0] == p.id:
 			last = e.id
-	w.event("released", [p.id], desk(), [last], {})
+	w.event("released", [p.id], desk(p.pos), [last], {})
 	w.stop(p)

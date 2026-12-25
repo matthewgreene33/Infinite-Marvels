@@ -11,16 +11,18 @@ const LOTS_W := 24       # tiles of building space along one side of a block
 const DEPTH := 8
 const BLOCK_W := LOTS_W + 2
 const BLOCK_H := DEPTH * 2 + 4
-## From ROAD on, tiles are outdoors. SOLID is the fountain: it blocks feet, not eyes.
-enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID }
-const COST := {ROAD: 5.0, GRASS: 1.4}
+## RUBBLE is where a wall used to be. Feet, eyes and voices get through it.
+## From ROAD to SOLID, tiles are outdoors. SOLID is the fountain: it blocks feet, not eyes.
+enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID, RUBBLE }
+const COST := {ROAD: 5.0, GRASS: 1.4, RUBBLE: 12.0}
 
 const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware"]
+const MAKERS := ["greenhouse", "workshop"]        # where food is grown and worn things are mended
 const STREETS := ["Alder", "Mercer", "Juniper", "Foundry", "Quarry", "Harbor", "Lantern", "Tanner", "Orchard", "Cooper"]
 const THEMES := ["port", "lab_boom", "old_town"]
 
 ## In bigger cities every district has these, and its character decides the rest.
-const EVERYWHERE := ["police", "bar", "grocery", "diner"]
+const EVERYWHERE := ["police", "bar", "grocery", "diner"] + MAKERS   # one greenhouse feeds about 30 people
 const CHARACTER := {
 	"downtown": {"kinds": ["bank", "newspaper", "office", "office", "cityhall"], "homes": 12, "theme": "lab_boom"},
 	"science": {"kinds": ["lab", "school", "clinic", "hardware"], "homes": 14, "theme": "lab_boom"},
@@ -28,7 +30,6 @@ const CHARACTER := {
 	"old_quarter": {"kinds": ["hospital", "bank", "pawnshop", "office"], "homes": 14, "theme": "old_town"},
 	"suburb": {"kinds": ["clinic", "school", "garage"], "homes": 17, "theme": "old_town"},
 	"midtown": {"kinds": ["office", "garage", "bank", "lab"], "homes": 13, "theme": "port"}}
-const FLOORS := {"office": [9, 18], "newspaper": [4, 6], "lab": [3, 4], "hospital": [4, 6], "firehouse": [2, 2], "school": [2, 3], "factory": [2, 2], "cityhall": [3, 3], "garage": [1, 2]}
 const WIDE := {"home": [6, 7], "factory": [14, 16], "hospital": [13, 15], "school": [13, 15], "cityhall": [13, 14], "lab": [11, 13]}
 const DISTRICT_NAMES := {
 	"downtown": ["Downtown", "the Exchange", "Civic Center"], "science": ["Kepler Heights", "the Institute", "Meridian Park"],
@@ -74,13 +75,14 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	place_at.resize(W * H); place_at.fill(-1)
 	room_at.resize(W * H); room_at.fill(-1)
 	lots = []
+	_roofs = {}
 	astar = null
 	var names: Array = STREETS.duplicate()
 	_shuffle(names, rng)
 	_plan_districts(rng)
 	for d in districts:
 		if size == "small":
-			if not _fill_district(d, BUSINESSES, homes, names, rng): return false
+			if not _fill_district(d, BUSINESSES + MAKERS, homes, names, rng): return false
 			continue
 		var kinds: Array = EVERYWHERE + CHARACTER[d.kind].kinds
 		var done := false
@@ -225,6 +227,23 @@ func spot_near(c: Vector2i, used := {}) -> int:
 	return best
 
 
+# ---- roofs, see map/roofs.gd
+
+var _roofs := {}
+
+func roof(place: int) -> Dictionary:
+	if not _roofs.has(place): _roofs[place] = Roofs.make(lots[place].kind, place, _metres(lots[place].rect), 2 if lots[place].front.y > lots[place].door.y else 0)
+	return _roofs[place]
+
+## Metres above the ground of the roof at this point, or -1 when it is not over that building.
+func roof_height(place: int, x: float, y: float) -> float: return Roofs.height(roof(place), _metres(lots[place].rect), x, y)
+
+## Can somebody stand on the roof here?
+func roof_free(place: int, x: float, y: float) -> bool: return Roofs.standable(roof(place), _metres(lots[place].rect), x, y)
+
+func _metres(r: Rect2i) -> Array: return [r.position.x * 2.0, r.position.y * 2.0, r.size.x * 2.0, r.size.y * 2.0]
+
+
 # ---- driving. Roads form a grid: a parking lane on each side and two lanes between, keeping right.
 
 const AHEAD := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]   # north east south west
@@ -236,24 +255,54 @@ static func _lane(heading: int) -> int: return 2 if heading <= 1 else 1
 
 ## Tiles a car drives over between two parking spots, first the lane beside it, last the lane beside the other.
 func drive(from: int, to: int) -> Array:
-	var a: Dictionary = spots[from]
-	var b: Dictionary = spots[to]
 	if from == to: return []
-	var start: Vector2i = _beside(a)
-	var goal: Vector2i = _beside(b)
-	var turn: Vector2i = AHEAD[a.heading]
-	var on := (goal - start) * turn
-	if a.heading == b.heading and _same_road(start, goal, a.heading) and on.x + on.y > 0:
+	return drive_from(_beside(spots[from]), spots[from].heading, to)
+
+
+## The other lane beside a car on the road, for turning back. (-1, -1) at a crossing.
+func other_lane(c: Vector2i, heading: int) -> Vector2i:
+	var in_block := c % PITCH
+	if heading % 2 == 1:
+		return Vector2i(c.x, c.y - in_block.y + 3 - in_block.y) if in_block.x > 3 and in_block.y in [1, 2] else Vector2i(-1, -1)
+	return Vector2i(c.x - in_block.x + 3 - in_block.x, c.y) if in_block.y > 3 and in_block.x in [1, 2] else Vector2i(-1, -1)
+
+
+## The same from any tile in a lane, facing the way that lane goes.
+func drive_from(start: Vector2i, heading: int, to: int) -> Array:
+	var goal := _beside(spots[to])
+	return _route(start, heading, _junction(start, heading, true), goal, spots[to].heading, _junction(goal, spots[to].heading, false))
+
+
+## The one road out of the city, in the middle of its north side. Cars from outside start on `enter`, facing south (2).
+## Cars that leave end on `leave`, facing north (0). People on foot can use either tile.
+func gate() -> Dictionary:
+	var x := COLS / 2 * PITCH.x
+	return {"enter": Vector2i(x + _lane(2), 0), "leave": Vector2i(x + _lane(0), 0)}
+
+
+## Tiles from the edge of the city to beside a parking spot.
+func drive_in(to: int) -> Array:
+	var goal := _beside(spots[to])
+	return _route(gate().enter, 2, Vector2i(COLS / 2, 0), goal, spots[to].heading, _junction(goal, spots[to].heading, false))
+
+
+## Tiles from any tile in a lane to the edge of the city.
+func drive_out(start: Vector2i, heading: int) -> Array:
+	return _route(start, heading, _junction(start, heading, true), gate().leave, 0, Vector2i(COLS / 2, 0))
+
+
+## From one tile and heading to another, by way of the first and the last junction.
+func _route(start: Vector2i, heading: int, first: Vector2i, goal: Vector2i, facing: int, last: Vector2i) -> Array:
+	var on: Vector2i = (goal - start) * AHEAD[heading]
+	if heading == facing and _same_road(start, goal, heading) and on.x + on.y > 0:
 		return _tiles([start, goal])
 	# Search junctions, remembering which way the car faces, so it never turns round in the road.
-	var first := _junction(start, a.heading, true)
-	var last := _junction(goal, b.heading, false)
-	var came := {Vector3i(first.x, first.y, a.heading): null}
-	var queue: Array = [Vector3i(first.x, first.y, a.heading)]
+	var came := {Vector3i(first.x, first.y, heading): null}
+	var queue: Array = [Vector3i(first.x, first.y, heading)]
 	while not queue.is_empty():
 		var at: Vector3i = queue.pop_front()
-		if at.x == last.x and at.y == last.y and at.z != (b.heading + 2) % 4:
-			var turns: Array = [b.heading]
+		if at.x == last.x and at.y == last.y and at.z != (facing + 2) % 4:
+			var turns: Array = [facing]
 			var stops: Array = []
 			var k = at
 			while k != null:
@@ -339,6 +388,7 @@ func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGene
 ## Every kind of building this size of city must have.
 func kinds_wanted() -> Array:
 	var out: Array = BUSINESSES + ["home"]
+	out += MAKERS
 	if size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
 	return out
 
@@ -386,6 +436,14 @@ func problems() -> Array:
 
 func tile(c: Vector2i) -> int:
 	return tiles[c.x + c.y * W]
+
+
+## A wall has come down or gone back up.
+func change(c: Vector2i, t: int) -> void:
+	tiles[c.x + c.y * W] = t
+	if astar:
+		astar.set_point_solid(c, _blocked(t))
+		astar.set_point_weight_scale(c, COST.get(t, 1.0))
 
 
 func inside(c: Vector2i) -> bool:
@@ -471,7 +529,7 @@ func street_tile(rng: RandomNumberGenerator) -> Vector2i:
 # ---- the shape the 3D view draws. Metres, x east and z south.
 
 ## Everything here is read from the tiles, or is decoration that nobody can touch:
-## trees and lamps stand on tile corners, and upper floors are only a facade.
+## trees and lamps stand on tile corners. Nothing is shown that has no room behind it, so every building has one floor.
 func to_im_map(places: Array, seed_used: int) -> Dictionary:
 	var M := 2.0
 	var rng := RandomNumberGenerator.new()
@@ -486,7 +544,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 	var out := {"format": "im-map", "version": 1, "city": city_name, "districts": districts.map(func(d): return {"id": d.id, "name": d.name, "kind": d.kind,
 			"theme": theme if size == "small" else CHARACTER[d.kind].theme, "rect": [d.rect.position.x * M, d.rect.position.y * M, d.rect.size.x * M, d.rect.size.y * M]}),
 		 "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
-		"blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
+		"gate": (COLS / 2 * PITCH.x + ROAD_W / 2) * M, "blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
 		"tiles": {"w": W, "h": H, "metres": M, "data": Array(tiles), "key": ["outside", "wall", "window", "door", "floor", "road", "crossing", "grass", "solid"]}}
 	if theme == "port":
 		out.water = [0.0, H * M, W * M, 26.0]
@@ -512,30 +570,20 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		points[spot[0]] = out.nodes.size()
 		out.nodes.append({"id": out.nodes.size(), "kind": spot[0], "pos": [(spot[1].x + 0.5) * M, (spot[1].y + 0.5) * M], "floor": 0, "place": -1 if spot[0] == "front" else l.id, "room": room_of(spot[1])})
 	var style: String = l.kind
-	# A building is only as big as the people in it. A tower with one household would promise neighbours who do not exist.
-	var floors := 1
-	if l.kind == "home":
-		style = "house"
-		floors = rng.randi_range(1, 2)
-	elif l.kind in ["police", "bank"]: floors = 2
-	elif FLOORS.has(l.kind): floors = rng.randi_range(FLOORS[l.kind][0], FLOORS[l.kind][1])
-	# Windows on the ground floor are the simulation's own. Those above are facade.
+	if not shop: style = "house"
+	# The windows are the simulation's own.
 	var windows := []
 	var wide := r.size.x
 	for i in wide:
 		var tx := r.position.x + i if south else r.end.x - 1 - i
 		if tile(Vector2i(tx, l.door.y)) == WINDOW: windows.append({"side": 0, "floor": 0, "bay": i, "width": 1.3, "room": l.id * 2, "pos": [(tx + 0.5) * M, (l.door.y + 0.5) * M]})
-	for f in range(1, floors):
-		for side in 4:
-			for i in wide if side % 2 == 0 else DEPTH:
-				if i % 2 == (1 if side % 2 == 0 else 0) and (side != 0 or i < wide): windows.append({"side": side, "floor": f, "bay": i, "width": 1.3, "room": -1})
 	var ids := [l.id * 2, l.id * 2 + 1] if shop else [l.id * 2]
 	out.places.append({"id": l.id, "kind": l.kind, "group": "home" if not shop else (l.kind if l.kind in ["bank", "bar", "police"] else ("civic" if WIDE.has(l.kind) or l.kind in ["office", "newspaper", "firehouse"] else "shop")), "style": style,
 		"district": l.district, "theme": out.districts[l.district].theme,
 		"name": places[l.id].name if l.id < places.size() else l.address, "address": l.address,
-		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": floors, "facing": 2 if south else 0,
+		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": 1, "facing": 2 if south else 0,
 		"door_node": points.front, "door_x": ((l.door.x + 0.5) - (r.position.x + r.size.x / 2.0)) * M * (1 if south else -1),
-		"points": points, "windows": windows, "rooms": ids})
+		"points": points, "windows": windows, "rooms": ids, "roof": roof(l.id)})
 	# Outer walls stand on the building line. The inner wall runs down the middle of its tile.
 	var deep := 3.5 if shop else 0.0
 	var fy: float = r.position.y + deep if south else float(r.position.y)

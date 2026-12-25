@@ -7,6 +7,7 @@ extends RefCounted
 ## against strong minds.
 
 var w: EffectWorld
+var _sure := 0.9
 
 
 func _init(world: EffectWorld) -> void:
@@ -19,7 +20,7 @@ func use(user: int, u: Dictionary, strength: float, aim: Dictionary = {}) -> Arr
 	for effect: String in u.calls:
 		if EffectWorld.effects()[effect].always_on:
 			continue
-		var says := make(user, effect, u.get("values", {}).get(effect, EffectWorld.value_at(effect, strength)), strength, aim)
+		var says := make(user, effect, EffectWorld.value_in(u, effect, strength), strength, aim)
 		if says != "":
 			out.append(says)
 	return out
@@ -30,6 +31,7 @@ func make(user: int, effect: String, value: float, strength: float, aim: Diction
 	if not w.can_act(u):
 		return ""
 	var a := {"value": value, "force": strength / 100.0 + 0.05, "to": -1, "item": -1, "place": u.at, "person": -1}
+	_sure = 0.45 + 0.5 * a.force  # what a power tells them is never quite certain
 	a.merge(aim, true)
 	if aim.has("to"):
 		a.chosen = true
@@ -40,7 +42,13 @@ func make(user: int, effect: String, value: float, strength: float, aim: Diction
 		a.person = near[0].id if not near.is_empty() else -1
 	if a.to == -1 and not w.places[a.place].links.is_empty():
 		a.to = w.places[a.place].links[0]
-	return call("_" + effect, u, a)
+	var cost := EffectWorld.effort(strength)
+	if u.tired + cost > 1.0:
+		return ""
+	var says: String = call("_" + effect, u, a)
+	if says != "":
+		u.tired += cost
+	return says
 
 
 # --- helpers ---
@@ -67,15 +75,26 @@ func _around(at: int, streets: float) -> Array:
 		return steps != -1 and steps <= roundi(streets))
 
 
-func _until(minutes: float) -> int:
-	return w.now + maxi(1, ceili(minutes))
+## To the exact moment, so that every point of strength buys a little more time.
+func _until(minutes: float) -> float:
+	return w.now + maxf(0.01, minutes)
 
 
 func _put(p: Dictionary, what: String, minutes: float) -> bool:
 	if minutes <= 0.0:
 		return false
-	p.st[what] = maxi(p.st.get(what, -1), _until(minutes))
+	p.st[what] = maxf(p.st.get(what, -1.0), _until(minutes))
 	return true
+
+
+## A fixed time that still grows at every point: about half of it at strength 1, half again as much at 100.
+func _longer(a: Dictionary, minutes: float) -> float:
+	return minutes * (0.45 + a.force)
+
+
+## Knocked off balance. They hit less hard until it passes, up to ten minutes later.
+func _shake(p: Dictionary, a: Dictionary) -> void:
+	_put(p, "shaken", a.force * 10.0)
 
 
 func _buff(p: Dictionary, stats: Dictionary, minutes: float) -> void:
@@ -101,7 +120,7 @@ func _in(place: int) -> String:
 func _learn(u: Dictionary, fact: Dictionary) -> bool:
 	if u.beliefs.any(func(b: Dictionary) -> bool: return b.source == "sensed" and b.fact == fact):
 		return false
-	var b := w.add_belief(u.id, fact.get("ev", -1), fact.get("who", -1), 0.9)
+	var b := w.add_belief(u.id, fact.get("ev", -1), fact.get("who", -1), _sure)
 	b.source = "sensed"
 	b.fact = fact
 	return true
@@ -124,6 +143,7 @@ func _teleport(u: Dictionary, a: Dictionary) -> String:
 	if a.to == -1 or a.to == u.at or steps == -1 or steps > maxi(1, roundi(a.value)):
 		return ""
 	u.at = a.to
+	_buff(u, {"dodge": a.force * 0.5}, 1.0)  # gone before the next blow lands
 	return "%s is suddenly in %s" % [u.name, _in(a.to)]
 
 
@@ -132,6 +152,7 @@ func _teleport_other(_u: Dictionary, a: Dictionary) -> String:
 	if t.is_empty() or a.to in [-1, t.at] or w.distance(t.at, a.to, true) > maxi(1, roundi(a.value)):
 		return ""
 	t.at = a.to
+	_shake(t, a)
 	return "%s vanishes and lands in %s" % [t.name, _in(a.to)]
 
 
@@ -152,6 +173,7 @@ func _carry(u: Dictionary, a: Dictionary) -> String:
 		return ""
 	u.at = a.to
 	t.at = a.to
+	_buff(t, {"dodge": a.force * 0.5}, 1.0)
 	return "%s takes %s along to %s" % [u.name, t.name, _in(a.to)]
 
 
@@ -267,8 +289,8 @@ func _control_mind(u: Dictionary, a: Dictionary) -> String:
 	var t := _target(a)
 	if t.is_empty() or t.controller == t.id or not w.mind_is_open(t, a.force):
 		return ""
-	w._for_a_while(t, "controller", u.id, maxi(1, ceili(a.value)))
-	w._for_a_while(t, "order", "stand still", maxi(1, ceili(a.value)))
+	w._for_a_while(t, "controller", u.id, maxf(0.01, a.value))
+	w._for_a_while(t, "order", "stand still", maxf(0.01, a.value))
 	return "%s obeys %s for %s" % [t.name, u.name, _time(a.value)]
 
 
@@ -284,6 +306,7 @@ func _calm(u: Dictionary, a: Dictionary) -> String:
 	var hit: Array = (_crowd(u, a, 99) + [u]).filter(func(o: Dictionary) -> bool: return o.anger > 0.0 or o.form == "afraid").slice(0, maxi(1, roundi(a.value)))
 	for o: Dictionary in hit:
 		o.anger = 0.0
+		_buff(o, {"strong_mind": a.force * 0.5}, _longer(a, 10.0))  # and it is harder to upset them again
 		o.form = "" if o.form == "afraid" else o.form
 	return "" if hit.is_empty() else _all_do(hit, "calms down", "calm down")
 
@@ -291,14 +314,14 @@ func _calm(u: Dictionary, a: Dictionary) -> String:
 func _panic(u: Dictionary, a: Dictionary) -> String:
 	var hit: Array = _crowd(u, a, a.value).filter(func(o: Dictionary) -> bool: return w.mind_is_open(o, a.force) and o.form != "afraid")
 	for o: Dictionary in hit:
-		w._for_a_while(o, "form", "afraid", 10)
+		w._for_a_while(o, "form", "afraid", _longer(a, 10.0))
 	return "" if hit.is_empty() else _all_do(hit, "runs in fear", "run in fear")
 
 
 func _anger(u: Dictionary, a: Dictionary) -> String:
 	var hit: Array = _crowd(u, a, a.value).filter(func(o: Dictionary) -> bool: return w.mind_is_open(o, a.force))
 	for o: Dictionary in hit:
-		w._for_a_while(o, "anger", 1.0, 10)
+		w._for_a_while(o, "anger", 1.0, _longer(a, 10.0))
 	return "" if hit.is_empty() else _all_do(hit, "turns on whoever is closest", "turn on whoever is closest")
 
 
@@ -328,14 +351,14 @@ func _false_memory(u: Dictionary, a: Dictionary) -> String:
 	var b: Dictionary = t.beliefs.back()
 	var blame: int = w.people.filter(func(o: Dictionary) -> bool: return o.id not in [u.id, t.id, b.who])[0].id
 	b.who = blame
-	b.level = maxf(b.level, a.value)
+	b.level = minf(1.0, b.level + (1.0 - b.level) * a.value)
 	return "%s now remembers %s" % [t.name, w.people[blame].name]
 
 
 func _illusion(u: Dictionary, a: Dictionary) -> String:
 	var hit: Array = _crowd(u, a, a.value).filter(func(o: Dictionary) -> bool: return w.stat(o, "true_sight") < 0.5)
 	for o: Dictionary in hit:
-		_put(o, "fooled", 10.0)
+		_put(o, "fooled", _longer(a, 10.0))
 	return "" if hit.is_empty() else _all_do(hit, "sees something that is not there", "see something that is not there")
 
 
@@ -391,7 +414,7 @@ func _bind(_u: Dictionary, a: Dictionary) -> String:
 	var t := _target(a)
 	if t.is_empty() or w.stat(t, "phase") > 0.0 or w.stat(t, "strength") > a.force * 100.0:
 		return ""
-	w._for_a_while(t, "bound", true, maxi(1, ceili(a.value)))
+	w._for_a_while(t, "bound", true, maxf(0.01, a.value))
 	t.hold = a.force * 100.0
 	return "%s is held for %s" % [t.name, _time(a.value)]
 
@@ -402,6 +425,7 @@ func _disarm(u: Dictionary, a: Dictionary) -> String:
 			var from: Dictionary = w.people[it.holder]
 			it.holder = -1
 			it.place = from.at
+			_shake(from, a)
 			return "the %s flies out of %s's hand" % [it.kind, from.name]
 	return ""
 
@@ -493,6 +517,7 @@ func _cure(u: Dictionary, a: Dictionary) -> String:
 		return o.poison > 0.0 or EffectWorld.CURABLE.any(func(s: String) -> bool: return w.has(o, s))).slice(0, maxi(1, roundi(a.value)))
 	for o: Dictionary in sick:
 		o.poison = 0.0
+		o.level = minf(1.0, o.level + a.force * 0.2)
 		for s: String in EffectWorld.CURABLE:
 			o.st.erase(s)
 	return "" if sick.is_empty() else _all_do(sick, "is well again", "are well again")
@@ -500,9 +525,9 @@ func _cure(u: Dictionary, a: Dictionary) -> String:
 
 func _revive(u: Dictionary, a: Dictionary) -> String:
 	for o: Dictionary in w.people:
-		if o.dead and o.at == u.at and w.now - o.died <= maxi(1, ceili(a.value)):
+		if o.dead and o.at == u.at and w.now - o.died <= maxf(0.01, a.value):
 			o.dead = false
-			o.level = 0.4
+			o.level = 0.1 + 0.6 * a.force
 			return "%s breathes again" % o.name
 	return ""
 
@@ -550,7 +575,7 @@ func _cut_power(_u: Dictionary, a: Dictionary) -> String:
 	var dark := 0
 	for pl: Dictionary in _around(a.place, a.value):
 		dark += int(pl.grid.level > 0.0)
-		pl.grid.level = 0.0
+		w._for_a_while(pl.grid, "level", 0.0, _longer(a, 60.0))
 	return "" if dark == 0 else "the lights and alarms go dead in %d place%s" % [dark, "" if dark == 1 else "s"]
 
 
@@ -558,19 +583,19 @@ func _give_power(_u: Dictionary, a: Dictionary) -> String:
 	var grid: Dictionary = w.places[a.place].grid
 	if grid.level >= 1.0:
 		return ""
-	w._for_a_while(grid, "level", 1.0, maxi(1, ceili(a.value * 60.0)))
+	w._for_a_while(grid, "level", 1.0, maxf(0.01, a.value * 60.0))
 	return "%s has power again for %s" % [_in(a.place), _time(a.value * 60.0)]
 
 
 func _light(_u: Dictionary, a: Dictionary) -> String:
 	for pl: Dictionary in _around(a.place, a.value):
-		w._for_a_while(pl.dark, "level", -1.0, 30)
+		w._for_a_while(pl.dark, "level", -1.0, _longer(a, 30.0))
 	return "%s is as bright as day" % _in(a.place)
 
 
 func _darkness(_u: Dictionary, a: Dictionary) -> String:
 	for pl: Dictionary in _around(a.place, a.value):
-		w._for_a_while(pl.dark, "level", 1.0, 30)
+		w._for_a_while(pl.dark, "level", 1.0, _longer(a, 30.0))
 	return "%s goes completely dark" % _in(a.place)
 
 
@@ -594,7 +619,7 @@ func _scream(u: Dictionary, a: Dictionary) -> String:
 
 func _fog(_u: Dictionary, a: Dictionary) -> String:
 	for pl: Dictionary in _around(a.place, a.value):
-		pl.fog = _until(30.0)
+		pl.fog = _until(_longer(a, 30.0))
 	return "fog hides %s" % _in(a.place)
 
 
@@ -602,7 +627,7 @@ func _rain(_u: Dictionary, a: Dictionary) -> String:
 	var out := 0
 	for pl: Dictionary in _around(a.place, a.value):
 		if not pl.indoors:
-			pl.wet = _until(60.0)
+			pl.wet = _until(_longer(a, 60.0))
 			out += int(pl.fire.level > 0.0)
 			pl.fire.level = 0.0
 	return "rain falls%s" % (", and %d fire%s out" % [out, " goes" if out == 1 else "s go"] if out > 0 else "")
@@ -614,15 +639,16 @@ func _wind(u: Dictionary, a: Dictionary) -> String:
 		return ""
 	for o: Dictionary in hit:
 		o.at = a.to
+		_shake(o, a)
 	return "the wind carries %s into %s" % [_names(hit), _in(a.to)]
 
 
 func _storm(u: Dictionary, a: Dictionary) -> String:
 	for pl: Dictionary in _around(a.place, a.value):
-		pl.grid.level = 0.0
+		w._for_a_while(pl.grid, "level", 0.0, _longer(a, 60.0))
 	var t := _target(a)
 	if not t.is_empty() and not w.places[a.place].indoors:
-		w.take_harm(t, 0.5, "shock", u.id)
+		w.take_harm(t, 0.2 + 0.6 * a.force, "shock", u.id)
 	return "a storm breaks over %s and the power fails" % _in(a.place)
 
 
@@ -645,7 +671,7 @@ func _plants(u: Dictionary, a: Dictionary) -> String:
 	w.places[a.place].vines = _until(a.value)
 	var t := _target(a)
 	if not t.is_empty() and w.stat(t, "strength") < 30.0:
-		w._for_a_while(t, "bound", true, maxi(1, ceili(a.value)))
+		w._for_a_while(t, "bound", true, maxf(0.01, a.value))
 		t.hold = a.force * 100.0
 		return "vines hold %s and fill %s" % [t.name, _in(a.place)]
 	return "vines fill %s around %s" % [_in(a.place), u.name]
@@ -673,6 +699,8 @@ func _pull_metal(u: Dictionary, a: Dictionary) -> String:
 	var it := _item_near(u, a, a.value, func(i: Dictionary) -> bool: return i.material in PowerParts.data().metals and i.holder != u.id)
 	if it.is_empty():
 		return ""
+	if it.holder >= 0:
+		_shake(w.people[it.holder], a)
 	it.holder = u.id
 	it.place = -1
 	it.past.append(u.id)
@@ -701,7 +729,7 @@ func _mend_thing(u: Dictionary, a: Dictionary) -> String:
 
 func _make_thing(u: Dictionary, a: Dictionary) -> String:
 	var it: Dictionary = w.items[w.add_item("made tool", "light", -1, u.id, ["p", u.id])]
-	w._for_a_while(it, "gone", false, maxi(1, ceili(a.value * 60.0)), true)
+	w._for_a_while(it, "gone", false, maxf(0.01, a.value * 60.0), true)
 	return "%s makes a tool that lasts %s" % [u.name, _time(a.value * 60.0)]
 
 
@@ -710,14 +738,14 @@ func _change_thing(u: Dictionary, a: Dictionary) -> String:
 	if it.is_empty():
 		return ""
 	var before: String = it.material
-	w._for_a_while(it, "material", "glass", maxi(1, ceili(a.value * 60.0)))
+	w._for_a_while(it, "material", "glass", maxf(0.01, a.value * 60.0))
 	return "the %s turns from %s to glass" % [it.kind, before]
 
 
 func _machine(u: Dictionary, a: Dictionary) -> String:
 	var got := _around(a.place, a.value)
 	for pl: Dictionary in got:
-		pl.grid.controller = u.id
+		w._for_a_while(pl.grid, "controller", u.id, _longer(a, 60.0))
 		pl.opens_for = u.id
 	return "the locks, lights and alarms in %d place%s answer to %s" % [got.size(), "" if got.size() == 1 else "s", u.name]
 
@@ -728,6 +756,7 @@ func _move_car(u: Dictionary, a: Dictionary) -> String:
 			w.places[it.place].blocked = false
 			it.place = a.to
 			w.places[a.to].blocked = true
+			w.places[a.to].integrity = maxf(0.0, w.places[a.to].integrity - a.force * 0.2)
 			return "a car lands across the way into %s" % _in(a.to)
 	return ""
 
@@ -747,7 +776,7 @@ func _disguise(u: Dictionary, a: Dictionary) -> String:
 	var t := _target(a)
 	if t.is_empty():
 		return ""
-	w._for_a_while(u, "face", t.id, maxi(1, ceili(a.value)))
+	w._for_a_while(u, "face", t.id, maxf(0.01, a.value))
 	return "%s looks exactly like %s for %s" % [u.name, t.name, _time(a.value)]
 
 
@@ -761,7 +790,7 @@ func _double(u: Dictionary, a: Dictionary) -> String:
 	for i in many:
 		var twin: Dictionary = w.people[w.add_person(u.name, a.to if a.to != -1 else u.at)]
 		twin.double_of = u.id
-		twin.level = 0.5
+		twin.level = 0.3 + 0.4 * a.force
 	return "%d more of %s appear%s" % [many, u.name, "s" if many == 1 else ""]
 
 
@@ -787,7 +816,7 @@ func _take_power(u: Dictionary, a: Dictionary) -> String:
 	var t := _powered(a)
 	if t.is_empty():
 		return ""
-	var minutes := maxi(1, ceili(a.value))
+	var minutes: float = maxf(0.01, a.value)
 	w._for_a_while(u, "gifts", u.gifts + t.gifts, minutes)
 	w._for_a_while(u, "lent", t.ladder.duplicate(true), minutes)
 	w._for_a_while(t, "blocked", true, minutes)
@@ -809,7 +838,7 @@ func _block_power(_u: Dictionary, a: Dictionary) -> String:
 	var t := _powered(a)
 	if t.is_empty():
 		return ""
-	w._for_a_while(t, "blocked", true, maxi(1, ceili(a.value)))
+	w._for_a_while(t, "blocked", true, maxf(0.01, a.value))
 	return "%s's powers stop for %s" % [t.name, _time(a.value)]
 
 
@@ -818,7 +847,7 @@ func _lend_power(u: Dictionary, a: Dictionary) -> String:
 	var own: Dictionary = u.gifts[0] if not u.gifts.is_empty() else {}
 	if t.is_empty() or (own.is_empty() and u.ladder.is_empty()):
 		return ""
-	var minutes := maxi(1, ceili(a.value))
+	var minutes: float = maxf(0.01, a.value)
 	if own.is_empty():
 		w._for_a_while(t, "lent", t.lent + [u.ladder[0].duplicate()], minutes)
 	else:
@@ -830,14 +859,15 @@ func _boost_power(_u: Dictionary, a: Dictionary) -> String:
 	var t := _powered(a)
 	if t.is_empty():
 		return ""
-	w._for_a_while(t, "boost", maxi(1, roundi(a.value)), 30)
-	return "%s's powers rise by %d level%s" % [t.name, t.boost, "" if t.boost == 1 else "s"]
+	w._for_a_while(t, "boost", a.value, 30)
+	return "%s's powers rise by %.1f points" % [t.name, t.boost]
 
 
 func _slow_time(u: Dictionary, a: Dictionary) -> String:
 	var hit := _others(u, a.place)
 	for o: Dictionary in hit:
 		o.lost_turns += maxi(1, roundi(a.value))
+		_shake(o, a)
 	return "" if hit.is_empty() else _all_do(hit, "loses", "lose") + " %d turn%s" % [maxi(1, roundi(a.value)), "" if roundi(a.value) <= 1 else "s"]
 
 
@@ -853,7 +883,7 @@ func _rewind(u: Dictionary, a: Dictionary) -> String:
 		if t.is_empty():
 			continue
 		for old: Dictionary in t.past:
-			if w.now - old.t <= maxi(1, ceili(a.value)) and (old.level != t.level or old.dead != t.dead or old.at != t.at):
+			if w.now - old.t <= maxf(0.01, a.value) and (old.level != t.level or old.dead != t.dead or old.at != t.at):
 				for key: String in ["level", "at", "dead", "poison", "age", "frail"]:
 					t[key] = old[key]
 				return "%s is as they were %s ago" % [t.name, _time(maxf(1.0, w.now - old.t))]
