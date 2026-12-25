@@ -25,6 +25,8 @@ var marvel := {}             # the power, awakening or death the camera is showi
 var next_marvels: Array = [] # the ones that happened at the same time and wait their turn
 var caption_left := 0.0
 var waiting: Array = []      # event ids still to be captioned
+var ring: FightScene         # the fight being shown up close, if there is one
+var fallen := {}             # stand-ins for people still on the ground after a fight: id -> Fighter
 
 
 func _ready() -> void:
@@ -72,6 +74,9 @@ func open(s: int) -> void:
 	follow = -1
 	scene_place = -1
 	waiting.clear()
+	_stop_fight()
+	for id in fallen: fallen[id].queue_free()
+	fallen.clear()
 	panel.hide()
 	_set_auto(true)
 	city.apply_snapshot(live.snapshot(), false)
@@ -83,6 +88,10 @@ func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
 
 
 func tick_view(dt: float) -> void:
+	if ring == null: _look_for_fight()
+	if ring:
+		_show_fight(dt)
+		return
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
 	live.halt_on = ["power", "awakened", "fight_start", "death"] if auto and live.speed <= 3000.0 else []
@@ -92,10 +101,15 @@ func tick_view(dt: float) -> void:
 		if live.speed > 3000.0: s.minute_of_day = 12 * 60   # no strobe light when years fly by
 		city.apply_snapshot(s, live.speed <= 12.0)
 		_tell()
+	_lift_fallen()
 	if follow >= 0:
 		cam.focus = cam.focus.lerp(city.person_pos(follow), 1.0 - exp(-4.0 * dt))
 		_open_places()
 	cam.h_offset = lerpf(cam.h_offset, cam.reach * 0.13 if panel.visible and get_viewport().get_visible_rect().size.x > 900 else 0.0, 1.0 - exp(-4.0 * dt))
+	_finish_view(dt)
+
+
+func _finish_view(dt: float) -> void:
 	city.follow_camera(cam)
 	clock.text = "Day %d   %s" % [live.w.day() + 1, live.story.clock(live.w.tick)]
 	caption_left -= dt
@@ -109,14 +123,18 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
+		if ring and e.kind == "death" and ring.cast.has(e.who[0]): continue
 		if e.kind in ["power", "awakened", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())
 			continue
 		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
+		if e.kind == "fight_move": continue
 		if e.kind == "blow":
+			if ring and ring.f.start in e.causes: continue   # the scene shows it and says it when it lands
 			if live.speed <= 12.0: city.show_blow(e)
 			if e.d.small: continue
+		if ring and _in_ring(e): continue
 		var tint := InfoPanel.tint_of(e.kind)
 		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
@@ -163,24 +181,108 @@ func _show_marvel(dt: float) -> void:
 	_open_places()
 
 
-## Stays close to two people fighting, at one blow a second.
-func _show_fight(f: Dictionary, dt: float) -> void:
+# --- fights ---
+
+## A fight is shown up close when time runs slowly enough to watch it.
+func _look_for_fight() -> void:
+	if not (auto and live.speed <= 3000.0 or not auto and live.speed > 0.0 and live.speed <= 0.2) or not marvel.is_empty(): return
+	var f := live.fight_now()
+	if f.is_empty() or city.figure_of(f.a) == null or city.figure_of(f.b) == null: return
+	for id in [f.a, f.b]: _forget_fallen(id)
 	_speed(1)
-	live.speed = 1.1   # five simulated seconds between blows is too long to watch
-	city.name_people({f.a: InfoPanel.TINT.hurt, f.b: InfoPanel.TINT.hurt})
+	city.name_people({})
 	var inside: int = live.w.map.place_of(live.w.people[f.b].pos)
 	opened = [inside] if inside >= 0 else []
-	# As far to their side as the houses next door allow, so neither fighter hides the other.
-	var a := city.person_pos(f.a)
-	var b := city.person_pos(f.b)
-	var front: float = (PI if int(city.map.places[inside].facing) == 0 else 0.0) if inside >= 0 else cam.turn
-	var side := atan2(b.x - a.x, b.z - a.z) + PI / 2
-	if absf(angle_difference(front, side)) > PI / 2: side += PI
-	var lean := clampf(angle_difference(front, side), -0.65, 0.65) if a.distance_to(b) < 5.0 else 0.0
-	_glide(a.lerp(b, 0.5), 15, dt * 1.6, 0.8, front + (lean if inside >= 0 else lean * 0.02) - 0.35)
-	scene_place = maxi(scene_place, maxi(inside, 0))   # so the names and open walls are tidied away after
-	scene_until = maxi(scene_until, live.w.tick)
 	_open_places()
+	ring = FightScene.new()
+	add_child(ring)
+	ring.over.connect(_fight_over)
+	ring.begin(f, self)
+	for e in range(f.start, live.w.events.size()):
+		if e in waiting: waiting.erase(e)
+	say(f.start)
+
+
+func _show_fight(dt: float) -> void:
+	ring.drives = auto
+	if live.speed > 2.0 and not auto:      # the viewer wants to move on
+		_stop_fight()
+		return
+	city.tick_seconds = 1.4
+	if live.speed > 0.0: ring.tick(dt)
+	_finish_view(dt)
+
+
+## Runs one tick of the simulation for the fight scene and returns what happened in it.
+func fight_tick() -> Array:
+	var known: int = live.w.events.size()
+	live.step_watched()
+	city.apply_snapshot(live.snapshot(), true)
+	_tell()
+	return live.w.events.slice(known)
+
+
+func _in_ring(e: Dictionary) -> bool:
+	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "breakage", "broken_up"]
+
+
+## Puts an event in the caption now, because the viewer is looking at it.
+func say(id: int) -> void:
+	waiting.push_front(id)
+	caption_left = 0.0
+	_show_caption()
+
+
+func _fight_over() -> void:
+	for id in ring.fallen:
+		fallen[id] = ring.fallen[id]
+		ring.fallen[id].reparent(self)
+		if live.w.people[id].status == "dead":
+			for e in range(ring.f.start, live.w.events.size()):
+				if live.w.events[e].kind == "death" and live.w.events[e].who[0] == id: waiting.push_front(e)
+	scene_place = maxi(scene_place, maxi(live.w.map.place_of(live.w.people[ring.f.b].pos), 0))
+	scene_until = maxi(scene_until, live.w.tick)
+	ring.queue_free()
+	_reset_lens()
+
+
+## Drops the scene part way, for example when the viewer speeds time up. The fight itself goes on.
+func _stop_fight() -> void:
+	if ring == null: return
+	for id in ring.cast:
+		var figure := city.figure_of(id)
+		if figure:
+			figure.stand_at(ring.cast[id].middle(), ring.cast[id].heading)
+			figure.doubled = false
+	ring.queue_free()
+	_reset_lens()
+
+
+func _reset_lens() -> void:
+	ring = null
+	cam.fov = 40
+	cam.h_offset = 0.0
+	cam.v_offset = 0.0
+
+
+## People who went down stay as they fell until the simulation has them get up or carried away.
+func _lift_fallen() -> void:
+	for id in fallen.keys():
+		var figure := city.figure_of(id)
+		if figure and figure.seen.act in ["down", "dead"] and city.shows(figure) and cam.reach < 60.0:
+			fallen[id].visible = true
+			figure.doubled = true
+		elif figure and figure.seen.act in ["down", "dead"]:
+			fallen[id].visible = false
+			figure.doubled = false
+		else: _forget_fallen(id)
+
+
+func _forget_fallen(id: int) -> void:
+	if not fallen.has(id): return
+	fallen[id].queue_free()
+	fallen.erase(id)
+	if city.figure_of(id): city.figure_of(id).doubled = false
 
 
 func _direct(dt: float) -> void:
@@ -191,10 +293,6 @@ func _direct(dt: float) -> void:
 		caption_left = minf(caption_left, 0.0)
 	if not marvel.is_empty():
 		_show_marvel(dt)
-		return
-	var brawl := live.fight_now()
-	if not brawl.is_empty():
-		_show_fight(brawl, dt)
 		return
 	var crime := live.crime_now()
 	if not crime.is_empty():

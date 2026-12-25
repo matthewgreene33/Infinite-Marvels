@@ -1,0 +1,331 @@
+class_name Fighter
+extends Node3D
+## A jointed stand-in for one Figure while a fight is on screen: elbows, knees, planted feet and a ragdoll.
+## It has 15 points. Poses place them by hand; as a ragdoll they swing around a middle that FightScene moves,
+## so how somebody falls is drawn, but where they end up is not decided here.
+
+enum { PELVIS, CHEST, HEAD, SH_L, SH_R, EL_L, EL_R, HA_L, HA_R, HIP_L, HIP_R, KN_L, KN_R, FT_L, FT_R }
+
+const STICKS := [[PELVIS, CHEST], [CHEST, HEAD], [CHEST, SH_L], [CHEST, SH_R], [SH_L, SH_R], [PELVIS, SH_L], [PELVIS, SH_R],
+	[HEAD, SH_L], [HEAD, SH_R], [SH_L, EL_L], [SH_R, EL_R], [EL_L, HA_L], [EL_R, HA_R], [PELVIS, HIP_L], [PELVIS, HIP_R],
+	[HIP_L, HIP_R], [CHEST, HIP_L], [CHEST, HIP_R], [HIP_L, KN_L], [HIP_R, KN_R], [KN_L, FT_L], [KN_R, FT_R], [SH_L, HIP_L], [SH_R, HIP_R]]
+## Points that may not come closer than this, so nobody folds flat.
+const APART := [[HEAD, PELVIS, 0.72], [SH_L, HA_L, 0.3], [SH_R, HA_R, 0.3], [HIP_L, FT_L, 0.42], [HIP_R, FT_R, 0.42],
+	[FT_L, FT_R, 0.24], [KN_L, KN_R, 0.22], [CHEST, KN_L, 0.5], [CHEST, KN_R, 0.5], [HEAD, HA_L, 0.28], [HEAD, HA_R, 0.28]]
+const ARM := 0.31
+const LEG := 0.38
+const SUB := 1.0 / 120.0
+
+## What a pose is made of. Hands are measured from the chest and feet from where they stand.
+## x is to the side of the leading (left) hand, y up, z forward.
+const STAND := {"lean": 0.04, "side": 0.0, "drop": 0.02, "twist": 0.0, "nod": 0.0, "roll": 0.0, "stance": 0.12, "wide": 0.17,
+	"l": Vector3(0.36, -0.48, 0.06), "r": Vector3(-0.36, -0.48, 0.06), "kick": Vector3.ZERO, "kicking": 0.0}
+
+var id := -1
+var root := Vector3.ZERO     # the ground under them
+var heading := 0.0
+var pts := PackedVector3Array()
+var tall := 1.0
+var wide := 1.0
+var ragdoll := false
+var tired := 0.0             # 0 fresh, 1 can hardly stand
+var limp := false
+var tool := ""
+var now := STAND.duplicate()
+var goal := STAND.duplicate()
+var rate := 10.0
+var stiff := false           # keeps still, for the frozen moment of a hit
+var _feet := [Vector3.ZERO, Vector3.ZERO]
+var _step := [1.0, 1.0]
+var _from := [Vector3.ZERO, Vector3.ZERO]
+var _to := [Vector3.ZERO, Vector3.ZERO]
+var _rise := 1.0
+var _rise_from := PackedVector3Array()
+var _len := PackedFloat32Array()
+var _vel := PackedVector3Array()
+var _mid := Vector3.ZERO
+var _mid_vel := Vector3.ZERO
+var _parts: Array = []       # [node, a, b, kind]
+var _tool_node: MeshInstance3D
+var _cape: Array = []
+
+
+func setup(person: int, q: Dictionary, at: Vector3, facing: float) -> void:
+	id = person
+	root = at
+	heading = facing
+	var c := Figure.colours(id, q)
+	tall = c.tall
+	wide = c.wide
+	for i in 2: _feet[i] = _stand_at(i)
+	pts = _posed()
+	for s in STICKS: _len.append(pts[s[0]].distance_to(pts[s[1]]))
+	_vel.resize(15)
+	_dress(q, c)
+	draw()
+
+
+func _dress(q: Dictionary, c: Dictionary) -> void:
+	var skin: Color = c.skin
+	var coat: Color = c.coat
+	var body := _part(PELVIS, CHEST, "torso")
+	body.box(Vector3(0, 0.04, 0), Vector3(0.54 * wide, 0.42, 0.32 * wide), coat, 1.0, 0.0, true)
+	body.box(Vector3(0, -0.24, 0), Vector3(0.46 * wide, 0.2, 0.29 * wide), coat.darkened(0.1), 1.0, 0.0, true)
+	if c.cop: body.box(Vector3(-0.13, 0.1, 0.17 * wide), Vector3(0.1, 0.12, 0.04), Palettes.GOLD)
+	if c.medic: body.box(Vector3(0, -0.1, 0), Vector3(0.6 * wide, 0.62, 0.38 * wide), Color("#f4f6f8"), 1.0, 0.0, true)
+	if c.hero:
+		body.box(Vector3(0, 0.06, 0.17 * wide), Vector3(0.24, 0.24, 0.05), Palettes.GOLD, Mesher.GLOW)
+		for i in 3: _cape.append(_part(CHEST, PELVIS, "cape%d" % i))
+		for i in 3: _cape[i].box(Vector3(0, -0.2, 0), Vector3(0.62 + i * 0.16, 0.44, 0.04), coat.lightened(0.12).darkened(0.08 * i), 1.0, 0.0, true)
+	var head := _part(CHEST, HEAD, "head")
+	if q.hidden:
+		head.box(Vector3(0, 0.02, 0), Vector3(0.44, 0.48, 0.44), coat.darkened(0.25) if c.hero else Color("#18181d"), 1.0, 0.0, true)
+		head.box(Vector3(0, 0.05, 0.21), Vector3(0.32, 0.1, 0.05), Color("#f4f0e6"))
+	else:
+		head.box(Vector3.ZERO, Vector3(0.36, 0.38, 0.36), skin, 1.0, 0.0, true)
+		for s in [-1.0, 1.0]: head.box(Vector3(s * 0.09, 0.04, 0.175), Vector3(0.05, 0.07, 0.03), Palettes.DARK)
+		if c.cop:
+			head.box(Vector3(0, 0.24, 0), Vector3(0.44, 0.14, 0.44), Palettes.POLICE.darkened(0.3))
+			head.box(Vector3(0, 0.19, 0.26), Vector3(0.4, 0.05, 0.2), Palettes.DARK)
+		else:
+			head.box(Vector3(0, 0.21, -0.02), Vector3(0.41, 0.15, 0.42), c.hair)
+			if c.long_hair: head.box(Vector3(0, -0.02, -0.2), Vector3(0.41, 0.46, 0.1), c.hair, 1.0, 0.0, true)
+	for i in 2:
+		_part(SH_L + i, EL_L + i, "").box(Vector3.ZERO, Vector3(0.17, ARM + 0.08, 0.19), coat.darkened(0.12), 1.0, 0.0, true)
+		_part(EL_L + i, HA_L + i, "").box(Vector3.ZERO, Vector3(0.15, ARM + 0.02, 0.16), coat.darkened(0.16), 1.0, 0.0, true)
+		_part(EL_L + i, HA_L + i, "hand").box(Vector3.ZERO, Vector3(0.17, 0.17, 0.18), skin, 1.0, 0.0, true)
+		_part(HIP_L + i, KN_L + i, "").box(Vector3.ZERO, Vector3(0.22, LEG + 0.08, 0.25), c.legs, 1.0, 0.0, true)
+		_part(KN_L + i, FT_L + i, "").box(Vector3.ZERO, Vector3(0.18, LEG + 0.02, 0.21), c.legs.darkened(0.1), 1.0, 0.0, true)
+		_part(KN_L + i, FT_L + i, "foot").box(Vector3(0, 0.0, 0.07), Vector3(0.22, 0.13, 0.36), Palettes.DARK, 1.0, 0.0, true)
+	for p in _parts:
+		var g: Mesher = p[0]
+		p[0] = g.instance(self, "Part")
+
+
+func _part(a: int, b: int, kind: String) -> Mesher:
+	var g := Mesher.new()
+	_parts.append([g, a, b, kind])
+	return g
+
+
+## Puts a weapon in their right hand, or takes it away with "".
+func hold(what: String) -> void:
+	if what == tool: return
+	tool = what
+	if _tool_node: _tool_node.queue_free()
+	_tool_node = null
+	if what == "": return
+	_tool_node = Fighter.weapon(what).instance(self, "Tool")
+	_draw_tool()
+
+
+static func weapon(what: String) -> Mesher:
+	var g := Mesher.new()
+	match what:
+		"pistol":
+			g.box(Vector3(0, 0.05, 0.12), Vector3(0.07, 0.09, 0.3), Palettes.DARK, 1.0, 0.0, true)
+			g.box(Vector3(0, -0.04, 0.02), Vector3(0.06, 0.16, 0.08), Palettes.DARK, 1.0, 0.0, true)
+		"kitchen knife":
+			g.box(Vector3(0, 0, 0.0), Vector3(0.05, 0.06, 0.16), Color("#4a3328"), 1.0, 0.0, true)
+			g.box(Vector3(0, 0.01, 0.24), Vector3(0.02, 0.08, 0.34), Color("#dfe6ea"), 1.0, 0.0, true)
+		"crowbar":
+			g.box(Vector3(0, 0, 0.22), Vector3(0.06, 0.06, 0.72), Color("#a8433a"), 1.0, 0.0, true)
+			g.box(Vector3(0, -0.05, 0.57), Vector3(0.06, 0.14, 0.06), Color("#a8433a"), 1.0, 0.0, true)
+		_: return Loose.shape(what)
+	return g
+
+
+# --- standing and moving ---
+
+func ahead() -> Vector3: return Vector3(sin(heading), 0, cos(heading))
+
+func to_world(v: Vector3) -> Vector3: return Basis(Vector3.UP, heading) * v
+
+## Changes only the parts of the pose that are named. The rest stays as it is.
+func pose(want: Dictionary, how_fast := 10.0) -> void:
+	goal.merge(want, true)
+	rate = how_fast
+
+func rest(want: Dictionary, how_fast := 8.0) -> void:
+	goal = STAND.duplicate()
+	pose(want, how_fast)
+
+
+func advance(dt: float) -> void:
+	if dt > 0.0 and not ragdoll:
+		var k := 1.0 - exp(-rate * dt)
+		for key in now: now[key] = lerp(now[key], goal[key], k)
+		_walk(dt)
+		_rise = minf(1.0, _rise + dt / 0.75)
+		pts = _posed()
+		if _rise < 1.0:   # getting up: out of the heap, over one knee, to their feet
+			var u := smoothstep(0.0, 1.0, _rise)
+			for i in 15: pts[i] = _rise_from[i].lerp(pts[i], u)
+			for it in 4:
+				for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
+	draw(dt)
+
+
+func _stand_at(i: int) -> Vector3:
+	var s := 1.0 if i == 0 else -1.0
+	return root + to_world(Vector3(s * now.wide, 0, s * now.stance))
+
+
+## Feet stay where they are planted until the body has moved away, then take a step.
+func _walk(dt: float) -> void:
+	for i in 2:
+		if _step[i] < 1.0:
+			_step[i] = minf(1.0, _step[i] + dt / (0.2 if limp and i == 1 else 0.13))
+			_to[i] = _to[i].lerp(_stand_at(i), 0.3)
+			_feet[i] = _from[i].lerp(_to[i], _step[i]) + Vector3.UP * sin(_step[i] * PI) * (0.05 if limp and i == 1 else 0.13)
+	for i in 2:
+		var gap: float = _feet[i].distance_to(_stand_at(i))
+		if _step[i] >= 1.0 and gap > 0.2 and (_step[1 - i] >= 0.6 or gap > 0.55):
+			_step[i] = 0.0
+			_from[i] = _feet[i]
+			_to[i] = _stand_at(i) + (_stand_at(i) - _feet[i]) * 0.35
+			break
+
+
+func place_feet() -> void:
+	for i in 2:
+		_feet[i] = _stand_at(i)
+		_step[i] = 1.0
+
+
+func _posed() -> PackedVector3Array:
+	var p := PackedVector3Array()
+	p.resize(15)
+	p[PELVIS] = Vector3(now.side * 0.35, 0.86 - now.drop, -now.lean * 0.25)
+	p[CHEST] = p[PELVIS] + Vector3(now.side, 0.47, now.lean).normalized() * 0.47
+	p[HEAD] = p[CHEST] + Vector3(now.side * 0.7 + now.roll, 0.4, now.lean * 0.8 + now.nod).normalized() * 0.4
+	var turn := Basis(Vector3.UP, now.twist)
+	var out := 0.3 * wide
+	p[SH_L] = p[CHEST] + turn * Vector3(out, 0.1, 0)
+	p[SH_R] = p[CHEST] + turn * Vector3(-out, 0.1, 0)
+	p[HA_L] = _reach(p[SH_L], p[CHEST] + now.l, ARM * 1.98)
+	p[HA_R] = _reach(p[SH_R], p[CHEST] + now.r, ARM * 1.98)
+	p[EL_L] = _bend(p[SH_L], p[HA_L], ARM, Vector3(0.7, -0.8, -0.35))
+	p[EL_R] = _bend(p[SH_R], p[HA_R], ARM, Vector3(-0.7, -0.8, -0.35))
+	p[HIP_L] = p[PELVIS] + turn * Vector3(0.13, -0.04, 0)
+	p[HIP_R] = p[PELVIS] + turn * Vector3(-0.13, -0.04, 0)
+	var back := Basis(Vector3.UP, -heading)
+	for i in 2:
+		var f: Vector3 = back * (_feet[i] - root)
+		f.y = f.y / tall + 0.08
+		if i == 1: f = f.lerp(now.kick, now.kicking)
+		p[FT_L + i] = _reach(p[HIP_L + i], f, LEG * 1.99)
+		p[KN_L + i] = _bend(p[HIP_L + i], p[FT_L + i], LEG, Vector3(0.25 if i == 0 else -0.25, 0.1, 1))
+	for i in 15: p[i] = root + to_world(Vector3(p[i].x, p[i].y * tall, p[i].z))
+	return p
+
+
+static func _reach(a: Vector3, b: Vector3, most: float) -> Vector3: return a + (b - a).limit_length(most)
+
+static func _bend(a: Vector3, b: Vector3, l: float, way: Vector3) -> Vector3:
+	var half := (b - a) * 0.5
+	var out := sqrt(maxf(l * l - half.length_squared(), 0.0))
+	var dir := half.normalized() if half.length() > 0.001 else Vector3.UP
+	return a + half + (way - dir * way.dot(dir)).normalized() * out
+
+
+# --- falling ---
+
+func middle() -> Vector3: return (pts[PELVIS] + pts[CHEST]) * 0.5
+
+func let_go(vel: Vector3, spin: Vector3) -> void:
+	ragdoll = true
+	_mid = middle()
+	_mid_vel = vel
+	for i in 15: _vel[i] = spin.cross(pts[i] - _mid)
+
+
+## A blow to one point while they are in the air or going down.
+func jolt(point: int, by: Vector3) -> void: _vel[point] += by
+
+
+## Moves the ragdoll so its middle reaches target, dt seconds later.
+func follow(target: Vector3, dt: float) -> void:
+	if dt <= 0.0: return
+	var vel := (target - _mid) / dt
+	var n := maxi(1, int(ceil(dt / SUB)))
+	var h := dt / n
+	var from := _mid
+	var pull := ((vel - _mid_vel) / dt).limit_length(220.0)
+	var low := target.y < root.y + 0.4
+	for k in n:
+		var next := from.lerp(target, float(k + 1) / n)
+		var shift := next - _mid
+		_mid = next
+		var old := pts.duplicate()
+		for i in 15:
+			_vel[i] += (Vector3(0, -9.8, 0) - pull) * h
+			_vel[i] = (_vel[i] * (0.86 if low and vel.length() < 1.0 else 0.992)).limit_length(15.0)
+			old[i] += shift
+			pts[i] = old[i] + _vel[i] * h
+		for it in 6:
+			for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
+			for a in APART: _fix(a[0], a[1], a[2], true)
+			var off := next - middle()
+			for i in 15:
+				pts[i] += off
+				pts[i].y = maxf(pts[i].y, root.y + (0.2 if i <= HEAD else 0.09))
+		for i in 15: _vel[i] = (pts[i] - old[i]) / h
+	_mid_vel = vel
+
+
+func _fix(a: int, b: int, want: float, only_push: bool) -> void:
+	var d := pts[b] - pts[a]
+	var l := maxf(d.length(), 0.001)
+	if only_push and l >= want: return
+	d *= (l - want) / l * 0.5
+	pts[a] += d
+	pts[b] -= d
+
+
+## Gets up from where they lie.
+func rise() -> void:
+	ragdoll = false
+	_rise = 0.0
+	_rise_from = pts.duplicate()
+	root = Vector3(_mid.x, root.y, _mid.z)
+	place_feet()
+
+
+# --- drawing ---
+
+func draw(_dt := 0.0) -> void:
+	var side := pts[SH_L] - pts[SH_R]
+	var up := (pts[CHEST] - pts[PELVIS]).normalized()
+	for p in _parts:
+		var a: Vector3 = pts[p[1]]
+		var b: Vector3 = pts[p[2]]
+		var node: Node3D = p[0]
+		match p[3]:
+			"torso": node.global_transform = Transform3D(_basis(up, side), a.lerp(b, 0.62) + up * 0.08)
+			"head": node.global_transform = Transform3D(_basis(b - a, side), b)
+			"hand": node.global_transform = Transform3D(_basis(a - b, side), b)
+			"foot": node.global_transform = Transform3D(_basis(a - b, side), b)
+			"cape0", "cape1", "cape2":
+				var i := int(p[3].right(1))
+				var hang := (-up).lerp(Vector3.DOWN, 0.5 + i * 0.2).normalized()
+				var back := _basis(up, side).z * -1.0
+				var at := a + back * (0.2 + i * 0.09) + hang * (0.0 + i * 0.4)
+				if at.y < root.y + 0.45: at.y = root.y + 0.45
+				node.global_transform = Transform3D(_basis(-hang + back * -0.2, side), at)
+			_: node.global_transform = Transform3D(_basis(a - b, side), (a + b) * 0.5)
+	if _tool_node: _draw_tool()
+
+
+func _draw_tool() -> void:
+	var arm := (pts[HA_R] - pts[EL_R]).normalized()
+	var way := arm if tool == "pistol" else (arm + Vector3.UP * 0.7).normalized()
+	_tool_node.global_transform = Transform3D(_basis(way.cross(pts[SH_L] - pts[SH_R]), pts[SH_L] - pts[SH_R]), pts[HA_R] + way * 0.05)
+
+
+## y runs along the limb and x toward the left shoulder, so z is forward.
+static func _basis(along: Vector3, side: Vector3) -> Basis:
+	var y := along.normalized() if along.length() > 0.001 else Vector3.UP
+	var z := side.cross(y)
+	z = z.normalized() if z.length() > 0.001 else y.cross(Vector3(0.3, 0.5, 0.8)).normalized()
+	return Basis(y.cross(z), y, z)

@@ -21,6 +21,7 @@ var _sun := DirectionalLight3D.new()
 var _env := Environment.new()
 var night := 0.0
 var _scene := Node3D.new()  # everything that belongs to the current map
+var _holes := {}            # place id -> its broken wall tiles
 var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
 var _people_scale := 1.0
@@ -47,6 +48,7 @@ func show_map(m: Dictionary) -> void:
 	_smoke.clear()
 	damage.clear()
 	_open.clear()
+	_holes.clear()
 	_draw_beyond()
 	_draw_ground()
 	_draw_props()
@@ -65,7 +67,14 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			if _lit == null or s.lit.has(id) != _lit.has(id): _light(id, s.lit.has(id))
 		_lit = s.lit
 	var now := {}
-	for id in s.get("damage", {}): now[int(id)] = int(s.damage[id])
+	var broken := {}   # damage is either a whole building's state or the wall tiles that are gone
+	for id in s.get("damage", {}):
+		if s.damage[id] is Array: broken[int(id)] = s.damage[id].map(func(t): return [int(t[0]), int(t[1])] if t is Array else [t.x, t.y])
+		else: now[int(id)] = int(s.damage[id])
+	for id in _houses:
+		if broken.get(id, []) == _holes.get(id, []): continue
+		_holes[id] = broken.get(id, [])
+		set_damage(id, damage.get(id, 0))
 	for id in _houses:
 		var want: int = now.get(id, 0)
 		if want != damage.get(id, 0): set_damage(id, want)
@@ -125,11 +134,11 @@ func show_blow(e: Dictionary) -> void:
 	if d.move in ["strike", "shove", "throw", "shoot", "disarm"]: two.play("hurt" if d.hit else "missed")
 	var from := one.position + Vector3.UP * 1.45 * one.scale.y
 	var to := two.position + Vector3.UP * ({"head": 1.7, "leg": 0.5}.get(d.part, 1.2) as float) * two.scale.y
-	if d.move == "shoot": _flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
+	if d.move == "shoot": flash(from, to if d.hit else to + (to - from).normalized() * 6.0 + Vector3.UP * 0.4)
 	if d.hit and d.move in ["strike", "shove", "throw", "shoot"]: _burst(to, 0.35 + float(d.dmg) * 0.02)
 
 
-func _flash(a: Vector3, b: Vector3) -> void:
+func flash(a: Vector3, b: Vector3) -> void:
 	var g := Mesher.new()
 	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
 	var mi := g.instance(_scene, "Shot")
@@ -165,6 +174,13 @@ func person_at(at: Vector3, near: float) -> int:
 			near = far
 			best = id
 	return best
+
+
+## Out in the street, or in a building whose walls are down.
+func shows(f: Figure) -> bool: return f.room < 0 or _open.has(f.room / 2)
+
+
+func figure_of(id: int) -> Figure: return _people.get(id)
 
 
 func person_pos(id: int) -> Vector3: return _people[id].position if _people.has(id) else Vector3.ZERO
@@ -441,7 +457,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_houses[id] = node
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
-		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25)).instance(node, "Inside")
+		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _holes.get(id, [])).instance(node, "Inside")
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)
@@ -451,7 +467,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		node.add_child(lamp)
 		_lamps[id] = lamp
 		return
-	Building.make(p, _look(p), int(map.seed), state).instance(node, "Mesh")
+	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, [])).instance(node, "Mesh")
 	if _lit != null: _light(id, _lit.has(id))
 	if state < 2: _sign(p, node)
 	if state == 1: _add_smoke(p, node)
@@ -582,8 +598,9 @@ func _process(dt: float) -> void:
 	animate(_clock)
 	for c in _cars.values(): c.advance(dt / maxf(tick_seconds, 0.001), _clock, dt)
 	for f in _people.values():
-		var seen: bool = (f.room < 0 or _open.has(f.room / 2)) and not _riding.has(f.id)
-		if f.visible != seen: f.visible = seen
+		var seen: bool = shows(f) and not _riding.has(f.id)
+		var drawn: bool = seen and not f.doubled   # a fighter has a jointed double, but still has to keep up
+		if f.visible != drawn: f.visible = drawn
 		var share := dt / maxf(tick_seconds, 0.001)
 		if not seen:   # out of sight, so only remember how far they have come
 			f.owed += share

@@ -107,7 +107,11 @@ func _show(e: Dictionary) -> void:
 				dust(sim.c_pos[e.chunks[0]], v * 0.1, 10, 0.8)
 				play("crack", e.pos, 0.0)
 			if figures.has(e.body):
-				figures[e.body].knock(Vector3(_fx.randf_range(-3, 3), _fx.randf_range(-3, 3), _fx.randf_range(-5, 5)))
+				# A wall never meets a body evenly: one side stops first and the rest swings round it.
+				# Drawn a little bigger than life. Where the body goes is still the simulation's.
+				var side := 1.0 if _fx.randf() < 0.5 else -1.0
+				figures[e.body].knock(Vector3(_fx.randf_range(-6, 6), side * _fx.randf_range(7, 12), side * _fx.randf_range(6, 11)))
+				figures[e.body].flail(_fx)
 		"fall":
 			for id: int in e.chunks:
 				_burst(id, Vector3.ZERO, 1)

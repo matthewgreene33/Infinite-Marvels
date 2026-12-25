@@ -122,6 +122,12 @@ func knock(spin: Vector3) -> void:
 		_vel[i] += spin.cross(pts[i] - _mid)
 
 
+## Throws the arms and legs about, each its own way.
+func flail(dice: RandomNumberGenerator) -> void:
+	for i in 15:
+		if i > 2: _vel[i] += Vector3(dice.randf_range(-1, 1), dice.randf_range(-1, 1), dice.randf_range(-1, 1)) * 9.0
+
+
 ## Moves the ragdoll so its middle is where the simulation says, dt seconds later.
 func follow(target: Vector3, vel: Vector3, dt: float) -> void:
 	var n := maxi(1, int(round(dt / SUB)))
@@ -139,7 +145,7 @@ func follow(target: Vector3, vel: Vector3, dt: float) -> void:
 		var old := pts.duplicate()
 		for i in 15:
 			_vel[i] += (Vector3(0, -9.8, 0) - jerk.limit_length(1500.0) + air * (0.6 + 0.8 * fmod(i * 0.37, 1.0))) * h
-			_vel[i] = (_vel[i] * (0.93 if calm else 0.9975)).limit_length(16.0)
+			_vel[i] = (_vel[i] * (0.93 if calm else 0.9975)).limit_length(24.0)
 			old[i] += shift
 			pts[i] = old[i] + _vel[i] * h
 		for it in 6:

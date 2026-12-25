@@ -1,0 +1,1445 @@
+class_name FightScene
+extends Node3D
+## Plays one fight up close. The simulation runs five seconds of it, this acts them out beat by beat, and only then the next five run.
+## It never invents a result: every hit, miss, block, fall, wall, shot and ending comes from an event.
+## What it does choose is how a hit in the leg or the head looks, how they step around, and where the camera is.
+
+signal over
+signal _ticked(dt: float)
+
+const FLOOR := 0.17
+const GUARD := {
+	"trained": {"l": Vector3(0.16, 0.14, 0.44), "r": Vector3(-0.15, 0.1, 0.28), "lean": 0.1, "drop": 0.1, "stance": 0.3, "wide": 0.2},
+	"masked": {"l": Vector3(0.2, 0.02, 0.46), "r": Vector3(-0.2, 0.16, 0.2), "lean": 0.16, "drop": 0.17, "stance": 0.38, "wide": 0.24},
+	"brawler": {"l": Vector3(0.38, -0.02, 0.36), "r": Vector3(-0.4, -0.1, 0.24), "lean": 0.24, "drop": 0.12, "stance": 0.26, "wide": 0.27},
+	"plain": {"l": Vector3(0.22, 0.04, 0.36), "r": Vector3(-0.22, 0.0, 0.24), "lean": 0.06, "drop": 0.06, "stance": 0.22, "wide": 0.19},
+	"scared": {"l": Vector3(0.12, 0.3, 0.42), "r": Vector3(-0.12, 0.28, 0.38), "lean": -0.12, "drop": 0.08, "stance": 0.3, "wide": 0.16}}
+## Each blow: how it is drawn back, how it lands, how far apart they stand, and which hand or foot arrives.
+const BLOWS := {
+	"cross": [{"r": Vector3(-0.32, 0.02, -0.12), "twist": -0.65, "lean": -0.05}, {"r": Vector3(0.0, 0.34, 0.95), "twist": 0.75, "lean": 0.4, "stance": 0.42}, 1.12, Fighter.HA_R],
+	"hook": [{"r": Vector3(-0.66, 0.1, -0.05), "twist": -0.8, "lean": 0.05, "drop": 0.12}, {"r": Vector3(0.2, 0.32, 0.6), "twist": 1.15, "lean": 0.3, "side": 0.12}, 0.95, Fighter.HA_R],
+	"uppercut": [{"r": Vector3(-0.2, -0.5, 0.0), "twist": -0.55, "drop": 0.34, "lean": 0.22}, {"r": Vector3(-0.02, 0.62, 0.5), "twist": 0.7, "drop": -0.02, "lean": 0.12}, 0.85, Fighter.HA_R],
+	"gut": [{"r": Vector3(-0.3, -0.3, -0.2), "twist": -0.7, "drop": 0.2, "lean": 0.12}, {"r": Vector3(0.0, -0.12, 0.85), "twist": 0.8, "drop": 0.24, "lean": 0.36}, 1.0, Fighter.HA_R],
+	"knee": [{"l": Vector3(0.25, 0.1, 0.6), "r": Vector3(-0.25, 0.1, 0.6), "lean": 0.2}, {"l": Vector3(0.2, -0.15, 0.45), "r": Vector3(-0.2, -0.15, 0.45), "lean": 0.02, "kick": Vector3(-0.08, 0.62, 0.32), "kicking": 1.0}, 0.72, Fighter.KN_R],
+	"kick": [{"kick": Vector3(-0.4, 0.4, -0.3), "kicking": 0.9, "lean": 0.02, "twist": -0.5}, {"kick": Vector3(0.12, 0.42, 0.85), "kicking": 1.0, "lean": -0.22, "twist": 0.7}, 1.05, Fighter.FT_R],
+	"hammer": [{"r": Vector3(-0.25, 0.62, -0.2), "twist": -0.5, "lean": -0.12}, {"r": Vector3(-0.02, 0.0, 0.8), "twist": 0.7, "lean": 0.42, "drop": 0.12}, 1.0, Fighter.HA_R],
+	"stab": [{"r": Vector3(-0.34, -0.25, -0.22), "twist": -0.7, "drop": 0.12}, {"r": Vector3(-0.02, -0.02, 0.9), "twist": 0.7, "lean": 0.36, "stance": 0.42}, 1.25, Fighter.HA_R],
+	"slash": [{"r": Vector3(-0.66, 0.3, 0.05), "twist": -0.8}, {"r": Vector3(0.35, 0.08, 0.7), "twist": 1.0, "lean": 0.3}, 1.2, Fighter.HA_R],
+	"jab": [{"l": Vector3(0.2, 0.05, 0.2)}, {"l": Vector3(0.02, 0.3, 0.95), "twist": -0.45, "lean": 0.26}, 1.15, Fighter.HA_L]}
+
+var f: Dictionary            # the fight, as the simulation keeps it
+var main: Node
+var cast := {}               # person id -> Fighter
+var styles := {}
+var fallen := {}             # people who end the fight on the ground: id -> Fighter
+var log := []                # what was shown, for the check that it matches the events
+var drives := true           # false while the viewer moves the camera by hand
+var _noise := Noises.new()
+var _slow := 1.0
+var _freeze := 0.0
+var _shake := 0.0
+var _clinch := -1            # who is being held
+var _busy := {}              # people whose pose a blow is using
+var _moves := {}             # id -> [from, to, seconds, passed]
+var _flights := {}           # id -> [from, to, height, seconds, passed]
+var _clock := 0.0
+var _turn := 0.0
+var _tilt := 0.5
+var _close := 0.0            # 1 when the camera is right on top of a big blow
+var _trail: MeshInstance3D
+var _trail_of := []          # [fighter, point]
+var _trail_pts := []
+var _at := {}                # id -> the tile the simulation has them on in the beat being shown
+var _going := {}             # id -> [points still to run through, speed]
+var _pinned := -1            # who is held on the ground
+var _hold := ""              # the kind of hold
+var _things := []            # one node for each loose thing, in the order the simulation keeps them
+var _helper := -1
+var _lamp: OmniLight3D
+var _blocks := []
+var _look_again := 1.2
+var _luck := RandomNumberGenerator.new()
+
+
+func begin(fight: Dictionary, from: Node) -> void:
+	f = fight
+	main = from
+	_luck.seed = f.start
+	add_child(_noise)
+	_trail = MeshInstance3D.new()
+	_trail.mesh = ImmediateMesh.new()
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_trail)
+	var start: Dictionary = main.live.w.events[f.start]
+	for i in 2:
+		var id: int = [f.a, f.b][i]
+		styles[id] = start.d.styles[i] if start.d.has("styles") else "plain"
+		_cast(id)
+	if start.d.tool != "": cast[f.a].hold(start.d.tool)
+	for id in cast: cast[id].heading = _toward(cast[id], cast[_other(id)])
+	_lamp = OmniLight3D.new()       # so a fight at night can be seen
+	_lamp.omni_range = 11.0
+	_lamp.light_color = Color("#ffe9cf")
+	_lamp.light_energy = 0.0
+	add_child(_lamp)
+	for t in f.things: _things.append(_lay(t))
+	_choose_view(true)
+	_run()
+
+
+## Shows a single blow between two people who are not in a fight. For the film of the force rule.
+func show_one(from: Node, a: int, b: int, e: Dictionary) -> void:
+	main = from
+	f = {"a": a, "b": b, "on": true, "beat": -1, "start": 0, "things": [], "track": []}
+	add_child(_noise)
+	_trail = MeshInstance3D.new()
+	_trail.mesh = ImmediateMesh.new()
+	add_child(_trail)
+	_lamp = OmniLight3D.new()
+	add_child(_lamp)
+	for id in [a, b]:
+		styles[id] = "plain"
+		_cast(id)
+	for id in cast: cast[id].heading = _toward(cast[id], cast[_other(id)])
+	_choose_view(true)
+	await _wait(0.6)
+	var to := Vector2i(e.d.from[0], e.d.from[1])
+	if to != _at[a]:
+		_go(a, to)
+		await _wait(0.75)
+	await _exchange(e)
+
+
+func _cast(id: int) -> Fighter:
+	var figure: Figure = main.city.figure_of(id)
+	var g := Fighter.new()
+	add_child(g)
+	g.setup(id, figure.seen, Vector3(figure.position.x, FLOOR, figure.position.z), figure.rotation.y)
+	g.limp = main.live.w.brawl.has_mark(main.live.w.people[id], "leg")
+	figure.doubled = true
+	cast[id] = g
+	_at[id] = main.live.w.people[id].pos
+	var tag := Label3D.new()
+	tag.text = figure.seen.name
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 48
+	tag.outline_size = 16
+	tag.pixel_size = 0.0055
+	tag.modulate = Color("#ffd9a0")
+	tag.name = "Tag"
+	g.add_child(tag)
+	return g
+
+
+func _other(id: int) -> int: return f.b if id == f.a else f.a
+
+func _toward(a: Fighter, b: Fighter) -> float: return atan2(b.root.x - a.root.x, b.root.z - a.root.z)
+
+
+# --- time ---
+
+## Real seconds in; the fighters may get fewer, for a pause or slow motion.
+func tick(dt: float) -> void:
+	_freeze -= dt
+	var g := 0.0 if _freeze > 0.0 else dt * _slow
+	_shake = move_toward(_shake, 0.0, dt * 1.6)
+	_clock += g
+	if g > 0.0: _animate(g)
+	_film(dt)
+	if g > 0.0: _ticked.emit(g)
+
+
+func _wait(seconds: float) -> void:
+	while seconds > 0.0: seconds -= await _ticked
+
+
+func _animate(dt: float) -> void:
+	for id in _moves.keys():
+		var m: Array = _moves[id]
+		m[3] += dt
+		var u := clampf(m[3] / m[2], 0.0, 1.0)
+		cast[id].root = m[0].lerp(m[1], 1.0 - pow(1.0 - u, 2.0) if m[4] else u)
+		if u >= 1.0: _moves.erase(id)
+	for id in _going.keys():
+		var g: Fighter = cast[id]
+		var m: Array = _going[id]
+		var left: float = m[1] * dt
+		while left > 0.0 and not m[0].is_empty():
+			var way: Vector3 = m[0][0] - g.root
+			way.y = 0.0
+			if way.length() <= left:
+				left -= way.length()
+				g.root = Vector3(m[0][0].x, FLOOR, m[0][0].z)
+				m[0].pop_front()
+			else:
+				g.root += way.normalized() * left
+				left = 0.0
+				if m[1] > 2.6: g.heading = lerp_angle(g.heading, atan2(way.x, way.z), 1.0 - exp(-14.0 * dt))
+		if m[0].is_empty(): _going.erase(id)
+	for id in cast:
+		var g: Fighter = cast[id]
+		if g.ragdoll:
+			if _flights.has(id):
+				var m: Array = _flights[id]
+				m[4] += dt
+				var u := clampf(m[4] / m[3], 0.0, 1.0)
+				var at: Vector3 = m[0].lerp(m[1], u)
+				at.y = lerpf(m[0].y, m[1].y if m.size() > 5 else FLOOR + 0.27, u * u) + m[2] * 4.0 * u * (1.0 - u)
+				g.follow(at, dt)
+				if u >= 1.0: _flights.erase(id)
+			else: g.follow(g._mid, dt)
+			g.draw(dt)
+			continue
+		if not _busy.has(id): _stand_guard(g)
+		var other: Fighter = cast.get(_other(id))
+		var fast: bool = _going.has(id) and _going[id][1] > 2.6
+		if fast and not _busy.has(id):
+			var swing := sin(_clock * 15.0 + id) * 0.34
+			g.rest({"lean": 0.3, "drop": 0.08, "stance": 0.05, "l": Vector3(0.24, -0.16, 0.16 + swing), "r": Vector3(-0.24, -0.16, 0.16 - swing)}, 16.0)
+		if other and other != g and not fast and not g.has_meta("away"):
+			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-9.0 * dt))
+		g.advance(dt)
+	for id in cast:
+		var tag: Label3D = cast[id].get_node("Tag")
+		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
+	_draw_trail()
+
+
+## Between blows: weight on the toes, hands up as well as they still can.
+func _stand_guard(g: Fighter) -> void:
+	var how: String = styles.get(g.id, "plain")
+	var p: Dictionary = GUARD[how].duplicate()
+	g.tired = clampf(main.live.w.people[g.id].injury / 90.0, 0.0, 1.0)
+	var pace: float = {"trained": 7.0, "masked": 5.0, "scared": 11.0}.get(how, 6.0)
+	var b := sin(_clock * pace + g.id)
+	p.drop += 0.03 + b * 0.025 + g.tired * 0.07
+	p.side = sin(_clock * pace * 0.5 + g.id) * (0.05 if how != "scared" else 0.02)
+	p.lean += g.tired * 0.14
+	p.l += Vector3(0, -g.tired * 0.22 + b * 0.02, 0)
+	p.r += Vector3(0, -g.tired * 0.2 - b * 0.02, 0)
+	if g.id == _helper: p = {"lean": 0.1}
+	if _pinned == g.id: return
+	if _clinch < 0 and _pinned >= 0 and _pinned == _other(g.id) and g.id != _helper:       # kneeling on them
+		g.rest({"drop": 0.46, "lean": 0.5, "stance": 0.24, "wide": 0.3, "l": Vector3(0.2, -0.42, 0.4), "r": Vector3(-0.2, -0.42, 0.4)}, 12.0)
+		return
+	if g.tool == "pistol": p.r = Vector3(-0.1, 0.14, 0.62)
+	elif g.tool != "": p.r += Vector3(-0.08, -0.1, 0.1)
+	if _clinch >= 0 and g.id != _helper:
+		var held := _clinch == g.id
+		p.l = Vector3(0.24, 0.05 if held else 0.12, 0.5)
+		p.r = Vector3(-0.24, -0.1 if held else 0.12, 0.5)
+		p.side = sin(_clock * 8.0) * 0.1 * (1.0 if held else -0.6)
+		p.lean = 0.2
+		match _hold:
+			"headlock":
+				if held: p.merge({"lean": 0.72, "drop": 0.2, "nod": 0.2, "l": Vector3(0.3, -0.25, 0.4), "r": Vector3(-0.3, -0.25, 0.4)}, true)
+				else: p.merge({"twist": 0.5, "lean": 0.12, "l": Vector3(0.0, 0.05, 0.42), "r": Vector3(0.05, 0.1, 0.5)}, true)
+			"bear hug", "waist lock":
+				if held: p.merge({"lean": -0.2, "nod": -0.2, "l": Vector3(0.5, 0.15, 0.3), "r": Vector3(-0.5, 0.15, 0.3)}, true)
+				else: p.merge({"lean": 0.3, "drop": 0.16, "l": Vector3(0.05, -0.12, 0.56), "r": Vector3(-0.05, -0.16, 0.56)}, true)
+			"arm lock":
+				if held: p.merge({"lean": 0.55, "twist": -0.8, "side": -0.15, "r": Vector3(-0.1, 0.0, 0.55)}, true)
+				else: p.merge({"lean": 0.08, "twist": 0.4, "l": Vector3(0.1, -0.1, 0.55), "r": Vector3(-0.05, -0.05, 0.6)}, true)
+	g.rest(p, 9.0)
+
+
+# --- the fight, one exchange after another ---
+
+func _run() -> void:
+	await _wait(0.5)
+	while true:
+		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "breakage", "broken_up"])
+		var last: int = f.beat
+		for i in f.track.size():
+			var beat: int = last - f.track.size() + 1 + i
+			await _show_beat(f.track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
+		if not f.on: break
+	await _wait(0.9)
+	_leave()
+
+
+## One second of it. First everybody goes where they went, then whatever they did to each other.
+func _show_beat(track: Array, events: Array) -> void:
+	var touch := events.filter(func(e): return e.kind == "blow" and e.d.move not in ["flee", "surrender"])
+	for e in events:
+		if e.kind == "fight_move" and e.d.what == "help": _enter_helper(e.d.who)
+	var runs := false
+	var ids := [f.a, f.b, _helper]
+	for i in 3:
+		if ids[i] < 0 or track[i].is_empty() or not cast.has(ids[i]): continue
+		var to := Vector2i(track[i][0], track[i][1])
+		# Somebody pushed or thrown gets there by being pushed or thrown.
+		if touch.any(func(e): return e.who[1] == ids[i] and e.d.move in ["shove", "throw", "slam"] and e.d.hit): continue
+		if to != _at[ids[i]] and not cast[ids[i]].ragdoll:
+			runs = _go(ids[i], to) or runs
+		_at[ids[i]] = to
+	_open_doors()
+	if events.is_empty():
+		await _wait(0.55 if runs else 0.35)
+		return
+	if runs: await _wait(0.4 if touch.is_empty() else 0.25)
+	for e in events: await _perform(e)
+	# Nobody drifts away from where the simulation has them.
+	for i in 2:
+		_at[ids[i]] = Vector2i(track[i][0], track[i][1])
+		var g: Fighter = cast[ids[i]]
+		if not g.ragdoll and _clinch < 0 and _pinned < 0 and not _going.has(g.id) and g.root.distance_to(_spot(g.id)) > 1.5:
+			_going[g.id] = [[_floor_at(g.root.lerp(_spot(g.id), 0.75), _spot(g.id))], 3.2]
+
+
+## Runs along the way the simulation would walk it, so nobody cuts through a wall.
+func _go(id: int, to: Vector2i) -> bool:
+	var way := []
+	for c in main.live.w.map.path(_at[id], to): way.append(_tile(c))
+	if way.is_empty(): return false
+	way[-1] += Vector3(_luck.randf_range(-0.3, 0.3), 0, _luck.randf_range(-0.3, 0.3))
+	_moves.erase(id)
+	var far: float = cast[id].root.distance_to(way[0]) + 2.0 * (way.size() - 1)
+	_going[id] = [way, clampf(far / 0.75, 1.8, 6.5)]
+	return far > 1.2
+
+
+## Buildings open up as the fight runs into them.
+func _open_doors() -> void:
+	if not drives: return
+	var want := []
+	for id in [f.a, f.b]:
+		var at: int = main.live.w.map.place_of(_at[id])
+		if at >= 0 and at not in want: want.append(at)
+	want.sort()
+	if want != main.opened:
+		main.opened = want
+		main._open_places()
+		_choose_view(false)
+
+
+func _enter_helper(id: int) -> void:
+	if cast.has(id) or main.city.figure_of(id) == null: return
+	_helper = id
+	_cast(id)
+	styles[id] = "trained"
+
+
+# --- loose things ---
+
+func _lay(t: Dictionary) -> Node3D:
+	var node: Node3D = Loose.shape(t.kind).instance(self, "Thing")
+	node.position = _tile(Vector2i(t.at[0], t.at[1])) + Vector3(0, Loose.resting(t.kind), 0)
+	node.rotation.y = hash([t.kind, t.at]) % 7
+	node.visible = not t.gone and t.by < 0
+	return node
+
+
+## The node lying nearest to where the simulation says that thing was.
+func _thing_at(kind: String, at: Array) -> Node3D:
+	var best: Node3D = null
+	for i in _things.size():
+		if f.things[i].kind != kind or not _things[i].visible: continue
+		if best == null or _things[i].position.distance_to(_tile(Vector2i(at[0], at[1]))) < best.position.distance_to(_tile(Vector2i(at[0], at[1]))): best = _things[i]
+	return best
+
+
+## Whatever they are holding falls at their feet.
+func _let_fall(g: Fighter, at: Vector3) -> void:
+	for i in _things.size():
+		if f.things[i].kind == g.tool and not _things[i].visible:
+			_things[i].visible = true
+			_things[i].position = Vector3(at.x, FLOOR + Loose.resting(g.tool), at.z)
+			break
+	g.hold("")
+
+
+func _perform(e: Dictionary) -> void:
+	log.append(e.id)
+	match e.kind:
+		"blow": await _exchange(e)
+		"fight_move": await _moved(e)
+		"bystander": await _bystander(e)
+		"breakage":
+			main.say(e.id)
+			_bits(cast[f.b].root + Vector3.UP * 0.8, 16, Color("#cfe3ea"))
+			_noise.play("crash")
+			_shake = maxf(_shake, 0.3)
+		"broken_up":
+			main.say(e.id)
+			if cast.has(e.who[0]):
+				var c: Fighter = cast[e.who[0]]
+				_going.erase(c.id)
+				var mid: Vector3 = (cast[f.a].middle() + cast[f.b].middle()) * 0.5
+				_run_to(c.id, _floor_at(Vector3(mid.x, FLOOR, mid.z), c.root), 0.35)
+				_busy[c.id] = true
+				c.pose({"l": Vector3(0.75, 0.1, 0.1), "r": Vector3(-0.75, 0.1, 0.1), "drop": 0.1, "wide": 0.3}, 16.0)
+				await _wait(0.3)
+			_let_loose()
+			for id in [f.a, f.b]:
+				if cast[id].ragdoll: cast[id].rise()
+				_back_off(cast[id], 1.1)
+			_noise.play("block", 0.0, 0.7)
+			await _wait(1.0)
+		"fight": await _ending(e)
+
+
+## What they did that was not a blow.
+func _moved(e: Dictionary) -> void:
+	var g: Fighter = cast[e.who[0]]
+	match e.d.what:
+		"up":
+			if g.ragdoll:
+				g.rise()
+				await _wait(0.3)
+		"take":
+			await _arrive(g.id)
+			_busy[g.id] = true
+			g.pose({"drop": 0.46, "lean": 0.62, "r": Vector3(-0.1, -0.7, 0.5)}, 18.0)
+			await _wait(0.2)
+			var node := _thing_at(e.d.thing, e.d.to)
+			if node: node.visible = false
+			g.hold(e.d.thing)
+			_noise.play("block", -6.0, 1.3)
+			_busy.erase(g.id)
+			await _wait(0.12)
+		"door":
+			var at := _tile(Vector2i(e.d.to[0], e.d.to[1]))
+			_slam_door(at, absf(g.root.x - at.x) > absf(g.root.z - at.z))
+			_noise.play("slam", -2.0, 1.2)
+			_shake = maxf(_shake, 0.3)
+			await _wait(0.2)
+		"topple":
+			var node := _thing_at(e.d.thing, e.d.to)
+			if node:
+				node.visible = false
+				_bits(node.position + Vector3.UP * 0.3, 12, Loose.colour(e.d.thing))
+			_noise.play("crash", -3.0)
+			await _wait(0.15)
+		"cornered":
+			_busy[g.id] = true
+			g.pose({"lean": -0.2, "drop": 0.14, "l": Vector3(0.3, 0.2, 0.4), "r": Vector3(-0.3, 0.2, 0.4)}, 20.0)
+			main.say(e.id)
+			await _wait(0.45)
+			_busy.erase(g.id)
+		"shout":
+			_busy[g.id] = true
+			g.pose({"nod": -0.25, "lean": -0.1, "l": Vector3(0.2, 0.5, 0.3)}, 22.0)
+			_speech(g, "HELP!")
+			await _wait(0.4)
+			_busy.erase(g.id)
+		"help": main.say(e.id)
+
+
+## Waits until they have run where they were going.
+func _arrive(id: int) -> void:
+	var left := 1.0
+	while _going.has(id) and left > 0.0: left -= await _ticked
+
+
+func _speech(g: Fighter, words: String) -> void:
+	var tag := Label3D.new()
+	tag.text = words
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 72
+	tag.outline_size = 22
+	tag.pixel_size = 0.007
+	add_child(tag)
+	var left := 0.9
+	while left > 0.0:
+		left -= await _ticked
+		tag.global_position = g.pts[Fighter.HEAD] + Vector3.UP * (1.1 - left * 0.2)
+	tag.queue_free()
+
+
+## A door swings shut across the gap and stays shut for as long as it holds them up.
+func _slam_door(at: Vector3, along_z: bool) -> void:
+	var m := Mesher.new()
+	m.box(Vector3(0.65, 1.0, 0), Vector3(1.3, 2.0, 0.1), Color("#a8653c"), 1.0, 0.0, true)
+	m.box(Vector3(1.15, 0.95, 0.08), Vector3(0.1, 0.1, 0.1), Palettes.GOLD, 1.0, 0.0, true)
+	var node: Node3D = m.instance(self, "Door")
+	var shut := PI / 2 if along_z else 0.0
+	node.position = at - Vector3(0.65, 0, 0).rotated(Vector3.UP, shut)
+	var t := 0.0
+	while t < 1.8:
+		t += await _ticked
+		node.rotation.y = shut + 1.5 * (pow(1.0 - minf(t / 0.12, 1.0), 2.0) + smoothstep(1.4, 1.75, t))
+	node.queue_free()
+
+
+## The middle of the tile the simulation has them on.
+func _spot(id: int) -> Vector3: return _tile(_at[id])
+
+func _tile(t: Vector2i) -> Vector3: return Vector3(t.x * 2.0 + 1.0, FLOOR, t.y * 2.0 + 1.0)
+
+
+## The nearest place to `at` where there is floor to stand on, in the same room as `near`.
+func _floor_at(at: Vector3, near: Vector3) -> Vector3:
+	var m = main.live.w.map
+	var room: int = m.room_of(_cell(near))
+	for i in 11:
+		var p := at.lerp(near, i / 10.0)
+		var ok := true
+		for d in [Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
+			var c := _cell(p + d)
+			if not m.walkable(c) or m.room_of(c) != room: ok = false
+		if ok: return Vector3(p.x, FLOOR, p.z)
+	return near
+
+func _cell(p: Vector3) -> Vector2i: return Vector2i(int(floor(p.x / 2.0)), int(floor(p.z / 2.0)))
+
+
+func _run_to(id: int, to: Vector3, seconds: float, ease_out := false) -> void:
+	_going.erase(id)
+	_moves[id] = [cast[id].root, to, maxf(seconds, 0.05), 0.0, ease_out]
+
+
+func _exchange(e: Dictionary) -> void:
+	var d: Dictionary = e.d
+	var me: Fighter = cast[e.who[0]]
+	var foe: Fighter = cast[e.who[1]]
+	if d.move == "dodge":       # written from the side of the one who got out of the way
+		me = cast[e.who[1]]
+		foe = cast[e.who[0]]
+	_at[me.id] = Vector2i(d.from[0], d.from[1]) if d.move != "dodge" else Vector2i(d.to[0], d.to[1])
+	_at[foe.id] = Vector2i(d.to[0], d.to[1]) if d.move != "dodge" else Vector2i(d.from[0], d.from[1])
+	var ground: bool = _pinned >= 0
+	if me.ragdoll and not ground:
+		me.rise()
+		await _wait(0.4)
+	_choose_view(false)
+	var hard: bool = d.dmg >= 11 or d.get("down", false) or not f.on and d.hit and d.dmg > 0
+	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and _clinch < 0 and not ground and not foe.ragdoll:
+		await _meet(me, foe, 1.25)
+	if foe.ragdoll and not ground and d.move in ["shove", "throw", "clinch", "dodge"]:
+		foe.rise()
+		await _wait(0.4)
+	match d.move:
+		"strike":
+			if ground and _pinned == foe.id: await _ground_punch(e, me, foe)
+			elif ground: await _kick_up(e, me, foe)
+			else: await _strike(e, me, foe, hard)
+		"dodge": await _swing_and_miss(me, foe, e.id)
+		"shove": await _shove(e, me, foe, hard)
+		"throw": await _throw(e, me, foe, hard)
+		"slam": await _slam(e, me, foe, hard)
+		"clinch", "grab": await _grab(e, me, foe)
+		"takedown", "tackle": await _bring_down(e, me, foe)
+		"pin": await _press(e, me, foe)
+		"reverse": await _reverse(e, me, foe)
+		"break_free": await _break_free(e, me, foe)
+		"smash": await _smash(e, me, foe, hard)
+		"hurl": await _hurl(e, me, foe, hard)
+		"disarm": await _disarm(e, me, foe)
+		"draw": await _draw_gun(e, me, foe)
+		"shoot": await _shoot(e, me, foe)
+		"flee": await _flee(e, me, foe)
+		"surrender": await _surrender(e, me)
+		"gadget": await _gadget(e, me, foe)
+	_busy.clear()
+	# What the simulation says about the hold is what stays on screen.
+	if d.get("pin", false): _pinned = d.held
+	else:
+		_pinned = -1
+		_clinch = d.get("held", -1)
+
+
+# --- wrestling ---
+
+## Up off the feet and down again, or into the wall if one is there.
+func _slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	_busy = {me.id: true, foe.id: true}
+	_lunge(me, foe, 0.6, 0.14)
+	me.pose({"drop": 0.36, "lean": 0.36, "l": Vector3(0.12, -0.2, 0.6), "r": Vector3(-0.12, -0.2, 0.6)}, 18.0)
+	await _wait(0.2)
+	if not e.d.hit:
+		foe.pose({"drop": 0.34, "lean": 0.34, "wide": 0.34, "stance": 0.36}, 26.0)
+		me.pose({"drop": 0.2, "lean": 0.0}, 9.0)
+		_noise.play("block", -3.0, 0.6)
+		await _wait(0.4)
+		return
+	if e.d.get("into", "") == "wall":
+		me.pose({"drop": 0.06, "lean": 0.5, "l": Vector3(0.2, 0.05, 0.9), "r": Vector3(-0.2, 0.05, 0.9), "stance": 0.44}, 26.0)
+		_noise.play("swish", 0.0, 0.6)
+		_lunge(me, foe, 0.7, 0.1)
+		await _wait(0.08)
+		_hit(e, me, foe, foe.pts[Fighter.CHEST], hard)
+		await _send(e, me, foe, true, 0.3)
+		return
+	# Lifted: the body goes up over the shoulder, hangs there, and comes down on its back.
+	_let_loose()
+	_moves.erase(foe.id)
+	_going.erase(foe.id)
+	var way := me.ahead()
+	foe.let_go(Vector3.UP * 3.0, Vector3.UP.cross(way) * -4.0)
+	var top := me.root + Vector3.UP * 1.95 * me.tall - way * 0.1
+	_flights[foe.id] = [foe.middle(), Vector3(top.x, top.y, top.z), 0.0, 0.32, 0.0, true]
+	me.pose({"drop": 0.0, "lean": -0.12, "l": Vector3(0.24, 0.72, 0.05), "r": Vector3(-0.24, 0.72, 0.05), "wide": 0.26}, 16.0)
+	_noise.play("swish", -2.0, 0.6)
+	await _wait(0.42)
+	var end := _floor_at(me.root + way * clampf(e.d.metres, 1.0, 3.5), me.root)
+	foe.jolt(Fighter.HEAD, way * 6.0 + Vector3.DOWN * 5.0)
+	_flights[foe.id] = [foe.middle(), end, 0.12, 0.2, 0.0]
+	me.pose({"drop": 0.34, "lean": 0.62, "l": Vector3(0.26, -0.3, 0.62), "r": Vector3(-0.26, -0.3, 0.62)}, 26.0)
+	_noise.play("swish", 0.0, 0.5)
+	await _wait(0.2)
+	_hit(e, me, foe, end + Vector3.UP * 0.2, true)
+	_noise.play("slam")
+	_shake = maxf(_shake, 0.6)
+	_dust(end, 12)
+	await _wait(0.1)
+	_slow = 1.0
+	_close = 0.0
+	await _wait(0.45)
+
+
+## Goes in low, from the front or from behind, and they both end up on the ground.
+func _bring_down(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_let_loose()
+	_busy = {me.id: true, foe.id: true}
+	var chase: bool = e.d.move == "tackle"
+	if chase:
+		await _arrive(me.id)
+		foe.set_meta("away", true)
+		_run_to(foe.id, _floor_at(foe.root + foe.ahead() * 0.8, _spot(foe.id)), 0.3)
+	me.pose({"drop": 0.42, "lean": 0.85, "l": Vector3(0.24, -0.1, 0.85), "r": Vector3(-0.24, -0.1, 0.85), "stance": 0.46}, 24.0)
+	_lunge(me, foe, 0.62 if e.d.hit else 1.0, 0.26)
+	_noise.play("swish", 0.0, 0.7)
+	await _wait(0.26)
+	if not e.d.hit:
+		if chase:           # nothing but air
+			me.let_go(me.ahead() * 4.0, Vector3.UP.cross(me.ahead()) * 3.0)
+			_flights[me.id] = [me.middle(), _floor_at(me.root + me.ahead() * 1.4, me.root), 0.1, 0.35, 0.0]
+			_drop_sound(0.33, me)
+		else:
+			foe.pose({"lean": 0.5, "stance": 0.5, "drop": 0.22}, 26.0)
+			_back_off(foe, 0.4)
+			_noise.play("block", -3.0, 0.8)
+		await _wait(0.4)
+		foe.remove_meta("away")
+		return
+	_hit(e, me, foe, foe.pts[Fighter.PELVIS], false)
+	var way := (foe.root - me.root).normalized()
+	_moves.erase(foe.id)
+	_going.erase(foe.id)
+	foe.let_go(way * 3.0, Vector3.UP.cross(way) * (4.0 if chase else -4.0))
+	var end := _floor_at(foe.root + way * 0.9, _spot(foe.id))
+	_flights[foe.id] = [foe.middle(), end, 0.25, 0.36, 0.0]
+	_drop_sound(0.34, foe)
+	await _wait(0.2)
+	foe.remove_meta("away")
+	_run_to(me.id, end - way * 0.45, 0.3)
+	_pinned = foe.id
+	_busy.clear()
+	await _wait(0.4)
+
+
+## Keeps them where they are.
+func _press(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_let_loose()
+	if not foe.ragdoll:
+		await _meet(me, foe, 0.8)
+		_knock_down(foe, (foe.root - me.root).normalized(), 0.5, Fighter.CHEST)
+	var way := foe.middle() - me.root
+	way.y = 0.0
+	if way.length() > 0.7: _run_to(me.id, _floor_at(me.root + way - way.normalized() * 0.5, me.root), 0.25)
+	_pinned = foe.id
+	_busy.clear()
+	await _wait(0.25)
+	foe.jolt(Fighter.FT_L, Vector3(_luck.randf_range(-3, 3), 4, _luck.randf_range(-3, 3)))      # still fighting it
+	foe.jolt(Fighter.HA_R, Vector3(_luck.randf_range(-4, 4), 3, _luck.randf_range(-4, 4)))
+	_noise.play("block", -6.0, 0.6)
+	await _wait(0.4)
+
+
+func _ground_punch(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_busy[me.id] = true
+	me.pose({"drop": 0.42, "lean": 0.3, "twist": -0.7, "r": Vector3(-0.3, 0.6, -0.05)}, 20.0)
+	await _wait(0.2)
+	me.pose({"drop": 0.48, "lean": 0.72, "twist": 0.6, "r": Vector3(-0.05, -0.5, 0.55)}, 36.0)
+	_noise.play("swish", -2.0)
+	await _wait(0.09)
+	_hit(e, me, foe, _point(foe, e.d.part), false)
+	foe.jolt(_point_id(e.d.part), Vector3(_luck.randf_range(-3, 3), 5, _luck.randf_range(-3, 3)))
+	await _wait(0.25)
+
+
+## From underneath: the knees and elbows still work.
+func _kick_up(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_busy[foe.id] = true
+	me.jolt(Fighter.HA_R, (foe.pts[Fighter.HEAD] - me.pts[Fighter.HA_R]).normalized() * 12.0)
+	me.jolt(Fighter.KN_R, Vector3.UP * 8.0)
+	await _wait(0.12)
+	_hit(e, me, foe, _point(foe, e.d.part), false)
+	foe.pose({"lean": 0.1, "nod": -0.4, "side": 0.25}, 30.0)
+	await _wait(0.3)
+
+
+func _reverse(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var ground: bool = _pinned >= 0
+	if ground:
+		me.jolt(Fighter.CHEST, Vector3(_luck.randf_range(-4, 4), 6, _luck.randf_range(-4, 4)))
+		me.jolt(Fighter.KN_L, Vector3.UP * 7.0)
+		_noise.play("block", -4.0, 0.7)
+		await _wait(0.3)
+		if not e.d.hit: return
+		var spot := me.middle()           # rolls them over and comes up on top
+		_pinned = -1
+		foe.let_go(Vector3.UP * 2.0, me.ahead() * 6.0)
+		_flights[foe.id] = [foe.middle(), _floor_at(Vector3(spot.x, FLOOR, spot.z) + foe.to_world(Vector3(0.8, 0, 0)), _spot(foe.id)), 0.35, 0.35, 0.0]
+		_drop_sound(0.33, foe)
+		me.rise()
+		_pinned = foe.id
+		await _wait(0.45)
+		return
+	_busy = {me.id: true, foe.id: true}
+	me.pose({"drop": 0.26, "twist": 0.9, "lean": 0.2}, 16.0)
+	await _wait(0.18)
+	if not e.d.hit:
+		foe.pose({"drop": 0.24, "lean": 0.34, "twist": -0.3}, 18.0)
+		_noise.play("block", -5.0, 0.7)
+		await _wait(0.25)
+		return
+	_noise.play("swish", -3.0, 0.8)     # ducks under and comes out behind
+	var a := me.root
+	var b := foe.root
+	var mid := (a + b) * 0.5
+	for i in 4:
+		var turn := PI * (i + 1) / 4.0
+		_run_to(me.id, mid + (a - mid).rotated(Vector3.UP, turn), 0.07)
+		_run_to(foe.id, mid + (b - mid).rotated(Vector3.UP, turn), 0.07)
+		await _wait(0.075)
+	_noise.play("block", -1.0, 0.65)
+	_hold = "arm lock"
+	_clinch = foe.id
+	_busy.clear()
+	await _wait(0.25)
+
+
+func _break_free(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var ground: bool = _pinned >= 0
+	if ground:
+		for i in 2:
+			me.jolt(Fighter.CHEST, Vector3(_luck.randf_range(-5, 5), 5, _luck.randf_range(-5, 5)))
+			me.jolt([Fighter.KN_L, Fighter.KN_R][i], Vector3.UP * 8.0)
+			await _wait(0.16)
+		_noise.play("block", -4.0, 0.7)
+		if not e.d.hit: return
+		_pinned = -1
+		foe.pose({"lean": -0.3, "drop": 0.2}, 24.0)
+		_back_off(foe, 0.9)
+		me.rise()
+		await _wait(0.4)
+		return
+	_busy = {me.id: true, foe.id: true}
+	me.pose({"drop": 0.28, "lean": 0.3, "l": Vector3(0.1, 0, 0.35), "r": Vector3(-0.1, 0, 0.35)}, 20.0)
+	await _wait(0.18)
+	if not e.d.hit:
+		_noise.play("block", -5.0, 0.7)
+		me.pose({"side": 0.2, "twist": 0.4}, 18.0)
+		await _wait(0.2)
+		return
+	me.pose({"drop": 0.02, "lean": -0.1, "l": Vector3(0.7, 0.25, 0.2), "r": Vector3(-0.7, 0.25, 0.2)}, 34.0)
+	foe.pose({"lean": -0.32, "l": Vector3(0.6, 0.3, 0.2), "r": Vector3(-0.6, 0.3, 0.2)}, 30.0)
+	_noise.play("block", 0.0, 0.9)
+	_let_loose()
+	_back_off(me, 0.7)
+	_back_off(foe, 0.6)
+	await _wait(0.3)
+
+
+# --- with whatever was lying there ---
+
+func _smash(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	me.hold(e.d.thing)
+	await _wind_up(me, foe, "hammer" if e.d.part != "leg" else "hook", hard)
+	if not e.d.hit:
+		_busy[foe.id] = true
+		foe.pose({"drop": 0.42, "lean": 0.28, "side": 0.2}, 26.0)
+		await _land(me, foe, BLOWS.hammer, true)
+		me.pose({"lean": 0.55, "drop": 0.2, "side": 0.2}, 14.0)
+		if e.d.get("lost", false): _let_fall(me, me.root + me.ahead() * 0.9)
+		await _wait(0.26)
+		return
+	await _land(me, foe, BLOWS.hammer if e.d.part != "leg" else BLOWS.hook)
+	var at := _point(foe, e.d.part)
+	_hit(e, me, foe, at, hard)
+	if e.d.broke:
+		_noise.play("crash", 1.0)
+		_bits(at, 18, Loose.colour(e.d.thing))
+		me.hold("")
+	else:
+		_noise.play("clang", -2.0, 0.8)
+		if e.d.get("lost", false): _let_fall(me, foe.root)
+	await _after(e, me, foe, hard)
+
+
+func _hurl(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	me.hold(e.d.thing)
+	_busy[me.id] = true
+	me.heading = _toward(me, foe)
+	me.pose({"r": Vector3(-0.3, 0.6, -0.3), "twist": -0.7, "lean": -0.15, "stance": 0.4}, 18.0)
+	await _wait(0.24)
+	me.pose({"r": Vector3(0.0, 0.25, 0.9), "twist": 0.8, "lean": 0.42}, 34.0)
+	await _wait(0.06)
+	me.hold("")
+	_noise.play("swish", 1.0, 0.8)
+	var node: Node3D = Loose.shape(e.d.thing).instance(self, "Flying")
+	var from := me.pts[Fighter.HA_R]
+	var aim := _point(foe, e.d.part) if e.d.hit else foe.pts[Fighter.HEAD] + me.ahead() * 1.6 + me.to_world(Vector3(_luck.randf_range(-0.8, 0.8), 0.2, 0))
+	if not e.d.hit:
+		_busy[foe.id] = true
+		foe.pose({"drop": 0.44, "lean": 0.3}, 28.0)
+	var need := maxf(from.distance_to(aim) / 13.0, 0.1)
+	var t := 0.0
+	while t < need:
+		t += await _ticked
+		var u := minf(t / need, 1.0)
+		if e.d.hit: aim = _point(foe, e.d.part)
+		node.position = from.lerp(aim, u) + Vector3.UP * sin(u * PI) * 0.35
+		node.rotation += Vector3(0.5, 0.2, 0.3)
+	node.queue_free()
+	if e.d.hit: _hit(e, me, foe, aim, hard)
+	if e.d.broke:
+		_noise.play("crash")
+		_bits(aim, 16, Loose.colour(e.d.thing))
+	else:
+		_noise.play("clang", -3.0, 0.8)
+		for i in _things.size():
+			if f.things[i].kind == e.d.thing and not _things[i].visible:
+				_things[i].visible = true
+				_things[i].position = _floor_at(Vector3(aim.x, FLOOR, aim.z), foe.root) + Vector3.UP * Loose.resting(e.d.thing)
+				break
+	if e.d.hit: await _after(e, me, foe, hard)
+	else: await _wait(0.25)
+
+
+## Something out of a belt or a sleeve. What it does is the simulation's; this gives it a throw, a flash and a sound.
+func _gadget(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_busy = {me.id: true}
+	var kind: String = e.d.get("effect", "")
+	var col: Color = {"shock": Color("#8fe3ff"), "smoke": Color("#b8bcc4"), "heal": Color("#8ff0a8"), "bind": Color("#f0e6c8"), "pull": Color("#ffd75a")}.get(kind, Color("#ffffff"))
+	me.pose({"r": Vector3(0.0, 0.2, 0.85), "twist": 0.4, "lean": 0.15}, 26.0)
+	await _wait(0.2)
+	main.say(e.id)
+	if kind in ["smoke", "heal"]: _dust(me.root + Vector3.UP * 0.6, 26 if kind == "smoke" else 6)
+	else: main.city.flash(me.pts[Fighter.HA_R], foe.pts[Fighter.CHEST])
+	_noise.play({"shock": "clang", "smoke": "swish"}.get(kind, "block"), 0.0, 1.2)
+	if e.d.hit and kind in ["shock", "bind"]:
+		_star(foe.pts[Fighter.CHEST], 0.35, col)
+		_busy[foe.id] = true
+		foe.pose({"lean": -0.1, "l": Vector3(0.12, -0.3, 0.1), "r": Vector3(-0.12, -0.3, 0.1)} if kind == "bind" else {"lean": -0.3, "nod": -0.4, "l": Vector3(0.6, 0.3, 0), "r": Vector3(-0.6, 0.3, 0)}, 30.0)
+	await _wait(0.6)
+
+
+## Steps in until they are `gap` apart, keeping both near where the simulation has them.
+func _meet(me: Fighter, foe: Fighter, gap: float) -> void:
+	var home := _spot(foe.id)
+	var there := _spot(me.id)
+	var mid := (home + there) * 0.5
+	var way := foe.root - me.root
+	way.y = 0.0
+	if way.length() < 0.1: way = me.ahead()
+	way = way.normalized().rotated(Vector3.UP, _luck.randf_range(-0.45, 0.45))
+	var one := _floor_at(mid - way * gap * 0.5, there)
+	var two := _floor_at(mid + way * gap * 0.5, home)
+	if one.distance_to(two) < gap * 0.7: one = _floor_at(two - way * gap, there)
+	var far := maxf(me.root.distance_to(one), foe.root.distance_to(two) * 0.8)
+	var t := clampf(far / 4.2, 0.16, 0.7)
+	_run_to(me.id, one, t)
+	_run_to(foe.id, two, t)
+	await _wait(t)
+
+
+func _lunge(me: Fighter, foe: Fighter, gap: float, seconds: float) -> void:
+	var way := (foe.root - me.root).normalized()
+	_run_to(me.id, foe.root - way * gap, seconds)
+
+
+## Which blow lands on this part. The part is the simulation's; the way it gets there is ours.
+func _blow_for(part: String, tool: String, pick: int, close: bool) -> String:
+	if tool == "kitchen knife": return ["slash", "stab"][pick % 2]
+	if tool != "": return "hammer" if part in ["head", "arm"] else "hook"
+	match part:
+		"head": return ["hook", "uppercut"][pick % 2] if close else ["cross", "hook", "uppercut"][pick % 3]
+		"body": return ["gut", "knee"][pick % 2]
+		"leg": return "kick"
+	return "hammer"
+
+
+func _strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	var d: Dictionary = e.d
+	var kind := _blow_for(d.part, d.tool, hash(e.id) & 0xffff, _clinch == foe.id)
+	var running: bool = d.get("speed", 0.0) >= 4.0
+	if running and d.part != "leg" and d.tool == "": kind = "cross"
+	var b: Array = BLOWS[kind]
+	if running: await _run_in(me, foe, b, d.speed)
+	else: await _wind_up(me, foe, kind, hard)
+	await _land(me, foe, b)
+	_hit(e, me, foe, _point(foe, d.part), hard)
+	await _after(e, me, foe, hard)
+
+
+func _wind_up(me: Fighter, foe: Fighter, kind: String, hard: bool) -> void:
+	var b: Array = BLOWS[kind]
+	_busy[me.id] = true
+	me.pose(b[0], 15.0)
+	_lunge(me, foe, b[2] + 0.25, 0.22)
+	await _wait(0.3 if hard else 0.2)
+
+
+## Comes in at a run with the arm already back, and does not slow down for it.
+func _run_in(me: Fighter, foe: Fighter, b: Array, speed: float) -> void:
+	_busy[me.id] = true
+	var far := maxf(me.root.distance_to(foe.root) - b[2] - 0.3, 0.0)
+	me.pose(b[0], 12.0)
+	me.pose({"lean": 0.34, "stance": 0.05}, 12.0)
+	_run_to(me.id, foe.root - (foe.root - me.root).normalized() * (b[2] + 0.3), maxf(far / (speed + 1.0), 0.12))
+	_noise.play("step")
+	await _wait(maxf(far / (speed + 1.0), 0.12))
+
+
+## The blow itself. On a big one time slows down just before it lands.
+func _land(me: Fighter, foe: Fighter, b: Array, miss := false) -> void:
+	me.pose(b[1], 34.0)
+	_trail_of = [me, b[3]]
+	_trail_pts.clear()
+	_noise.play("swish", 0.0, _luck.randf_range(0.8, 1.05))
+	_lunge(me, foe, b[2] - (0.25 if miss else 0.0), 0.1)
+	await _wait(0.095)
+
+
+func _point(g: Fighter, part: String) -> Vector3:
+	match part:
+		"head": return g.pts[Fighter.HEAD]
+		"arm": return g.pts[Fighter.EL_L]
+		"leg": return g.pts[Fighter.KN_L]
+	return g.pts[Fighter.CHEST].lerp(g.pts[Fighter.PELVIS], 0.35)
+
+
+## The instant of contact: everything stops, the camera jumps, and the sound lands.
+func _hit(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3, hard: bool) -> void:
+	var dmg := maxf(float(e.d.dmg), e.d.get("v", 0.0) * 4.0)
+	_freeze = clampf(0.045 + dmg * 0.006, 0.05, 0.17)
+	_shake = maxf(_shake, clampf(0.12 + dmg * 0.022, 0.15, 0.7))
+	_star(at + (me.root - foe.root).normalized() * 0.16, 0.2 + dmg * 0.022, Color("#ffd75a"))
+	_noise.play("heavy" if hard else "thud", 0.0 if hard else -2.0, _luck.randf_range(0.9, 1.12))
+	if e.d.tool == "crowbar": _noise.play("clang", -6.0)
+	if hard:
+		_noise.play("deep", -3.0)
+		_slow = 0.22
+		_close = 1.0
+		_bits(at, 8, Color("#fff6d8"))
+	if not e.d.small: main.say(e.id)
+
+
+## What the blow does to the one who took it, by where it landed and how hard.
+func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	var d: Dictionary = e.d
+	_busy[foe.id] = true
+	var way := (foe.root - me.root).normalized()
+	var far: float = d.get("metres", 0.2)
+	if d.get("into", "") == "wall" and _clinch < 0:
+		await _send(e, me, foe, true, clampf(0.2 + far * 0.08, 0.2, 0.6))
+		return
+	if hard:
+		_let_loose()
+		if foe.tool not in ["", "pistol", "crowbar", "kitchen knife"]: _let_fall(foe, foe.root)
+		if d.get("down", false) or not f.on and f.beat == d.beat: _knock_down(foe, way, maxf(far, 0.5), _point_id(d.part), 0.12 + far * 0.09)
+		else:       # hurt, but still up: reels back
+			foe.pose({"lean": -0.4, "nod": -0.4, "drop": 0.2, "side": 0.25, "twist": -0.8, "l": Vector3(0.5, 0.1, 0.1), "r": Vector3(-0.5, -0.1, 0.0)}, 24.0)
+			_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.25), _spot(foe.id)), 0.4, true)
+		await _wait(0.13)          # slowed down, so about half a second to look at
+		_slow = 1.0
+		_close = 0.0
+		_busy.erase(me.id)
+		await _wait(0.4 + far * 0.05)
+		return
+	foe.pose({
+		"head": {"nod": -0.45, "roll": 0.3, "lean": -0.3, "twist": -0.6, "l": Vector3(0.35, -0.1, 0.2), "r": Vector3(-0.4, 0.0, 0.1)},
+		"body": {"lean": 0.5, "drop": 0.2, "nod": 0.2, "l": Vector3(0.05, -0.35, 0.22), "r": Vector3(-0.05, -0.32, 0.22)},
+		"leg": {"drop": 0.27, "side": 0.26, "lean": 0.22, "l": Vector3(0.45, 0.0, 0.1), "r": Vector3(-0.2, -0.5, 0.2)},
+		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part], 34.0)
+	_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.08), _spot(foe.id)), 0.28, true)
+	await _wait(0.2)
+	_busy.erase(me.id)
+	await _wait(0.16)
+
+
+func _point_id(part: String) -> int: return {"head": Fighter.HEAD, "arm": Fighter.SH_L, "leg": Fighter.KN_L}.get(part, Fighter.CHEST)
+
+
+func _knock_down(foe: Fighter, way: Vector3, far: float, where: int, high := 0.16) -> void:
+	_moves.erase(foe.id)
+	_going.erase(foe.id)
+	var end := _floor_at(foe.root + way * far, _spot(foe.id))
+	var time := clampf(0.42 + far * 0.07, 0.42, 0.9)
+	foe.let_go(way * far / time, Vector3.UP.cross(way) * -(1.5 + far * 0.8))
+	foe.jolt(where, (way + Vector3.UP * 0.25) * (6.0 + far))
+	_flights[foe.id] = [foe.middle(), end, high, time, 0.0]
+	_drop_sound(time * 0.9, foe)
+
+
+func _drop_sound(after: float, foe: Fighter) -> void:
+	await _wait(after)
+	_noise.play("thud", -3.0, 0.7)
+	_dust(foe.middle(), 5)
+
+
+func _swing_and_miss(me: Fighter, foe: Fighter, pick: int) -> void:
+	var kind: String = "slash" if me.tool == "kitchen knife" else "hammer" if me.tool == "crowbar" else ["cross", "hook"][hash(pick) & 1]
+	await _wind_up(me, foe, kind, false)
+	_busy[foe.id] = true
+	var duck := kind != "cross" and me.tool != "crowbar"
+	foe.pose({"drop": 0.42, "lean": 0.3, "side": 0.12} if duck else {"side": 0.42, "drop": 0.16, "lean": -0.06, "twist": 0.4}, 24.0)
+	if not duck: _run_to(foe.id, _floor_at(foe.root + foe.to_world(Vector3(0.35, 0, -0.1)), _spot(foe.id)), 0.2)
+	await _wait(0.05)
+	await _land(me, foe, BLOWS[kind], true)
+	me.pose({"lean": 0.52, "drop": 0.16, "side": 0.2}, 14.0)   # carried past by the swing
+	await _wait(0.28)
+
+
+func _shove(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	_busy[me.id] = true
+	me.pose({"l": Vector3(0.22, 0.05, 0.16), "r": Vector3(-0.22, 0.05, 0.16), "drop": 0.18, "lean": 0.1}, 16.0)
+	_lunge(me, foe, 0.95, 0.2)
+	await _wait(0.2)
+	me.pose({"l": Vector3(0.2, 0.08, 0.95), "r": Vector3(-0.2, 0.08, 0.95), "drop": 0.12, "lean": 0.46, "stance": 0.44}, 34.0)
+	_lunge(me, foe, 0.82, 0.09)
+	await _wait(0.09)
+	if not e.d.hit:
+		_busy[foe.id] = true
+		foe.pose({"l": Vector3(0.4, 0.1, 0.5), "r": Vector3(-0.4, 0.1, 0.5), "lean": 0.24, "drop": 0.2, "stance": 0.42}, 30.0)
+		_noise.play("block", -4.0, 0.8)
+		await _wait(0.3)
+		return
+	_hit(e, me, foe, foe.pts[Fighter.CHEST], hard)
+	await _send(e, me, foe, hard, clampf(0.25 + e.d.get("metres", 0.0) * 0.08, 0.25, 0.8))
+
+
+## Sends somebody back to the tile the simulation pushed them to, and into the wall if it says so.
+func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float) -> void:
+	_busy[foe.id] = true
+	var way := (foe.root - me.root).normalized()
+	var end := _floor_at(foe.root + way * maxf(e.d.get("metres", 0.8), 0.1), _spot(foe.id))
+	var wall: bool = e.d.get("into", "") == "wall"
+	if wall:
+		way = _wall_way(e)
+		end = _wall_at(foe.id, way)
+	if e.d.get("down", false) or e.d.move == "throw":
+		_let_loose()
+		_moves.erase(foe.id)
+		_going.erase(foe.id)
+		foe.let_go((end - foe.root) / seconds, Vector3.UP.cross(way) * (-5.0 if e.d.move == "throw" else -2.0))
+		_flights[foe.id] = [foe.middle(), end, 0.75 if e.d.move == "throw" else 0.2 + e.d.get("metres", 0.0) * 0.05, seconds, 0.0]
+		if hard: await _wait(0.1)
+		_slow = 0.4 if hard and wall else 1.0
+		await _wait(seconds - (0.1 if hard else 0.0))
+		_slow = 1.0
+		_close = 0.0
+	else:
+		foe.pose({"lean": -0.34, "nod": 0.2, "drop": 0.1, "l": Vector3(0.62, 0.2, 0.15), "r": Vector3(-0.62, 0.1, 0.2)}, 26.0)
+		_run_to(foe.id, end, seconds, true)
+		await _wait(seconds * (0.55 if wall else 0.8))
+	_busy.erase(me.id)
+	if wall:
+		_noise.play("slam")
+		_shake = maxf(_shake, 0.55)
+		_freeze = 0.07
+		_dust(end + Vector3.UP * 1.1, 9)
+		_bits(end + Vector3.UP * 1.2, 7, Color("#e9e2d2"))
+		if not foe.ragdoll:
+			foe.pose({"lean": -0.1, "nod": -0.3, "drop": 0.22, "l": Vector3(0.5, -0.2, -0.05), "r": Vector3(-0.5, -0.2, -0.05)}, 30.0)
+			await _wait(0.4)
+	elif foe.ragdoll:
+		_noise.play("heavy", -2.0, 0.8)
+		_shake = maxf(_shake, 0.35)
+		_dust(end, 7)
+	await _wait(0.45 if foe.ragdoll else 0.12)
+
+
+## The direction the simulation pushed in, one step along the tiles.
+func _wall_way(e: Dictionary) -> Vector3:
+	var v := Vector3(signi(e.d.to[0] - e.d.from[0]), 0, signi(e.d.to[1] - e.d.from[1]))
+	if v == Vector3.ZERO: v = (cast[e.who[1]].root - cast[e.who[0]].root)
+	var here := Vector2i(e.d.to[0], e.d.to[1])
+	# A slanting push meets whichever wall is really there.
+	if v.x != 0 and v.z != 0:
+		if not main.live.w.map.walkable(here + Vector2i(signi(int(signf(v.x))), 0)): v.z = 0
+		elif not main.live.w.map.walkable(here + Vector2i(0, signi(int(signf(v.z))))): v.x = 0
+	return v.normalized()
+
+
+## Against the wall on that side. Inside, the wall is drawn at the edge of the room, behind the furniture.
+func _wall_at(id: int, way: Vector3) -> Vector3:
+	var at := _spot(id)
+	var room: int = main.live.w.map.room_of(_at[id])
+	for r in main.city.map.rooms:
+		if int(r.id) != room: continue
+		var box := Geo.rect(r.rect).grow(-0.62)
+		if absf(way.x) > 0.3: at.x = box.end.x if way.x > 0 else box.position.x
+		if absf(way.z) > 0.3: at.z = box.end.y if way.z > 0 else box.position.y
+		return at
+	return at + way * 0.55
+
+
+func _throw(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	_busy = {me.id: true, foe.id: true}
+	me.pose({"l": Vector3(0.28, 0.1, 0.66), "r": Vector3(-0.28, 0.0, 0.66), "lean": 0.22, "drop": 0.12}, 20.0)
+	_lunge(me, foe, 0.72, 0.2)
+	await _wait(0.22)
+	if not e.d.hit:
+		foe.pose({"l": Vector3(0.45, 0.2, 0.4), "r": Vector3(-0.45, 0.2, 0.4), "lean": -0.12, "drop": 0.22, "stance": 0.42}, 30.0)
+		_noise.play("block", -3.0, 0.8)
+		await _wait(0.12)
+		_back_off(me, 0.5)
+		await _wait(0.25)
+		return
+	_noise.play("block", -5.0, 0.7)
+	me.pose({"drop": 0.34, "twist": -0.7, "lean": 0.3}, 16.0)
+	foe.pose({"lean": 0.4, "drop": 0.05}, 16.0)
+	await _wait(0.24)
+	me.pose({"drop": 0.05, "twist": 1.1, "lean": 0.42, "l": Vector3(0.1, 0.1, 0.8), "r": Vector3(-0.02, 0.2, 0.9)}, 24.0)
+	_noise.play("swish", 0.0, 0.7)
+	await _wait(0.08)
+	_hit(e, me, foe, foe.pts[Fighter.CHEST], hard)
+	await _send(e, me, foe, hard, clampf(0.4 + e.d.get("metres", 0.0) * 0.06, 0.45, 0.9))
+
+
+func _grab(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_busy[me.id] = true
+	me.pose({"l": Vector3(0.3, 0.1, 0.7), "r": Vector3(-0.3, 0.1, 0.7), "lean": 0.3, "drop": 0.14}, 22.0)
+	_lunge(me, foe, 0.68 if e.d.hit else 0.95, 0.2)
+	await _wait(0.2)
+	if e.d.hit:
+		_noise.play("block", -2.0, 0.65)
+		_clinch = foe.id
+		_hold = e.d.get("hold", "bear hug")
+		if foe.tool != "" and foe.tool not in ["pistol", "crowbar", "kitchen knife"]: _let_fall(foe, foe.root)
+		_busy.clear()
+		await _wait(0.45)
+		return
+	_busy[foe.id] = true
+	foe.pose({"l": Vector3(0.5, 0.25, 0.4), "r": Vector3(-0.5, 0.25, 0.4), "lean": -0.15}, 34.0)
+	_noise.play("block", -3.0, 1.1)
+	_back_off(foe, 0.5)
+	await _wait(0.3)
+
+
+func _let_loose() -> void:
+	_clinch = -1
+	_pinned = -1
+
+
+func _back_off(g: Fighter, far: float) -> void:
+	_run_to(g.id, _floor_at(g.root - g.ahead() * far, _spot(g.id)), 0.3, true)
+
+
+func _disarm(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	await _meet(me, foe, 1.1)
+	_busy = {me.id: true, foe.id: true}
+	foe.pose({"r": Vector3(-0.1, 0.1, 0.6)}, 16.0)
+	me.pose({"l": Vector3(0.1, 0.08, 0.62), "r": Vector3(-0.15, 0.05, 0.6), "lean": 0.24}, 24.0)
+	_lunge(me, foe, 0.85, 0.16)
+	await _wait(0.22)
+	_noise.play("block", 0.0, 0.8)
+	me.pose({"twist": 0.9 if e.d.hit else 0.4, "drop": 0.2}, 18.0)
+	foe.pose({"twist": -0.7 if e.d.hit else 0.5, "side": -0.25, "lean": 0.25}, 18.0)
+	await _wait(0.3)
+	if e.d.hit:
+		foe.hold("")
+		me.hold(e.d.tool)
+		_noise.play("clang", -4.0)
+		_star(me.pts[Fighter.HA_R], 0.2, Color("#ffffff"))
+		_shake = 0.25
+		main.say(e.id)
+		_back_off(me, 0.7)
+	else:
+		_back_off(me, 0.5)
+	await _wait(0.3)
+
+
+func _draw_gun(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	me.hold(e.d.tool)
+	_busy = {me.id: true, foe.id: true}
+	me.pose({"r": Vector3(0.0, 0.18, 0.8), "l": Vector3(0.1, 0.12, 0.6), "lean": 0.05, "stance": 0.34}, 14.0)
+	foe.pose({"l": Vector3(0.36, 0.3, 0.3), "r": Vector3(-0.36, 0.3, 0.3), "lean": -0.18}, 12.0)
+	if not e.d.small: main.say(e.id)
+	await _wait(0.9)
+
+
+func _shoot(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	me.hold(e.d.tool)
+	_busy = {me.id: true, foe.id: true}
+	me.pose({"r": Vector3(0.0, 0.2, 0.85), "l": Vector3(0.1, 0.14, 0.62), "lean": 0.08, "stance": 0.34}, 18.0)
+	await _wait(0.45)
+	var from := me.pts[Fighter.HA_R] + me.ahead() * 0.25
+	var to := _point(foe, e.d.part) if e.d.hit else foe.pts[Fighter.HEAD] + me.ahead() * 5.0 + me.to_world(Vector3(0.9, 0.3, 0))
+	main.city.flash(from, to)
+	_noise.play("shot", 3.0)
+	_shake = 0.6
+	me.pose({"r": Vector3(-0.05, 0.42, 0.68), "lean": -0.1}, 40.0)
+	main.say(e.id)
+	if e.d.hit:
+		_hit(e, me, foe, to, e.d.dmg >= 11)
+		await _after(e, me, foe, e.d.dmg >= 11)
+	else:
+		foe.pose({"drop": 0.4, "lean": 0.2, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 30.0)
+		await _wait(0.6)
+
+
+func _flee(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	_let_loose()
+	_busy = {me.id: true}
+	if e.d.hit: return                       # they get away: _ending shows them go
+	me.set_meta("away", true)                # turns to run and is cut off
+	me.heading += PI * 0.8
+	me.pose({"lean": 0.3, "drop": 0.12}, 14.0)
+	_run_to(me.id, _floor_at(me.root - (foe.root - me.root).normalized() * 0.9, _spot(me.id)), 0.35)
+	await _wait(0.35)
+	_run_to(foe.id, _floor_at(me.root + me.ahead() * 1.1, _spot(foe.id)), 0.3)
+	await _wait(0.32)
+	me.remove_meta("away")
+	me.pose({"lean": -0.25, "l": Vector3(0.4, 0.2, 0.3), "r": Vector3(-0.4, 0.2, 0.3)}, 20.0)
+	await _wait(0.25)
+
+
+func _surrender(e: Dictionary, me: Fighter) -> void:
+	_let_loose()
+	_busy[me.id] = true
+	me.pose({"l": Vector3(0.36, 0.62, 0.12), "r": Vector3(-0.36, 0.62, 0.12), "drop": 0.12, "lean": -0.08}, 9.0)
+	main.say(e.id)
+	await _wait(0.8)
+
+
+## Someone else is hit. They get a stand-in too, for as long as it takes.
+func _bystander(e: Dictionary) -> void:
+	var id: int = e.who[0]
+	var figure: Figure = main.city.figure_of(id)
+	if figure == null or cast.has(id): return
+	main.say(e.id)
+	_star(figure.position + Vector3.UP * 1.1, 0.4, Color("#ffd75a"))
+	_noise.play("heavy")
+	_shake = 0.4
+	figure.play("hurt")
+	await _wait(0.6)
+
+
+# --- the end ---
+
+func _ending(e: Dictionary) -> void:
+	var d: Dictionary = e.d
+	_let_loose()
+	_busy.clear()
+	var loser: Fighter = cast.get(d.loser)
+	var winner: Fighter = cast.get(d.winner)
+	main.say(e.id)
+	match d.how:
+		"down", "dead":
+			if not loser.ragdoll: _knock_down(loser, (loser.root - winner.root).normalized(), 0.7, Fighter.CHEST)
+			fallen[loser.id] = loser
+			await _wait(0.6)
+			_busy[winner.id] = true
+			winner.rest({"lean": 0.22, "drop": 0.08, "l": Vector3(0.34, -0.42, 0.12), "r": Vector3(-0.34, -0.42, 0.12)}, 4.0)
+			await _wait(1.0)
+		"gave_up", "pinned":
+			_busy[loser.id] = true
+			if d.how == "pinned":
+				winner.pose({"l": Vector3(0.2, -0.1, 0.55), "r": Vector3(-0.2, -0.1, 0.55), "drop": 0.2, "lean": 0.32}, 10.0)
+				_busy[winner.id] = true
+				_lunge(winner, loser, 0.75, 0.3)
+			loser.pose({"drop": 0.4, "lean": 0.18, "stance": 0.3, "l": Vector3(0.3, 0.6, 0.15), "r": Vector3(-0.3, 0.6, 0.15)}, 7.0)
+			await _wait(1.3)
+		"fled":
+			_busy[loser.id] = true
+			loser.set_meta("away", true)
+			var away := (loser.root - winner.root).normalized()
+			loser.heading = atan2(away.x, away.z)
+			loser.pose({"lean": 0.34, "drop": 0.08, "l": Vector3(0.25, -0.2, 0.35), "r": Vector3(-0.25, -0.2, -0.1)}, 14.0)
+			_run_to(loser.id, _floor_at(loser.root + away * 4.0, _spot(loser.id)), 1.0)
+			await _wait(1.0)
+		_:
+			for id in [f.a, f.b]:
+				if cast[id].ragdoll: cast[id].rise()
+				else: _back_off(cast[id], 0.6)
+			await _wait(1.0)
+
+
+## Hands everybody back to the ordinary view, standing where the fight left them.
+func _leave() -> void:
+	for id in cast:
+		var g: Fighter = cast[id]
+		g.get_node("Tag").queue_free()
+		var figure: Figure = main.city.figure_of(id)
+		if figure == null: continue
+		var lies: bool = main.live.w.people[id].status == "dead" or main.live.w.people[id].act.get("k", "") == "down"
+		if lies and fallen.has(id): continue
+		fallen.erase(id)
+		figure.stand_at(g.middle() if g.ragdoll else g.root, g.heading)
+		figure.doubled = false
+	over.emit()
+
+
+# --- camera ---
+
+## A side-on place for the camera that no other building stands in the way of.
+func _choose_view(at_once: bool) -> void:
+	var a: Fighter = cast[f.a]
+	var b: Fighter = cast[f.b]
+	var mid := (a.middle() + b.middle()) * 0.5
+	var line := atan2(b.root.x - a.root.x, b.root.z - a.root.z)
+	_find_blocks(mid)
+	var best := -INF
+	var turn := _turn
+	var tilt := _tilt
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.34, 0.55, 0.85, 1.1]:
+			var score: float = absf(sin(t - line)) * 1.6 - up * 0.9
+			if not at_once: score -= absf(angle_difference(t, _turn)) * 0.7
+			score -= _in_the_way(mid, t, up) * 4.0
+			if score > best:
+				best = score
+				turn = t
+				tilt = up
+	_turn = turn
+	_tilt = tilt
+	if at_once and drives:
+		main.cam.focus = mid
+		main.cam.turn = turn - 0.5
+		main.cam.tilt = tilt + 0.25
+		main.cam.zoom_to(15.0)
+
+
+func _in_the_way(mid: Vector3, turn: float, tilt: float) -> float:
+	var dir := Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt))
+	for b in _blocks:
+		if b[2] in main.opened: continue
+		for k in range(1, 16):
+			var at := mid + Vector3.UP * 0.9 + dir * k * 0.9
+			if at.y < b[1] and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)): return 1.0
+	return 0.0
+
+
+## Everything near here that a camera could end up behind: [ground, top, building or -1, bottom].
+func _find_blocks(mid: Vector3) -> void:
+	_blocks = []
+	for p in main.city.map.places:
+		var box := Geo.rect(p.rect).grow(1.5)
+		if box.grow(16.0).has_point(Vector2(mid.x, mid.z)): _blocks.append([box, 9.5 if p.style == "house" else 26.0, int(p.id), -1.0])
+	for p in main.live.w.people:      # nor behind somebody who stopped to look
+		var figure: Figure = main.city.figure_of(p.id)
+		if figure and not cast.has(p.id) and figure.position.distance_to(mid) < 9.0:
+			_blocks.append([Rect2(figure.position.x - 0.55, figure.position.z - 0.55, 1.1, 1.1), 2.3, -1, -1.0])
+	for q in main.city.map.props:
+		if q.kind == "car" and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < 14.0:
+			_blocks.append([Rect2(q.pos[0] - 2.0, q.pos[1] - 2.0, 4.0, 4.0), 1.9, -1, -1.0])
+		if q.kind in ["tree", "container", "dumpster"] and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < 17.0:
+			_blocks.append([Rect2(q.pos[0] - 1.7, q.pos[1] - 1.7, 3.4, 3.4), 7.0 if q.kind == "tree" else 2.6, -1, 0.7 if q.kind == "tree" else -1.0])
+
+
+func _film(dt: float) -> void:
+	var hour: float = main.live.w.hour()
+	_lamp.position = (cast[f.a].middle() + cast[f.b].middle()) * 0.5 + Vector3(sin(_turn), 0, cos(_turn)) * 2.5 + Vector3.UP * 3.6
+	_lamp.light_energy = lerpf(_lamp.light_energy, 1.6 if hour < 6.5 or hour > 19.5 else 0.0, 1.0 - exp(-3.0 * dt))
+	if not drives: return
+	var a: Vector3 = cast[f.a].middle()
+	var b: Vector3 = cast[f.b].middle()
+	var mid := (a + b) * 0.5
+	mid.y = -0.15
+	var k := 1.0 - exp(-4.5 * dt)
+	var cam: GodCamera = main.cam
+	cam.focus = cam.focus.lerp(mid, k)
+	_look_again -= dt
+	if _look_again <= 0.0 and _in_the_way(cam.focus, cam.turn, cam.tilt) > 0.0:    # cut to a clear view, do not swing through a house
+		_look_again = 0.7
+		_choose_view(false)
+		cam.turn = _turn
+		cam.tilt = _tilt
+	cam.turn = lerp_angle(cam.turn, _turn + sin(_clock * 0.35) * 0.12, 1.0 - exp(-2.4 * dt))
+	cam.tilt = lerpf(cam.tilt, _tilt, 1.0 - exp(-2.4 * dt))
+	cam.zoom_to(lerpf(cam.reach, clampf(6.6 + a.distance_to(b) * 1.0, 7.2, 13.0), k))
+	cam.fov = lerpf(cam.fov, 30.0 if _close > 0.0 else 38.0, 1.0 - exp(-(14.0 if _close > 0.0 else 4.0) * dt))
+	cam.h_offset = _luck.randf_range(-1, 1) * _shake * 0.16
+	cam.v_offset = _luck.randf_range(-1, 1) * _shake * 0.16
+
+
+# --- marks in the air ---
+
+## A comic book star. No blood.
+func _star(at: Vector3, big: float, col: Color) -> void:
+	var g := Mesher.new()
+	for i in 7:
+		g.xf = Transform3D(Basis(Vector3(_luck.randf_range(-1, 1), _luck.randf_range(-1, 1), _luck.randf_range(-1, 1)).normalized(), _luck.randf() * TAU), Vector3.ZERO)
+		g.box(Vector3.ZERO, Vector3(0.09, _luck.randf_range(1.5, 2.7), 0.09), col if i % 2 == 0 else Color("#fff6d8"), Mesher.GLOW, 0.0, true)
+	var mi := g.instance(self, "Star")
+	mi.position = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.scale = Vector3.ONE * big
+	var left := 0.16
+	while left > 0.0:
+		left -= await _ticked
+		mi.scale = Vector3.ONE * maxf(big * left / 0.16, 0.01)
+	mi.queue_free()
+
+
+func _bits(at: Vector3, count: int, col: Color) -> void:
+	var mesh := Mesher.new()
+	mesh.box(Vector3.ZERO, Vector3.ONE * 0.08, col, 1.0, 0.0, true)
+	var all := []
+	for i in count:
+		var mi := mesh.instance(self, "Bit")
+		mi.position = at
+		mi.scale = Vector3.ONE * _luck.randf_range(0.5, 1.5)
+		all.append([mi, Vector3(_luck.randf_range(-2.4, 2.4), _luck.randf_range(0.6, 3.6), _luck.randf_range(-2.4, 2.4))])
+	var left := 0.8
+	while left > 0.0:
+		var dt: float = await _ticked
+		left -= dt
+		for b in all:
+			b[1].y -= 9.8 * dt
+			b[0].position += b[1] * dt
+			b[0].rotation += b[1] * dt * 3.0
+			if b[0].position.y < FLOOR + 0.05:
+				b[0].position.y = FLOOR + 0.05
+				b[1] *= Vector3(0.6, -0.3, 0.6)
+	for b in all: b[0].queue_free()
+
+
+func _dust(at: Vector3, count: int) -> void:
+	var all := []
+	for i in count:
+		var g := Mesher.new()
+		g.blob(Vector3.ZERO, Vector3.ONE * 0.16, Color("#d9d0bf"), i)
+		var mi := g.instance(self, "Dust")
+		mi.position = at
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		all.append([mi, Vector3(_luck.randf_range(-1.6, 1.6), _luck.randf_range(0.1, 0.9), _luck.randf_range(-1.6, 1.6))])
+	var left := 0.6
+	while left > 0.0:
+		var dt: float = await _ticked
+		left -= dt
+		for b in all:
+			b[0].position += b[1] * dt
+			b[1] *= exp(-3.0 * dt)
+			b[0].scale = Vector3.ONE * maxf(sin(clampf(left / 0.6, 0.0, 1.0) * PI * 0.8) * 1.5, 0.01)
+	for b in all: b[0].queue_free()
+
+
+## A bright streak behind the fist or foot that is on its way.
+func _draw_trail() -> void:
+	var m: ImmediateMesh = _trail.mesh
+	m.clear_surfaces()
+	if _trail_of.is_empty(): return
+	_trail_pts.append(_trail_of[0].pts[_trail_of[1]])
+	if _trail_pts.size() > 7: _trail_pts.pop_front()
+	if _trail_pts.size() > 2 and _trail_pts[0].distance_to(_trail_pts[-1]) < 0.12:
+		_trail_of = []
+		return
+	if _trail_pts.size() < 3: return
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, Mesher.material())
+	for i in _trail_pts.size():
+		var w := 0.09 * i / _trail_pts.size()
+		for s in [-1.0, 1.0]:
+			m.surface_set_color(Color(1.0, 0.97, 0.85, Mesher.GLOW))
+			m.surface_set_uv(Vector2.ZERO)
+			m.surface_set_normal(Vector3.UP)
+			m.surface_add_vertex(_trail_pts[i] + Vector3.UP * w * s)
+	m.surface_end()

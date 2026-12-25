@@ -9,11 +9,13 @@ const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front"
 	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
 var g := Mesher.new()
+var holes := []          # middles of broken wall tiles, in metres
 var rng := RandomNumberGenerator.new()
 
 
-static func make(m: Dictionary, p: Dictionary, wall: Color) -> Mesher:
+static func make(m: Dictionary, p: Dictionary, wall: Color, broken := []) -> Mesher:
 	var it := Interior.new()
+	for t in broken: it.holes.append(Vector2(t[0] * 2 + 1, t[1] * 2 + 1))
 	it.rng.seed = hash([int(m.seed), int(p.id), "inside"])
 	for r in m.rooms:
 		if int(r.place) == int(p.id) and int(r.get("floor", 0)) == 0: it._room(m, p, r, wall)
@@ -44,10 +46,14 @@ func _room(m: Dictionary, p: Dictionary, r: Dictionary, wall: Color) -> void:
 		for q in gaps:
 			var t: float = (q - a).dot(along)
 			if Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < 0.6: here.append(t)
-		here.sort()
+		here = here.map(func(t): return [t, 0.75])
+		for q in holes:
+			var t: float = (q - a).dot(along)
+			if t > -0.5 and t < length + 0.5 and Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < 1.1: here.append([t, 1.0])
+		here.sort_custom(func(m1, m2): return m1[0] < m2[0])
 		for t in here:
-			cuts.append(maxf(t - 0.75, 0.0))
-			cuts.append(minf(t + 0.75, length))
+			cuts.append(clampf(t[0] - t[1], cuts[-1], length))
+			cuts.append(clampf(t[0] + t[1], cuts[-1], length))
 		cuts.append(length)
 		for k in range(0, cuts.size(), 2):
 			var long: float = cuts[k + 1] - cuts[k]

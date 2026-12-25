@@ -33,7 +33,7 @@ func advance(dt: float, budget_ms := 11) -> int:
 	while _left >= 1.0:
 		_left -= 1.0
 		var known: int = w.events.size()
-		if speed <= 12.0: _step_watched()
+		if speed <= 12.0: step_watched()
 		else: w.step()
 		n += 1
 		if not halt_on.is_empty() and w.events.slice(known).any(func(e): return e.kind in halt_on):
@@ -45,7 +45,7 @@ func advance(dt: float, budget_ms := 11) -> int:
 	return n
 
 
-func _step_watched() -> void:
+func step_watched() -> void:
 	var before := {}
 	for p in w.people: before[p.id] = [p.pos, p.path.slice(0, 8)]
 	var known: int = w.events.size()
