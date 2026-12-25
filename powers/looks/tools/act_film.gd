@@ -11,6 +11,7 @@ const ThrownCars := preload("res://sim/thrown_cars.gd")
 const FLOOR := 0.17
 const STREET := 40.0
 const WALL := 46.0          # the front of the brick house behind them
+const ACROSS := 57.0        # the houses on the other side begin behind this
 const SIDE := -PI / 2 + 0.42     # over the shoulder of whoever acts, so the camera stays in the street
 
 signal ticked(dt: float)
@@ -112,7 +113,8 @@ func _run(act: String) -> void:
 	elif _acts(act): await _any_act(act)
 	elif PowerBody.has_look(act) and not (PowerShot.KINDS.has(act) and not _use(act).calls.any(func(c): return c in ["strength", "tough", "spikes", "shield_self"])): await _any_body(act)
 	elif PowerShot.KINDS.has(act): await _any_shot(act)
-	elif PowerTouch.LOOKS.has(act) and PowerTouch.LOOKS[act].way != "none": await _any_touch(act)
+	elif PowerShot.ONLY_WITH.has(act) and _use(act).calls.any(func(c): return c in PowerShot.ONLY_WITH[act][1]): await _any_shot(act)
+	elif PowerTouch.LOOKS.has(act) and (PowerTouch.LOOKS[act].way != "none" or _use(act).calls.any(func(c): return PowerTouch.TAKEN.has(c) or c in ["wound", "panic"])): await _any_touch(act)
 	else: await _any_deed(act)
 	done = true
 
@@ -195,7 +197,9 @@ func _aim(dt: float) -> void:
 	cam.reach = lerpf(cam.reach, reach, how)
 	cam.turn = lerp_angle(cam.turn, turn, how)
 	cam.tilt = lerpf(cam.tilt, tilt, how)
-	cam.position = cam.focus + Vector3(sin(cam.turn) * cos(cam.tilt), sin(cam.tilt), cos(cam.turn) * cos(cam.tilt)) * cam.reach * far_back + Vector3.UP * 0.3
+	var off := Vector3(sin(cam.turn) * cos(cam.tilt), sin(cam.tilt), cos(cam.turn) * cos(cam.tilt)) * cam.reach * far_back
+	if off.z > 0.0 and cam.focus.y + off.y < 7.0: off *= clampf((ACROSS - cam.focus.z) / off.z, 0.2, 1.0)
+	cam.position = cam.focus + off + Vector3.UP * 0.3
 	cam.look_at(cam.focus + Vector3.UP * 0.3 + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake)
 	main.city.follow_camera(cam)
 	for id in main.city._people: main.city._people[id].visible = main.city._people[id].visible and main.city._people[id].position.distance_to(cam.position) > 2.5
@@ -205,6 +209,7 @@ func _aim(dt: float) -> void:
 
 func person(nth: int, at: Vector3, toward: Vector3) -> Fighter:
 	var able: Array = main.live.w.people.filter(func(p): return p.status == "free" and p.build == "medium" and p.age >= 18 and p.role not in ["officer", "doctor", "nurse"])
+	nth = mini(nth, able.size() - 1)
 	var figure: Figure = main.city.figure_of(able[nth].id)
 	var f := Fighter.new()
 	main.add_child(f)
@@ -1045,7 +1050,7 @@ func mind_blast() -> void:
 
 ## Every other power with a shot: a throw for solid things, both hands for a stream, a pointed finger for the mind.
 func _any_shot(act: String) -> void:
-	var kind: String = PowerShot.KINDS[act]
+	var kind: String = PowerShot.KINDS.get(act, PowerShot.ONLY_WITH.get(act, [""])[0])
 	if kind in ["breath", "gust"]:
 		await _shot(act, {"lean": -0.24, "drop": 0.12, "nod": -0.35, "stance": 0.34, "l": Vector3(0.4, -0.1, -0.12), "r": Vector3(-0.4, -0.1, -0.12)}, {"lean": 0.42, "drop": 0.18, "nod": -0.1, "stance": 0.48, "l": Vector3(0.42, -0.24, -0.26), "r": Vector3(-0.42, -0.24, -0.26)})
 	else:
