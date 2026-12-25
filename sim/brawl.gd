@@ -217,6 +217,14 @@ func _decide(f: Dictionary, me, foe) -> bool:
 	var gear: Dictionary = w.habits.gear.fight_move(f, me, foe) if w.habits.get("gear") else {}
 	if not gear.is_empty():
 		return true
+	if f.held >= 0 and f.pin == 0 and not _near(me, foe):      # stuck in foam, and the other one is not there yet
+		if f.held == foe.id:
+			_walk(f, me, foe.pos, _pace(me), true)
+			return false
+		var free: bool = w.rng.randf() < 0.12 + 0.1 * strength(me) / 30.0
+		if free: f.held = -1
+		_blow(f, me, foe, "break_free", free, "", 0, true)
+		return true
 	if f.held == me.id:
 		return _struggle(f, me, foe)
 	if f.held == foe.id:

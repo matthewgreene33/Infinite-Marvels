@@ -84,7 +84,7 @@ func _city(s: int, days: int) -> void:
 		if got != want: _wrong(s, f, "shows %s but %s happened" % [got, want])
 		for b in w.smashed:
 			var there: Array = main.city._holes.get(b.place, []) if b.n < 0 else main.city._wrecks.get(b.place, [])
-			if (b.at if b.n < 0 else [b.room, b.n]) not in there: _wrong(s, f, "the broken %s is not shown" % b.what)
+			if (main.live.over_ground(b.at) if b.n < 0 else [b.room, b.n]) not in there: _wrong(s, f, "the broken %s is not shown" % b.what)
 		if log.any(func(id): return w.events[id].kind == "fight" and w.events[id].d.how != "fled"):
 			for id in spots:
 				var off: Vector3 = spots[id][0] - spots[id][2]
