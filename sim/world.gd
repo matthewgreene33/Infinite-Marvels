@@ -8,6 +8,7 @@ const Life := preload("res://sim/life.gd")
 const Beat := preload("res://sim/beat.gd")
 const Wrecks := preload("res://sim/wrecks.gd")
 const Ruins := preload("res://sim/ruins.gd")
+const Paper := preload("res://sim/paper.gd")
 const Outings := preload("res://sim/outings.gd")
 const Crime := preload("res://sim/crime.gd")
 const Police := preload("res://sim/police.gd")
@@ -68,6 +69,8 @@ var faults: Array = []       # what the checker reads: {t, kind, who, note}
 var wake := 0                # nothing happens before this tick; a pure speed-up, never saved
 var life: Life
 var outings: Outings
+var paper: Paper
+var press := Paper.empty()
 var ruins: Ruins
 var wrecks: Wrecks
 var beat: Beat
@@ -95,6 +98,7 @@ var habits: PowerHabits
 func _init() -> void:
 	life = Life.new(self)
 	outings = Outings.new(self)
+	paper = Paper.new(self)
 	ruins = Ruins.new(self)
 	wrecks = Wrecks.new(self)
 	beat = Beat.new(self)
@@ -123,6 +127,7 @@ func _init() -> void:
 func close() -> void:
 	life.w = null
 	outings.w = null
+	paper.w = null
 	ruins.w = null
 	wrecks.w = null
 	beat.w = null
@@ -222,7 +227,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or habits.life.finish(p, a)):
+	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -560,7 +565,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "press", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
