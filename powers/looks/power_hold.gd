@@ -30,7 +30,11 @@ const LOOKS := {
 	"mud": {"heap": 0.6, "colours": ["#6b4c33", "#7d5b3f", "#573d29"]}, "rock": {"heap": 0.75, "colours": ["#85817a", "#716d67", "#98938b"], "sharp": true},
 	"sand": {"heap": 0.8, "colours": ["#dcc08a", "#e8d0a0", "#c9ac75"]}, "clay": {"heap": 0.7, "colours": ["#b8694a", "#c97a59", "#a35a3e"]},
 	"scrap": {"heap": 0.8, "colours": ["#9a5a34", "#7f8a92", "#c9a23a", "#5b6670"], "sharp": true}, "crystal": {"heap": 0.9, "colours": ["#49c8e8", "#8fe8ff", "#2f9fd4"], "sharp": true},
-	"statue": {"stone": true}, "still": {}, "weight": {"down": true}}
+	"frozen": {"heap": 0.45, "colours": ["#bfe6f7", "#e6f7ff", "#93cdea"], "sharp": true, "ice": true},
+	"statue": {"stone": true}, "still": {}, "grab": {"arms": true}, "weight": {"down": true}, "asleep": {"down": true}}
+
+## What the other ways to hold somebody look like, whoever does it. Only "bind" and "plants" look different for each power.
+const BY_EFFECT := {"bind": "grab", "plants": "vine", "freeze": "frozen", "petrify": "statue", "paralyze": "still", "heavy_other": "weight", "sleep": "asleep"}
 
 ## Arms against the sides, and down on one knee under their own weight.
 const TIED := {"lean": 0.05, "drop": 0.06, "twist": 0.0, "stance": 0.03, "wide": 0.1, "nod": 0.0, "l": Vector3(0.27, -0.5, 0.04), "r": Vector3(-0.27, -0.5, 0.04)}
@@ -50,10 +54,12 @@ var _strand: Array = []
 var _heap: Array = []        # [mesh, place, size, when]
 
 
-static func on(power: String, how_strong: float, with: PowerShow, from: Fighter, held: Fighter) -> PowerHold:
-	if not KINDS.has(power): return null
+## `effect` is what really held them, for a power that can do it in more than one way.
+static func on(power: String, how_strong: float, with: PowerShow, from: Fighter, held: Fighter, effect := "") -> PowerHold:
 	var h := PowerHold.new()
-	h.kind = KINDS[power]
+	h.kind = KINDS.get(power, "") if effect in ["", "bind", "plants"] else ""
+	if h.kind == "" or effect == "bind" and h.kind in ["statue", "still", "weight"]: h.kind = BY_EFFECT.get(effect, "")
+	if h.kind == "": return null
 	h._look = LOOKS[h.kind]
 	h.strength = how_strong
 	h.show = with
@@ -135,8 +141,12 @@ func _ring(dice: RandomNumberGenerator, wide: float, deep: float, k: float, n: i
 ## The pose of somebody it has caught, so whoever moves them can use it.
 func pose() -> Dictionary:
 	if _look.get("down", false): return PINNED
-	if _look.has("rings"): return TIED
+	if _look.has("rings") or _look.get("arms", false): return TIED
 	return {}
+
+
+## Nobody moves in this one, not even to get loose.
+func stiff() -> bool: return kind in ["statue", "still", "frozen"]
 
 
 func off() -> void:
@@ -149,6 +159,7 @@ func off() -> void:
 	_strand.clear()
 	_heap.clear()
 	if _look.get("stone", false): show.skin(who).set_shader_parameter("stone", -100.0)
+	if _look.get("ice", false): show.skin(who).set_shader_parameter("ice", 0.0)
 
 
 func tick(dt: float) -> void:
@@ -167,6 +178,9 @@ func tick(dt: float) -> void:
 		h[0].global_position = Vector3(who.root.x, who.root.y, who.root.z) + h[1] * Vector3(1, lerpf(0.4, 1.0, u), 1)
 		h[0].scale = Vector3.ONE * maxf(u, 0.001)
 	if not _strand.is_empty(): _reach()
+	if _look.get("ice", false):
+		show.skin(who).set_shader_parameter("origin", who.middle())
+		show.skin(who).set_shader_parameter("ice", 2.0 * grown)
 	if _look.get("stone", false): show.skin(who).set_shader_parameter("stone", who.root.y - 0.1 + 2.2 * smoothstep(0.1, 1.0, grown))
 
 
