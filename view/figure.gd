@@ -211,6 +211,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		var to := foe.position - position
 		if to.length() > 0.05: rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.3)
 		if to.length() < REACH and to.length() > 0.05: position -= to.normalized() * (REACH - to.length()) * 0.2
+	if seen.has("toward") and not walking: rotation.y = lerp_angle(rotation.y, atan2(seen.toward[0] - position.x, seen.toward[1] - position.z), 0.2)
 	var lying := _act in ["sleep", "down", "dead"] and not walking
 	_body.rotation.x = -PI / 2 if lying else 0.0
 	_body.position = Vector3(0, (0.35 if _act == "sleep" else 0.16) if lying else 0.0, 0)

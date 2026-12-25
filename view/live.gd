@@ -110,6 +110,12 @@ func snapshot() -> Dictionary:
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		q.jumped = q.id in _jumped
+		if q.act == "dig":           # with their face to the heap
+			for it in w.fallen:
+				if it.ev != p.act.at: continue
+				var heap: Rect2i = w.map.whole(it.place)
+				var at: Vector2i = p.pos.clamp(heap.position, heap.end - Vector2i.ONE)
+				q.toward = [(at.x + 0.5) * w.TILE_METRES, (at.y + 0.5) * w.TILE_METRES]
 		if _way.has(q.id) and not _way[q.id].is_empty():
 			q.way = _way[q.id].map(func(c):
 				var at: Vector2i = w.map.ground(c)

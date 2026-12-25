@@ -77,6 +77,26 @@ func fight() -> void:
 ## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
 ## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large]
 func powers() -> void:
+	_set_down()
+	var w = main.live.w
+	for i in 60:
+		if main.ring: break
+		await _roll(0.05)
+	while main.ring: await _roll(0.05)
+	await _roll(0.4)
+	# A building that is coming down is part of it.
+	for i in 1800:
+		if w.groaning.is_empty() and main.city.falling.is_empty(): break
+		await _roll(0.05)
+	if not w.fallen.is_empty(): await _roll(3.0)
+
+## The same fight, but only the last minutes before somebody is dug out from under what it brought down.
+func dug() -> void:
+	_set_down()
+	_before("dug_out", 60)
+	await _roll(18.0)
+
+func _set_down() -> void:
 	var a := OS.get_cmdline_user_args()
 	var w = main.live.w
 	main.bar.visible = false
@@ -102,16 +122,6 @@ func powers() -> void:
 	main.city.apply_snapshot(main.live.snapshot(), false)
 	main._set_auto(true)
 	main.story_time = w.events.size() - 1
-	for i in 60:
-		if main.ring: break
-		await _roll(0.05)
-	while main.ring: await _roll(0.05)
-	await _roll(0.4)
-	# A building that is coming down is part of it, until the last one is out from under it.
-	for i in 1800:
-		if w.groaning.is_empty() and main.city.falling.is_empty() and w.fallen.all(func(q): return q.trapped.is_empty()): break
-		await _roll(0.05)
-	if not w.fallen.is_empty(): await _roll(5.0)
 
 
 func why() -> void:

@@ -180,9 +180,28 @@ func decide(p) -> bool:
 		var says: Dictionary = it.get_or_add("says", {})
 		if not says.has(p.id): says[p.id] = w.rng.randf() < 0.25 + 0.5 * p.loyalty + 0.25 * p.nerve or it.trapped.any(func(t): return p.rel.get(t.id, 0.0) > 20.0)
 		if not says[p.id]: continue
-		w.go(p, "dig", w.people[it.trapped[0].id].pos, SHIFT * MIN, {"at": it.ev})
+		w.go(p, "dig", _beside(w.people[it.trapped[0].id].pos, it), SHIFT * MIN, {"at": it.ev})
 		return true
 	return false
+
+
+## A place to kneel at the edge of the heap that no other digger has.
+func _beside(at: Vector2i, it: Dictionary) -> Vector2i:
+	var heap: Rect2i = w.map.whole(it.place)
+	var taken := {}
+	for q in w.people:
+		if q.act.get("k", "") == "dig" and q.act.at == it.ev: taken[q.path[-1] if not q.path.is_empty() else q.pos] = true
+	var best := at
+	var least := INF
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			var c := at + Vector2i(x, y)
+			if c == at or taken.has(c) or not w.map.inside(c) or not w.map.walkable(c) or w.map.place_of(c) >= 0 or w.things.car_on(c) >= 0: continue
+			var far := Vector2(x, y).length() + 3.0 * Vector2(c - c.clamp(heap.position, heap.end - Vector2i.ONE)).length()
+			if far < least and w.map.between(at, c).x == 0:
+				least = far
+				best = c
+	return best
 
 
 func finish(p, a: Dictionary) -> bool:
@@ -201,6 +220,7 @@ func _out(p, digger, it: Dictionary) -> void:
 	it.trapped = it.trapped.filter(func(t): return t.id != p.id)
 	if p.status != "trapped": return
 	p.status = "free"
+	it.out = w.tick
 	p.act = {}
 	p.next = w.tick + 1
 	p.rel[digger.id] = minf(p.rel.get(digger.id, 0.0) + 30.0, 100.0)

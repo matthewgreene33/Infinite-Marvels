@@ -307,7 +307,7 @@ var dig_spot := Vector2i(-1, -1)
 func _watch_building(dt: float) -> bool:
 	var id := -1
 	var far := 0.0
-	var it := live.w.fallen.filter(func(q): return live.w.tick - q.t < (60 if q.trapped.is_empty() else live.w.HOUR))
+	var it := live.w.fallen.filter(func(q): return live.w.tick - q.t < 60 or not q.trapped.is_empty() and live.w.tick - q.t < live.w.HOUR or live.w.tick - q.get("out", -99) < 12)
 	if not city.falling.is_empty():
 		id = live.w.fallen[-1].place
 		_speed(1)
@@ -316,9 +316,10 @@ func _watch_building(dt: float) -> bool:
 		_speed(1 if caption_left > 1.0 else 2)
 	elif not it.is_empty():
 		id = it[-1].place
-		far = 21.0
+		far = 15.0
 		if not it[-1].trapped.is_empty(): dig_at = it[-1].trapped[0].id
 		_speed(2 if caption_left < 2.0 and waiting.is_empty() else 1)
+		if live.speed > 1.0: live.speed = 6.0       # digging takes a while
 	if id < 0: return false
 	var p: Dictionary = city.map.places[id]
 	var high: float = Geo.FLOOR_H * int(p.floors)
@@ -330,8 +331,8 @@ func _watch_building(dt: float) -> bool:
 	if far > 0.0 and dig_at >= 0:         # beside those who dig
 		var c: Vector2i = live.w.people[dig_at].pos if live.w.people[dig_at].status == "trapped" or dig_spot.x < 0 else dig_spot
 		dig_spot = c
-		look = Vector3(c.x * 2 + 1, 0.8, c.y * 2 + 1).move_toward(look, 3.0)
-	_glide(look, far if far > 0.0 else 16.0 + high * 1.1 + wide, dt, 0.42, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
+		look = Vector3(c.x * 2 + 1, 0.8, c.y * 2 + 1)
+	_glide(look, far if far > 0.0 else 16.0 + high * 1.1 + wide, dt, 0.8 if far > 0.0 else 0.42, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
 	_open_places()
 	return true
 
