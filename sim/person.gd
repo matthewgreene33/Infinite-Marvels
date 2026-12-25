@@ -80,6 +80,7 @@ var saved := 0               # what the bank owes them
 var air := 60.0              # fresh air: runs down indoors
 var called := {}             # person id -> first day they would call on them again
 var break_day := -1
+var lost_car := -1            # the event that took their car for good, until they have another
 var out_day := 0             # when they will next feel like a day in the next town
 var visitor := false         # from the next town, see outside.gd. Status "away" while they are there
 var shut := {}               # shop -> until when they will not try it again, because nobody served them

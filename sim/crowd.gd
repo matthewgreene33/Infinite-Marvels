@@ -205,6 +205,7 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 		if i < free:
 			free = i
 			who = q
+	var wreck := -1
 	var fight := {}
 	for f in w.fights:
 		if not f.on: continue
@@ -217,6 +218,11 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 					free = mini(free, maxi(0, lane[t] - 1))
 	for q in _cars:           # and for a car that has stopped in front
 		if q.id != c.id and q.stopped and q.heading == c.heading and lane.has(q.pos): free = mini(free, lane[q.pos])
+		if q.has("rest") and -1 - q.id not in c.around:       # one lying in the road
+			for t in w.thrown.tiles(q):
+				if lane.has(t) and maxi(0, lane[t] - 1) < free:
+					free = maxi(0, lane[t] - 1)
+					wreck = q.id
 	if who == null and fight.is_empty() and free >= mini(left, LOOK):
 		c.stopped = false
 		c.waited = 0
@@ -242,6 +248,12 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 			{"car": c.id, "at": [p.pos.x, p.pos.y], "how": "turn back" if turn else "wait", "lying": lying and fight.is_empty()})
 		if lying and who.status == "dead" and not who.found: w.death.look(p)
 		if turn: return 0
+	if wreck < 0 and who != null and who.act.get("k", "") == "mend_car": wreck = who.act.of        # and the one at work on it
+	if wreck >= 0 and (who == null or who.act.get("k", "") == "mend_car") and fight.is_empty():       # back the other way, or slowly past it
+		if c.waited >= 3 and not c.turned and _turn_back(p, c): return 0
+		if c.waited >= MIN:
+			c.around.append(-1 - wreck)
+			if who != null: c.around.append(who.id)
 	if lying and c.waited >= 2 * MIN and fight.is_empty(): c.around.append(who.id)       # there is room to drive round
 	elif c.waited >= 10 * MIN and not c.turned: _turn_back(p, c)
 	elif c.waited >= 15 * MIN and who != null: c.around.append(who.id)

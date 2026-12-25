@@ -168,3 +168,13 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - `day_out` has `d.coach`: without a car they walk to where the road leaves the city and take the coach. They come back on foot from the same place.
 - `taken_home`: `who` is [the person who came, the dead]. They arrive on foot, ask at the clinic, and drive the dead person's car home if it runs. Act: `collect`. The dead who still wait are in `world.visitors.dead`.
 - `visit_over` `spent` is the sum of what they really paid.
+
+## Added with the aftermath of thrown cars (sim/wrecks.gd, `world.wrecks`; based on floors 94d40ef)
+
+- On a car that lies there: `found` (event), `job` {by (workshop), ev, done (hours worked), city}. After the repair `rest`, `lies`, `bends`, `found` and `job` are gone and the state is "fine", in the nearest free space. A car taken apart keeps its place in the list with the state "scrapped" and spot -1: do not draw it.
+- `person.lost_car`: the event that took their car, until they have another. `world.visitors.lot`: cars the next town still has for sale.
+- Events: finds_car [owner] {car, state}; car_job [who asks, mender] {car, state, amt, city, note} (a note has no mender in `who`); car_mended [mender, owner] {car, amt, paid}; car_scrapped [mender, owner?] {car, got, city}; bought_car [buyer] {town, amt, car}.
+- Acts: see_car, order_car, mend_car (with `of`, the car id). The mender stands beside the car, on the pavement if there is room.
+- Claims can be for a car: claim.car, and `d.car` on asks_damage, demand, judgment, city_covers and claim_dropped (-1 when it is about a building).
+- Drivers wait 3 ticks for a car lying in their lane, turn round if they can, and otherwise go slowly past after a minute. `car.around` then holds -1 - car id.
+- day_out: `coach` is now `on_foot`. There is no coach; those without a car walk out along the road.
