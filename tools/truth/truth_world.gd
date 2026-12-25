@@ -238,7 +238,7 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	var n := super(from, to, amount)
 	if n <= 0: return n
 	paid.append([tick, from, to, n])
-	if (from[0] == "c" or from[0] == "l" and places[from[1]].kind == "bank" and to[0] != "c" and not (to[0] == "l" and places[to[1]].kind == "bank")) and get_stack().any(func(f): return f.source.ends_with("ruins.gd")):
+	if (from[0] == "c" or from[0] == "l" and places[from[1]].kind == "bank" and to[0] != "c") and not (to[0] == "l" and places[to[1]].kind == "bank") and get_stack().any(func(f): return f.source.ends_with("ruins.gd")):
 		site_paid += n
 		if to[0] == "t": brick_pay += n
 	if from[0] == "l" and to[0] == "t" and places[from[1]].kind == "newspaper": paper_paid.append([tick, from[1], n])
