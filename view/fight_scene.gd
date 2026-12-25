@@ -35,6 +35,7 @@ var cast := {}               # person id -> Fighter
 var styles := {}
 var fallen := {}             # people who end the fight on the ground: id -> Fighter
 var log := []                # what was shown, for the check that it matches the events
+var touches := []            # [move, metres of air between them at the instant it lands], for the check
 var drives := true           # false while the viewer moves the camera by hand
 var _noise := Noises.new()
 var _slow := 1.0
@@ -589,9 +590,10 @@ func _slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_noise.play("swish", 0.0, 0.6)
 		_lunge(me, foe, 0.7, 0.1)
 		await _wait(0.08)
-		_hit(e, me, foe, foe.pts[Fighter.CHEST], hard)
+		_hit(e, me, foe, await _connect(e, me, foe, Fighter.HA_R, ""), hard)
 		await _send(e, me, foe, true, 0.3)
 		return
+	await _connect(e, me, foe, Fighter.HA_R, "")      # hold of them before they leave the ground
 	# Lifted: the body goes up over the shoulder, hangs there, and comes down on its back.
 	_let_loose()
 	_moves.erase(foe.id)
@@ -643,7 +645,7 @@ func _bring_down(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		await _wait(0.4)
 		foe.remove_meta("away")
 		return
-	_hit(e, me, foe, foe.pts[Fighter.PELVIS], false)
+	_hit(e, me, foe, await _connect(e, me, foe, Fighter.HA_R, ""), false)
 	var way := (foe.root - me.root).normalized()
 	_moves.erase(foe.id)
 	_going.erase(foe.id)
@@ -684,7 +686,7 @@ func _ground_punch(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	me.pose({"drop": 0.48, "lean": 0.72, "twist": 0.6, "r": Vector3(-0.05, -0.5, 0.55)}, 36.0)
 	_noise.play("swish", -2.0)
 	await _wait(0.09)
-	_hit(e, me, foe, _point(foe, e.d.part), false)
+	_hit(e, me, foe, await _connect(e, me, foe, Fighter.HA_R, e.d.part), false)
 	foe.jolt(_point_id(e.d.part), Vector3(_luck.randf_range(-3, 3), 5, _luck.randf_range(-3, 3)))
 	await _wait(0.25)
 
@@ -692,10 +694,24 @@ func _ground_punch(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 ## From underneath: the knees and elbows still work.
 func _kick_up(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	_busy[foe.id] = true
-	me.jolt(Fighter.HA_R, (foe.pts[Fighter.HEAD] - me.pts[Fighter.HA_R]).normalized() * 12.0)
 	me.jolt(Fighter.KN_R, Vector3.UP * 8.0)
-	await _wait(0.12)
-	_hit(e, me, foe, _point(foe, e.d.part), false)
+	# They are on their back, so whichever fist, knee or foot is nearest goes up to meet the other one.
+	var spent := 0.0
+	var met := [INF, Vector3.ZERO]
+	while spent < 0.9:
+		var with := Fighter.HA_R
+		met[0] = INF
+		for q in [Fighter.HA_L, Fighter.HA_R, Fighter.KN_L, Fighter.KN_R, Fighter.FT_L, Fighter.FT_R]:
+			var g := foe.gap_to(me.striker(q))
+			if g[0] < met[0]:
+				met = g
+				with = q
+		if met[0] <= 0.0 and spent > 0.1: break
+		me._vel[with] = (met[1] - me.pts[with]).normalized() * 9.0
+		if spent > 0.15: foe.shift((me.middle() - foe.middle()).normalized() * Vector3(1, 0, 1) * 0.03)
+		spent += await _ticked
+	touches.append(["kick up", met[0], true])
+	_hit(e, me, foe, met[1], false)
 	foe.pose({"lean": 0.1, "nod": -0.4, "side": 0.25}, 30.0)
 	await _wait(0.3)
 
@@ -781,13 +797,14 @@ func _smash(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if not e.d.hit:
 		_busy[foe.id] = true
 		foe.pose({"drop": 0.42, "lean": 0.28, "side": 0.2}, 26.0)
+		_keep_clear(me, foe, Fighter.HA_R, 0.35)
 		await _land(me, foe, BLOWS.hammer, true)
 		me.pose({"lean": 0.55, "drop": 0.2, "side": 0.2}, 14.0)
 		if e.d.get("lost", false): _let_fall(me, me.root + me.ahead() * 0.9)
 		await _wait(0.26)
 		return
 	await _land(me, foe, BLOWS.hammer if e.d.part != "leg" else BLOWS.hook)
-	var at := _point(foe, e.d.part)
+	var at: Vector3 = await _connect(e, me, foe, Fighter.HA_R, e.d.part)
 	_hit(e, me, foe, at, hard)
 	if e.d.broke:
 		_noise.play("crash", 1.0)
@@ -951,7 +968,7 @@ func _strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if running: await _run_in(me, foe, b, d.speed)
 	else: await _wind_up(me, foe, kind, hard)
 	await _land(me, foe, b)
-	_hit(e, me, foe, _point(foe, d.part), hard)
+	_hit(e, me, foe, await _connect(e, me, foe, b[3], d.part), hard)
 	await _after(e, me, foe, hard)
 
 
@@ -982,6 +999,58 @@ func _land(me: Fighter, foe: Fighter, b: Array, miss := false) -> void:
 	_noise.play("swish", 0.0, _luck.randf_range(0.8, 1.05))
 	_lunge(me, foe, b[2] - (0.25 if miss else 0.0), 0.1)
 	await _wait(0.095)
+
+
+## Nobody is hit until something touches them. The fist, foot or weapon is steered at the part the
+## simulation chose, and the body follows it in, until the two really meet. Returns where they meet.
+func _connect(e: Dictionary, me: Fighter, foe: Fighter, point: int, part: String) -> Vector3:
+	var met := foe.gap_to(me.striker(point), part)
+	var spent := 0.0
+	while met[0] > 0.0 and spent < 1.4:
+		if spent > 0.35: part = ""          # they moved, so whatever is nearest
+		var to: Vector3 = met[1] - me.pts[Fighter.CHEST]
+		if point == Fighter.HA_R and me.tool != "": to -= me.striker(point)[1] - me.pts[Fighter.HA_R]
+		var aim := Basis(Vector3.UP, -me.heading) * to / me.tall
+		var want := {}
+		match point:
+			Fighter.HA_R: want.r = aim
+			Fighter.HA_L: want.l = aim
+			Fighter.FT_R: want = {"kick": Basis(Vector3.UP, -me.heading) * (met[1] - me.root) / me.tall, "kicking": 1.0}
+		if met[1].y < me.root.y + 0.65 and point != Fighter.FT_R: want.merge({"drop": 0.46, "lean": 0.7})
+		me.pose(want, 34.0)
+		var dt: float = await _ticked
+		spent += dt
+		var way := (foe.middle() - me.root) * Vector3(1, 0, 1)
+		var close := 0.42 if spent < 0.5 else 0.2
+		if way.length() > close:
+			_moves.erase(me.id)
+			_going.erase(me.id)
+			me.root += way.normalized() * minf(5.0 * dt, way.length() - close)
+		met = foe.gap_to(me.striker(point), part)
+	for i in 4:          # the last few centimetres, at full stretch
+		if met[0] <= 0.0: break
+		var line := me.striker(point)
+		foe.shift((line[1] - met[1]).normalized() * minf(met[0] + 0.01, 0.1))
+		met = foe.gap_to(line)
+	touches.append([e.d.move, met[0], true])
+	return met[1]
+
+
+## The other way round: a swing that misses never touches them. They lean and step away from it.
+func _keep_clear(me: Fighter, foe: Fighter, point: int, seconds: float) -> void:
+	var least := INF
+	while seconds > 0.0:
+		seconds -= await _ticked
+		if foe.ragdoll: return
+		var gap: float = foe.gap_to(me.striker(point))[0]
+		var away := (foe.root - me.root).normalized()
+		for i in 12:
+			if gap >= 0.05: break
+			_moves.erase(foe.id)
+			foe.shift(away * maxf(0.06 - gap, 0.03))
+			gap = foe.gap_to(me.striker(point))[0]
+		least = minf(least, gap)
+	touches.append(["swing", least, false])
 
 
 func _point(g: Fighter, part: String) -> Vector3:
@@ -1067,6 +1136,7 @@ func _swing_and_miss(me: Fighter, foe: Fighter, pick: int) -> void:
 	var duck := kind != "cross" and me.tool != "crowbar"
 	foe.pose({"drop": 0.42, "lean": 0.3, "side": 0.12} if duck else {"side": 0.42, "drop": 0.16, "lean": -0.06, "twist": 0.4}, 24.0)
 	if not duck: _run_to(foe.id, _floor_at(foe.root + foe.to_world(Vector3(0.35, 0, -0.1)), _spot(foe.id)), 0.2)
+	_keep_clear(me, foe, BLOWS[kind][3], 0.35)
 	await _wait(0.05)
 	await _land(me, foe, BLOWS[kind], true)
 	me.pose({"lean": 0.52, "drop": 0.16, "side": 0.2}, 14.0)   # carried past by the swing
@@ -1087,7 +1157,7 @@ func _shove(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_noise.play("block", -4.0, 0.8)
 		await _wait(0.3)
 		return
-	_hit(e, me, foe, foe.pts[Fighter.CHEST], hard)
+	_hit(e, me, foe, await _connect(e, me, foe, Fighter.HA_R, "body"), hard)
 	await _send(e, me, foe, hard, clampf(0.25 + e.d.get("metres", 0.0) * 0.08, 0.25, 0.8))
 
 
@@ -1192,7 +1262,7 @@ func _throw(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	me.pose({"drop": 0.05, "twist": 1.1, "lean": 0.42, "l": Vector3(0.1, 0.1, 0.8), "r": Vector3(-0.02, 0.2, 0.9)}, 24.0)
 	_noise.play("swish", 0.0, 0.7)
 	await _wait(0.08)
-	_hit(e, me, foe, foe.pts[Fighter.CHEST], hard)
+	_hit(e, me, foe, await _connect(e, me, foe, Fighter.HA_R, ""), hard)
 	await _send(e, me, foe, hard, clampf(0.4 + e.d.get("metres", 0.0) * 0.06, 0.45, 0.9))
 
 

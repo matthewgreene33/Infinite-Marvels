@@ -1,0 +1,58 @@
+extends SceneTree
+## Starts fights between ordinary people and measures the air between them at the instant each blow lands.
+## godot --headless --path . -s tools/check_touch.gd -- <from seed> <to seed> <fights in each>
+
+const FPS := 30.0
+
+func _init() -> void: _go.call_deferred()
+
+func _go() -> void:
+	var a := OS.get_cmdline_user_args()
+	var hits := {}       # move -> gaps
+	var misses := {}
+	var bad := 0
+	for s in range(int(a[0]), int(a[1]) + 1):
+		var main: Node3D = load("res://view/main.tscn").instantiate()
+		root.add_child(main)
+		main.set_process(false)
+		main.cam.set_process(false)
+		main.open(s)
+		var w = main.live.w
+		for n in int(a[2]):
+			var able: Array = w.people.filter(func(p): return p.status == "free" and p.injury < 5.0 and p.role not in ["officer", "detective"] and p.plan < 0 and w.map.walkable(p.pos))
+			if able.size() < 2: break
+			var one = able[w.rng.randi_range(0, able.size() - 1)]
+			var two = able[w.rng.randi_range(0, able.size() - 1)]
+			if one == two: continue
+			w.stop(one)
+			w.stop(two)
+			one.pos = two.pos
+			for d in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0), Vector2i(0, -2), Vector2i(1, 0), Vector2i(0, 1)]:
+				if w.map.walkable(two.pos + d) and w.map.room_of(two.pos + d) == w.map.room_of(two.pos): one.pos = two.pos + d
+			w.brawl.start(one, two, [0], "grudge")
+			main.story_time = w.events.size()
+			main.city.apply_snapshot(main.live.snapshot(), false)
+			main._set_auto(true)
+			main.live.speed = 1.0
+			main._look_for_fight()
+			if main.ring == null: continue
+			var got: Array = main.ring.touches
+			for i in int(FPS * 200):
+				if main.ring == null: break
+				main.tick_view(1.0 / FPS)
+				main.cam.move(1.0 / FPS)
+				if i % 40 == 0: await process_frame
+			main._stop_fight() if main.ring else null
+			for t in got:
+				var to: Dictionary = hits if t[2] else misses
+				to[t[0]] = to.get(t[0], []) + [t[1]]
+				if t[2] and t[1] > 0.0 or not t[2] and t[1] <= 0.0: bad += 1
+		main.queue_free()
+		await process_frame
+	for q in [["lands", hits], ["misses", misses]]:
+		for move in q[1]:
+			var g: Array = q[1][move]
+			g.sort()
+			print("%s %s: %d, middle %.2f m, widest %.2f m, narrowest %.2f m, apart %d" % [move, q[0], g.size(), g[g.size() / 2], g[-1], g[0], g.filter(func(x): return x > 0.03).size()])
+	print("%d wrong" % bad)
+	quit(1 if bad else 0)

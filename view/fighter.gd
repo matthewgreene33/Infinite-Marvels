@@ -195,6 +195,14 @@ func _walk(dt: float) -> void:
 			break
 
 
+## Moves the whole body at once, for a small correction that has to show in this very frame.
+func shift(by: Vector3) -> void:
+	root += by * Vector3(1, 0, 1)
+	_mid += by
+	for i in 15: pts[i] += by
+	draw()
+
+
 func place_feet() -> void:
 	for i in 2:
 		_feet[i] = _stand_at(i)
@@ -235,6 +243,37 @@ static func _bend(a: Vector3, b: Vector3, l: float, way: Vector3) -> Vector3:
 	var out := sqrt(maxf(l * l - half.length_squared(), 0.0))
 	var dir := half.normalized() if half.length() > 0.001 else Vector3.UP
 	return a + half + (way - dir * way.dot(dir)).normalized() * out
+
+
+# --- touching ---
+
+## What can be hit: [from, to, how thick], for each part of the body the simulation knows.
+const BODY := {
+	"head": [[HEAD, HEAD, 0.2]],
+	"body": [[PELVIS, CHEST, 0.21], [SH_L, SH_R, 0.12]],
+	"arm": [[SH_L, EL_L, 0.09], [EL_L, HA_L, 0.09], [SH_R, EL_R, 0.09], [EL_R, HA_R, 0.09]],
+	"leg": [[HIP_L, KN_L, 0.12], [KN_L, FT_L, 0.1], [HIP_R, KN_R, 0.12], [KN_R, FT_R, 0.1]]}
+## What hits: the end of a limb and how thick it is.
+const FIST := 0.09
+const REACHES := {"pistol": 0.27, "kitchen knife": 0.41, "crowbar": 0.6}
+
+
+## The end of a limb, or the weapon in that hand, as a line from [0] to [1].
+func striker(point: int) -> Array:
+	if point != HA_R or tool == "": return [pts[point], pts[point]]
+	return [pts[HA_R], pts[HA_R] + _tool_way() * float(REACHES.get(tool, 0.35))]
+
+
+## Metres of air between somebody's fist, foot or weapon and one part of this body, "" for any part.
+## Returns [gap, where on the body]. At 0 or less they touch.
+func gap_to(line: Array, part := "") -> Array:
+	var best := [INF, Vector3.ZERO]
+	for name: String in ([part] if part != "" else BODY.keys()):
+		for b: Array in BODY[name]:
+			var near := Geometry3D.get_closest_points_between_segments(line[0], line[1], pts[b[0]], pts[b[1]] + Vector3.UP * 0.001)
+			var gap: float = near[0].distance_to(near[1]) - b[2] - FIST
+			if gap < best[0]: best = [gap, near[1].move_toward(near[0], b[2])]
+	return best
 
 
 # --- falling ---
@@ -326,9 +365,13 @@ func draw(_dt := 0.0) -> void:
 
 
 func _draw_tool() -> void:
-	var arm := (pts[HA_R] - pts[EL_R]).normalized()
-	var way := arm if tool == "pistol" else (arm + Vector3.UP * 0.7).normalized()
+	var way := _tool_way()
 	_tool_node.global_transform = Transform3D(_basis(way.cross(pts[SH_L] - pts[SH_R]), pts[SH_L] - pts[SH_R]), pts[HA_R] + way * 0.05)
+
+
+func _tool_way() -> Vector3:
+	var arm := (pts[HA_R] - pts[EL_R]).normalized()
+	return arm if tool == "pistol" else (arm + Vector3.UP * 0.7).normalized()
 
 
 ## y runs along the limb and x toward the left shoulder, so z is forward.
