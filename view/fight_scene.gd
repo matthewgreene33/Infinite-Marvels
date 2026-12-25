@@ -278,7 +278,7 @@ func _stand_guard(g: Fighter) -> void:
 func _run() -> void:
 	await _wait(0.5)
 	while true:
-		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"])
+		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
 		for i in f.track.size():
 			var beat: int = last - f.track.size() + 1 + i
@@ -388,6 +388,7 @@ func _perform(e: Dictionary) -> void:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
 		"bystander": await _bystander(e)
+		"car_hit": await _run_over(e)
 		"broken_up":
 			main.say(e.id)
 			if cast.has(e.who[0]):
@@ -1388,6 +1389,30 @@ func _bystander(e: Dictionary) -> void:
 	await _wait(0.6)
 
 
+## A car that could not stop in time.
+func _run_over(e: Dictionary) -> void:
+	var g: Fighter = cast[e.who[1]]
+	_let_loose()
+	_pinned = -1
+	_moves.erase(g.id)
+	_going.erase(g.id)
+	var end := _tile(Vector2i(e.d.to[0], e.d.to[1]))
+	var way := (end - g.root).normalized() if end.distance_to(g.root) > 0.3 else g.ahead()
+	main.say(e.id)
+	_noise.play("heavy", 2.0, 0.7)
+	_noise.play("crash", -4.0, 0.7)
+	_star(g.pts[Fighter.CHEST], 0.5, Color("#ffd75a"))
+	_follow = g.id
+	var seconds := clampf(g.root.distance_to(end) / maxf(e.d.speed, 3.0), 0.35, 1.6)
+	if e.d.get("down", false) or e.d.harm > 0:
+		g.let_go(way * e.d.speed, Vector3.UP.cross(way) * 4.0)
+		_flights[g.id] = [g.middle(), end, 0.25, seconds, 0.0]
+	else: _run_to(g.id, end, seconds, true)
+	await _wait(seconds + 0.4)
+	_follow = -1
+	_at[g.id] = Vector2i(e.d.to[0], e.d.to[1])
+
+
 # --- the end ---
 
 func _ending(e: Dictionary) -> void:
@@ -1552,10 +1577,10 @@ func _film(dt: float) -> void:
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
 	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
-	# Trees and lamps between the camera and the nearest of them fade out of the way.
+	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
 	var near: float = cast[_follow].middle().distance_to(eye) if _follow >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
-	_clear = maxf(_ease("clear", _clear, near - 0.8, 6.0, dt), 0.0)
+	_clear = maxf(_ease("clear", _clear, near - 0.5, 6.0, dt), 0.0)
 	Mesher.material().set_shader_parameter("clear_to", _clear)
 
 
