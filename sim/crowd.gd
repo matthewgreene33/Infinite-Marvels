@@ -9,6 +9,9 @@ const TILE_SPEED := 0.4       # m/s for each tile a tick
 const BRAKES := 7.0           # m/s2
 
 var w
+var _at := -1                # nothing here is saved: it is looked up again on every tick with a car on the road
+var _out := []
+var _cars := []
 
 
 func _init(world) -> void:
@@ -108,6 +111,7 @@ func _away(f: Dictionary, p) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	for l in w.places:
 		var mine: int = w.things._far(p.pos, l.front)
+		if mine <= 3: continue            # already standing at that door
 		if w.things._far(foe, l.front) >= 24 and mine < w.things._far(foe, l.front) and (best.x < 0 or mine < w.things._far(p.pos, best)):
 			best = l.front
 	return best
@@ -190,12 +194,18 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 	var lane := {}
 	for i in mini(LOOK, left): lane[p.path[i]] = i
 	var who = null
-	for q in w.people:
+	if _at != w.tick:              # everybody who is out of doors, looked up once a tick for all the drivers together
+		_at = w.tick
+		_out = w.people.filter(func(q): return q.status not in ["held", "jailed", "away"] and w.map.place_of(q.pos) < 0)
+		_cars = w.cars.filter(func(q): return q.state != "away")
+	for q in _out:
+		var i: int = lane.get(q.pos, -1)       # first the cheap question, since hardly anybody is in the way
+		if i < 0: continue
 		if q.id == p.id or q.id in c.around or q.status in ["held", "jailed", "away"] or q.status == "dead" and q.buried >= 0 or q.act.has("car") and w.cars[q.car].driver == q.id: continue
-		var i: int = lane.get(q.pos, -1)
-		if i >= 0 and i < free:
+		if i < free:
 			free = i
 			who = q
+	var wreck := -1
 	var fight := {}
 	for f in w.fights:
 		if not f.on: continue
@@ -206,8 +216,13 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 				if lane[t] < free + 4 and w.things._far(t, at) <= 3:
 					fight = f
 					free = mini(free, maxi(0, lane[t] - 1))
-	for q in w.cars:          # and for a car that has stopped in front
+	for q in _cars:           # and for a car that has stopped in front
 		if q.id != c.id and q.stopped and q.heading == c.heading and lane.has(q.pos): free = mini(free, lane[q.pos])
+		if q.has("rest") and -1 - q.id not in c.around:       # one lying in the road
+			for t in w.thrown.tiles(q):
+				if lane.has(t) and maxi(0, lane[t] - 1) < free:
+					free = maxi(0, lane[t] - 1)
+					wreck = q.id
 	if who == null and fight.is_empty() and free >= mini(left, LOOK):
 		c.stopped = false
 		c.waited = 0
@@ -225,12 +240,20 @@ func road_ahead(p, c: Dictionary, left: int) -> int:
 	c.waited += 1
 	p.act.deadline += 1
 	var lying: bool = who != null and (who.status == "dead" or who.act.get("k", "") == "down")
-	if c.waited == 1 and (lying or not fight.is_empty()):
+	var again: bool = lying and who.status == "dead" and fight.is_empty() and p.id in who.passed
+	if lying and who.status == "dead" and not again: who.passed.append(p.id)
+	if c.waited == 1 and not again and (lying or not fight.is_empty()):
 		var turn: bool = not fight.is_empty() and not c.turned and 0.9 * fight.get("scare", 0.0) + 0.3 - 0.7 * p.nerve > 0.2 and _turn_back(p, c)
 		w.event("brake", [p.id, who.id if lying else fight.a], -1, [w.people[who.id].died_ev if lying and who.status == "dead" else fight.start if not fight.is_empty() else who.hurt_ev],
 			{"car": c.id, "at": [p.pos.x, p.pos.y], "how": "turn back" if turn else "wait", "lying": lying and fight.is_empty()})
 		if lying and who.status == "dead" and not who.found: w.death.look(p)
 		if turn: return 0
+	if wreck < 0 and who != null and who.act.get("k", "") == "mend_car": wreck = who.act.of        # and the one at work on it
+	if wreck >= 0 and (who == null or who.act.get("k", "") == "mend_car") and fight.is_empty():       # back the other way, or slowly past it
+		if c.waited >= 3 and not c.turned and _turn_back(p, c): return 0
+		if c.waited >= MIN:
+			c.around.append(-1 - wreck)
+			if who != null: c.around.append(who.id)
 	if lying and c.waited >= 2 * MIN and fight.is_empty(): c.around.append(who.id)       # there is room to drive round
 	elif c.waited >= 10 * MIN and not c.turned: _turn_back(p, c)
 	elif c.waited >= 15 * MIN and who != null: c.around.append(who.id)

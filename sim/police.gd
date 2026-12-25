@@ -47,7 +47,7 @@ func report(p, plan: Dictionary, how: String) -> void:
 	if plan.crime_ev < 0:
 		return            # a noise, but nothing had happened yet
 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
-	if how in ["saw", "victim", "witness", "power"]:
+	if how in ["saw", "victim", "witness", "power", "mind"]:
 		_statement(p, case_for(plan, ev), ev)
 	dispatch(plan, ev)
 
@@ -163,7 +163,8 @@ func decide(o) -> bool:
 				c.busy = o.id
 				c.busy_until = w.tick + 2 * HOUR
 				return true
-	if o.hunger < 70.0 and w.aid.survey(o): return true
+	if o.hunger < 70.0 and (w.aid.survey(o) or w.wrecks.clear(o)): return true
+	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < 0.5 and w.beat.decide(o): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < {"storm": 0.25, "rain": 0.45}.get(w.sky.kind, 0.6):
 		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)
 		o.worked += 15 * MIN
@@ -616,8 +617,9 @@ func midnight() -> void:
 		p.plan = -1
 		if p.job >= 0:
 			w.life.lose_job(p, "fired", [ev])
-		for q in w.people:
-			if q.home == p.home and q.id != p.id and q.status == "free":
+		var rest: Array = w.people.filter(func(q): return q.home == p.home and q.id != p.id and q.status not in ["dead", "jailed"])
+		if rest.size() == 1 and rest[0].status == "free":
+			for q in rest:
 				w.event("left_alone", [q.id, p.id], q.home, [ev], {"rel": int(q.rel.get(p.id, 0.0))})
 	for c in w.cases:
 		if not c.open:
