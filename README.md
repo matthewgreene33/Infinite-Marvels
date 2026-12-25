@@ -60,6 +60,11 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s tools/check_holes.gd -- 1 medium
     godot --headless --path . -s tools/check_guests.gd -- 3
 
+What people say out loud (`sim/voices.gd`, words in `sim/lines.gd`): does everybody only say what is so and what they know?
+
+    godot --headless --path . -s tools/check_voices.gd -- 4 4 14 small --gifts --fights
+    godot --headless --path . -s tools/check_voices.gd -- 23 23 14 small --fights
+
 How many people and cars are really out in the streets, hour by hour:
 
     godot --headless --path . -s tools/check_streets.gd -- 1 medium 3
