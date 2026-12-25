@@ -20,7 +20,7 @@ func _go() -> void:
 		if w.inside(l.id).is_empty() and not l.name.begins_with("the empty "): continue
 		kinds[l.kind] = l.id
 		var r: Rect2i = w.map.lots[l.id].rect
-		for x in range(r.position.x + 2, r.end.x - 2): w.smashed.append({"place": l.id, "n": -1, "at": Vector2i(x, w.map.lots[l.id].door.y), "room": "front", "t": 0, "what": "wall", "ev": 0})
+		for x in range(r.position.x + 2, r.end.x - 2): w.walls.smash("wall", l.id, Vector2i(x, w.map.lots[l.id].door.y)).t = 0
 	main.city.apply_snapshot(main.live.snapshot(), false)
 	for i in 3: main.city._process(0.1)
 	for kind in kinds:

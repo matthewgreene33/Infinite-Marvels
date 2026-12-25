@@ -284,5 +284,11 @@ swerves), life.gd (the clinic treats poison and fever) and above.gd (a new sky, 
 - Tests: check_moments.gd (each rare power set up on purpose), check_every.gd -- 0 391 (each power once, in a fight and a day of
   life), check_many.gd -- FIRST LAST DAYS (a third of the city has a strong power).
 - `tools/build/finish_catalog.py` holds the effects for the 181 uses that had none. Run it again if the catalog is rebuilt.
-- Two patches for sim/: `tricks_patch.diff` for the shared city of 25 December 09:35, and `tricks_patch_fun_fights.diff` for branch fun-fights
-  at 0e559d9, which already had batch 1. Bodies stop at trees and lamp posts where the city has them (`world.posts`).
+- The two patches now hold only what is still missing: `tricks_patch.diff` for the shared city of 25 December 14:18, and
+  `tricks_patch_fun_fights.diff` for branch `floors` at c8caf31 (`patch -p1`). Both are a line in police.gd and one in story.gd for calls
+  made by thought ("mind"); the second also gives the side panel words for `warn`, `lift` and `run_to`.
+- Changed files since 10:45: city_powers.gd, deep_tricks.gd, life_tricks.gd, power_habits.gd, tests/check_moments.gd.
+- New event kinds: `warned` (somebody phones the police about what they know; d.body says whether it is about a body) and `police_ready`
+  (an officer sets off at once because of that call). New `act.k`: `warn`, `lift`, `run_to`.
+- A car carried by `move_car` has state "lifted", spot -1 and "from" until the street is clear, then it parks again.
+- Copy the folder without `project.godot`.

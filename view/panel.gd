@@ -12,7 +12,7 @@ const BACK := Color(0.07, 0.09, 0.16, 0.93)
 const TINT := {crime = Color("#ff5a4d"), police = Color("#5aa2ff"), money = Color("#f0bf3f"), hurt = Color("#ff9a4a"), talk = Color("#b48cff"), mask = Color("#ff7fc0"), power = Color("#4fe0d0"), above = Color("#cfe6ff"), other = Color("#a9b2c8")}
 const KIND := {
 	crime = ["plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
-	police = ["called", "arrived", "asked_outside", "outside_came", "outside_left", "taken_home", "fight_call", "fight_law", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
+	police = ["called", "warned", "police_ready", "arrived", "asked_outside", "outside_came", "outside_left", "taken_home", "fight_call", "fight_law", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
 	money = ["asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "bill", "visit", "visit_over", "day_out", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "got_supplies", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
 	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
@@ -28,7 +28,7 @@ const DOING := {"demand": "asking for the damage to be paid", "ask_damage": "fin
 	"call": "calling the police", "take_knife": "picking up a knife", "interview": "asking a witness what they saw", "question": "questioning a suspect", "ask_shop": "asking around at the shop", "chase": "chasing someone",
 	"share": "taking a partner their cut", "lurk": "keeping out of sight", "gather": "meeting the others before a robbery", "backup": "on the way to help",
 	"load": "loading up", "haul": "carrying a delivery", "hand_in": "handing in something worn out",
-	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "climb_down": "climbing down", "look_into": "looking into a crime",
+	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "lift": "going to pick up someone who is hurt", "warn": "phoning the police about something they know", "run_to": "running to someone who is dying", "climb_down": "climbing down", "look_into": "looking into a crime",
 	"drive": "driving", "browse": "looking around the shop", "savings": "seeing to their savings at the bank", "buy_part": "buying a spare part", "fix": "repairing something", "stuck": "stuck with a broken car",
 	"mourn": "at a wake", "look_in": "checking on someone nobody has seen", "buy_gear": "buying gear", "tinker": "working on their gear", "holdup": "robbing the place",
 	"fight": "in a fight", "down": "on the ground, hurt",
@@ -191,7 +191,7 @@ func show_person(id: int) -> void:
 	if own >= 0:
 		var c: Dictionary = w.cars[own]
 		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet.",
-			scrapped = "It has been taken apart.",
+			scrapped = "It has been taken apart.", lifted = "Somebody's power has put it across the street.",
 			bent = "The workshop has been asked to repair it." if c.has("job") else "Somebody threw it, and it is badly bent." if c.has("rest") else "It is badly bent.", wrecked = "It is a wreck, and the workshop has been asked to clear it." if c.has("job") else "It is a wreck.", away = "It is out of town."}.get(c.state, "")
 		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
