@@ -86,6 +86,15 @@ func heavy(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3) -> void:
 	s._shock(at, foe.root - me.root, clampf(v / 16.0, 0.25, 1.3))
 	s._shudder = maxf(s._shudder, clampf(v * 0.006, 0.03, 0.13))
 	s._dust(me.root, 6)
+	startle(at, clampf(v / 16.0, 0.25, 1.3))
+
+
+## Everybody who is watching from close by feels it too.
+func startle(at: Vector3, big: float) -> void:
+	for p in s.main.live.w.people:
+		if p.act.get("k", "") not in ["watch", "film"] or s.cast.has(p.id): continue
+		var g: Figure = s.main.city.figure_of(p.id)
+		if g and g.position.distance_to(at) < 6.0 + big * 8.0: g.play("startle" if big > 0.7 and p.id % 3 else "flinch")
 
 
 ## Arms up in front of the face, and the blow ends there.
@@ -268,6 +277,7 @@ func _fists_meet(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	s._shock(at, Vector3.UP, big * 1.3)
 	s._shudder = maxf(s._shudder, 0.05 + strong * 0.0012)
 	s._dust(mid, 14)
+	startle(at, big)
 	await s._wait(0.12)
 	s._slow = 1.0
 	s._close = 0.0
@@ -345,6 +355,7 @@ func _powers_meet(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	s._shock(at, Vector3.UP, 1.2 + strong * 0.025)
 	s._shock(at, foe.root - me.root, 1.0 + strong * 0.02)
 	s._shudder = 0.1 + strong * 0.001
+	startle(at, 2.0)
 	s._noise.play("slam", 3.0, 0.6)
 	s._noise.play("deep", 3.0, 0.7)
 	for g: Fighter in [me, foe]: g.let_pose()

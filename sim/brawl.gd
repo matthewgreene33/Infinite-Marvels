@@ -931,6 +931,10 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
 	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	if move in ["strike", "shove", "smash"] and strength(foe) > 0.0:      # legs that strong hold their ground for longer
+		force.v = snappedf(maxf(force.v - 0.3 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)) / Push.KG[foe.build], 0.0), 0.01)
+		force.metres = snappedf(Push.metres_for(force.v), 0.01)
+		force.down = force.v >= Push.OFF_FEET
 	force.speed = f.speed
 	force.part = part
 	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))

@@ -170,7 +170,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		harm += tricks.harm_of(effect, value, foe, k.strength)
 		push = maxf(push, KnownPowers.shot_push(effect, k.strength))
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
-	ready[me.id] = f.beat + w.rng.randi_range(2, 4)
+	ready[me.id] = f.beat + w.rng.randi_range(3, 6)
 	f.n += 1
 	var met := clashes.meet(f, me, foe, k, use, did)
 	if met.has("done"):

@@ -6,6 +6,7 @@ extends RefCounted
 const MIN := 12
 const HOUR := 720
 const OUTSIDE := ["stroll", "sit_out", "break", "patrol"]
+const WANTS_AIR := 78.0       # three hours indoors, with nothing that has to be done
 const NEAR := 45              # tiles from one corner of a walk to the next
 
 var w
@@ -26,17 +27,17 @@ func decide(p) -> bool:
 	if w.hour() < 6.5 or w.hour() > 21.5 or w.sky.kind in ["rain", "storm"] or p.injury > 20.0 or p.energy < 25.0 or p.hunger > 50.0 or p.visitor or not p.load.is_empty(): return false
 	var left: int = w.life.until_shift(p)
 	if left < HOUR: return false
-	if p.air > 45.0 and p.fun > 50.0: return false
+	if p.air > WANTS_AIR and p.fun > 50.0: return false
 	var r: float = w.rng.randf()
 	if r < 0.3 and w.hour() > 9.0 and w.hour() < 20.0 and left > 2 * HOUR and _call_on(p): return true
-	if p.air > 60.0: return false
-	if r < 0.6 and w.sky.kind != "snow" and _sit(p, w.rng.randi_range(25, 60) * MIN): return true
+	if p.air > WANTS_AIR + 5.0: return false
+	if r < 0.5 and w.sky.kind != "snow" and _sit(p, w.rng.randi_range(25, 60) * MIN): return true
 	return _walk(p, w.tick + mini(w.rng.randi_range(25, 60) * MIN, left - HOUR / 2))
 
 
 ## One leg of a walk. The next one starts where this one ends.
 func _walk(p, until: int) -> bool:
-	var to := _spot(p.pos, false, NEAR)
+	var to := _shops(p) if w.rng.randf() < 0.5 else _spot(p.pos, false, NEAR)
 	if to.x < 0: return false
 	w.go(p, "stroll", to, w.rng.randi_range(1, 5) * MIN if w.rng.randf() < 0.3 else 1, {"until": until})
 	return true
@@ -47,6 +48,17 @@ func _sit(p, dur: int) -> bool:
 	if to.x < 0: return false
 	w.go(p, "sit_out", to, dur)
 	return true
+
+
+## The pavement in front of somewhere that is open: that is where the people are.
+func _shops(p) -> Vector2i:
+	var on: Array = w.places.filter(func(l): return l.kind not in ["home", "police", "bank"] and w.is_open(l.id) and w.map.apart(w.map.ground(p.pos), l.front) < 2 * NEAR)
+	if on.is_empty(): return _spot(p.pos, false, NEAR)
+	var front: Vector2i = on[w.rng.randi_range(0, on.size() - 1)].front
+	for i in 12:
+		var c: Vector2i = front + Vector2i(w.rng.randi_range(-7, 7), w.rng.randi_range(-7, 7))
+		if w.map.inside(c) and w.map.tile(c) == w.map.OUT: return c
+	return front
 
 
 ## A tile outside within reach: any pavement, or the grass of a park. (-1, -1) if there is none.
