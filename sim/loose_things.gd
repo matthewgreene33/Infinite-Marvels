@@ -1,7 +1,7 @@
 extends RefCounted
 ## Loose things a person can snatch up in a fight: stools, bottles, bins, crates.
-## The same room of the same city always holds the same things in the same places, so they need no saving
-## until somebody touches one. Whoever draws the city can ask for them too.
+## The same room of the same city always starts with the same things in the same places, so they need no saving
+## until somebody touches one. From then on w.touched keeps where it ended up, or that it is broken for good.
 
 ## Harm when it lands, and whether it breaks on them.
 const KINDS := {"chair": [7, 15, true], "bar stool": [7, 15, true], "bottle": [5, 12, true], "plate": [3, 8, true], "tin": [3, 9, false],
@@ -23,7 +23,22 @@ static func near(w, at: Vector2i, far: int) -> Array:
 		for x in range(floori((at.x - far) / float(PATCH)), floori((at.x + far) / float(PATCH)) + 1):
 			for y in range(floori((at.y - far) / float(PATCH)), floori((at.y + far) / float(PATCH)) + 1):
 				out.append_array(_in_patch(w, Vector2i(x, y)))
-	return out.filter(func(t): return absi(t.at[0] - at.x) <= far and absi(t.at[1] - at.y) <= far)
+	out = _as_left(w, out)
+	return out.filter(func(t): return w.map.room_of(Vector2i(t.at[0], t.at[1])) == room or room < 0 and w.map.room_of(Vector2i(t.at[0], t.at[1])) < 0).filter(func(t): return absi(t.at[0] - at.x) <= far and absi(t.at[1] - at.y) <= far)
+
+
+## The things as the last fights left them: broken ones are not there, and moved ones are where they landed.
+static func _as_left(w, fresh: Array) -> Array:
+	var out := fresh.filter(func(t): return not w.touched.has(t.home))
+	for home: String in w.touched:
+		var t: Dictionary = w.touched[home]
+		if not t.gone: out.append({"kind": t.kind, "at": t.at.duplicate(), "by": -1, "gone": false, "home": home})
+	return out
+
+
+## Remembers what a fight did to one of them.
+static func leave(w, t: Dictionary) -> void:
+	w.touched[t.home] = {"kind": t.kind, "at": t.at.duplicate(), "gone": t.gone}
 
 
 ## `inside` is any tile of the room.
@@ -62,5 +77,5 @@ static func _scatter(w, tiles: Array, kinds: Array, dice: int, count: int) -> Ar
 	for i in count:
 		if edges.is_empty(): break
 		var c: Vector2i = edges.pop_at(r.randi_range(0, edges.size() - 1))
-		out.append({"kind": kinds[r.randi_range(0, kinds.size() - 1)], "at": [c.x, c.y], "by": -1, "gone": false})
+		out.append({"kind": kinds[r.randi_range(0, kinds.size() - 1)], "at": [c.x, c.y], "by": -1, "gone": false, "home": "%d,%d" % [c.x, c.y]})
 	return out

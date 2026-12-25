@@ -381,6 +381,7 @@ func _get_away(f: Dictionary, me, foe) -> bool:
 		for t in f.things:
 			if not t.gone and t.by < 0 and maxi(absi(t.at[0] - me.pos.x), absi(t.at[1] - me.pos.y)) <= 1:
 				t.gone = true
+				Things.leave(w, t)
 				f.wait[foe.id] = 1
 				_note(f, me, "topple", {"thing": t.kind, "to": t.at.duplicate()})
 				break
@@ -531,6 +532,7 @@ func _swing_thing(f: Dictionary, me, foe, hurl: bool) -> bool:
 		t.by = -1
 		t.at = a_at(foe.id)
 		t.gone = kind[2] and (hit or hurl)
+		Things.leave(w, t)
 		f.arms[me.id] = -1
 	if hit: _wound(f, me, foe, move, w.rng.randi_range(kind[0], kind[1]), "", "", {"thing": t.kind, "broke": let_go and kind[2] and (hit or hurl), "lost": let_go})
 	else:
@@ -544,6 +546,7 @@ func _drop(f: Dictionary, p) -> void:
 	if f.arms[p.id] < 0: return
 	f.things[f.arms[p.id]].by = -1
 	f.things[f.arms[p.id]].at = a_at(p.id)
+	Things.leave(w, f.things[f.arms[p.id]])
 	f.arms[p.id] = -1
 
 
@@ -935,6 +938,7 @@ func _blame(p, who, ev: int, heat: float) -> void:
 # ---- the end of it
 
 func _end(f: Dictionary, winner: int, how: String) -> void:
+	for id in [f.a, f.b]: _drop(f, w.people[id])       # nothing stays in a hand that has no more use for it
 	f.on = false
 	if f.help >= 0 and w.people[f.help].act.get("k", "") == "step_in":
 		w.stop(w.people[f.help])

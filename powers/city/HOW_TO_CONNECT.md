@@ -187,7 +187,7 @@ Without the first one the power does nothing to robbers. `city/fight_patch.diff`
 
 - `_wound` takes a ready-made push in `more.force`, and kills with a power only when the harm adds up to it.
 - `slips(foe)` lowers the odds of hitting someone fast, `extra_tiles(me)` adds super speed to a run, and `reach(f)` lets two people with powers fight at a longer distance.
-- A `blow` whose move is `power` is told by `world.powers.tell(id)`, and `gift` needs no cause.
+- A `blow` whose move is `power` is told by `world.powers.tell(id)`, and `gift` needs no cause. What a missed shot breaks is a `smashed` event with `d.power` and only the shooter in `who`, and `world.powers.tell(id)` gives its line.
 
 `world.habits.gift(person, id, strength, choice)` gives somebody a power from above and logs it as `gift`. `choice` is protect, revenge, profit or rule.
 

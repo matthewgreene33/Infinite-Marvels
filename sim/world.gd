@@ -43,6 +43,7 @@ var cars: Array = []         # {id, owner, driver, spot, pos, heading, state, ..
 var wakes: Array = []        # {dead, kin, place, at, asked, ev}: people gathering for someone
 var slots: Array = []        # {place, role, shift, off, wage}
 var smashed: Array = []       # walls and furniture smashed and not yet mended, see walls.gd
+var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
 var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
 var city := 0                # the city budget: taxes in; police wages, benefits and the cemetery out
@@ -477,7 +478,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:

@@ -219,6 +219,7 @@ func _animate(dt: float) -> void:
 			else: g.follow(g._mid, dt)
 			g.draw(dt)
 			continue
+		g.arms_free = not _busy.has(id) and g.tool == ""
 		if not _busy.has(id): _stand_guard(g)
 		var other: Fighter = cast.get(_other(id))
 		var fast: bool = _going.has(id) and _going[id][1] > 2.6
@@ -880,8 +881,10 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	_lead = me.id
 	if foe.ragdoll and not e.d.hit and foe.id != _pinned: foe.rise()
 	me.pose({"l": Vector3(0.22, -0.1, 0.1), "r": Vector3(-0.22, -0.1, 0.1), "lean": -0.12, "drop": 0.2, "stance": 0.4}, 12.0)
+	me.play("Spell_Simple_Enter")
 	_noise.play("swish", -4.0, 0.5)
-	await _wait(0.45)
+	await _wait(0.42)
+	me.play("Spell_Simple_Shoot")
 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
 	if not e.d.hit: landed = _tile(Vector2i(e.d.look.did[0].to[0][0], e.d.look.did[0].to[0][1]))
@@ -976,6 +979,7 @@ func _wind_up(me: Fighter, foe: Fighter, kind: String, hard: bool) -> void:
 	var b: Array = BLOWS[kind]
 	_busy[me.id] = true
 	me.pose(b[0], 15.0)
+	if kind == "cross" and me.tool == "": me.play("Punch_Cross", 0.02 if hard else 0.1)
 	_lunge(me, foe, b[2] + 0.25, 0.22)
 	await _wait(0.3 if hard else 0.2)
 
@@ -1006,6 +1010,7 @@ func _land(me: Fighter, foe: Fighter, b: Array, miss := false) -> void:
 func _connect(e: Dictionary, me: Fighter, foe: Fighter, point: int, part: String) -> Vector3:
 	var met := foe.gap_to(me.striker(point), part)
 	var spent := 0.0
+	if met[0] > 0.0: me.let_pose()
 	while met[0] > 0.0 and spent < 1.4:
 		if spent > 0.35: part = ""          # they moved, so whatever is nearest
 		var to: Vector3 = met[1] - me.pts[Fighter.CHEST]
@@ -1103,6 +1108,7 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		"body": {"lean": 0.5, "drop": 0.2, "nod": 0.2, "l": Vector3(0.05, -0.35, 0.22), "r": Vector3(-0.05, -0.32, 0.22)},
 		"leg": {"drop": 0.27, "side": 0.26, "lean": 0.22, "l": Vector3(0.45, 0.0, 0.1), "r": Vector3(-0.2, -0.5, 0.2)},
 		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part], 34.0)
+	if d.part in ["head", "body"]: foe.play("Hit_Head" if d.part == "head" else "Hit_Chest")
 	_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.08), _spot(foe.id)), 0.28, true)
 	await _wait(0.2)
 	_busy.erase(me.id)

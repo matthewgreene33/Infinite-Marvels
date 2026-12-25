@@ -1,6 +1,6 @@
 diff -ru a/sim/brawl.gd b/sim/brawl.gd
---- a/sim/brawl.gd	2026-12-25 04:20:11.911680955 +0000
-+++ b/sim/brawl.gd	2026-12-25 04:20:11.936634816 +0000
+--- a/sim/brawl.gd	2026-12-25 04:31:07.833686028 +0000
++++ b/sim/brawl.gd	2026-12-25 04:31:07.860126212 +0000
 @@ -135,7 +135,7 @@
  func _broken_off(f: Dictionary) -> bool:
  	var a = w.people[f.a]
@@ -82,9 +82,9 @@ diff -ru a/sim/brawl.gd b/sim/brawl.gd
  	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev
  	f.hurt[foe.id] += dmg
 diff -ru a/sim/story.gd b/sim/story.gd
---- a/sim/story.gd	2026-12-25 04:20:11.911905148 +0000
-+++ b/sim/story.gd	2026-12-25 04:20:11.936802095 +0000
-@@ -103,7 +103,7 @@
+--- a/sim/story.gd	2026-12-25 04:31:07.833931324 +0000
++++ b/sim/story.gd	2026-12-25 04:31:07.860334078 +0000
+@@ -103,12 +103,12 @@
  		"threat": return "%s finds %s %s and tells %s what happens to people who owe %s." % [a, b, where(e.place, j), him(j), money(d.amt)]
  		"cleaned_out": return "%s comes back and takes everything %s has, %s, and calls the %s debt closed." % [a, b, money(d.amt), money(d.owed)] if d.amt > 0 else "%s comes back for the %s, finds %s with nothing at all, and gives up on it." % [a, money(d.owed), b]
  		"fight_start": return _start(e, d)
@@ -93,9 +93,15 @@ diff -ru a/sim/story.gd b/sim/story.gd
  		"fight": return _fight(e, d)
  		"bystander": return "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
  		"got_supplies": return "%s buys %s at %s for %s: %s, from %s." % [a, d.label, pl, at(d.place), money(d.amt), {"till": "the till", "bank": "the bank, which owns the house", "city": "the city budget"}[d.payer]]
+ 		"mended": return "%s mends %s %s." % [a, {"wall": "the hole in the wall of", "window": "the broken window of"}.get(d.what, "the broken %s in" % d.what), pl]
+-		"smashed": return "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
++		"smashed": return w.powers.tell(e.id) if d.has("power") else "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
+ 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
+ 		"fight_move": return _fight_move(e, d)
+ 		"death": return _killed(e, d)
 diff -ru a/sim/world.gd b/sim/world.gd
---- a/sim/world.gd	2026-12-25 04:20:11.911979325 +0000
-+++ b/sim/world.gd	2026-12-25 04:20:11.965112837 +0000
+--- a/sim/world.gd	2026-12-25 04:31:07.834041108 +0000
++++ b/sim/world.gd	2026-12-25 04:31:07.884765660 +0000
 @@ -364,7 +364,7 @@
  
  
@@ -115,8 +121,8 @@ diff -ru a/sim/world.gd b/sim/world.gd
  	var al := []
  	for q in plans:
 diff -ru a/tools/check_sim.gd b/tools/check_sim.gd
---- a/tools/check_sim.gd	2026-12-25 04:20:11.912197412 +0000
-+++ b/tools/check_sim.gd	2026-12-25 04:20:11.936864450 +0000
+--- a/tools/check_sim.gd	2026-12-25 04:31:07.834234220 +0000
++++ b/tools/check_sim.gd	2026-12-25 04:31:07.860400251 +0000
 @@ -7,7 +7,7 @@
  
  

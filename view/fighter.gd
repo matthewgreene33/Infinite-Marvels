@@ -46,6 +46,17 @@ var _len := PackedFloat32Array()
 var _vel := PackedVector3Array()
 var _mid := Vector3.ZERO
 var _mid_vel := Vector3.ZERO
+var clip := ""              # a recorded move from moves.json, laid over the pose
+var _clip_at := 0.0         # seconds into it
+var _clip_rate := 1.0
+var _clip_on := 0.0         # how much of the upper body follows it, and what that is going to
+var _clip_goal := 0.0
+var _gait := 0.0            # the same for running legs
+var _stride := 0.0          # how far through a stride they are, 0 to 1
+var _pace_now := 0.0        # metres a second, forward
+var _was := Vector3.INF
+var arms_free := true       # false while a blow is using the arms, so a run does not swing them
+static var _moves: Dictionary = {}
 var _parts: Array = []       # [node, a, b, kind]
 var _tool_node: MeshInstance3D
 var _cape: Array = []
@@ -166,12 +177,90 @@ func advance(dt: float) -> void:
 		_walk(dt)
 		_rise = minf(1.0, _rise + dt / 0.75)
 		pts = _posed()
+		_record(dt)
 		if _rise < 1.0:   # getting up: out of the heap, over one knee, to their feet
 			var u := smoothstep(0.0, 1.0, _rise)
 			for i in 15: pts[i] = _rise_from[i].lerp(pts[i], u)
 			for it in 4:
 				for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
 	draw(dt)
+
+
+# --- recorded moves ---
+
+## Lays a recorded move over the pose, from a moment in it. It fades out by itself at the end.
+func play(what: String, from := 0.0, speed := 1.0) -> void:
+	clip = what
+	_clip_at = from
+	_clip_rate = speed
+	_clip_goal = 1.0
+
+func let_pose() -> void: _clip_goal = 0.0      # the pose takes over again
+
+
+static func moves() -> Dictionary:
+	if _moves.is_empty(): _moves = JSON.parse_string(FileAccess.get_file_as_string("res://view/moves.json"))
+	return _moves
+
+
+## Legs run by themselves, as fast as the ground goes by. A clip moves the rest.
+func _record(dt: float) -> void:
+	var v := (root - _was) / dt if _was != Vector3.INF else Vector3.ZERO
+	_was = root
+	_pace_now = lerpf(_pace_now, clampf(v.dot(ahead()), 0.0, 12.0), 1.0 - exp(-14.0 * dt))
+	_gait = move_toward(_gait, smoothstep(1.9, 3.0, _pace_now), 6.0 * dt)
+	if _gait > 0.0:
+		var name := "Sprint_Loop" if _pace_now > 5.4 else "Jog_Fwd_Loop"
+		var m: Dictionary = moves()[name]
+		_stride = fposmod(_stride + dt * maxf(_pace_now, 2.0) / (m.speed * m.seconds * tall), 1.0)
+		_lay_over(_frame(m, _stride), _gait, _gait if arms_free and _clip_goal == 0.0 else 0.0)
+		if _gait > 0.5: place_feet()
+	_clip_on = move_toward(_clip_on, _clip_goal, (9.0 if _clip_goal > 0.0 else 12.0) * dt)
+	if clip == "" or _clip_on <= 0.0: return
+	var c: Dictionary = moves()[clip]
+	_clip_at += dt * _clip_rate
+	if not c.loop and _clip_at > c.seconds - 0.1: _clip_goal = 0.0
+	_lay_over(_frame(c, fposmod(_clip_at / c.seconds, 1.0) if c.loop else minf(_clip_at / c.seconds, 1.0)), 0.0, _clip_on)
+
+
+func _lay_over(other: PackedVector3Array, legs: float, arms: float) -> void:
+	legs = smoothstep(0.0, 1.0, legs)
+	arms = smoothstep(0.0, 1.0, arms)
+	# When only the arms follow it, they do so from this body's own hips.
+	var off := (pts[PELVIS] - other[PELVIS]) * (1.0 - legs)
+	for i in 15:
+		var low: bool = i == PELVIS or i >= HIP_L
+		pts[i] = pts[i].lerp(other[i] if low else other[i] + off, legs if low else arms)
+	if legs in [0.0, 1.0] and arms in [0.0, 1.0] and (legs == arms or arms == 1.0): return
+	for it in 4:
+		for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
+
+
+## One moment of a recorded move, on a body with these arms and legs.
+func _frame(m: Dictionary, u: float) -> PackedVector3Array:
+	var last: int = m.frames.size() - 1
+	var at := u * last
+	var a: Array = m.frames[int(at)]
+	var b: Array = m.frames[mini(int(at) + 1, last)]
+	var k := at - int(at)
+	var way := func(i: int) -> Vector3:
+		return Vector3(lerpf(a[i * 3], b[i * 3], k), lerpf(a[i * 3 + 1], b[i * 3 + 1], k), lerpf(a[i * 3 + 2], b[i * 3 + 2], k))
+	var p := PackedVector3Array()
+	p.resize(15)
+	var hips: Vector3 = way.call(0)
+	p[PELVIS] = Vector3(hips.x, hips.y * 0.84, hips.z)
+	p[CHEST] = p[PELVIS] + way.call(1).normalized() * 0.47
+	p[HEAD] = p[CHEST] + way.call(2).normalized() * 0.4
+	for i in 2:
+		p[SH_L + i] = p[CHEST] + way.call(3 + i).normalized() * 0.3 * wide + Vector3.UP * 0.1
+		p[EL_L + i] = p[SH_L + i] + way.call(5 + i * 2).normalized() * ARM
+		p[HA_L + i] = p[EL_L + i] + way.call(6 + i * 2).normalized() * ARM
+		p[HIP_L + i] = p[PELVIS] + way.call(9 + i).normalized() * 0.136
+		p[KN_L + i] = p[HIP_L + i] + way.call(11 + i * 2).normalized() * LEG
+		p[FT_L + i] = p[KN_L + i] + way.call(12 + i * 2).normalized() * LEG
+	var sunk := maxf(0.08 - minf(p[FT_L].y, p[FT_R].y), 0.0)      # no foot goes into the ground
+	for i in 15: p[i] = root + to_world(Vector3(p[i].x, (p[i].y + sunk) * tall, p[i].z))
+	return p
 
 
 func _stand_at(i: int) -> Vector3:

@@ -115,7 +115,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		ev = w.brawl._blow(f, me, foe, "power", false, "", 0, false, "", "", more)
 	w.events[ev].causes.append(k.ev)
 	for b: Dictionary in broke:
-		w.walls.told(b, [me.id, foe.id], ev, f.beat)
+		w.walls.told(b, [me.id], ev, f.beat)  # the one it missed had no part in this
+		w.events[b.ev].d.power = k.id
 	# Everything this shot really met, for whoever draws it. People standing by are added below.
 	w.events[ev].d.struck = {"people": [foe.id] if hit else [], "broke": broke.map(func(b: Dictionary) -> Dictionary: return {"what": b.what, "at": b.at})}
 	_heard(ev, me.pos, 24 + int(k.strength / 3.0))
@@ -244,8 +245,11 @@ func _look(k: Dictionary, use: Dictionary, did: Array, from: Vector2i, at: Vecto
 	return out
 
 
-## For the city's story: a blow whose move is "power".
-static func tell(e: Dictionary, name: String, other: String) -> String:
+## For the city's story: a blow whose move is "power", and what a shot that missed broke.
+static func tell(e: Dictionary, name: String, other: String, place: String) -> String:
+	if e.kind == "smashed":
+		var power := KnownPowers.name_of(e.d.power).to_lower()
+		return "%s misses with %s and %s %s." % [name, power, "breaks a window of" if e.d.what == "window" else "blows a hole in the wall of", place]
 	var what := KnownPowers.name_of(e.d.known).to_lower()
 	if not e.d.hit:
 		return "%s uses %s on %s and misses." % [name, what, other]

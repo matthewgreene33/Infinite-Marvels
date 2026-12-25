@@ -198,8 +198,8 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
-	if ev.kind == "blow" and ev.d.move == "power":
-		return FightPowers.tell(ev, name, other)
+	if ev.kind == "smashed" or ev.kind == "blow" and ev.d.move == "power":
+		return FightPowers.tell(ev, name, other, place)
 	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:
 		return HeroGear.tell(ev, name, other, place)
 	if ev.kind in HeroNames.KINDS:

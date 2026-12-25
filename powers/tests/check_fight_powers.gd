@@ -10,7 +10,7 @@ func _init() -> void:
 	var pairs: Array = [[a[2], int(a[3]), a[4], int(a[5])]] if a.size() > 5 else [
 			["force_blast", 30, "metal_skin", 30], ["force_blast", 60, "metal_skin", 45], ["speed", 40, "metal_skin", 40], ["speed", 60, "force_blast", 50], ["lightning", 25, "speed", 30]]
 	var fights := 0
-	var totals := {"shots": 0, "missed": 0, "smashed": 0, "bystanders": 0, "deaths": 0, "farthest": 0.0}
+	var totals := {"shots": 0, "missed": 0, "smashed": 0, "bystanders": 0, "deaths": 0, "broken_by_misses": 0, "farthest": 0.0}
 	for number in range(int(a[0]) if a.size() > 0 else 1, (int(a[1]) if a.size() > 1 else 4) + 1):
 		for pair: Array in pairs:
 			_one(number, pair, totals, "tell" in a)
@@ -63,6 +63,13 @@ func _one(number: int, pair: Array, totals: Dictionary, tell: bool) -> void:
 		if e.kind == "smashed":
 			totals.smashed += 1
 			_check(not e.causes.is_empty() and w.events[e.causes[0]].kind == "blow", "%s: something broke and no blow did it" % who)
+			var by: Dictionary = w.events[e.causes[0]]
+			_check(e.d.has("power") == (by.d.move == "power" and not by.d.hit), "%s: a wall broken by a miss is told as a body going through it" % who)
+			if e.d.has("power"):
+				totals.broken_by_misses += 1
+				_check(e.who == [by.who[0]] and story.line(e).contains(" misses with "), "%s: %s" % [who, story.line(e)])
+				if tell:
+					print("   %3d  %s" % [e.d.beat, story.line(e)])
 		elif e.kind == "bystander" and e.d.has("power"):
 			totals.bystanders += 1
 			_check(e.who[0] in w.events[e.causes[1]].d.struck.people, "%s: a bystander is not in the shot that hit them" % who)

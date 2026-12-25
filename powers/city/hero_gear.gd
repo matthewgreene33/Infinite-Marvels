@@ -307,7 +307,7 @@ func mark(f: Dictionary, p: Object, ev: int) -> void:
 ## The winner of a fight takes one piece from someone who is down. Then the hurt see to themselves.
 func after_fight(f: Dictionary, ev: int) -> void:
 	var d: Dictionary = w.events[ev].d
-	if d.how in ["down", "dead"] and d.winner >= 0:
+	if d.how in ["down", "dead"] and d.winner >= 0 and w.brawl._near(w.people[d.winner], w.people[d.loser]):
 		var loot: Array = all_of(w.people[d.loser]).filter(works)
 		if not loot.is_empty() and w.people[d.winner].status == "free" and w.people[d.winner].role not in ["officer", "detective"]:
 			w.give(loot[0], d.winner, -1, w.event("took_gear", [d.winner, d.loser], w.map.place_of(w.people[d.winner].pos), [ev], {"what": loot[0].kind}))
