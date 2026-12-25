@@ -18,7 +18,7 @@ func _init(world) -> void:
 
 
 func meet() -> void:
-	w.visitors = {"cash": PURSE * w.people.size(), "people": [], "trips": {}, "out": {}, "dead": [], "lot": maxi(3, w.people.size() / 10), "size": w.people.size() * 6 / 5}
+	w.visitors = {"cash": PURSE * w.people.size(), "people": [], "trips": {}, "out": {}, "dead": [], "lot": maxi(3, w.people.size() / 10), "bricks": maxi(20, w.people.size() / 4), "size": w.people.size() * 6 / 5}
 	for i in w.visitors.size: _new_one()          # everyone who will ever come exists from the first day, with what they own
 
 
@@ -166,7 +166,7 @@ func decide(p) -> bool:
 			return true
 	if trip.has("own") and not trip.asked and p.injury < 60.0:
 		trip.asked = true
-		w.go(p, "collect", w.map.floor_tile(w.nearest("clinic", p.pos), false, w.rng), 30 * MIN)
+		w.go(p, "fetch_dead", w.map.floor_tile(w.nearest("clinic", p.pos), false, w.rng), 30 * MIN)
 		return true
 	while not trip.is_empty() and not trip.stops.is_empty():
 		var at: int = trip.stops.pop_front()
@@ -214,7 +214,7 @@ func finish(p, a: Dictionary) -> bool:
 			w.pay(["l", here], ["p", p.id], price)
 			mine[0].owner = ["l", here]
 			w.give(mine[0], -1, here)
-		"collect":
+		"fetch_dead":
 			var there: int = w.map.place_of(p.pos)
 			if there >= 0 and w.places[there].kind == "clinic": _collect(p)
 		"day_out": pass
@@ -271,6 +271,9 @@ func gone(p) -> void:
 	var spent: int = w.pay(["p", p.id], ["t", 0], clampi(p.cash * w.rng.randi_range(30, 60) / 100, 60, 900))
 	w.visitors.out[p.id].ev = w.event("day_out", [p.id], -1, [], {"town": w.outside.town, "spent": spent, "on_foot": w.visitors.out[p.id].spot < 0})
 	w.visitors.out[p.id].spent = spent
+	if w.visitors.out[p.id].spot >= 0:
+		var load: Dictionary = w.ruins.shop_over_there(p)
+		if not load.is_empty(): w.visitors.out[p.id].bricks = load
 	w.soon.append([w.tick + w.rng.randi_range(4, 7) * HOUR, "back", p.id, ""])
 	w.soon.sort()
 
@@ -279,8 +282,10 @@ func back(id: int) -> void:
 	var p = w.people[id]
 	if p.status != "away": return
 	var on_foot: bool = w.visitors.out[id].spot < 0 and not w.visitors.out[id].has("drove")
+	var load: Dictionary = w.visitors.out[id].get("bricks", {})
 	w.visitors.out.erase(id)
 	p.status = "free"
+	if not load.is_empty(): w.ruins.brings(p, load)
 	p.pos = w.map.gate().enter
 	p.settled = w.tick
 	p.last_done = w.tick

@@ -256,6 +256,9 @@ func _block(f: Dictionary, here: Vector3, last: Vector3, going: Vector3, standin
 	if place < 0:
 		if w.map.walkable(t) or here.y > 1.6 or not w.map.walkable(was): return {}
 		return {"normal": _face(t, was, going), "takes": -1.0}
+	if w.collapse.is_down(place):
+		if here.y > w.map.roof_height(place, here.x, here.z) or t == was: return {}
+		return {"normal": _face(t, was, going), "takes": -1.0}
 	var tall: float = maxf(w.map.roof_height(place, here.x, here.z), 2.8)
 	if here.y > tall: return {}
 	if last.y > tall: return {"normal": Vector3.UP, "takes": -1.0}

@@ -58,6 +58,7 @@ var room_at := PackedInt32Array()    # room id per tile, -1 outdoors
 var spots: Array = []                # parking: {id, tile, tile2, kerb, heading}
 var lots: Array = []                 # what the generator decided, one Dictionary per building
 var attempts := 0
+var fallen := {}                     # building -> true where only a heap is left
 var astar: AStarGrid2D
 
 
@@ -87,6 +88,7 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	astar = null
 	deep = H
 	towers = []
+	fallen = {}
 	patches = []
 	patch_at = PackedInt32Array()
 	var names: Array = STREETS.duplicate()
@@ -370,6 +372,7 @@ var _roofs := {}
 
 func roof(place: int) -> Dictionary:
 	place = lots[place].get("tower", place)      # a flat is under its building's roof
+	if fallen.has(place): return {"shape": "heap", "peak": minf(1.2 + lots[place].get("floors", 1) * 0.55, 4.0), "blocks": []}
 	if not _roofs.has(place): _roofs[place] = Roofs.make(lots[place].kind, place, _metres(whole(place)), facing(place), lots[place].get("floors", 1))
 	return _roofs[place]
 
@@ -597,6 +600,24 @@ func change(c: Vector2i, t: int) -> void:
 	if astar:
 		astar.set_point_solid(c, _blocked(t))
 		astar.set_point_weight_scale(c, COST.get(t, 1.0))
+
+
+## A building has come down. Nobody gets through what is left. Returns the tiles as they were, for whoever builds it up again.
+func flatten(shell: int, floors: Array) -> Array:
+	var was := []
+	for r: Rect2i in floors:
+		for x in range(r.position.x, r.end.x):
+			for y in range(r.position.y, r.end.y):
+				var c := Vector2i(x, y)
+				was.append([x, y, tile(c)])
+				change(c, SOLID)
+	fallen[shell] = true
+	return was
+
+
+func raise_again(shell: int, was: Array) -> void:
+	for t in was: change(Vector2i(t[0], t[1]), t[2])
+	fallen.erase(shell)
 
 
 func inside(c: Vector2i) -> bool:

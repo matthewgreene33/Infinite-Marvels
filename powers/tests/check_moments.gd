@@ -13,7 +13,7 @@ func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	for number in range(int(a[0]) if a.size() > 0 else 1, (int(a[1]) if a.size() > 1 else 3) + 1):
 		for moment: Callable in [_undying, _revive, _cure, _quench, _mend, _night, _barriers, _evidence, _thoughts, _hunger, _water, _back, _over,
-				_fever, _bad_luck, _nowhere, _truth, _dreams, _undone, _body, _gifts, _story, _strong, _streets, _roads, _calm_place, _details, _all_of_them, _to_the_clinic]:
+				_fever, _bad_luck, _nowhere, _truth, _dreams, _undone, _body, _gifts, _story, _strong, _streets, _roads, _calm_place, _details, _all_of_them, _to_the_clinic, _warnings, _no_warning, _a_body, _one_mind, _marks_stay, _on_the_street]:
 			_start(number)
 			moment.call()
 			for f: Dictionary in w.faults:
@@ -73,6 +73,7 @@ func _undying() -> void:
 	var by: Object = _able()[1]
 	var ev: int = w.event("blow", [by.id, p.id], -1, [k.ev], {"move": "strike", "hit": true, "dmg": 90})
 	w.death.die(p, by, ev, "grudge", "")
+	w.wake = 0  # the city sleeps until somebody is due, and this came from outside
 	w.step()
 	_check(p.status == "free" and p.act.get("k", "") == "down" and w.asleep(p), "undying: does not lie there as if dead")
 	for i in 3 * w.HOUR:
@@ -198,8 +199,13 @@ func _barriers() -> void:
 				var tiles: Array = w.powers.state.barriers[0].tiles
 				_check(not after.is_empty() and after.size() >= before.size(), effect + ": no way round, or a shorter one")
 				_check(tiles.all(func(t: Dictionary) -> bool: return Vector2i(t.at[0], t.at[1]) not in after), effect + ": they walk through it")
+				var car: Dictionary = w.cars[w.powers.state.barriers[0].car] if effect == "move_car" else {}
+				if not car.is_empty():
+					_check(car.spot < 0 and tiles.any(func(t: Dictionary) -> bool: return Vector2i(t.at[0], t.at[1]) == car.pos), "move_car: the car is not in the way")
 				w.powers.state.barriers[0].until = w.tick
 				w.habits.life._run_out()
+				if not car.is_empty():
+					_check(car.spot >= 0 and car.state == "fine" and car.pos == w.map.spots[car.spot].tile, "move_car: the car never parks again")
 				_check(w.powers.state.barriers.is_empty() and w.map.path(o.pos, p.pos).size() == before.size(), effect + ": it never goes away")
 		_check(done, effect + ": nowhere in the city to put it")
 		w.powers.state.known.erase(p.id)
@@ -387,6 +393,7 @@ func _nowhere() -> void:
 	var at: Vector2i = p.pos
 	_deep().banish(p, 10.0, w.events.size() - 1)
 	_check(p.status == "away" and not w.reached(o, p), "banish: still there")
+	w.wake = 0
 	for i in 130:
 		w.step()
 	_check(p.status == "free" and w.events.any(func(e: Dictionary) -> bool: return e.kind == "came_back" and e.who[0] == p.id), "banish: never comes back")
@@ -580,7 +587,7 @@ func _details() -> void:
 	_knows(p, plan, -1)
 	_deep()._remember(p, _hold(p, "recall", "protect", 100))
 	_check(p.beliefs[-1].looks.build == w.people[plan.leader].build, "recall: the details are still wrong")
-	_said("recall", "every detail right")
+	_said("recall", "Now they have every detail")
 
 
 ## A power that reaches everybody takes hold of the friend who came along, and of nobody who is only standing there.
@@ -625,3 +632,111 @@ func _to_the_clinic() -> void:
 	for i in 900:
 		w.step()
 	_check(o.injury < 40.0, "carry: nobody treats them")
+
+
+## The police are only ready for a robbery if somebody who saw it coming got through to them.
+func _coming(told: bool) -> void:
+	var p: Object = _able()[0]
+	var o: Object = _able()[1]
+	var k := _hold(p, "see_future", "protect", 100)
+	_put(p, w.places[p.home].front)
+	w.crime._make_plan(o, "greed", [w.events.size() - 1], 300, -1)
+	var plan: Dictionary = w.plans[-1]
+	plan.step = "wait"
+	plan.day = w.day()
+	plan.go_at = w.tick + w.HOUR
+	w.habits.life._foresee(p, k)
+	_check(w.powers.state.expects.has(plan.id) and p.act.get("k", "") == "warn", "see_future: they do not call")
+	if not w.powers.state.expects.has(plan.id):
+		return
+	_check(not w.powers.state.expects[plan.id].told, "see_future: the police know before the call")
+	if told:
+		w.habits.life.finish(p, p.act)
+		_check(w.events[-1].kind == "warned" and story.line(w.events[-1]).contains("warns them"), "see_future: nobody was warned")
+	else:
+		w.stop(p)
+	plan.crime_ev = w.event("robbery", [o.id], plan.target, [plan.ev], {"mode": plan.mode})
+	plan.step = "act"
+	w.habits.life._run_out()
+	var ready: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "police_ready")
+	_check(ready.size() == (1 if told else 0), "see_future: the police are%s ready" % (" not" if told else ""))
+
+
+func _warnings() -> void:
+	_coming(true)
+
+
+func _no_warning() -> void:
+	_coming(false)
+
+
+## Feeling that somebody is dead is not finding them. They have to call, and then an officer goes there.
+func _a_body() -> void:
+	var p: Object = _able()[0]
+	var by: Object = _able()[1]
+	var dead: Object = _able()[2]
+	var ev: int = w.event("blow", [by.id, dead.id], -1, [w.events.size() - 1], {"move": "strike", "hit": true, "dmg": 90})
+	w.death.die(dead, by, ev, "grudge", "")
+	dead.found = false
+	_put(p, w.places[p.home].front)
+	_deep()._find_dead(p, _hold(p, "sense_hurt", "protect", 100))
+	_check(not dead.found and p.act.get("k", "") == "warn", "sense_hurt: found from afar, or nobody calls")
+	w.habits.life.finish(p, p.act)
+	_check(dead.found and w.events[-1].kind == "warned" and story.line(w.events[-1]).contains("where to find"), "sense_hurt: the police do not hear of it")
+
+
+## What one of the linked knows, the other knows, and nobody is said to have told them.
+func _one_mind() -> void:
+	var p: Object = _able()[0]
+	var o: Object = _able()[1]
+	var plan := _robbery(_able()[2])
+	_put(p, w.places[p.home].front)
+	_put(o, p.pos)
+	p.rel[o.id] = 80.0
+	o.rel[p.id] = 80.0
+	w.powers.state.teams = [{"id": 0, "name": "The Two", "members": [p.id, o.id], "ev": w.events.size() - 1}]
+	_knows(p, plan, plan.leader)
+	var from: int = w.events.size()
+	_deep()._share_minds(p, _hold(p, "link", "protect", 100))
+	var b: Dictionary = w.crime.belief(o, plan.id, plan.leader)
+	_check(not b.is_empty() and w.events[b.rec_ev].d.get("effect", "") == "link", "link: they do not know it")
+	_check(not w.events.slice(from).any(func(e: Dictionary) -> bool: return e.kind == "told"), "link: somebody is said to have told them")
+
+
+## A robbery that left somebody hurt cannot be made not to have happened.
+func _marks_stay() -> void:
+	var p: Object = _able()[0]
+	var hurt: Object = _able()[2]
+	var plan := _robbery(_able()[1])
+	w.event("blow", [plan.leader, hurt.id], plan.target, [plan.crime_ev], {"move": "strike", "hit": true, "dmg": 20})
+	hurt.injury = 20.0
+	_knows(p, plan, -1)
+	_deep()._undo(p, _hold(p, "change_past", "protect", 100))
+	_check(_used("change_past") == 0, "change_past: undone although somebody is still hurt")
+
+
+## Somebody killed out in the street is asked about out in the street, not at the nearest shop.
+func _on_the_street() -> void:
+	var p: Object = _able()[0]
+	var by: Object = _able()[1]
+	var dead: Object = _able()[2]
+	var door: Vector2i = w.places[w.first_of("grocery")].front
+	for way: Vector2i in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 5), Vector2i(0, -5), Vector2i(8, 1), Vector2i(-8, 1)]:
+		if w.map.inside(door + way) and w.map.walkable(door + way) and w.map.place_of(door + way) < 0:
+			_put(dead, door + way)
+	_put(by, dead.pos)
+	var ev: int = w.event("blow", [by.id, dead.id], -1, [w.events.size() - 1], {"move": "strike", "hit": true, "dmg": 90})
+	w.death.die(dead, by, ev, "grudge", "")
+	var plan: Dictionary = w.plans[-1]
+	_check(w.map.place_of(dead.pos) < 0 and plan.mode == "killing", "on the street: they did not die there")
+	var k := _hold(p, "ask_dead", "protect", 90)
+	for other: String in ["see_past", "track", "animals", "read_object", "find_metal"]:
+		k.does.erase(other)
+	p.act = {"k": "home"}
+	p.injury = 0.0
+	p.beliefs = [{"ev": plan.crime_ev, "crime": plan.id, "of": -1, "who": -1, "sure": 0.0, "source": "told", "near": 0, "looks": {}, "rec_ev": plan.crime_ev}]
+	w.habits.life._look_into(p, k)
+	if p.act.get("k", "") == "look_into":
+		_check(p.path.is_empty() or p.path[-1] == dead.pos, "ask_dead: goes somewhere else")
+	w.habits.life.finish(p, {"k": "look_into", "crime": plan.id, "how": "ask_dead", "ev": plan.crime_ev})
+	_said("ask_dead", "asks the dead on the street")

@@ -95,7 +95,7 @@ func decide(p) -> void:
 		return
 	if p.hunger > 55.0 and _eat(p):
 		return
-	if not night and w.hour() >= 7.0 and (w.wrecks.chores(p) or w.things.chores(p) or w.walls.chores(p) or w.court.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
+	if not night and w.hour() >= 7.0 and (w.wrecks.chores(p) or w.ruins.chores(p) or w.things.chores(p) or w.walls.chores(p) or w.court.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
 		return
 	if w.places[p.home].pantry < 4 and p.cash >= 45 and w.places[p.home].broken.get("what", "") != "pipes":
 		var g: int = w.nearest("grocery", p.pos)
@@ -125,7 +125,7 @@ func decide(p) -> void:
 func _work(p) -> void:
 	if p.hunger > 78.0 and _eat(p):       # nothing to eat at work: a late lunch
 		return
-	if w.wrecks.duty(p) or w.goods.carry(p) or w.outings.lunch(p):
+	if w.wrecks.duty(p) or w.ruins.duty(p) or w.goods.carry(p) or w.outings.lunch(p):
 		return
 	var back: bool = p.role in ["cook", "stock clerk", "detective"]
 	var left: int = shift_ends(p) - w.tick
@@ -719,8 +719,9 @@ func midnight() -> void:
 			w.police.release(p, "served")
 		if today % 7 == 1 and p.status == "free" and not p.visitor:
 			var rent := owe(p, "rent", ["l", w.nearest("bank", w.places[p.home].front)], 190 if p.job >= 0 else 95, 2, [], "rent")
-			for q in w.people:         # one of two gone means both halves
-				if q.home == p.home and q.id != p.id and (q.status == "jailed" or q.status == "dead"):
+			var gone: Array = w.people.filter(func(q): return q.home == p.home and q.id != p.id)
+			if not gone.is_empty() and gone.all(func(q): return q.status in ["jailed", "dead"]):         # whoever is left alone pays both halves
+				for q in [gone[-1]]:
 					rent.amt += 95
 					rent.extra_ev = q.arrest_ev if q.status == "jailed" else q.died_ev
 		if p.job < 0 and p.status == "free" and not p.visitor:
