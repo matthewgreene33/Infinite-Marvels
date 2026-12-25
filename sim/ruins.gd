@@ -14,6 +14,7 @@ const CLEAR := 1.4           # hours for every tile of floor
 const BUILD := 5.0            # hours for every piece of wall
 const AGAIN := 0.9            # of the bricks can be used once more
 const DRIVE := 70              # to somebody without a job, for fetching bricks from the next town
+const CITY_KEEPS := 1500      # nor does the city
 const RESERVE := 1500         # the bank does not go below this for a building
 const HANDS := 6
 
@@ -28,6 +29,7 @@ func _init(world) -> void:
 func fell(it: Dictionary) -> void:
 	it.lived = []
 	it.bank = w.nearest("bank", w.places[it.place].front)
+	it.city = w.map.lots[it.place].kind in ["clinic", "bank", "police"]        # the city has these built again
 	it.signed = -1
 	it.left = 0.0
 	it.need = 0
@@ -48,7 +50,7 @@ func fell(it: Dictionary) -> void:
 ## A shop is a heap: nobody works there now, and nobody will rob it.
 func work_gone(it: Dictionary) -> void:
 	for p in w.people:
-		if p.job not in it.places or p.status == "dead": continue
+		if p.job not in it.places or p.status == "dead" or w.places[p.job].kind == "police": continue       # officers work on from somewhere else
 		it.worked.append([p.id, p.slot])
 		w.life.lose_job(p, "job_gone", [it.ev])
 	for plan in w.plans:
@@ -81,16 +83,43 @@ func rehome(p, ev: int) -> int:
 
 ## Every week something of the loan is paid back, out of the till or else by the owner.
 func midnight() -> void:
+	for it in w.fallen:          # their bank has gone too, so another one has to do it
+		if it.signed < 0 and w.collapse.is_down(it.bank): it.bank = w.nearest("bank", w.places[it.place].front)
 	if w.day() % 7 != 2: return
 	for l in w.places:
-		if l.loan.is_empty() or w.collapse.is_down(l.id): continue
+		if l.loan.is_empty() or w.collapse.is_down(l.id) or l.loan.to >= 0 and w.collapse.is_down(l.loan.to): continue
+		var to: Array = ["l", l.loan.to] if l.loan.to >= 0 else ["c", 0]
 		var o = w.people[l.owner] if l.owner >= 0 else null
 		var amt: int = mini(l.loan.rate, l.loan.left)
-		if l.cash >= amt + 200: l.loan.left -= w.pay(["l", l.id], ["l", l.loan.to], amt)
-		elif o != null and o.status == "free" and o.cash >= amt + 100: l.loan.left -= w.pay(["p", o.id], ["l", l.loan.to], amt)
+		if l.cash >= amt + 200: l.loan.left -= w.pay(["l", l.id], to, amt)
+		elif o != null and o.status == "free" and o.cash >= amt + 100: l.loan.left -= w.pay(["p", o.id], to, amt)
 		if l.loan.left > 0: continue
 		if o != null: w.event("loan_paid", [o.id], l.id, [l.loan.ev], {})
-		l.loan = {}
+		l.loan = l.loan.get("then", {})
+
+
+# ---- who pays
+
+## A bank pays for its own walls as soon as somebody has dug out the vault. Until then the city does.
+func _payer(it: Dictionary) -> Array: return ["l", it.place] if _vault(it) else ["c", 0] if it.city else ["l", it.bank]
+
+
+func _vault(it: Dictionary) -> bool: return w.places[it.place].kind == "bank" and it.state == "building"
+
+
+func _can_pay(it: Dictionary, more := 0) -> bool:
+	if _vault(it): return w.places[it.place].cash >= RESERVE + more
+	return w.city >= CITY_KEEPS + more if it.city else not w.collapse.is_down(it.bank) and w.places[it.bank].cash >= RESERVE + more
+
+
+## An officer on duty goes to look at what is left of a city building or a bank, and signs for the work.
+func sign_city(o) -> bool:
+	for it in w.fallen:
+		if not it.city or it.signed >= 0 or w.tick - it.t < 12 * HOUR or not it.trapped.is_empty() or w.hour() < 7.0 or w.hour() > 18.0 or w.city < 2 * CITY_KEEPS or it.get("tried", -1) == w.day(): continue
+		it.tried = w.day()
+		w.go(o, "sign_off", w.collapse._beside(w.places[it.place].front, it), 10 * MIN, {"at": it.ev})
+		return true
+	return false
 
 
 # ---- work
@@ -98,7 +127,7 @@ func midnight() -> void:
 func _site(p) -> Dictionary:
 	if w.hour() < 7.0 or w.hour() > 17.0 or w.sky.kind == "storm" or p.energy < 30.0 or p.hunger > 60.0 or p.injury > 15.0 or p.age > 68 or p.plan >= 0: return {}
 	for it in w.fallen:
-		if it.signed < 0 or w.above.dreads(p, it.place) or w.places[it.bank].cash < RESERVE: continue
+		if it.signed < 0 or w.above.dreads(p, it.place) or not _can_pay(it): continue
 		if it.left <= 0.0 and not _bricks_for_sale(it): continue
 		if w.people.filter(func(q): return q.act.get("k", "") in ["clear", "build", "buy_bricks"] and q.act.at == it.ev).size() < HANDS: return it
 	return {}
@@ -132,7 +161,7 @@ func duty(p) -> bool:
 	return _work(p)
 
 
-## The owner of a shop goes to the bank for a loan. Anybody without a job is paid by the day.
+## The owner of a shop goes to the bank for a loan. Anybody without a job is paid by the day, and so is anybody short of money on their day off.
 func chores(p) -> bool:
 	if not p.bricks.is_empty():
 		for it in w.fallen:
@@ -148,7 +177,7 @@ func chores(p) -> bool:
 			it.fetched.append(p.id)
 			w.go(p, "fetch_things", w.collapse._beside(w.places[it.place].front, it), 10 * MIN, {"at": it.ev})
 			return true
-		if it.state == "building" and it.signed >= 0 and _fetches(p, it) and p.car >= 0 and w.cars[p.car].state == "fine" and it.got + _coming(it) < it.need and w.day() > it.get("trip", -9) + 1 and w.visitors.bricks > 0 and w.places[it.bank].cash >= RESERVE + 640 and not _on_sale():
+		if it.state == "building" and it.signed >= 0 and _fetches(p, it) and p.car >= 0 and w.cars[p.car].state == "fine" and it.got + _coming(it) < it.need and w.day() > it.get("trip", -9) + 1 and w.visitors.bricks > 0 and _can_pay(it, 640) and not _on_sale():
 			if w.guests.day_out(p, true):          # somebody has to fetch the bricks
 				it.trip = w.day()
 				return true
@@ -156,12 +185,12 @@ func chores(p) -> bool:
 		it.tried = w.day()
 		w.go(p, "ask_rebuild", w.map.floor_tile(it.bank, false, w.rng), 20 * MIN, {"at": it.ev})
 		return true
-	return not w.fallen.is_empty() and p.job < 0 and not p.visitor and _work(p)
+	return not w.fallen.is_empty() and not p.visitor and (p.job < 0 or p.cash < 300 and w.life.until_shift(p) > (SPELL + 1) * HOUR and p.role not in ["officer", "detective"]) and _work(p)
 
 
 func _sign(p) -> void:
 	for it in w.fallen:
-		if it.signed >= 0 or it.boss >= 0 or w.map.lots[it.place].kind not in ["home", "flats"] or it.bank != p.job or w.tick - it.t < 12 * HOUR or not it.trapped.is_empty() or w.places[it.bank].cash < 2 * RESERVE: continue
+		if it.signed >= 0 or it.city or it.boss >= 0 or w.map.lots[it.place].kind not in ["home", "flats"] or it.bank != p.job or w.tick - it.t < 12 * HOUR or not it.trapped.is_empty() or w.places[it.bank].cash < 2 * RESERVE: continue
 		_signed(it, [p.id])
 
 
@@ -178,7 +207,7 @@ func _borrow(p) -> void:
 	var bank = w.places[p.job]
 	if bank.cash >= 2 * RESERVE or p.role == "bank guard": return
 	for it in w.fallen:
-		if it.signed < 0 or it.bank != bank.id: continue
+		if it.signed < 0 or it.city or it.bank != bank.id: continue
 		var other = null
 		for l in w.places:
 			if l.kind == "bank" and l.id != bank.id and l.cash >= 5 * RESERVE and l.loan.is_empty() and (bank.loan.is_empty() or bank.loan.to == l.id) and not w.staff_in(l.id).is_empty() and (other == null or l.cash > other.cash): other = l
@@ -188,14 +217,14 @@ func _borrow(p) -> void:
 		if amt < 500: return
 		var lent: int = w.pay(["l", other.id], ["l", bank.id], amt)
 		amt += bank.loan.get("left", 0)          # one debt, if it is not the first time
-		bank.loan = {"to": other.id, "left": amt, "rate": maxi(100, amt / 10), "ev": -1}
+		bank.loan = {"to": other.id, "left": amt, "rate": maxi(100, amt / 10), "ev": -1}.merged({"then": bank.loan.then} if bank.loan.has("then") else {})
 		bank.loan.ev = w.event("bank_borrows", [p.id, them[0]], bank.id, [it.signed], {"from": other.id, "amt": lent, "place": it.place})
 		return
 
 
 func _signed(it: Dictionary, who: Array) -> void:
 	it.left = _tiles(it, func(t): return t not in [w.map.WALL, w.map.WINDOW]) * CLEAR
-	it.signed = w.event("signs_for", who, it.bank, [it.ev], {"place": it.place, "hours": ceili(it.left), "loan": who.size() > 1})
+	it.signed = w.event("signs_for", who, it.place if it.city else it.bank, [it.ev], {"city": it.city, "place": it.place, "hours": ceili(it.left), "loan": who.size() > 1})
 
 
 func _tiles(it: Dictionary, which: Callable) -> int:
@@ -213,6 +242,10 @@ func _work(p) -> bool:
 
 
 func finish(p, a: Dictionary) -> bool:
+	if a.k == "sign_off":
+		for it in w.fallen:
+			if it.ev == a.at and it.signed < 0 and w.map.apart(p.pos, w.places[it.place].front) < 14.0: _signed(it, [p.id])
+		return true
 	if a.k not in ["clear", "build", "buy_bricks", "ask_rebuild", "bring_bricks", "fetch_things", "put_away"]: return false
 	if a.k == "bring_bricks":
 		if not p.bricks.is_empty(): _brings(p)
@@ -252,11 +285,11 @@ func finish(p, a: Dictionary) -> bool:
 
 func _buy(p, it: Dictionary) -> void:
 	var shop: int = w.map.place_of(p.pos)
-	if it.got >= it.need or shop < 0 or w.staff_in(shop).is_empty() or w.places[it.bank].cash < RESERVE: return
+	if it.got >= it.need or shop < 0 or w.staff_in(shop).is_empty() or not _can_pay(it): return
 	var x: Dictionary = w.off_shelf(shop, ["bricks"])
 	if x.is_empty(): return
 	var price: int = w.walls.NEEDS.wall[1]
-	it.cost += w.pay(["l", it.bank], ["l", shop], price)
+	it.cost += w.pay(_payer(it), ["l", shop], price)
 	x.owner = ["l", it.place]
 	x.kind = "fitted bricks"
 	_loads(it, 1)
@@ -272,13 +305,13 @@ func _loads(it: Dictionary, n: int) -> void:
 func shop_over_there(p) -> Dictionary:
 	if p.car < 0 or w.visitors.bricks <= 0: return {}
 	for it in w.fallen:
-		if it.state != "building" or it.got >= it.need or w.places[it.bank].cash < RESERVE + 640: continue
+		if it.state != "building" or it.got >= it.need or not _can_pay(it, 640): continue
 		if _on_sale(): continue
 		if not _fetches(p, it) and not (p.job >= 0 and w.places[p.job].kind in ["bank", "hardware", "workshop"]): continue
 		var n: int = mini(mini(2, it.need - it.got - _coming(it)), w.visitors.bricks)
 		if n <= 0: continue
 		w.visitors.bricks -= n
-		it.cost += w.pay(["l", it.bank], ["t", 0], n * w.walls.NEEDS.wall[1])
+		it.cost += w.pay(_payer(it), ["t", 0], n * w.walls.NEEDS.wall[1])
 		return {"at": it.ev, "n": n, "wage": DRIVE if p.job < 0 and it.boss != p.id else 0}
 	return {}
 
@@ -303,7 +336,7 @@ func _brings(p) -> void:
 	for it in w.fallen:
 		if it.ev != load.at: continue
 		_loads(it, load.n)
-		var wage: int = w.pay(["l", it.bank], ["p", p.id], load.get("wage", 0)) if load.get("wage", 0) > 0 else 0
+		var wage: int = w.pay(_payer(it), ["p", p.id], load.get("wage", 0)) if load.get("wage", 0) > 0 else 0
 		it.cost += wage
 		w.event("brings_bricks", [p.id], -1, [it.cleared], {"wage": wage, "place": it.place, "n": load.n, "town": w.outside.town, "amt": load.n * w.walls.NEEDS.wall[1]})
 
@@ -312,10 +345,10 @@ func _worked(p, it: Dictionary) -> void:
 	if w.map.apart(p.pos, w.places[it.place].front) > 8.0 or it.left <= 0.0: return
 	p.energy = maxf(0.0, p.energy - 8.0)
 	it.left -= SPELL
-	if p.job >= 0:
+	if p.job >= 0 and w.places[p.job].kind == "workshop" and w.life.shift_at(p, w.tick):
 		p.worked += SPELL * HOUR
-		it.cost += w.pay(["l", it.bank], ["l", p.job], RATE * SPELL)
-	else: it.cost += w.pay(["l", it.bank], ["p", p.id], WAGE * SPELL)
+		it.cost += w.pay(_payer(it), ["l", p.job], RATE * SPELL)
+	else: it.cost += w.pay(_payer(it), ["p", p.id], WAGE * SPELL)
 	if it.left > 0.0: return
 	if it.state == "heap": _cleared(p, it)
 	elif it.got >= it.need: _stands(p, it)
@@ -341,10 +374,11 @@ func _cleared(p, it: Dictionary) -> void:
 			x.kind = "broken " + x.kind
 			broken += 1
 	it.state = "building"
+	it.lent = it.cost              # what the city has put into a bank by now
 	it.fetched = []
 	it.need = maxi(1, ceili(_tiles(it, func(t): return t == w.map.WALL) * (1.0 - AGAIN)))
 	it.left = 0.0
-	it.cleared = w.event("site_cleared", [p.id], it.place, [it.signed, it.ev], {"found": found, "broken": broken, "cash": cash, "days": (w.tick - it.t) / w.DAY})
+	it.cleared = w.event("site_cleared", [p.id], it.place, [it.signed, it.ev], {"found": found, "broken": broken, "cash": cash, "vault": w.places[it.place].cash if w.places[it.place].kind == "bank" else 0, "days": (w.tick - it.t) / w.DAY})
 
 
 func _stands(p, it: Dictionary) -> void:
@@ -362,6 +396,13 @@ func _stands(p, it: Dictionary) -> void:
 		w.Setup.take_job(w, q, x[1])
 		w.event("back_to_work", [q.id], w.slots[x[1]].place, [ev, q.lost_job_ev], {"role": q.role})
 		q.lost_job_ev = -1
+	if w.places[it.place].kind == "bank":          # the city had it cleared, and gets that back. What people owe the bank can be paid again
+		var owes := {"to": -1, "left": it.lent, "rate": maxi(40, it.lent / 8), "ev": it.signed}
+		if w.places[it.place].loan.is_empty(): w.places[it.place].loan = owes
+		else: w.places[it.place].loan["then"] = owes           # after what it still owes another bank
+		for debt in w.debts:
+			if debt.open and debt.to == ["l", it.place]: debt.due = maxi(debt.due, w.day() + 3)
 	if it.boss >= 0: w.places[it.place].loan = {"to": it.bank, "left": it.cost, "rate": maxi(40, it.cost / 20), "ev": it.signed}
 	w.court.built(it, p, ev)
+	if w.places[it.place].kind == "police": w.police.cells_open(it.place)
 	w.wake = 0

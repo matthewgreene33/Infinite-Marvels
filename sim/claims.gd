@@ -67,7 +67,7 @@ func fell(it: Dictionary) -> void:
 	for c in w.claims:
 		if c.place in it.places and c.step != "closed" and not c.has("car"):
 			if it.boss >= 0: c.boss = it.boss
-			else: c.bank = it.bank
+			elif not it.city: c.bank = it.bank
 			if c.did == it.by: saw.merge(c.saw)
 			if c.amt <= 0: c.step = "closed"
 	var v = w.people[it.by]
@@ -81,7 +81,7 @@ func fell(it: Dictionary) -> void:
 		for id in w.events[e].seen:
 			if id != v.id and not saw.has(id): saw[id] = not v.hidden and _knows(w.people[id], v)
 	if it.boss >= 0: c.boss = it.boss
-	else: c.bank = it.bank
+	elif not it.city: c.bank = it.bank
 	w.claims.append(c)
 
 
@@ -90,7 +90,7 @@ func built(it: Dictionary, _p, ev: int) -> void:
 	for c in w.claims:
 		if c.get("fell", -1) != it.ev: continue
 		c.amt = it.cost
-		c.payer = ["l", it.bank] if it.boss < 0 else ["p", it.boss]
+		c.payer = ["l", it.place] if w.places[it.place].kind == "bank" else ["c", 0] if it.city else ["l", it.bank] if it.boss < 0 else ["p", it.boss]
 		c.day = w.day()
 		c.began = w.day()
 		c.ev = ev

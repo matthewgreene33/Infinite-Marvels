@@ -130,7 +130,8 @@ func _work(p) -> void:
 		return
 	var back: bool = p.role in ["cook", "stock clerk", "detective"]
 	var left: int = shift_ends(p) - w.tick
-	w.go(p, "work", w.places[p.job].counter if w.rng.randf() < 0.5 and not back else w.map.floor_tile(p.job, back, w.rng), clampi(20 * MIN, 1, maxi(1, left)))
+	var at: int = p.job if w.fallen.is_empty() or not w.collapse.is_down(p.job) else w.police.desk(p.pos)      # officers without a station
+	w.go(p, "work", w.places[at].counter if w.rng.randf() < 0.5 and not back else w.map.floor_tile(at, back, w.rng), clampi(20 * MIN, 1, maxi(1, left)))
 
 
 ## The hour this person usually gets up. Work decides it.
@@ -379,7 +380,7 @@ func owe(p, kind: String, to: Array, amt: int, days: int, why: Array, label := "
 func open_debts(p) -> Array:
 	var out := []
 	for d in w.debts:
-		if d.open and d.who == p.id:
+		if d.open and d.who == p.id and not _nobody_to_pay(d):
 			out.append(d)
 	out.sort_custom(func(a, b): return a.due * 10000 + a.id < b.due * 10000 + b.id)
 	return out
@@ -400,6 +401,10 @@ func last_help(p) -> int:
 		if e.who.size() > 0 and e.who[0] == p.id and e.kind in ["friend_loan", "bank_loan", "shark_loan", "pawned", "hired"]:
 			return i
 	return -1
+
+
+## A bank or a clinic that lies in ruins takes no money, and asks for none.
+func _nobody_to_pay(d: Dictionary) -> bool: return d.to[0] == "l" and not w.fallen.is_empty() and w.collapse.is_down(d.to[1]) and w.places[d.to[1]].owner < 0
 
 
 ## Who gets the money. While a shop is a heap, its till lies under it, and the owner takes what is owed.
@@ -735,12 +740,12 @@ func midnight() -> void:
 	if today % 7 == 0:
 		_weekly_taxes()
 	for l in w.places:                 # the bank is taxed on what it holds beyond its own vault and half its savers' money
-		if l.kind == "bank" and today % 7 == 0:
+		if l.kind == "bank" and today % 7 == 0 and not w.collapse.is_down(l.id):
 			w.pay(["l", l.id], ["c", 0], maxi(0, l.cash - FLOAT.bank - w.people.reduce(func(n, p): return n + p.saved, 0) / 2) / 2)
 	for p in w.people:
 		if p.status == "jailed" and p.release_day <= today:
 			w.police.release(p, "served")
-		if today % 7 == 1 and p.status == "free" and not p.visitor:
+		if today % 7 == 1 and p.status == "free" and not p.visitor and not w.collapse.is_down(w.nearest("bank", w.places[p.home].front)):
 			var rent := owe(p, "rent", ["l", w.nearest("bank", w.places[p.home].front)], 190 if p.job >= 0 else 95, 2, [], "rent")
 			var gone: Array = w.people.filter(func(q): return q.home == p.home and q.id != p.id)
 			if not gone.is_empty() and gone.all(func(q): return q.status in ["jailed", "dead"]):         # whoever is left alone pays both halves
@@ -766,7 +771,7 @@ func midnight() -> void:
 ## Money left lying at the bank is taxed, and what the city does not need goes back to everyone alike.
 func _weekly_taxes() -> void:
 	for p in w.people:
-		if p.saved > 400:
+		if p.saved > 400 and not w.collapse.is_down(w.nearest("bank", w.places[p.home].front)):
 			p.saved -= w.pay(["l", w.nearest("bank", w.places[p.home].front)], ["c", 0], (p.saved - 400) / 8)
 	var over: int = w.city - 200 * w.people.filter(func(p): return not p.visitor).size()
 	var living: Array = w.people.filter(func(p): return p.status == "free" and not p.visitor)
@@ -780,7 +785,7 @@ func _owner_pays_in(l) -> void:
 	var due := 0
 	for p in w.people:
 		if p.job == l.id and p.worked > 2 * HOUR and p.id != o.id: due += int(p.wage * 1.1)
-	if l.cash >= due or o.status != "free" or o.job != l.id: return
+	if l.cash >= due or w.collapse.is_down(w.nearest("bank", l.front)) or o.status != "free" or o.job != l.id: return
 	var gap: int = due - l.cash
 	var bank: int = w.nearest("bank", l.front)
 	var out: int = w.pay(["l", bank], ["l", l.id], mini(gap, o.saved))       # by transfer
@@ -852,7 +857,7 @@ func _garnish(p, l, wage: int) -> void:
 
 func _overdue(today: int) -> void:
 	for d in w.debts:
-		if not d.open or d.due >= today:
+		if not d.open or d.due >= today or _nobody_to_pay(d):
 			continue
 		var p = w.people[d.who]
 		if p.status != "free":
