@@ -25,7 +25,7 @@ func _go() -> void:
 				bad += 1
 				print("seed %d: sky is %s" % [s, w.sky.kind])
 			var p = w.people[(day * 7 + s) % w.people.size()]
-			if p.status == "dead" or w.dreams.has(p.id): continue
+			if p.status in ["dead", "away"] or w.dreams.has(p.id): continue   # the panel offers these no dream
 			main.panel.show_dreams(p.id)
 			var rows := _rows(main)
 			rows[day % rows.size()].pressed.emit()
