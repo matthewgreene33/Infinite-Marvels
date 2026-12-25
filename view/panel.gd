@@ -19,6 +19,7 @@ const KIND := {
 	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger", "uses_power", "power_back", "lent_over", "faded", "way_clear", "came_back", "came_down", "caught_it", "got_free", "luck_turns", "mishap", "set_down", "well_again"],
 	above = ["weather", "dream", "stays_away"],
 	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "car_thrown", "car_lands", "healed_fast", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
+const Tricks := preload("res://powers/city/fight_tricks.gd")
 const DOING := {"demand": "asking for the damage to be paid", "ask_damage": "finding out who broke it", "hearing": "at a hearing about the damage", "run_off": "getting away from a fight", "take_cover": "taking cover from a fight", "watch": "watching a fight", "to_fight": "on the way to a fight", "step_in": "stepping in to stop a fight", "escorted": "being taken in", "get_supplies": "buying what it takes to mend the damage", "mend": "mending the damage", "sleep": "asleep", "work": "at work", "eat": "eating at home", "dine": "eating out", "drink": "having a drink", "shop": "buying groceries", "stroll": "out for a walk", "home": "at home", "rest": "resting",
 	"treat": "getting patched up", "patrol": "on patrol", "respond": "answering a call", "rob": "robbing the place", "flee": "running", "case": "looking the place over", "wait": "waiting", "escort": "taking someone in", "take_in": "going to arrest someone",
 	"survey": "counting what has been smashed", "phone": "phoning the next town for help", "ration": "eating at the city's expense", "come_in": "on the way in from out of town", "go_home": "on the way home", "drive_out": "driving home", "away": "out of town", "day_out": "leaving town for the day", "sell_own": "selling something of their own",
@@ -171,6 +172,7 @@ func show_person(id: int) -> void:
 	if p.status == "dead": now = "dead"
 	elif p.status == "away": now = "out of town"
 	elif p.status != "free": now = "in the cells"
+	elif p.act.get("k", "") == "down" and p.act.has("held"): now = "lying as if dead" if p.act.held == Tricks.DEATH else Tricks.HOLDS.get(p.act.held, "unable to move")
 	elif p.act.get("k", "") == "collect" and p.visitor: now = "here for someone who died"
 	elif not p.path.is_empty() and p.act.get("k", "") not in ["flee", "patrol", "stroll", "stuck", "drive"]: now = "on the way (%s)" % now
 	_note("Right now: %s.%s" % [now, " Wearing a mask." if p.hidden else ""])
@@ -188,7 +190,8 @@ func show_person(id: int) -> void:
 		own = w.cars[own].own
 	if own >= 0:
 		var c: Dictionary = w.cars[own]
-		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet."}[c.state]
+		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet.",
+			bent = "Somebody threw it, and it is badly bent." if c.has("rest") else "It is badly bent.", wrecked = "It is a wreck.", away = "It is out of town."}.get(c.state, "")
 		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
 		else: _note(said)
