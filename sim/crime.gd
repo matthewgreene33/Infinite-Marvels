@@ -54,7 +54,7 @@ func _make_plan(p, motive: String, why: Array, need: int, spite: int) -> void:
 	var best := -1
 	var top := -99.0
 	for l in w.places:
-		if not GUESS.has(l.kind) or l.id == p.job:
+		if not GUESS.has(l.kind) or l.id == p.job or w.collapse.is_down(l.id):
 			continue
 		var s: float = minf(1.0, float(GUESS[l.kind]) / maxf(300.0, need)) + p.greed * GUESS[l.kind] / 3000.0
 		s -= RISK[l.kind] * (1.5 - p.nerve) - w.rng.randf() * 0.6
