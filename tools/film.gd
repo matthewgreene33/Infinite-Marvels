@@ -91,7 +91,7 @@ func powers() -> void:
 	w.habits.gift(able[1].id, a[8], int(a[9]))
 	for i in 2:
 		w.stop(able[i])
-		able[i].pos = spot + Vector2i(5 * i, 0)
+		able[i].pos = spot + Vector2i((5 if w.map.level(spot) == 0 else 2) * i, 0)
 		able[i].energy = 90.0
 	w.brawl.start(able[0], able[1], [gift], "grudge")
 	w.wake = 0

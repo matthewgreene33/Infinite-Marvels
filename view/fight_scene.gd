@@ -151,7 +151,7 @@ func _cast(id: int) -> Fighter:
 	add_child(g)
 	# The figure may still be on its way, or have been sitting in a car. Then start from where they really are.
 	var here := _tile(main.live.w.people[id].pos)
-	var seen := Vector3(figure.position.x, FLOOR, figure.position.z)
+	var seen := Vector3(figure.position.x, here.y, figure.position.z)
 	g.setup(id, figure.seen, seen if seen.distance_to(here) < 3.0 else here, figure.rotation.y)
 	g.limp = main.live.w.brawl.has_mark(main.live.w.people[id], "leg")
 	figure.doubled = true
@@ -387,7 +387,7 @@ func _show_beat(track: Array, events: Array) -> void:
 
 ## Runs along the way the simulation would walk it, so nobody cuts through a wall.
 func _go(id: int, to: Vector2i) -> bool:
-	if _alt.get(id, 0.0) > 0.5:          # straight through the air
+	if _goal_up.get(id, 0.0) > 0.5:          # straight through the air
 		var there: Vector3 = _tile(to) + Vector3.UP * _alt[id]
 		var gap: float = cast[id].root.distance_to(there)
 		_run_to(id, there, clampf(gap / 14.0, 0.6, 1.2))
@@ -411,7 +411,13 @@ func _open_doors() -> void:
 		var at: int = main.live.w.map.place_of(_at[id])
 		if at >= 0 and at not in want: want.append(at)
 	want.sort()
-	if want != main.opened:
+	var levels := {}
+	for id in [f.a, f.b]:
+		var at: int = main.live.w.map.place_of(_at[id])
+		if at in want: levels[main.city._shell.get(at, at)] = main.live.w.map.level(_at[id])
+	var other_floor := levels.keys().any(func(id): return main.city.levels.get(id, 0) != levels[id])
+	main.city.levels.merge(levels, true)
+	if want != main.opened or other_floor:
 		main.opened = want
 		main._open_places()
 		_choose_view(false)
@@ -448,7 +454,7 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 	for i in _things.size():
 		if f.things[i].kind == g.tool and not _things[i].visible:
 			_things[i].visible = true
-			_things[i].position = Vector3(at.x, FLOOR + Loose.resting(g.tool), at.z)
+			_things[i].position = Vector3(at.x, g.root.y + Loose.resting(g.tool), at.z)
 			break
 	g.hold("")
 
@@ -467,7 +473,7 @@ func _perform(e: Dictionary) -> void:
 				var c: Fighter = cast[e.who[0]]
 				_going.erase(c.id)
 				var mid: Vector3 = (cast[f.a].middle() + cast[f.b].middle()) * 0.5
-				_run_to(c.id, _floor_at(Vector3(mid.x, FLOOR, mid.z), c.root), 0.35)
+				_run_to(c.id, _floor_at(Vector3(mid.x, c.root.y, mid.z), c.root), 0.35)
 				_busy[c.id] = true
 				c.pose({"l": Vector3(0.75, 0.1, 0.1), "r": Vector3(-0.75, 0.1, 0.1), "drop": 0.1, "wide": 0.3}, 16.0)
 				await _wait(0.3)
@@ -573,24 +579,46 @@ func _slam_door(at: Vector3, along_z: bool) -> void:
 ## The middle of the tile the simulation has them on.
 func _spot(id: int) -> Vector3: return _tile(_at[id]) + Vector3.UP * _goal_up.get(id, 0.0)
 
-func _tile(t: Vector2i) -> Vector3: return Vector3(t.x * 2.0 + 1.0, FLOOR, t.y * 2.0 + 1.0)
+## Tiles upstairs are kept in rows beyond the edge of the city. This is where they really are.
+func _tile(t: Vector2i) -> Vector3:
+	var on: Vector2i = main.live.w.map.ground(t)
+	return Vector3(on.x * 2.0 + 1.0, FLOOR + _storey(t), on.y * 2.0 + 1.0)
+
+
+## How high the floor of this tile is above the ground floor.
+func _storey(t: Vector2i) -> float: return main.live.w.map.level(t) * Geo.FLOOR_H
+
+
+## A spot the simulation gives in metres on the plan of its floor.
+func _on_plan(x: float, z: float) -> Vector3:
+	var t := Vector2i(floori(x / 2.0), floori(z / 2.0))
+	var on: Vector2i = (main.live.w.map.ground(t) - t) * 2
+	return Vector3(x + on.x, FLOOR + _storey(t), z + on.y)
 
 
 ## The nearest place to `at` where there is floor to stand on, in the same room as `near`.
 func _floor_at(at: Vector3, near: Vector3) -> Vector3:
-	if near.y > FLOOR + 0.5: return Vector3(at.x, near.y, at.z)      # in the air, or on a roof
 	var m = main.live.w.map
-	var room: int = m.room_of(_cell(near))
+	var stood := _cell(near)
+	if near.y > FLOOR + 0.5 and m.level(stood) == 0: return Vector3(at.x, near.y, at.z)      # in the air, or on a roof
+	var room: int = m.room_of(stood)
 	for i in 11:
 		var p := at.lerp(near, i / 10.0)
+		p.y = near.y
 		var ok := true
 		for d in [Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
 			var c := _cell(p + d)
 			if not m.walkable(c) or m.room_of(c) != room: ok = false
-		if ok: return Vector3(p.x, FLOOR, p.z)
+		if ok: return p
 	return near
 
-func _cell(p: Vector3) -> Vector2i: return Vector2i(int(floor(p.x / 2.0)), int(floor(p.z / 2.0)))
+func _cell(p: Vector3) -> Vector2i:
+	var c := Vector2i(int(floor(p.x / 2.0)), int(floor(p.z / 2.0)))
+	var level := roundi((p.y - FLOOR) / Geo.FLOOR_H)
+	if level < 1: return c
+	for t in main.live.w.map.towers:
+		if t.rect.has_point(c) and level < t.floors: return main.live.w.map.on_floor(t, level, c - t.rect.position)
+	return c
 
 
 func _run_to(id: int, to: Vector3, seconds: float, ease_out := false) -> void:
@@ -811,7 +839,7 @@ func _reverse(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		var spot := me.middle()           # rolls them over and comes up on top
 		_pinned = -1
 		foe.let_go(Vector3.UP * 2.0, me.ahead() * 6.0)
-		_flights[foe.id] = [foe.middle(), _floor_at((Vector3(spot.x, FLOOR, spot.z) + foe.to_world(Vector3(0.8, 0, 0))).lerp(_spot(foe.id), 0.35), _spot(foe.id)), 0.35, 0.35, 0.0]
+		_flights[foe.id] = [foe.middle(), _floor_at((Vector3(spot.x, foe.root.y, spot.z) + foe.to_world(Vector3(0.8, 0, 0))).lerp(_spot(foe.id), 0.35), _spot(foe.id)), 0.35, 0.35, 0.0]
 		_drop_sound(0.33, foe)
 		me.rise()
 		_pinned = foe.id
@@ -934,7 +962,7 @@ func _hurl(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		for i in _things.size():
 			if f.things[i].kind == e.d.thing and not _things[i].visible:
 				_things[i].visible = true
-				_things[i].position = _floor_at(Vector3(aim.x, FLOOR, aim.z), foe.root) + Vector3.UP * Loose.resting(e.d.thing)
+				_things[i].position = _floor_at(Vector3(aim.x, foe.root.y, aim.z), foe.root) + Vector3.UP * Loose.resting(e.d.thing)
 				break
 	if e.d.hit: await _after(e, me, foe, hard)
 	else: await _wait(0.25)
@@ -987,8 +1015,8 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.3)
 	me.play("Spell_Simple_Shoot")
 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
-	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
-	if not e.d.hit: landed = past * Vector3(1, 0, 1)
+	var landed: Vector3 = foe.root
+	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
@@ -1561,9 +1589,11 @@ func _over(g: Fighter) -> float: return maxf(g.middle().y - 1.2, 0.0) if _alt.ge
 
 ## Height changes smoothly, and `root` carries it, so every blow and reach works the same up there.
 func _climb(g: Fighter, dt: float) -> void:
-	if not _goal_up.has(g.id) or g.ragdoll: return
-	var now: float = _alt.get(g.id, 0.0)
-	var to: float = _goal_up[g.id]
+	if g.ragdoll or not _at.has(g.id): return
+	var to: float = maxf(_goal_up.get(g.id, 0.0), _storey(_at[g.id]))
+	if to == 0.0 and not _alt.has(g.id): return
+	if _goal_up.get(g.id, 0.0) > 0.3: g.set_meta("flew", true)
+	var now: float = _alt.get(g.id, g.root.y - FLOOR)
 	_alt[g.id] = move_toward(now, to, clampf(absf(to - now) * 4.5, 0.6, 11.0) * dt)
 	g.root.y = FLOOR + _alt[g.id]
 
@@ -1573,14 +1603,15 @@ func _under(g: Fighter) -> float:
 	var map = main.live.w.map
 	var place: int = map.place_of(_cell(g.root))
 	if place < 0: return 0.0
+	if _storey(_cell(g.root)) > 0.0: return _storey(_cell(g.root))
 	var top: float = map.roof_height(place, g.root.x, g.root.z)
 	return top if g.root.y - FLOOR > top - 0.3 else 0.0
 
 
 ## Draws whoever is off the ground. False if they have their feet on something, or are busy with a blow.
 func _in_air(g: Fighter, dt: float) -> bool:
-	if not _alt.has(g.id): return false
 	var hangs: bool = _aloft.size() == 2 and _aloft[1] == g.id
+	if not hangs and not g.has_meta("flew"): return false       # upstairs, or on the stairs
 	var up: bool = hangs or _alt[g.id] - _under(g) > 0.35
 	if up and _busy.has(g.id) and not _hold_pose.has(g.id) and not hangs: up = false
 	if not up:
@@ -1763,7 +1794,7 @@ func _drop_to(g: Fighter, up: float) -> float:
 
 
 ## The very spot where the simulation says the body stopped.
-func _stop(e: Dictionary) -> Vector3: return Vector3(e.d.stop[0], FLOOR + e.d.get("up", 0.0), e.d.stop[1])
+func _stop(e: Dictionary) -> Vector3: return _on_plan(e.d.stop[0], e.d.stop[1]) + Vector3.UP * e.d.get("up", 0.0)
 
 
 func _throw(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
@@ -2334,8 +2365,9 @@ func _bits(at: Vector3, count: int, col: Color) -> void:
 			b[1].y -= 9.8 * dt
 			b[0].position += b[1] * dt
 			b[0].rotation += b[1] * dt * 3.0
-			if b[0].position.y < FLOOR + 0.05:
-				b[0].position.y = FLOOR + 0.05
+			var low := FLOOR + 0.05 + (_storey(_at[f.a]) if _at.has(f.a) else 0.0)
+			if b[0].position.y < low:
+				b[0].position.y = low
 				b[1] *= Vector3(0.6, -0.3, 0.6)
 	for b in all: b[0].queue_free()
 
