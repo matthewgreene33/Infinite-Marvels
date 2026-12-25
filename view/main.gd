@@ -89,13 +89,14 @@ func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
 
 
 func tick_view(dt: float) -> void:
-	if ring == null: _look_for_fight()
+	if ring == null and city.falling.is_empty(): _look_for_fight()
+	live.waits = ring != null
 	if ring:
 		_show_fight(dt)
 		return
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
-	live.halt_on = ["power", "awakened", "fight_start", "death"] if auto and live.speed <= 3000.0 else []
+	live.halt_on = ["power", "awakened", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
 	var steps := live.advance(dt)
 	if steps > 0:
 		var s := live.snapshot()
@@ -131,6 +132,8 @@ func _tell() -> void:
 			continue
 		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
 		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
+		if e.kind == "collapse" and live.speed <= 12.0: waiting = []       # nothing else matters now
+		if e.kind == "moves_in" and e.t == live.w.tick and live.speed <= 12.0 and live.w.events[e.causes[0]].kind == "collapse": continue      # all of them at once: the panel lists them
 		if e.kind == "fight_move" or ring and ring.f.start == i: continue
 		if e.kind == "blow":
 			if ring and ring.f.start in e.causes: continue   # the scene shows it and says it when it lands
@@ -141,6 +144,7 @@ func _tell() -> void:
 		var tint := InfoPanel.tint_of(e.kind)
 		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
+	if fresh.any(func(q): return live.w.events[q[0]].kind == "collapse"): caption_left = 0.0
 	if fresh.is_empty() or live.speed > 3000.0: return
 	if live.speed > 12.0:
 		fresh.sort_custom(func(a, b): return a[1] > b[1])
@@ -296,6 +300,42 @@ func _forget_fallen(id: int) -> void:
 	if city.figure_of(id): city.figure_of(id).doubled = false
 
 
+var dig_at := -1             # who the diggers are after, and where they will come out
+var dig_spot := Vector2i(-1, -1)
+
+## A building groans, falls, or has people under it: that is what there is to see.
+func _watch_building(dt: float) -> bool:
+	var id := -1
+	var far := 0.0
+	var it := live.w.fallen.filter(func(q): return live.w.tick - q.t < (60 if q.trapped.is_empty() else live.w.HOUR))
+	if not city.falling.is_empty():
+		id = live.w.fallen[-1].place
+		_speed(1)
+	elif not live.w.groaning.is_empty():
+		id = live.w.groaning[0].place
+		_speed(1 if caption_left > 1.0 else 2)
+	elif not it.is_empty():
+		id = it[-1].place
+		far = 21.0
+		if not it[-1].trapped.is_empty(): dig_at = it[-1].trapped[0].id
+		_speed(2 if caption_left < 2.0 and waiting.is_empty() else 1)
+	if id < 0: return false
+	var p: Dictionary = city.map.places[id]
+	var high: float = Geo.FLOOR_H * int(p.floors)
+	var wide := maxf(p.rect[2], p.rect[3])
+	opened = []
+	scene_place = id
+	scene_until = live.w.tick + 1
+	var look := Vector3(p.rect[0] + p.rect[2] / 2.0, high * 0.35 if far == 0.0 else 1.0, p.rect[1] + p.rect[3] / 2.0)
+	if far > 0.0 and dig_at >= 0:         # beside those who dig
+		var c: Vector2i = live.w.people[dig_at].pos if live.w.people[dig_at].status == "trapped" or dig_spot.x < 0 else dig_spot
+		dig_spot = c
+		look = Vector3(c.x * 2 + 1, 0.8, c.y * 2 + 1).move_toward(look, 3.0)
+	_glide(look, far if far > 0.0 else 16.0 + high * 1.1 + wide, dt, 0.42, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
+	_open_places()
+	return true
+
+
 func _direct(dt: float) -> void:
 	if marvel.is_empty() and not next_marvels.is_empty():
 		marvel = {ev = next_marvels.pop_front(), left = 6.0, drawn = false}
@@ -305,6 +345,7 @@ func _direct(dt: float) -> void:
 	if not marvel.is_empty():
 		_show_marvel(dt)
 		return
+	if _watch_building(dt): return
 	var crime := live.crime_now()
 	if not crime.is_empty():
 		scene_place = crime.target

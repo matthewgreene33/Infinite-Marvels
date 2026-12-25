@@ -223,7 +223,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk"]
-const KNEELS := ["mend", "fix", "tinker"]
+const KNEELS := ["mend", "fix", "tinker", "dig"]
 const LIFTS := ["load", "hand_in"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
 	"hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}

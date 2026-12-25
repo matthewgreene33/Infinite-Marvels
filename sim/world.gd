@@ -605,7 +605,7 @@ func snapshot() -> Dictionary:
 			foe[f.b] = f.a
 	var ps := []
 	for p in people:
-		if p.status == "away" or p.status == "dead" and p.buried >= 0:
+		if p.status in ["away", "trapped"] or p.status == "dead" and p.buried >= 0:
 			continue
 		ps.append({"id": p.id, "pos": _metres(p.pos), "level": map.level(p.pos),
 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
@@ -626,4 +626,4 @@ func snapshot() -> Dictionary:
 		if c.state == "away": continue      # out of town
 		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
-	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}
+	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "groaning": groaning.map(func(g): return g.place), "wrecks": wrecks, "alerts": al}
