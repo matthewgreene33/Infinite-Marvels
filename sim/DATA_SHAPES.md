@@ -141,3 +141,12 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - `world.touched`: loose things moved or broken in earlier fights. Things.near() already applies it.
 - The greenhouse "driver" is now called "carrier": deliveries are made on foot.
 - map: `drive_from(tile, heading, to_spot)` and `other_lane(tile, heading)`, used by cars that turn back.
+
+## Added with claims for damage (sim/claims.gd, `world.court`, saved in `world.claims`)
+
+- The bill is what the repair really cost. Whoever paid for it acts on it in free time, act names ask_damage, demand, hearing.
+- `asks_damage`: who [asker, witness, who did it], d {how: names | face | stranger | silent, place}. For silent and stranger the asker does not learn the third name.
+- `demand`: who [asker, the one who broke it], d {how: pays | agrees | refuses, amt, place, right}. `right` is false if they have the wrong person under a mask.
+- `judgment`: who [judge, asker, the one accused], d {won, saw (witnesses who spoke), amt, place}. The judge is a neighbor over forty, the most honest one with no part in it.
+- `city_covers`: an officer broke it on duty and the city pays. `claim_dropped`: d.why unknown | never_in | dead.
+- New debt kinds: damage, judgment.

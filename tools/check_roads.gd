@@ -25,6 +25,10 @@ func _init() -> void:
 				var way := m.drive(a, b)
 				longest = maxi(longest, way.size())
 				var why := _fault(m, m.spots[a], m.spots[b], way)
+				# In from outside to one of them, and out again from the other.
+				var g: Dictionary = m.gate()
+				if why == "": why = _fault(m, {"tile": g.enter, "kerb": g.enter, "heading": 2}, m.spots[b], m.drive_in(b))
+				if why == "": why = _fault(m, m.spots[a], {"tile": g.leave, "kerb": g.leave, "heading": 0}, m.drive_out(m._beside(m.spots[a]), m.spots[a].heading))
 				if why != "":
 					bad += 1
 					if bad < 6: print("%s seed %d, spot %d to %d: %s" % [size, s, a, b, why])

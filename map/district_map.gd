@@ -251,22 +251,40 @@ func other_lane(c: Vector2i, heading: int) -> Vector2i:
 
 ## The same from any tile in a lane, facing the way that lane goes.
 func drive_from(start: Vector2i, heading: int, to: int) -> Array:
-	var a := {"heading": heading}
-	var b: Dictionary = spots[to]
-	var goal: Vector2i = _beside(b)
-	var turn: Vector2i = AHEAD[a.heading]
-	var on := (goal - start) * turn
-	if a.heading == b.heading and _same_road(start, goal, a.heading) and on.x + on.y > 0:
+	var goal := _beside(spots[to])
+	return _route(start, heading, _junction(start, heading, true), goal, spots[to].heading, _junction(goal, spots[to].heading, false))
+
+
+## The one road out of the city, in the middle of its north side. Cars from outside start on `enter`, facing south (2).
+## Cars that leave end on `leave`, facing north (0). People on foot can use either tile.
+func gate() -> Dictionary:
+	var x := COLS / 2 * PITCH.x
+	return {"enter": Vector2i(x + _lane(2), 0), "leave": Vector2i(x + _lane(0), 0)}
+
+
+## Tiles from the edge of the city to beside a parking spot.
+func drive_in(to: int) -> Array:
+	var goal := _beside(spots[to])
+	return _route(gate().enter, 2, Vector2i(COLS / 2, 0), goal, spots[to].heading, _junction(goal, spots[to].heading, false))
+
+
+## Tiles from any tile in a lane to the edge of the city.
+func drive_out(start: Vector2i, heading: int) -> Array:
+	return _route(start, heading, _junction(start, heading, true), gate().leave, 0, Vector2i(COLS / 2, 0))
+
+
+## From one tile and heading to another, by way of the first and the last junction.
+func _route(start: Vector2i, heading: int, first: Vector2i, goal: Vector2i, facing: int, last: Vector2i) -> Array:
+	var on: Vector2i = (goal - start) * AHEAD[heading]
+	if heading == facing and _same_road(start, goal, heading) and on.x + on.y > 0:
 		return _tiles([start, goal])
 	# Search junctions, remembering which way the car faces, so it never turns round in the road.
-	var first := _junction(start, a.heading, true)
-	var last := _junction(goal, b.heading, false)
-	var came := {Vector3i(first.x, first.y, a.heading): null}
-	var queue: Array = [Vector3i(first.x, first.y, a.heading)]
+	var came := {Vector3i(first.x, first.y, heading): null}
+	var queue: Array = [Vector3i(first.x, first.y, heading)]
 	while not queue.is_empty():
 		var at: Vector3i = queue.pop_front()
-		if at.x == last.x and at.y == last.y and at.z != (b.heading + 2) % 4:
-			var turns: Array = [b.heading]
+		if at.x == last.x and at.y == last.y and at.z != (facing + 2) % 4:
+			var turns: Array = [facing]
 			var stops: Array = []
 			var k = at
 			while k != null:
@@ -508,7 +526,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 	var out := {"format": "im-map", "version": 1, "city": city_name, "districts": districts.map(func(d): return {"id": d.id, "name": d.name, "kind": d.kind,
 			"theme": theme if size == "small" else CHARACTER[d.kind].theme, "rect": [d.rect.position.x * M, d.rect.position.y * M, d.rect.size.x * M, d.rect.size.y * M]}),
 		 "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
-		"blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
+		"gate": (COLS / 2 * PITCH.x + ROAD_W / 2) * M, "blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
 		"tiles": {"w": W, "h": H, "metres": M, "data": Array(tiles), "key": ["outside", "wall", "window", "door", "floor", "road", "crossing", "grass", "solid"]}}
 	if theme == "port":
 		out.water = [0.0, H * M, W * M, 26.0]

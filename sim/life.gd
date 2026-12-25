@@ -95,7 +95,7 @@ func decide(p) -> void:
 		return
 	if p.hunger > 55.0 and _eat(p):
 		return
-	if not night and w.hour() >= 7.0 and (w.things.chores(p) or w.walls.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
+	if not night and w.hour() >= 7.0 and (w.things.chores(p) or w.walls.chores(p) or w.court.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
 		return
 	if w.places[p.home].pantry < 4 and p.cash >= 45 and w.places[p.home].broken.get("what", "") != "pipes":
 		var g: int = w.nearest("grocery", p.pos)
@@ -804,14 +804,14 @@ func lose_job(p, kind: String, causes: Array) -> void:
 ## A creditor who has waited five days is paid out of the debtor's wages before they see them.
 func _garnish(p, l, wage: int) -> void:
 	for d in open_debts(p):
-		if d.missed < 5 or d.to[0] != "l":
+		if d.missed < (1 if d.kind == "judgment" else 5) or d.to[0] not in ["l", "c"]:
 			continue
 		var got: int = w.pay(["p", p.id], d.to, mini(d.amt, wage / 3))
 		if got <= 0: return
 		_property_tax(d, got)
 		d.amt -= got
 		if not d.has("wages_ev"):
-			d.wages_ev = w.event("garnished", [p.id], l.id, [d.ev], {"amt": got, "kind": d.kind, "label": d.label, "to": d.to[1]})
+			d.wages_ev = w.event("garnished", [p.id], l.id, [d.ev], {"amt": got, "kind": d.kind, "label": d.label, "to": d.to[1] if d.to[0] == "l" else -1})
 			d.why.append(d.wages_ev)
 		if d.amt <= 0:
 			d.open = false

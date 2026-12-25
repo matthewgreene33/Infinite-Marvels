@@ -328,11 +328,16 @@ func _draw_beyond() -> void:
 	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass)
 	if not map.water.is_empty(): g.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
 	var edge := maxf(w, land) / 2
+	var gate: float = map.get("gate", -1.0)   # the road out of the city, for whoever comes from outside
+	if gate >= 0.0:
+		g.box(Vector3(gate, -0.11, -300), Vector3(8, 0.1, 600), Palettes.ROAD)
+		for i in 70: g.box(Vector3(gate, -0.05, -5 - i * 6.0), Vector3(0.18, 0.02, 2.2), Color("#e9e0c0"))
 	for i in 46:   # hills and trees
 		var luck := float(hash([map.seed, i]) % 1000) / 1000.0
 		var turn := TAU * i / 46.0
 		var at := Vector3(w / 2 + cos(turn) * (edge + 190 + luck * 170), -4, land / 2 + sin(turn) * (edge + 190 + luck * 170))
 		if not map.water.is_empty() and at.z > land - 75: continue
+		if gate >= 0.0 and at.z < 0 and absf(at.x - gate) < 85: continue
 		g.blob(at, Vector3(60 + luck * 50, 18 + luck * 34, 60 + luck * 40), grass.darkened(0.06 + luck * 0.1), i)
 	for i in 260:
 		var a := float(hash([map.seed, i, "x"]) % 10000) / 10000.0
@@ -340,6 +345,7 @@ func _draw_beyond() -> void:
 		var at := Vector3(w / 2 + (a - 0.5) * (w + 330), -0.15, land / 2 + (b - 0.5) * (land + 330))
 		if Rect2(-9, -9, w + 18, land + 18).has_point(Vector2(at.x, at.z)): continue
 		if not map.water.is_empty() and at.z > land - 6: continue
+		if gate >= 0.0 and at.z < 0 and absf(at.x - gate) < 9: continue
 		var leaf := Color(pal.leaf[i % 3])
 		g.drum(at, 0.3, 0.2, 2.4, 5, Color("#7a5a44"))
 		g.blob(at + Vector3(0, 3.8, 0), Vector3(1.9, 2.2, 1.9) * (0.8 + a * 0.5), leaf, i)

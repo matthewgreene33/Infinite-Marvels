@@ -97,7 +97,7 @@ func line(e: Dictionary) -> String:
 		"food_relief": return "%s cannot pay for a meal at %s. The city pays for %s." % [a, pl, "one" if d.meals == 1 else "%d" % d.meals]
 		"worn_out": return "%s's %s is worn out." % [a, d.what]
 		"overdue": return "%s is late paying %s: %s." % [a, debt_name(d), money(d.amt)]
-		"garnished": return "%s takes its money out of %s's wages at %s, starting with %s." % [cap(w.places[d.to].name), a, pl, money(d.amt)]
+		"garnished": return "%s takes its money out of %s's wages at %s, starting with %s." % [cap(w.places[d.to].name) if d.to >= 0 else "The city", a, pl, money(d.amt)]
 		"debt_paid": return "The last of what %s owes comes out of %s wages: %s." % [a, his(i), money(d.amt)] if d.get("wages", false) else "%s pays %s, %s%s." % [a, debt_name(d) if d.kind != "bill" else "what is owed " + debt_name(d), money(d.amt), "" if d.stolen == 0 else (", with stolen money" if d.stolen >= d.amt else ", partly with stolen money")]
 		"written_off": return "Nobody expects %s to pay %s any more. %s is written off." % [a, debt_name(d), money(d.amt)]
 		"threat": return "%s finds %s %s and tells %s what happens to people who owe %s." % [a, b, where(e.place, j), him(j), money(d.amt)]
@@ -114,6 +114,12 @@ func line(e: Dictionary) -> String:
 		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
 		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
+		"asks_damage": return "%s asks %s who broke things at %s. %s" % [a, b, at(d.place), {"names": "It was %s." % n(e.who[2]), "silent": "%s will not say." % b, "stranger": "%s saw it, but neither of them knows the face." % b,
+			"face": "%s only knows the face, but from that %s knows it was %s." % [b, a, n(e.who[2])]}[d.how]]
+		"demand": return "%s asks %s to pay %s for the damage at %s. %s" % [a, b, money(d.amt), at(d.place), {"pays": "%s pays it." % b, "agrees": "%s agrees, and will pay when there is money." % b, "refuses": "%s refuses." % b}[d.how]]
+		"judgment": return "%s hears %s's claim against %s for the damage at %s, and rules that %s" % [a, b, n(e.who[2]), at(d.place), "%s owes %s." % [n(e.who[2]), money(d.amt)] if d.won else "there is not enough to go on."]
+		"city_covers": return "%s asks for %s for what %s broke at %s on duty. The city pays." % [a, money(d.amt), b, at(d.place)]
+		"claim_dropped": return "%s gives up on getting %s back for the damage at %s. %s" % [a, money(d.amt), at(e.place), {"dead": "%s is dead." % b, "unknown": "Nobody can say who did it.", "never_in": "%s is never there when %s comes." % [b, a]}[d.why]]
 		"brake": return "%s brakes for %s." % [a, b + ", who is lying in the road" if d.lying else "the fight in the road"] if d.how == "wait" else "%s turns the car round and gets away from the fight." % a
 		"car_hit": return "%s cannot stop in time, and the car hits %s." % [a, b]
 		"death": return _killed(e, d)

@@ -42,6 +42,7 @@ func smash(what: String, place: int, at: Vector2i, room := "", n := -1) -> Dicti
 func told(b: Dictionary, who: Array, blow: int, beat: int) -> void:
 	b.ev = w.event("smashed", who, b.place, [blow], {"what": b.what, "at": b.at, "beat": beat})
 	w.events[b.ev].seen = w.events[blow].seen.duplicate()
+	w.court.smashed(b, who[0], b.ev)
 
 
 # ---- putting it right
@@ -100,6 +101,7 @@ func _buy(p, b: Dictionary) -> void:
 	it.kind = "paid-for " + it.kind      # it may lie in the very shop that sold it
 	b.part = w.event("got_supplies", [p.id, w.staff_in(shop)[0]], shop, [b.ev], {"label": need[0], "amt": need[1], "payer": from[1], "place": b.place})
 	b.item = it.id
+	w.court.paid_for(p, b, need[1], from[0])
 	w.give(it, -1, b.place, b.part)
 	_go_mend(p, b, 90 * MIN)
 
