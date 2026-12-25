@@ -721,7 +721,9 @@ func _shot(power: String, wind_up: Dictionary, out: Dictionary, gap := 4.8, near
 	await wait(0.09)
 	var at := foe.pts[Fighter.CHEST]
 	shot.fire(at)
+	if PowerShot.LOOKS[shot.kind].has("flies") or shot.kind in ["glass", "cut", "card"]: slow = 0.35      # so the eye can follow a small thing
 	await wait(shot.seconds())
+	slow = 1.0
 	shot.land(at, Vector3.RIGHT, foe)
 	return shot
 

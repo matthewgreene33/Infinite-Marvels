@@ -109,16 +109,17 @@ func stop(p: Node3D) -> void:
 var _things: Array = []      # [node, from, to, seconds, gone, spin, size before, size after]
 
 ## Sends a solid thing across, such as a card or a piece of glass. It is gone when it arrives.
-func fling(what: Node3D, from: Vector3, to: Vector3, seconds: float, spin := Vector3.ZERO, before := 1.0, after := 1.0) -> void:
+func fling(what: Node3D, from: Vector3, to: Vector3, seconds: float, spin := Vector3.ZERO, before := 1.0, after := 1.0, wait := 0.0) -> void:
 	add_child(what)
+	what.visible = wait <= 0.0
 	what.global_position = from
 	if from.distance_to(to) > 0.01: what.basis = Basis.looking_at(to - from, Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT)
-	_things.append([what, from, to, seconds, 0.0, spin, before, after, what.basis, randf() if spin.length() > 4.0 else 0.0])      # no two turn in step
+	_things.append([what, from, to, seconds, -wait, spin, before, after, what.basis, randf() if spin.length() > 4.0 else 0.0])      # no two turn in step
 	what.scale = Vector3.ONE * maxf(before, 0.001)
 
 
 ## The light a flying thing leaves behind it: a ribbon from where it left to where it is now, gone soon after it lands.
-func trail(from: Vector3, to: Vector3, seconds: float, wide: float, colour: Color, clear := 0.7) -> void:
+func trail(from: Vector3, to: Vector3, seconds: float, wide: float, colour: Color, clear := 0.7, wait := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = ImmediateMesh.new()
 	var m := StandardMaterial3D.new()
@@ -130,7 +131,7 @@ func trail(from: Vector3, to: Vector3, seconds: float, wide: float, colour: Colo
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.top_level = true
 	add_child(mi)
-	_trails.append([mi, from, to, seconds, 0.0, wide, Color(colour, clear)])
+	_trails.append([mi, from, to, seconds, -wait, wide, Color(colour, clear)])
 
 
 func _draw_trails(dt: float) -> void:
@@ -138,7 +139,7 @@ func _draw_trails(dt: float) -> void:
 		t[4] += dt
 		var mesh: ImmediateMesh = t[0].mesh
 		mesh.clear_surfaces()
-		var head := minf(t[4] / t[3], 1.0)
+		var head := clampf(t[4] / t[3], 0.0, 1.0)
 		var tail := clampf((t[4] - t[3] * 0.55) / t[3], 0.0, 1.0)
 		if tail >= head: continue
 		var eye := get_viewport().get_camera_3d()
@@ -188,7 +189,7 @@ func _move_things(dt: float) -> void:
 	_draw_trails(dt)
 	for t in _things:
 		t[4] += dt
-		var u := minf(t[4] / t[3], 1.0)
+		var u := clampf(t[4] / t[3], 0.0, 1.0)
 		t[0].visible = u > 0.0
 		t[0].global_position = t[1].lerp(t[2], u)
 		t[0].basis = t[8] * Basis.from_euler(t[5] * (t[4] + t[9])) * Basis.from_scale(Vector3.ONE * maxf(lerpf(t[6], t[7], u), 0.001))

@@ -102,7 +102,7 @@ func fire(to: Vector3) -> void:
 			for i in roundi(6 + strength * 0.16):
 				var off := Vector3(randf_range(-0.3, 0.3), randf_range(-0.4, 0.4), randf_range(-0.3, 0.3)) * size
 				var piece := PowerShow.solid(_splinter(randf_range(0.34, 0.62) * (0.6 + 0.5 * size)), Color("#a8f0f6"), 1.1, 0.85)
-				show.fling(piece, from + off * 0.5, to + off * 0.6, seconds() * randf_range(0.8, 1.0), Vector3(0, 0, randf_range(-9, 9)))
+				show.fling(piece, from + off * 0.5, to + off * 0.7, seconds(), Vector3(0, 0, randf_range(-9, 9)), 1.0, 1.0, 0.02 * i)
 		"cut":
 			show.fling(PowerShow.crescent(0.95 * size, 0.6), from, to, seconds(), Vector3.ZERO, 0.6, 1.1)
 			show.trail(from, to, seconds(), 0.7 * size, Color("#dffcff"), 0.3)
@@ -122,9 +122,9 @@ func _volley(look: Dictionary, from: Vector3, to: Vector3, size: float) -> void:
 		var off := Vector3(randf_range(-0.3, 0.3), randf_range(-0.35, 0.35), randf_range(-0.3, 0.3)) * size if many > 1 else Vector3.ZERO
 		var piece := PowerShow.solid(_piece(look.flies, size), Color(look.colour), 2.4 if look.has("glows") else 0.25)
 		var spin: Vector3 = {"coin": Vector3(24, 0, 0), "sheet": Vector3(5, 9, 7), "card": Vector3(0, 26, 0), "blade": Vector3(26, 0, 0) if not look.has("glows") else Vector3.ZERO}.get(look.flies, Vector3.ZERO)
-		var late := seconds() * (1.0 + 0.12 * i / maxf(many - 1, 1))
-		show.fling(piece, from + off * 0.3, to + off * 0.6, late, spin * randf_range(0.8, 1.2))
-		if look.flies in ["bullet", "coin"] or look.has("glows"): show.trail(from + off * 0.3, to + off * 0.6, late, 0.09 * size, Color(look.colour), 0.8)
+		var late := 0.05 * i if many > 1 else 0.0        # one after the other, so they don't fly as one lump
+		show.fling(piece, from + off * 0.3, to + off * 0.6, seconds(), spin * randf_range(0.8, 1.2), 1.0, 1.0, late)
+		if look.flies in ["bullet", "coin"] or look.has("glows"): show.trail(from + off * 0.3, to + off * 0.6, seconds(), 0.09 * size, Color(look.colour), 0.8, late)
 
 
 static func _piece(what: String, size: float) -> Mesh:
@@ -148,7 +148,7 @@ static func _piece(what: String, size: float) -> Mesh:
 		st.append_from(tip, 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0, -0.54 * k)))
 		return st.commit()
 	var b := BoxMesh.new()
-	b.size = {"sheet": Vector3(0.26, 0.008, 0.34), "card": Vector3(0.16, 0.012, 0.23), "bullet": Vector3(0.05, 0.05, 0.2)}[what] * k
+	b.size = {"sheet": Vector3(0.2, 0.008, 0.28), "card": Vector3(0.16, 0.012, 0.23), "bullet": Vector3(0.05, 0.05, 0.2)}[what] * k
 	return b
 
 
