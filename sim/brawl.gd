@@ -902,14 +902,14 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 				# Round a corner, the wall is on one of the two sides.
 				var cell := next
 				if w.map.walkable(next): cell = Vector2i(next.x, foe.pos.y) if not w.map.walkable(Vector2i(next.x, foe.pos.y)) else Vector2i(foe.pos.x, next.y)
-				what = {w.map.WALL: "wall", w.map.WINDOW: "window"}.get(w.map.tile(cell), "fountain")
+				what = {w.map.WALL: "wall", w.map.WINDOW: "window"}.get(w.map.tile(cell), "heap of rubble" if w.map.place_of(cell) >= 0 else "fountain")
 				hit = {"n": -1, "at": cell, "room": ""}
 				step = 0.0
 		gone += step
 		if what == "": continue
 		var v := Push.speed_for(reach - gone)
 		var takes := Walls.gives(what, v * kg)
-		if hit.n < 0 and what != "fountain" and w.map.place_of(hit.at) < 0: takes = -1.0
+		if hit.n < 0 and what in ["wall", "window"] and w.map.place_of(hit.at) < 0: takes = -1.0
 		# A robbery is settled inside the building, so its walls hold.
 		if f.over == "robbery" and hit.n < 0: takes = -1.0
 		if takes < 0.0:

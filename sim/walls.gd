@@ -43,6 +43,7 @@ func told(b: Dictionary, who: Array, blow: int, beat: int) -> void:
 	b.ev = w.event("smashed", who, b.place, [blow], {"what": b.what, "at": b.at, "beat": beat})
 	w.events[b.ev].seen = w.events[blow].seen.duplicate()
 	w.court.smashed(b, who[0], b.ev)
+	w.collapse.strain(b, who[0])
 
 
 # ---- putting it right

@@ -14,6 +14,7 @@ const Death := preload("res://sim/death.gd")
 const Above := preload("res://sim/above.gd")
 const Walls := preload("res://sim/walls.gd")
 const Posts := preload("res://sim/posts.gd")
+const Collapse := preload("res://sim/collapse.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
 const Crowd := preload("res://sim/crowd.gd")
@@ -53,6 +54,8 @@ var claims: Array = []        # bills for what was smashed, see claims.gd
 var visitors := {}           # shoppers from the next town and what they have to spend, see visitors.gd
 var outside := {}            # the next town and who it can spare, see outside.gd
 var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
+var groaning: Array = []     # buildings about to come down, see collapse.gd
+var fallen: Array = []       # and those that have
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
 var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
 var city := 0                # the city budget: taxes in; police wages, benefits and the cemetery out
@@ -69,6 +72,7 @@ var death: Death
 var above: Above
 var walls: Walls
 var posts: Posts
+var collapse: Collapse
 var things: Things
 var goods
 var crowd
@@ -91,6 +95,7 @@ func _init() -> void:
 	above = Above.new(self)
 	walls = Walls.new(self)
 	posts = Posts.new(self)
+	collapse = Collapse.new(self)
 	things = Things.new(self)
 	goods = Goods.new(self)
 	crowd = Crowd.new(self)
@@ -111,6 +116,7 @@ func close() -> void:
 	mask.w = null
 	walls.w = null
 	posts.w = null
+	collapse.w = null
 	brawl.w = null
 	death.w = null
 	above.w = null
@@ -147,6 +153,7 @@ func step() -> void:
 		elif soon[0][1] == "visit":
 			soon.pop_front()
 			guests.set_out()
+		elif soon[0][1] == "falls": collapse.falls(soon.pop_front()[2])
 		elif soon[0][1] == "back": guests.back(soon.pop_front()[2])
 		else: things.strike(soon.pop_front())
 	if tick % DAY == 0:
@@ -196,7 +203,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or habits.life.finish(p, a)):
+	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -204,10 +211,11 @@ func _update(p: Person) -> void:
 
 func decide(p: Person) -> void:
 	settle(p)
-	if p.status != "free":
+	if p.status == "trapped": collapse.wait(p)
+	elif p.status != "free":
 		p.act = {"k": "wait"}
 		p.next = tick + HOUR
-	elif not (aid.decide(p) or guests.decide(p) or guests.off_they_go(p) or police.decide(p) or crime.decide(p) or mask.decide(p)):
+	elif not (collapse.decide(p) or aid.decide(p) or guests.decide(p) or guests.off_they_go(p) or police.decide(p) or crime.decide(p) or mask.decide(p)):
 		life.decide(p)
 
 
@@ -418,7 +426,7 @@ func hidden_from(p: Person, at: Vector2i) -> bool:
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
-	if asleep(p) or p.status in ["dead", "away"] or hidden_from(p, at) or habits.life.dark(p, at):
+	if asleep(p) or p.status in ["dead", "away", "trapped"] or hidden_from(p, at) or habits.life.dark(p, at):
 		return false
 	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
 	if night() and map.place_of(at) < 0:
@@ -530,7 +538,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -545,7 +553,7 @@ static func _fields(o: Object) -> Dictionary:
 func save_state() -> PackedByteArray:
 	var s := {"rng_seed": rng.seed, "rng_state": rng.state, "people": [], "places": [],
 		"map": {"tiles": map.tiles, "place_at": map.place_at, "room_at": map.room_at, "lots": map.lots, "attempts": map.attempts, "spots": map.spots, "size": map.size, "COLS": map.COLS, "ROWS": map.ROWS, "W": map.W, "H": map.H, "districts": map.districts, "city_name": map.city_name,
-			"tall": map.tall, "deep": map.deep, "towers": map.towers, "patches": map.patches, "patch_at": map.patch_at}}
+			"tall": map.tall, "deep": map.deep, "towers": map.towers, "patches": map.patches, "patch_at": map.patch_at, "fallen": map.fallen}}
 	for k in PLAIN:
 		s[k] = get(k)
 	for p in people:
@@ -612,6 +620,7 @@ func snapshot() -> Dictionary:
 	for b in smashed:
 		if b.n < 0: holes.get_or_add(b.place, []).append(b.at)
 		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
+	for q in fallen: holes[q.place] = 2       # the whole building
 	var cs := []
 	for c in cars:
 		if c.state == "away": continue      # out of town

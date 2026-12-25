@@ -25,6 +25,11 @@ func at(place: int) -> String:
 	return w.places[place].name if place >= 0 else "the street"
 
 
+func _building(place: int) -> String:
+	var l = w.places[w.map.lots[place].get("tower", place)]
+	return l.address if l.kind in ["home", "flats"] else l.name
+
+
 ## "at home", "at Bolt & Hammer", "on the street", from one person's point of view.
 func where(place: int, whose: int) -> String:
 	if place < 0: return "on the street"
@@ -111,6 +116,14 @@ func line(e: Dictionary) -> String:
 		"smashed":
 			if d.has("car"): return "The car %s of %s." % ["smashes a window" if d.what == "window" else "breaks through the wall", pl]
 			return w.powers.tell(e.id) if d.has("power") else "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
+		"groans": return "%s groans. %s has broken too much of what holds it up." % [cap(_building(e.place)), a]
+		"collapse":
+			var after := []
+			if not d.died.is_empty(): after.append("%s dead" % ("One person is" if d.died.size() == 1 else "%d people are" % d.died.size()))
+			if not d.trapped.is_empty(): after.append("%s under the rubble" % ("one is" if d.trapped.size() == 1 else "%d are" % d.trapped.size()))
+			return "%s comes down.%s" % [cap(_building(e.place)), " Nobody was inside." if d.inside == 0 else " Everybody inside gets out alive." if after.is_empty() else " %s." % cap(" and ".join(after))]
+		"moves_in": return "%s has nowhere to live, and moves %s." % [a, "in with %s" % b if e.who.size() > 1 else "to " + at(e.place)]
+		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
 		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
@@ -349,6 +362,7 @@ func _killed(e: Dictionary, d: Dictionary) -> String:
 	var a := n(e.who[0])
 	var b := n(e.who[1])
 	if d.over == "poison": return "%s dies %s. The poison came from %s." % [a, where(e.place, e.who[0]), b]
+	if d.tool == "rubble": return "%s dies when %s comes down." % [a, _building(e.place)]
 	if d.over == "accident": return "%s dies in the road, hit by %s's car." % [a, b]
 	return ("%s dies %s. %s" % [a, where(e.place, e.who[0]), _how_killed(e, d, b, him(e.who[0]))]).strip_edges()
 

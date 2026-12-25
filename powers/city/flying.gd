@@ -389,7 +389,7 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 			height = 0.0
 			break
 		if _blocked(next, height):  # a wall they are not above. They drop to whatever is under them
-			out.what = "wall" if w.map.place_of(next) >= 0 else "fountain"
+			out.what = "fountain" if w.map.place_of(next) < 0 else "heap of rubble" if w.collapse.is_down(w.map.place_of(next)) else "wall"
 			out.v = v
 			var floor_here := ground(foe.pos, height)
 			falling = sqrt(falling * falling + 2.0 * GRAVITY * (height - floor_here))

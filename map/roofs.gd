@@ -82,6 +82,7 @@ static func height(roof: Dictionary, rect: Array, x: float, y: float) -> float:
 	if top > 0.0: return top
 	var c := r.get_center()
 	match roof.shape:
+		"heap": return maxf(0.5, roof.peak * (1.0 - Vector2((x - c.x) / r.size.x, (y - c.y) / r.size.y).length() * 2.0))
 		"pitched", "glass":
 			var half: float = (r.size.x if roof.ridge == "y" else r.size.y) / 2
 			var low: float = Geo.FLOOR_H - STEP
