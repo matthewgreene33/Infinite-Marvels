@@ -66,7 +66,7 @@ func _step() -> void:
 	for p in POINTS: was.append(at + turn * p)
 	at += speed * STEP
 	if spin.length() > 0.0001: turn = (Quaternion(spin.normalized(), spin.length() * STEP) * turn).normalized()
-	spin *= 0.9992
+	spin *= 0.9992 if steps < 480 else 0.99       # nothing rocks for ever
 	var low := 0.0
 	for round in 3:
 		for i in POINTS.size():
