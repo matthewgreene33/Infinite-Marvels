@@ -25,8 +25,8 @@ const DOING := {sleep = "asleep", work = "at work", eat = "eating at home", dine
 	repay = "paying a debt back", bank_loan = "asking the bank for money",
 	call = "calling the police", take_knife = "picking up a knife", interview = "asking a witness what they saw", question = "questioning a suspect", ask_shop = "asking around at the shop", chase = "chasing someone",
 	share = "taking a partner their cut", lurk = "keeping out of sight", gather = "meeting the others before a robbery", backup = "on the way to help",
-	drive = "driving", browse = "looking around the shop", savings = "putting money in the bank", buy_part = "buying a spare part", fix = "repairing something", stuck = "stuck with a broken car",
-	mourn = "at a wake", look_in = "looking in on someone hurt", buy_gear = "buying gear", tinker = "working on their gear", holdup = "robbing the place",
+	drive = "driving", browse = "looking around the shop", savings = "seeing to their savings at the bank", buy_part = "buying a spare part", fix = "repairing something", stuck = "stuck with a broken car",
+	mourn = "at a wake", look_in = "checking on someone nobody has seen", buy_gear = "buying gear", tinker = "working on their gear", holdup = "robbing the place",
 	fight = "in a fight", down = "on the ground, hurt",
 	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
 
@@ -163,6 +163,7 @@ func show_person(id: int) -> void:
 	_note(live.story.about(id).split(". ", true, 1)[1], INK)
 	var now: String = DOING.get(p.act.get("k", ""), "between things")
 	if p.act.get("k", "") == "gather" and w.crime.plan_of(p).get("crew", []).size() < 2: now = "waiting near the place they mean to rob"
+	if p.act.get("k", "") == "savings" and p.act.has("amt"): now = "putting money in the bank" if p.act.amt > 0 else "taking money out of the bank"
 	if p.status == "dead": now = "dead"
 	elif p.status != "free": now = "in the cells"
 	elif not p.path.is_empty() and p.act.get("k", "") not in ["flee", "patrol", "stroll", "stuck", "drive"]: now = "on the way (%s)" % now
@@ -176,7 +177,7 @@ func show_person(id: int) -> void:
 	if p.status != "dead": _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
 	if p.car >= 0:
 		var c: Dictionary = w.cars[p.car]
-		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "It is being repaired."}[c.state]
+		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet."}[c.state]
 		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
 		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
 		else: _note(said)
