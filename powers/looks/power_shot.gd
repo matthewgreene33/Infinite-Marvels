@@ -31,6 +31,7 @@ const LOOKS := {
 	"rays": {"travel": 0.05, "beam": "ray_beam"},
 	"steam": {"travel": 0.33, "jet": "steam_jet"},
 	"mud": {"travel": 0.33, "jet": "mud_jet", "hit": "mud_hit"},
+	"oil": {"travel": 0.33, "jet": "oil_jet", "hit": "oil_hit"},
 	"lava": {"travel": 0.33, "jet": "lava_jet", "hit": "burning", "stays": true, "skin": "soot", "spread": 0.45},
 	"wind": {"travel": 0.24, "jet": "wind_jet"},
 	"coins": {"travel": 0.24, "hit": "gold_hit", "flies": "coin", "colour": "#ffc935", "many": 9},
@@ -61,6 +62,7 @@ static func of(power: String, how_strong: float, on: PowerShow, who: Fighter, fr
 	if not KINDS.has(power): return null
 	var s := PowerShot.new()
 	s.kind = KINDS[power]
+	if power == "oil" and "ignite" not in effects and "blast" not in effects: s.kind = "oil"      # it burns only when it is lit
 	s.strength = how_strong
 	s.show = on
 	s.body = who

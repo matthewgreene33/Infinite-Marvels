@@ -265,8 +265,11 @@ def matter(name, colours, over=None, foamy=None, dripping=None):
 STEAM = {"core": "#ffffff", "primary": "#eef3f5", "secondary": "#cfd9de", "accent": "#ffffff", "dark": "#7d8a92"}
 matter("steam_jet", STEAM, {"gravity": 2.5, "size": [1.0, 1.5], "size_over_life": [[0, 0.18], [1, 1.7]], "alpha_over_life": [[0, 0.75], [0.6, 0.5], [1, 0]]}, {"gravity": 2.5}, False)
 MUD = {"core": "#a9825a", "primary": "#7b5636", "secondary": "#54391f", "accent": "#94704a", "dark": "#2b1c0e"}
+OIL = {"core": "#6a6480", "primary": "#1b1a1e", "secondary": "#0c0b0f", "accent": "#4a4658", "dark": "#050507"}
 matter("mud_jet", MUD, {"alpha_over_life": [[0, 1], [0.8, 1], [1, 0]], "gravity": -5, "color": [[0, "$primary"], [1, "$secondary"]]}, {"color": [[0, "$accent"], [1, "$primary"]]}, {"color": [[0, "$primary"], [1, "$secondary"]], "size": [0.05, 0.12]})
 recoloured("mud_hit", "water_hit", MUD, crown={"color": [[0, "$primary"], [1, "$secondary"]], "size": [0.05, 0.13]}, splash={"color": [[0, "$accent"], [1, "$secondary"]]})
+matter("oil_jet", OIL, {"alpha_over_life": [[0, 1], [0.8, 1], [1, 0]], "gravity": -5, "color": [[0, "$primary"], [1, "$secondary"]]}, {"color": [[0, "$accent"], [1, "$primary"]]}, {"color": [[0, "$primary"], [1, "$secondary"]], "size": [0.05, 0.12]})
+recoloured("oil_hit", "water_hit", OIL, crown={"color": [[0, "$primary"], [1, "$secondary"]], "size": [0.05, 0.13]}, splash={"color": [[0, "$accent"], [1, "$secondary"]]})
 LAVA = {"core": "#fff2b0", "primary": "#ff7a1a", "secondary": "#c22a0c", "accent": "#ffc24a", "dark": "#2a0a06"}
 matter("lava_jet", LAVA, {"alpha_over_life": [[0, 1], [0.85, 1], [1, 0]], "gravity": -6, "size": [0.55, 0.85], "color": [[0, "$core"], [0.3, "$accent"], [0.6, "$primary"], [1, "$secondary"]], "emission": 2.0},
        False, {"color": [[0, "$accent"], [0.6, "$primary"], [1, "#4a1a10"]], "size": [0.05, 0.12], "emission": 2.4})

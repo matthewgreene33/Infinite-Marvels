@@ -109,7 +109,7 @@ func _work(p) -> bool:
 	if it.state == "building" and it.got < it.need and _bricks_for_sale(it):
 		w.go(p, "buy_bricks", w.map.floor_tile(w.nearest("hardware", w.places[it.place].front), false, w.rng), 10 * MIN, {"at": it.ev})
 	else:
-		w.go(p, "build" if it.state == "building" else "clear", w.habits.fight.flying._street_by(w.places[it.place].front), SPELL * HOUR, {"at": it.ev})
+		w.go(p, "build" if it.state == "building" else "clear", w.collapse._beside(w.habits.fight.flying._street_by(w.places[it.place].front), it), SPELL * HOUR, {"at": it.ev})
 	return true
 
 

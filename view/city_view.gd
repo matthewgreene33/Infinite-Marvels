@@ -35,6 +35,8 @@ var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
 var _people_scale := 1.0
 var weather := Weather.new()
+var zones := PowerZones.new()
+var deeds := PowerDeeds.new()
 var _minute := 840.0
 
 
@@ -71,6 +73,7 @@ func show_map(m: Dictionary) -> void:
 		_flats[int(p.tower)].append(int(p.id))
 	for p in m.places: _draw_place(p, 0)
 	weather.turn("clear", true)
+	zones.update([])
 	set_time(14 * 60)
 
 
@@ -112,6 +115,7 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		if want != damage.get(id, 0) and id not in held: set_damage(id, want)
 	for id in _shaking: if id not in s.get("groaning", []) and _houses.has(id): _houses[id].position = Vector3.ZERO
 	_shaking = s.get("groaning", [])
+	zones.update(s.get("zones", []))
 	_show_alerts(s.get("alerts", []))
 	_show_tape(s.get("tape", []))
 	_show_cars(s.get("cars", []), smooth)
@@ -166,6 +170,11 @@ func _show_cars(list: Array, smooth: bool) -> void:
 ## Draws a power the simulation says was used, with the effects from the powers thread.
 func show_power(fx: Dictionary, seconds := 1.6) -> void:
 	_scene.add_child(PowerFx.from_event(fx, seconds))
+
+
+## Draws what somebody just did with a cataloged power, on the people it happened to.
+func show_deed(e: Dictionary) -> void:
+	deeds.show_one(e, _people)
 
 
 ## One exchange of a fight: both people move, and a hit leaves a burst where it lands.
@@ -342,6 +351,8 @@ func _init() -> void:
 	add_child(we)
 	add_child(_scene)
 	add_child(weather)
+	add_child(zones)
+	add_child(deeds)
 	_pool_mat.shader = load("res://view/pool.gdshader")
 
 
@@ -375,6 +386,7 @@ func set_time(minute: float) -> void:
 	night = maxf(1.0 - smoothstep(0.0, 0.45, up), air.gloom * 0.7)   # lights come on under a dark sky
 	for mat in [Mesher.material(), _pool_mat]: mat.set_shader_parameter("night", night)
 	Mesher.material().set_shader_parameter("wet", air.wet)
+	Mesher.material().set_shader_parameter("white", air.white)
 
 
 ## Keeps the scenery out of the way of the camera, and people easy to spot from high up.
@@ -775,6 +787,8 @@ func _show_alerts(list: Array) -> void:
 func _process(dt: float) -> void:
 	_clock += dt
 	weather.tick(dt)
+	zones.tick(dt)
+	deeds.tick(dt)
 	set_time(_minute)
 	animate(_clock)
 	for c in _cars.values(): c.advance(dt / maxf(tick_seconds, 0.001), _clock, dt)
@@ -788,6 +802,9 @@ func _process(dt: float) -> void:
 			continue
 		f.advance(share + f.owed, _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
 		f.owed = 0.0
+	for f in _people.values():
+		var by: Figure = _people.get(int(f.seen.get("borne", -1)))
+		if by and f.visible: f.lie_in_arms(by)
 
 
 func animate(t: float) -> void:

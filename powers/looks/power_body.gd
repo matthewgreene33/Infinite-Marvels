@@ -5,7 +5,7 @@ extends RefCounted
 ## Make one with on(), then call tick() after the Fighter is drawn. It grows out in about half a second.
 
 const KINDS := {"claws": "claws", "sharp_body": "blade", "bones": "bone", "body_stone": "stone", "earth": "stone", "body_crystal": "crystal",
-	"crystal": "crystal", "body_ice": "ice", "body_wood": "wood", "body_junk": "junk", "summon_armor": "suit", "spikes": "spikes", "like_hedgehog": "spikes",
+	"crystal": "crystal", "body_ice": "ice", "body_wood": "wood", "body_junk": "junk", "summon_armor": "suit", "metal_shape": "plate", "spikes": "spikes", "like_hedgehog": "spikes",
 	"muscles": "muscle", "angry_strength": "rage", "burning_body": "flame", "power_form": "form", "body_guns": "cannon"}
 
 ## Plates that cover the body: their colours, how far they stick out, how uneven they are, and what they are made of.
@@ -15,6 +15,7 @@ const PLATES := {
 	"ice": [["#bfe6f7", "#e6f7ff", "#93cdea", "#d2effb"], 0.06, 0.4, Mesher.PLAIN],
 	"wood": [["#7a5533", "#66452a", "#8c653f", "#5a3c24"], 0.05, 0.16, Mesher.BOARDS],
 	"junk": [["#9a5a34", "#7f8a92", "#c9a23a", "#5b6670", "#4f7f73"], 0.06, 0.35, Mesher.PLAIN],
+	"plate": [["#aab6c1", "#8794a0", "#c4ced6", "#97a4b0"], 0.045, 0.12, Mesher.PLAIN],
 	"suit": [["#2f5fd0", "#e9eef5", "#2a53b5", "#e9eef5"], 0.035, 0.0, Mesher.PLAIN]}
 
 ## Bodies that are made of something. See body_skin.gdshader for a, b, glow, holes, edge, grain, flow and sway. sheds: [how, how many, box, colours, glow].
@@ -23,7 +24,7 @@ const MADE := {
 	"body_water": {"a": "#7fd8ff", "b": "#2f86d8", "glow": 0.25, "edge": 1.1, "grain": 4.0, "flow": Vector3(0, 1.1, 0), "sway": 0.035, "sheds": ["drip", 34, Vector3(0.07, 0.1, 0.07), ["#9fe4ff", "#4aa8ee"], 0.0, true]},
 	"body_sand": {"a": "#e8cf98", "b": "#c49f62", "holes": 0.08, "grain": 26.0, "flow": Vector3(0, 0.5, 0), "sheds": ["fall", 60, Vector3(0.05, 0.05, 0.05), ["#e8cf98", "#c9a76a"], 0.0]},
 	"body_smoke": {"a": "#8f939c", "b": "#5d616b", "holes": 0.2, "edge": 0.25, "grain": 6.0, "flow": Vector3(0.2, -0.7, 0), "sway": 0.05, "sheds": ["rise", 40, Vector3(0.36, 0.34, 0.36), ["#8f939c", "#70747e", "#a7abb3"], 0.0, true]},
-	"body_lightning": {"a": "#f4fbff", "b": "#3a98ff", "glow": 1.3, "holes": 0.14, "edge": 1.4, "grain": 8.0, "flow": Vector3(3.0, 5.0, 2.0), "arcs": true},
+	"body_lightning": {"a": "#a8d8ff", "b": "#1f6cff", "glow": 0.75, "holes": 0.14, "edge": 0.7, "grain": 8.0, "flow": Vector3(3.0, 5.0, 2.0), "arcs": true},
 	"body_shadow": {"a": "#1d1728", "b": "#08060d", "holes": 0.12, "edge": 0.35, "grain": 8.0, "flow": Vector3(0.3, -0.5, 0.2), "sway": 0.04, "sheds": ["rise", 34, Vector3(0.12, 0.2, 0.12), ["#1d1728", "#2c2340"], 0.0]},
 	"body_paper": {"a": "#fbf6e6", "b": "#ddd3b8", "grain": 5.0, "sheds": ["fly", 26, Vector3(0.16, 0.22, 0.01), ["#fbf6e6", "#efe6cc"], 0.0]},
 	"body_digital": {"a": "#7dffb0", "b": "#0c5a38", "glow": 1.0, "holes": 0.2, "edge": 0.8, "grain": 13.0, "flow": Vector3(0, 1.0, 0), "sheds": ["rise", 34, Vector3(0.07, 0.07, 0.07), ["#7dffb0", "#2fd07a"], 0.4]},

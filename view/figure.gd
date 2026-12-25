@@ -55,7 +55,7 @@ static func colours(person: int, q: Dictionary) -> Dictionary:
 	var cop: bool = q.get("role", "") == "officer" and not hero
 	return {
 		hero = hero, cop = cop, guard = q.get("role", "") == "guard" and not hero,
-		skin = Color(SKIN[hash([person, 3]) % 5]),
+		skin = Color(SKIN[hash([person, 3]) % 5]).lerp(Color("#93b06a"), 0.6 if q.get("ill", false) else 0.0),
 		coat = Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(q.look.coat, "#8b909c")),
 		legs = Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
 		hair = Color(HAIR[hash([person, 5]) % 5]),
@@ -68,7 +68,7 @@ static func colours(person: int, q: Dictionary) -> Dictionary:
 
 ## What they wear. Called again when that changes, such as when a vigilante puts on the mask.
 func _dress(q: Dictionary) -> void:
-	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", "")]
+	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", ""), q.get("ill", false)]
 	for old in _body.get_children():
 		_body.remove_child(old)
 		old.queue_free()
@@ -148,6 +148,15 @@ func stand_at(at: Vector3, turn: float) -> void:
 	_gone = 1.0
 
 
+## In somebody's arms: across their chest, wherever they go.
+func lie_in_arms(of: Figure) -> void:
+	scale = of.scale
+	rotation.y = of.rotation.y + PI / 2
+	position = of.position + (Vector3(0, 1.05, 0.42) * of.scale).rotated(Vector3.UP, of.rotation.y) + (Vector3(0, 0, 0.95) * scale).rotated(Vector3.UP, rotation.y)
+	_body.rotation.x = -PI / 2
+	_body.position = Vector3.ZERO
+
+
 ## Plays one move of a fight. "hurt" and "missed" are what the other person shows.
 func play(move: String) -> void:
 	_move = move
@@ -158,8 +167,9 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
 	seen = q
 	_act = q.act
+	if _bones: (_bones.get_node("Body") as MeshInstance3D).set_instance_shader_parameter("sheltered", 1.0)    # it does not settle on people
 	aloft = q.get("aloft", false)
-	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", "")]: _dress(q)
+	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false)]: _dress(q)
 	_carry(q.get("carry", ""))
 	if visible: owed = 0.0
 	elif owed > 0.0:   # catch up before setting off again
@@ -224,7 +234,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk"]
-const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig"]
+const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
 const LIFTS := ["load", "hand_in"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
 	"hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
@@ -242,6 +252,7 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _act in ["rob", "holdup", "swoop"]: return ["Idle_Loop", "point"]
 	if _act in TALKS: return ["Idle_Talking_Loop", arms]
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
+	if _act == "carry_to": return ["PickUp_Table", ""]
 	if _act in LIFTS and arms == "": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
 	if _act in ["lurk", "take_cover"]: return ["Crouch_Idle_Loop", ""]
