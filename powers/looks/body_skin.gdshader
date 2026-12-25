@@ -9,6 +9,19 @@ uniform float held : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 held_colour : source_color = vec3(0.7, 0.3, 1.0);
 uniform float gone : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 gone_colour : source_color = vec3(0.3, 0.95, 0.7);
+// A body made of something else: its two colours, how much of it glows, how much of it is holes, how fast it streams and which way, and how it sways.
+uniform float made : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 made_a : source_color = vec3(1.0);
+uniform vec3 made_b : source_color = vec3(0.5);
+uniform float made_glow = 0.0;
+uniform float made_holes = 0.0;
+uniform float made_edge = 0.0;
+uniform float made_grain = 10.0; // pieces to the metre
+uniform vec3 made_flow = vec3(0.0);
+uniform float made_sway = 0.0;
+uniform float clock = 0.0;
+uniform vec3 hole_at;
+uniform float hole = 0.0;        // metres. Where something is going through.
 uniform float stone = -100.0;   // turned to stone up to this height in the world
 uniform float heat = 0.0;        // how white the spreading edge glows
 varying vec3 at;
@@ -19,6 +32,10 @@ float speck(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9, 78.2, 37.7))) * 
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	kind = COLOR.a;
+	if (made > 0.0 && made_sway > 0.0) {
+		vec3 push = vec3(sin(at.y * 9.0 + clock * 6.0), 0.0, cos(at.y * 8.0 + clock * 5.0)) * made_sway * made;
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(push, 0.0)).xyz;
+	}
 }
 
 void fragment() {
@@ -53,6 +70,21 @@ void fragment() {
 		light = frost * (0.16 + 0.5 * edge);
 		ROUGHNESS = 0.25;
 		SPECULAR = 0.7;
+	}
+	if (made > 0.0) {
+		vec3 run = (at + made_flow * clock) * made_grain;
+		float bit = speck(run);
+		float big = speck(run * 0.37 + 3.0);
+		if (made_holes * made > 0.0 && mix(bit, big, 0.5) < made_holes * made) discard;
+		float shade = dot(col, vec3(0.333));
+		vec3 stuff = mix(made_a, made_b, clamp(bit * 0.6 + big * 0.5 - 0.15, 0.0, 1.0)) * mix(0.75, 1.15, smoothstep(0.0, 0.5, shade));
+		col = mix(col, stuff, made);
+		light = mix(light, stuff * made_glow * (0.55 + 0.9 * bit), made) + made_a * edge * made_edge * made;
+		ROUGHNESS = 0.6;
+	}
+	if (hole > 0.0) {
+		float gap = distance(at, hole_at) - hole * (0.8 + 0.4 * speck(at * 12.0));
+		if (gap < 0.0) discard;
 	}
 	if (at.y + (speck(at * 12.0) - 0.5) * 0.16 < stone) {
 		col = pow(vec3(0.5, 0.49, 0.47) * mix(0.78, 1.08, speck(at * 16.0)) * mix(0.85, 1.15, dot(col, vec3(0.333))), vec3(g));

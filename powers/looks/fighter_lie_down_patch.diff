@@ -1,0 +1,23 @@
+diff --git a/view/fighter.gd b/view/fighter.gd
+index b912b7d..c641a36 100644
+--- a/view/fighter.gd
++++ b/view/fighter.gd
+@@ -399,6 +399,8 @@ func follow(target: Vector3, dt: float) -> void:
+ 	var from := _mid
+ 	var pull := ((vel - _mid_vel) / dt).limit_length(220.0)
+ 	var low := target.y < root.y + 0.4
++	var lying := (pts[PELVIS] - pts[CHEST]) * Vector3(1, 0, 1)
++	lying = lying.normalized() if lying.length() > 0.05 else ahead()
+ 	for k in n:
+ 		var next := from.lerp(target, float(k + 1) / n)
+ 		var shift := next - _mid
+@@ -409,6 +411,9 @@ func follow(target: Vector3, dt: float) -> void:
+ 			_vel[i] = (_vel[i] * (0.86 if low and vel.length() < 1.0 else 0.992)).limit_length(15.0)
+ 			old[i] += shift
+ 			pts[i] = old[i] + _vel[i] * h
++		if low:                        # nobody comes to rest with their legs in the air
++			for i in [KN_L, KN_R, FT_L, FT_R]:
++				if pts[i].y > root.y + 0.4: pts[i] += (lying * 1.6 + Vector3.DOWN) * h
+ 		for it in 6:
+ 			for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
+ 			for a in APART: _fix(a[0], a[1], a[2], true)

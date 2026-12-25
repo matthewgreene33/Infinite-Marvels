@@ -250,10 +250,14 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 		if force.v > 0.0:
 			w.stop(p)
 			gone = w.brawl._push(f, me, p, force)
+			if gone.has("out"):
+				dmg = int(minf(dmg + flying.fall_harm(gone.fell) / habits.known.tough(p.id), 90.0))
+				fatal = p.injury + dmg >= 95.0
 		var hurt: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, ev], {"dmg": dmg, "tool": "", "power": _known(me).id, "over": f.over, "beat": f.beat})
 		w.events[hurt].seen = w.events[ev].seen.duplicate()
 		if not gone.is_empty():
 			w.events[hurt].d.merge({"metres": gone.metres, "from": [from.x, from.y], "stop": gone.stop, "down": force.down})
+			if gone.has("out"): w.events[hurt].d.merge({"out": gone.out, "fall": gone.fell, "from_up": gone.high})
 			for b: Dictionary in gone.through:
 				w.walls.told(b, [me.id, p.id], hurt, f.beat)
 		p.injury = minf(90.0, p.injury + dmg)

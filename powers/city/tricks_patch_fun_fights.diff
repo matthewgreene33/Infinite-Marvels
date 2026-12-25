@@ -1,0 +1,32 @@
+--- a/sim/police.gd	2026-12-25 14:34:06.610074817 +0000
++++ b/sim/police.gd	2026-12-25 14:34:06.625378823 +0000
+@@ -47,7 +47,7 @@
+ 	if plan.crime_ev < 0:
+ 		return            # a noise, but nothing had happened yet
+ 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
+-	if how in ["saw", "victim", "witness", "power"]:
++	if how in ["saw", "victim", "witness", "power", "mind"]:
+ 		_statement(p, case_for(plan, ev), ev)
+ 	dispatch(plan, ev)
+ 
+--- a/sim/story.gd	2026-12-25 14:34:06.610153251 +0000
++++ b/sim/story.gd	2026-12-25 14:34:06.625455143 +0000
+@@ -191,6 +191,7 @@
+ 		"recognised": return "%s sees who it is: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"] if not d.masked else "%s knows who is under the mask: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"]
+ 		"put_together": return "%s tells %s about %s. %s remembers what %s asked %s to do." % [n(e.who[2]), a, at(d.target), a, b, him(i)]
+ 		"discovered": return "%s opens up %s and finds the lock broken." % [a, pl]
++		"called" when d.how == "mind": return "%s speaks straight into the minds at the police station. No phone rings." % a
+ 		"called": return "%s calls the police%s." % [a, {"saw": ", having seen it from outside", "witness": ", having seen it happen", "victim": "", "found": "", "noise": " about a noise", "shot": " about a gunshot", "alarm bell": " about the bell", "power": ". They know, because of their power", "foresaw": " at once. They knew it was coming"}[d.how]]
+ 		"arrived":
+ 			return "%s gets there %s." % [a, ("%s after the call. %s %s not gone anywhere" % [_mins(d.minutes), names(d.down), "has" if d.down.size() == 1 else "have"] if not d.down.is_empty() else "while it is still going on" if not d.late else ("%s after the call, too late" % _mins(d.minutes)))]
+--- a/view/panel.gd	2026-12-25 14:34:06.611324149 +0000
++++ b/view/panel.gd	2026-12-25 14:34:06.627869893 +0000
+@@ -28,7 +28,7 @@
+ 	"call": "calling the police", "take_knife": "picking up a knife", "interview": "asking a witness what they saw", "question": "questioning a suspect", "ask_shop": "asking around at the shop", "chase": "chasing someone",
+ 	"share": "taking a partner their cut", "lurk": "keeping out of sight", "gather": "meeting the others before a robbery", "backup": "on the way to help",
+ 	"load": "loading up", "haul": "carrying a delivery", "hand_in": "handing in something worn out",
+-	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "climb_down": "climbing down", "look_into": "looking into a crime",
++	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "lift": "going to pick up someone who is hurt", "warn": "phoning the police about something they know", "run_to": "running to someone who is dying", "climb_down": "climbing down", "look_into": "looking into a crime",
+ 	"drive": "driving", "browse": "looking around the shop", "savings": "seeing to their savings at the bank", "buy_part": "buying a spare part", "fix": "repairing something", "stuck": "stuck with a broken car",
+ 	"mourn": "at a wake", "look_in": "checking on someone nobody has seen", "buy_gear": "buying gear", "tinker": "working on their gear", "holdup": "robbing the place",
+ 	"fight": "in a fight", "down": "on the ground, hurt",

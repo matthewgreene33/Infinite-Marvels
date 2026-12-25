@@ -1,0 +1,86 @@
+diff --git a/view/fight_scene.gd b/view/fight_scene.gd
+index 70041bd..1de9f51 100644
+--- a/view/fight_scene.gd
++++ b/view/fight_scene.gd
+@@ -71,6 +71,8 @@ var _held_view := 0.0        # seconds since the camera last chose a new side
+ var _pull := 3.0             # how closely the camera keeps up
+ var _drift := {}             # how fast each part of the camera is moving
+ var _looks: Array[PowerLook] = []
++var _show: PowerShow         # the redone power effects, on the clock of the fight
++var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
+ var _luck := RandomNumberGenerator.new()
+ 
+ 
+@@ -95,6 +97,8 @@ func begin(fight: Dictionary, from: Node) -> void:
+ 	_lamp.light_color = Color("#ffe9cf")
+ 	_lamp.light_energy = 0.0
+ 	add_child(_lamp)
++	_show = PowerShow.new()
++	add_child(_show)
+ 	for t in f.things: _things.append(_lay(t))
+ 	_choose_view(true)
+ 	_run()
+@@ -167,6 +171,13 @@ func tick(dt: float) -> void:
+ 	_film(dt)
+ 	_looks = _looks.filter(func(l): return is_instance_valid(l) and not l.is_queued_for_deletion())
+ 	for l in _looks: l._tick(g)
++	if _show and g > 0.0:
++		_show.tick(g)
++		for id in _steel:
++			_steel[id] = minf(_steel[id] + g * 5.0, 9.0)
++			var skin := _show.skin(cast[id])
++			skin.set_shader_parameter("origin", cast[id].pts[Fighter.CHEST])
++			skin.set_shader_parameter("metal", _steel[id])
+ 	if g > 0.0: _ticked.emit(g)
+ 
+ 
+@@ -884,18 +895,35 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+ 	me.pose({"l": Vector3(0.22, -0.1, 0.1), "r": Vector3(-0.22, -0.1, 0.1), "lean": -0.12, "drop": 0.2, "stance": 0.4}, 12.0)
+ 	me.play("Spell_Simple_Enter")
+ 	_noise.play("swish", -4.0, 0.5)
++	var look: Dictionary = e.d.look
++	if _show == null:
++		_show = PowerShow.new()
++		add_child(_show)
++	# In the recorded move it is the left palm that points at the target.
++	var shot := PowerShot.of(look.power, look.strength, _show, me, Callable(), look.did.map(func(x): return x.effect))
++	if shot: shot.charge()
++	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
+ 	await _wait(0.42)
+ 	me.play("Spell_Simple_Shoot")
+ 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
+ 	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
+-	if not e.d.hit: landed = _tile(Vector2i(e.d.look.did[0].to[0][0], e.d.look.did[0].to[0][1]))
+-	for did in e.d.look.did: _look(e.d.look, did.effect, me.root, [landed], did == e.d.look.did[0])
++	if not e.d.hit: landed = _tile(Vector2i(look.did[0].to[0][0], look.did[0].to[0][1]))
+ 	main.say(e.id)
+-	await _wait(0.35)            # the beam is on its way
++	if shot:
++		await _wait(0.12)        # the arm goes out first
++		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
++		shot.fire(end)
++		await _wait(shot.seconds())
++		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
++	else:
++		for did in look.did: _look(look, did.effect, me.root, [landed], did == look.did[0])
++		await _wait(0.35)        # the beam is on its way
+ 	me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
+ 	for b in e.d.struck.broke: _break(b)
+ 	if e.d.hit:
+-		if e.d.has("guard"): _look(e.d.guard, e.d.guard.did[0].effect, foe.root, [], false)
++		if e.d.has("guard"):
++			if _is_steel(e.d.guard): _show.play("metal_hit", foe.middle(), e.d.guard.strength, me.root - foe.root)
++			else: _look(e.d.guard, e.d.guard.did[0].effect, foe.root, [], false)
+ 		_hit(e, me, foe, _point(foe, e.d.part), hard)
+ 		if e.d.get("metres", 0.0) >= 1.0:
+ 			if e.d.metres >= 8.0: _follow = foe.id
+@@ -908,6 +936,9 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+ 		await _wait(0.5)
+ 
+ 
++static func _is_steel(d: Dictionary) -> bool: return d.power == "metal_skin"
++
++
+ func _look(d: Dictionary, effect: String, from: Vector3, hits: Array[Vector3], loud: bool) -> void:
+ 	var look := PowerLook.make(d.power, effect, d.strength, from, hits, 0.9, loud, int(d.get("use", 0)))
+ 	if look == null: return

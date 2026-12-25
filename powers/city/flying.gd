@@ -381,6 +381,13 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 		var next := Vector2i(((from + way * (gone + 0.5)) / m).floor())
 		if not w.map.inside(next) or f.over == "robbery" and w.map.place_of(next) != w.map.place_of(foe.pos):
 			break
+		var post: Dictionary = w.posts.stop_from(foe.pos, from + way * gone, way, 0.5) if w.get("posts") and height < 2.5 and w.map.place_of(foe.pos) < 0 else {}
+		if not post.is_empty():
+			gone += post.metres
+			out.what = post.what
+			out.v = v
+			height = 0.0
+			break
 		if _blocked(next, height):  # a wall they are not above. They drop to whatever is under them
 			out.what = "wall" if w.map.place_of(next) >= 0 else "fountain"
 			out.v = v

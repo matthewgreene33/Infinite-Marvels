@@ -4,9 +4,11 @@ B=sys.argv[1]
 def ed(p,rs):
     s=open(B+p).read()
     for a,b in rs:
-        if p.endswith('world.gd') and s.count(a)==0:   # the city with visitors says it like this
+        if p.endswith('world.gd') and s.count(a)==0 and b not in s:   # the city with visitors says it like this
             a,b=[x.replace('p.status == "dead"','p.status in ["dead", "away"]') for x in (a,b)]
-        assert s.count(a)==1,(p,s.count(a),a[:110]); s=s.replace(a,b)
+        if b in s: continue               # an earlier batch already put it there
+        if s.count(a)!=1: print('BY HAND', p, s.count(a), a[:160].strip()); continue
+        s=s.replace(a,b)
     open(B+p,'w').write(s)
 ed('/sim/world.gd',[
 ('	if p.act.has("car"):\n		things.roll(p, tiles)','	tiles = habits.life.pace(p, tiles) if not p.act.has("car") else tiles\n	if p.act.has("car"):\n		things.roll(p, tiles)'),

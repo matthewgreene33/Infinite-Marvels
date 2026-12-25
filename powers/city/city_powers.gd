@@ -15,14 +15,14 @@ const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
 		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "strong_again", "uses_power",
 		"way_clear", "lent_over", "faded", "came_down",
-		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "set_down"]
+		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "set_down", "warned", "police_ready"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
 		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {},
 		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}, "weak": {},
 		"zones": [], "climbing": {}, "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {},
-		"ill": {}, "immune": {}, "carried": {}, "cursed": {}, "banished": {}, "folded": {}, "adapted": {}, "taught": {}}
+		"ill": {}, "immune": {}, "felt": {}, "carried": {}, "cursed": {}, "banished": {}, "folded": {}, "adapted": {}, "taught": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -204,8 +204,8 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
-	if ev.kind in ["uses_power", "way_clear", "lent_over", "faded"]:
-		return LifeTricks.tell(ev, name, other, link.world.places[ev.d.target].name if ev.d.has("target") else "")
+	if ev.kind in ["uses_power", "way_clear", "lent_over", "faded", "warned", "police_ready"]:
+		return LifeTricks.tell(ev, name, other, ("the street" if ev.d.target < 0 else str(link.world.places[ev.d.target].name)) if ev.d.has("target") else (place if ev.kind != "uses_power" else ""))
 	if ev.kind in DeepTricks.KINDS:
 		return DeepTricks.tell(ev, name, other, place, "")
 	if ev.kind == "came_down":

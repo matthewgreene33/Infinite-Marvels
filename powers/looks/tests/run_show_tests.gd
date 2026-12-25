@@ -48,6 +48,9 @@ func _go() -> void:
 	if part == 0: _shots(show)
 	if part == 1: _bodies(show)
 	if part == 0: _holds(show)
+	if part == 2: _guards(show)
+	if part == 2: _places()
+	if part == 2: await _helpers(show)
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(mini(_failed, 1))
 
@@ -108,13 +111,36 @@ func _holds(show: PowerShow) -> void:
 	for s in range(1, 100): _check(PowerSize.huge(s + 1) > PowerSize.huge(s) and PowerSize.tiny(s + 1) < PowerSize.tiny(s), "size changes with every point, at %d" % s)
 
 
+## Every shield grows with every point, comes up, takes a blow and is gone again.
+func _guards(show: PowerShow) -> void:
+	var who := Fighter.new()
+	root.add_child(who)
+	who.setup(0, {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}, Vector3.ZERO, 0.0)
+	for power in PowerGuard.KINDS:
+		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
+		_check(EffectWorld.catalog()[power].uses.any(func(u): return u.calls.any(func(c): return c in ["shield_self", "shield_others", "reflect"])), power + " really shields somebody")
+		var last := 0.0
+		for s in [1.0, 50.0, 51.0, 100.0]:
+			var g := PowerGuard.on(power, s, show, who)
+			_check(g.size() > last, "%s is bigger at %d" % [power, s])
+			last = g.size()
+			for i in 12: g.tick(0.05)
+			_check(g.grown == 1.0, power + " is up")
+			g.hit(Vector3(0, 1, 2))
+			g.tick(0.05)
+			g.close()
+			for i in 12: g.tick(0.05)
+			_check(g.gone(), power + " goes down")
+			g.off()
+
+
 ## Every changed body grows out, gets bigger with every point, moves with the limbs and comes off again.
 func _bodies(show: PowerShow) -> void:
 	var who := Fighter.new()
 	root.add_child(who)
 	who.setup(0, {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}, Vector3.ZERO, 0.0)
 	var before := who._parts.size()
-	for power in PowerBody.KINDS.keys() + Beasts.KINDS.keys():
+	for power in PowerBody.KINDS.keys() + Beasts.KINDS.keys() + PowerBody.MADE.keys():
 		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
 		var last := 0.0
 		for s in [1.0, 50.0, 51.0, 100.0]:
@@ -130,3 +156,70 @@ func _bodies(show: PowerShow) -> void:
 			_check(who._parts.size() == before, "%s comes off" % power)
 			for i in 40: show.tick(0.25)
 			_check(show._live.is_empty(), "%s leaves nothing behind" % power)
+
+
+func _does(power: String, effect: String) -> bool:
+	return EffectWorld.catalog().has(power) and EffectWorld.catalog()[power].uses.any(func(u): return effect in u.calls)
+
+
+## Every place and barrier comes up where it is told to, stays inside its circle, and is gone when the simulation ends it.
+func _places() -> void:
+	for power in PowerZones.WALLS: _check(_does(power, "wall"), power + " really makes a wall")
+	for power in PowerZones.SLICK: _check(power == "" or _does(power, "slick"), power + " really makes the street slick")
+	var zones := PowerZones.new()
+	root.add_child(zones)
+	for kind in ["slick", "flood", "dark", "light", "peace"]:
+		zones.update([{"ev": 3, "kind": kind, "known": "cold", "strength": 40, "at": [10.0, 20.0], "r": 6.0}])
+		for i in 30: zones.tick(0.05)
+		var node: Node3D = zones._has[3][0]
+		_check(Vector2(node.position.x, node.position.z) == Vector2(10, 20), kind + " is in its place")
+		for mi in node.find_children("*", "MeshInstance3D", true, false): _check(mi.get_aabb().size.x <= 13.0 and mi.get_aabb().size.x > 9.0, kind + " is as wide as the simulation says")
+		zones.update([])
+		for i in 30: zones.tick(0.05)
+		_check(zones._has.is_empty(), kind + " ends")
+	for kind in ["wall", "plants"]:
+		for way in [Vector2(2, 0), Vector2(0, 2), Vector2(2, 2)]:
+			var tiles := range(5).map(func(i: int) -> Array: return [30.0 + way.x * i, 40.0 + way.y * i])
+			zones.update([{"ev": 4, "kind": kind, "known": "earth", "strength": 40, "tiles": tiles}])
+			for i in 30: zones.tick(0.05)
+			var box: AABB = zones._has[4][0].find_children("*", "MeshInstance3D", true, false)[0].get_aabb()
+			for t in tiles: _check(box.grow(0.1).has_point(Vector3(t[0], 1.0, t[1])), kind + " stands on every tile it closes")
+			zones.update([])
+			for i in 30: zones.tick(0.05)
+	zones.update([{"ev": 5, "kind": "move_car", "known": "magnetism", "strength": 40, "tiles": [[1.0, 1.0]]}])
+	_check(zones._has.is_empty(), "a car across the road is no wall")
+	zones.queue_free()
+
+
+## Every helper is something the power can really call up, is bigger with every point, and goes away again. Copies move as they do.
+func _helpers(show: PowerShow) -> void:
+	var q := {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}
+	var who := Fighter.new()
+	root.add_child(who)
+	who.setup(0, q, Vector3.ZERO, 0.0)
+	var things := func() -> int: return show.get_children().filter(func(c: Node) -> bool: return c is not AudioStreamPlayer3D).size()      # a sound ends by itself, in real time
+	for i in 40: show.tick(0.25)                            # what the earlier tests left playing ends first
+	await process_frame
+	var before: int = things.call()
+	for power in PowerHelper.MADE_OF:
+		_check(_does(power, "helper"), power + " really calls up a helper")
+		_check(PowerBody.has_look(PowerHelper.MADE_OF[power].get("body", "phase")), power + " has a body to give it")
+		var last := 0.0
+		for s in [1.0, 50.0, 51.0, 100.0]:
+			var h := PowerHelper.call_up(power, s, show, who, q)
+			for i in 40:
+				h.tick(0.05)
+				show.tick(0.05)
+			_check(h._size.now > last, "%s helper is bigger at %d" % [power, s])
+			last = h._size.now
+			h.off()
+			for i in 40: show.tick(0.25)
+			await process_frame
+			_check(things.call() == before, power + " helper leaves nothing behind")
+	for n in 5:
+		var c := PowerHelper.copy_of(n, show, who, q)
+		for i in 12: c.tick(0.05)
+		var off: Vector3 = c.body.pts[0] - who.pts[0]
+		_check(off.length() > 1.0, "a copy stands beside them")
+		for i in 15: _check(c.body.pts[i].is_equal_approx(who.pts[i] + off), "a copy moves as they do")
+		c.off()

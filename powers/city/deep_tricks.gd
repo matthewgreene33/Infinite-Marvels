@@ -207,7 +207,7 @@ func spread(f: Dictionary, me: Object, foe: Object, use: Dictionary, ev: int) ->
 
 ## Somebody badly hurt nearby gets picked up and taken there. It takes as long as the way there takes.
 func _pick_up(p: Object, k: Dictionary) -> void:
-	if p.plan >= 0 or p.injury > 40.0 or p.hidden or p.act.has("car") or p.act.get("k", "") not in ["home", "rest", "browse", "stroll", "drink", "wait"]:
+	if p.plan >= 0 or p.injury > 40.0 or p.hidden or p.act.has("car") or p.act.get("k", "") not in ["home", "rest", "browse", "stroll", "drink", "wait", "lift"]:
 		return
 	var clinic: int = w.nearest("clinic", p.pos)
 	if clinic < 0 or not w.is_open(clinic) or w.staff_in(clinic).is_empty() or LifeTricks._streets(life._far(p.pos, w.places[clinic].front)) > on(p, "carry"):
@@ -216,6 +216,10 @@ func _pick_up(p: Object, k: Dictionary) -> void:
 		if o.id == p.id or o.status != "free" or o.injury < 35.0 or o.hurt_ev < 0 or o.plan >= 0 or o.act.has("car") or _state("stuck").has(o.id) or w.brawl.busy(o) \
 				or life._far(o.pos, p.pos) > 6.0 or w.map.between(o.pos, p.pos).x > 0 or w.map.place_of(o.pos) == clinic or p.rel.get(o.id, 0.0) < -20.0:
 			continue
+		if life._far(o.pos, p.pos) > 1.5:  # over to them first
+			w.stop(p)
+			w.go(p, "lift", o.pos, 1)
+			return
 		var ev := life._used(p, k, "carry", [o.id], [o.hurt_ev], {"target": clinic}, o.pos)
 		w.stop(p)
 		o.pos = p.pos
@@ -408,7 +412,8 @@ func _remember(p: Object, k: Dictionary) -> void:
 			continue
 		for key: String in fixed:
 			b.looks[key] = real[key]
-		life._used(p, k, "recall", [], [b.ev], {"details": fixed, "target": w.plans[b.crime].target})
+		var all: bool = real.keys().all(func(key: String) -> bool: return b.looks[key] == real[key]) if real.keys().all(func(key: String) -> bool: return b.looks.has(key)) else false
+		life._used(p, k, "recall", [], [b.ev], {"details": fixed, "all": all, "target": life._scene_place(w.plans[b.crime])})
 
 
 ## Today's power. It goes at the end of the day, and tomorrow there is another.
@@ -429,11 +434,12 @@ func _share_minds(p: Object, k: Dictionary) -> void:
 		if id == p.id or o.status != "free" or LifeTricks._streets(life._far(o.pos, p.pos)) > on(p, "link"):
 			continue
 		for pair: Array in [[p, o], [o, p]]:
-			var had: int = pair[1].beliefs.size()
-			habits.teams._compare_notes(pair[0], pair[1])
-			if pair[1].beliefs.size() > had:
-				var b: Dictionary = pair[1].beliefs[-1]
-				b.rec_ev = life._used(p, k, "link", [o.id], [b.get("rec_ev", b.ev)], {"who": b.who, "knew": pair[0].id}, o.pos)
+			for b: Dictionary in pair[0].beliefs:
+				if b.crime < 0 or b.who < 0 or b.who == pair[1].id or b.sure < 0.35 or b.get("mask", -1) >= 0 or not w.crime.belief(pair[1], b.crime, b.who).is_empty():
+					continue
+				var ev := life._used(p, k, "link", [o.id], [b.get("rec_ev", b.ev)], {"who": b.who, "knew": pair[0].id}, o.pos)
+				pair[1].beliefs.append({"ev": b.ev, "crime": b.crime, "of": b.who, "who": b.who, "sure": b.sure, "source": "told", "by": pair[0].id, "near": 0, "looks": b.looks.duplicate(), "rec_ev": ev})
+				w.death.learned(pair[1], b.who, b.crime, ev)
 				return
 
 
@@ -458,7 +464,7 @@ func _start_rumor(p: Object, k: Dictionary, choice: String) -> void:
 		plan.talked = true
 		near.sort_custom(func(a: Object, b: Object) -> bool: return life._far(a.pos, p.pos) < life._far(b.pos, p.pos))
 		near = near.slice(0, roundi(on(p, "rumor")))
-		var ev := life._used(p, k, "rumor", [who] + near.map(func(o: Object) -> int: return o.id), [plan.crime_ev], {"target": plan.target, "right": who in plan.crew, "heard": near.size()})
+		var ev := life._used(p, k, "rumor", [who] + near.map(func(o: Object) -> int: return o.id), [plan.crime_ev], {"target": life._scene_place(plan), "right": who in plan.crew, "heard": near.size()})
 		for o: Object in near:
 			var b := {"ev": plan.crime_ev, "crime": plan.id, "of": who, "who": who, "sure": 0.3 + 0.004 * k.strength, "source": "told", "by": p.id, "near": 0, "looks": {}, "rec_ev": ev}
 			o.beliefs.append(b)
@@ -510,7 +516,7 @@ func _make_confess(p: Object, k: Dictionary) -> void:
 			c["told_%d" % id] = w.tick
 			if w.rng.randf() < on(o, "strong_mind"):
 				continue
-			o.conscience = {"case": c.id, "ev": life._used(p, k, "confess", [id], [plan.crime_ev], {"target": plan.target}, o.pos)}
+			o.conscience = {"case": c.id, "ev": life._used(p, k, "confess", [id], [plan.crime_ev], {"target": life._scene_place(plan)}, o.pos)}
 			return
 
 
@@ -523,7 +529,7 @@ func _undo(p: Object, k: Dictionary) -> void:
 		if w.tick - w.events[plan.crime_ev].t > on(p, "change_past") * w.HOUR or w.crime.belief(p, plan.id).is_empty() or w.items[plan.bag].cash < plan.loot:
 			continue
 		var c: Array = w.cases.filter(func(x: Dictionary) -> bool: return x.crime == plan.id)
-		if c.any(func(x: Dictionary) -> bool: return not x.arrested.is_empty()) or w.items[plan.bag].holder >= 0:
+		if _left_marks(plan) or c.any(func(x: Dictionary) -> bool: return not x.arrested.is_empty()) or w.items[plan.bag].holder >= 0:
 			continue
 		var bag: Dictionary = w.items[plan.bag]
 		var ev := life._used(p, k, "change_past", [], [plan.crime_ev], {"target": plan.target, "hours": ceili((w.tick - w.events[plan.crime_ev].t) / float(w.HOUR))})
@@ -543,6 +549,16 @@ func _undo(p: Object, k: Dictionary) -> void:
 		return
 
 
+## Somebody still hurt from it, or something still broken. That much cannot be made not to have happened.
+func _left_marks(plan: Dictionary) -> bool:
+	if w.smashed.any(func(b: Dictionary) -> bool: return b.place == plan.target and b.ev >= plan.crime_ev):
+		return true
+	for e: Dictionary in w.events.slice(plan.crime_ev):
+		if e.d.get("dmg", 0) > 0 and e.who.size() > 0 and (e.place == plan.target or e.who.any(func(id: int) -> bool: return id in plan.crew)) and w.people[e.who[-1 if e.kind == "blow" else 0]].injury > 0.0:
+			return true
+	return false
+
+
 func _find_dead(p: Object, k: Dictionary) -> void:
 	for q: Object in w.people:
 		if q.status != "dead" or q.found or LifeTricks._streets(life._far(q.pos, p.pos)) > on(p, "sense_hurt"):
@@ -550,10 +566,12 @@ func _find_dead(p: Object, k: Dictionary) -> void:
 		var plan: Dictionary = w.death._killing(q)
 		if not plan.is_empty() and p.id in plan.crew:
 			continue
-		q.found = true
+		if _state("felt").has(q.id):
+			continue
+		_state("felt")[q.id] = p.id
 		var ev := life._used(p, k, "sense_hurt", [q.id], [q.died_ev], {"metres": int(life._far(q.pos, p.pos) * w.TILE_METRES)}, q.pos)
 		if not plan.is_empty():
-			w.police.dispatch(plan, w.event("found_body", [p.id, q.id], w.map.place_of(q.pos), [q.died_ev, ev], {}), q.pos)
+			life.warn(p, {"body": q.id, "ev": ev})
 		return
 
 
@@ -606,7 +624,7 @@ func _spite(p: Object, k: Dictionary, choice: String) -> void:
 				continue
 			var ev := life._used(p, k, effect, [o.id], [grudge[0].ev], {"days": snappedf(on(p, effect), 0.1)}, o.pos)
 			var hit: Array = [o]
-			if k.does.has("everyone"):  # and those they love
+			if k.does.has("everyone"):  # and those closest to them
 				hit += w.people.filter(func(q: Object) -> bool: return q.id != p.id and q.status == "free" and q.id != o.id and (o.rel.get(q.id, 0.0) >= 60.0 or q.home == o.home)).slice(0, roundi(on(p, "everyone")) - 1)
 				w.events[ev].d.everyone = hit.slice(1).map(func(q: Object) -> int: return q.id)
 			for q: Object in hit:
@@ -706,12 +724,12 @@ static func tell(e: Dictionary, name: String, other: String, place: String, use:
 		"mishap": return "%s stumbles over nothing and gets hurt. The curse is still on them." % name
 		"came_back": return "%s is back in the world after %d minutes, right where they vanished." % [name, e.d.minutes]
 	match e.d.effect:
-		"recall": return "%s goes over what they saw at %s, and gets every detail right: %s." % [name, place, " and ".join(e.d.details)]
-		"random_power": return "%s wakes up with a different power today: %s, at %d out of 100." % [name, KnownPowers.name_of(e.d.got).to_lower(), e.d.at]
+		"recall": return "%s goes over what they saw %s, and remembers the %s right%s." % [name, LifeTricks.at(place), " and the ".join(e.d.details), ". Now they have every detail" if e.d.all else ""]
+		"random_power": return "%s has a different power today: %s, at %d out of 100." % [name, KnownPowers.name_of(e.d.got).to_lower(), e.d.at]
 		"link": return "%s and %s share a thought, and now both know a name." % [name, other]
-		"rumor": return "%s starts a story with \"%s\", and %d %s that %s was behind what happened at %s.%s" % [name, use, e.d.heard, "person hears" if e.d.heard == 1 else "people hear", other, place, "" if e.d.right else " It is a lie."]
+		"rumor": return "%s starts a story with \"%s\", and %d %s that %s was behind what happened %s.%s" % [name, use, e.d.heard, "person hears" if e.d.heard == 1 else "people hear", other, LifeTricks.at(place), "" if e.d.right else " It is a lie."]
 		"dream": return "%s goes into %s's sleep. They dream of %s." % [name, other, DREAMS[e.d.tells]]
-		"confess": return "%s is near, and %s can no longer keep quiet about %s." % [name, other, place]
+		"confess": return "%s is near, and %s can no longer keep quiet about what happened %s." % [name, other, LifeTricks.at(place)]
 		"change_past": return "%s goes back %d hours, and nobody ever robs %s. Only %s remembers." % [name, e.d.hours, place, name]
 		"sense_hurt": return "%s feels a death %s away. It is %s." % [name, CityPowers.feet(e.d.metres), other]
 		"take_wounds": return "%s takes %s's wounds onto themselves." % [name, other]
@@ -733,4 +751,4 @@ static func tell(e: Dictionary, name: String, other: String, place: String, use:
 
 static func _and_more(e: Dictionary) -> String:
 	var more: int = e.d.get("everyone", []).size()
-	return "" if more == 0 else " and %d %s they love" % [more, "person" if more == 1 else "people"]
+	return "" if more == 0 else " and %d %s close to them" % [more, "person" if more == 1 else "people"]
