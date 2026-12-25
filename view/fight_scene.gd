@@ -1749,9 +1749,9 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	_busy[foe.id] = true
 	var way := (foe.root - me.root).normalized()
 	var far: float = d.get("metres", 0.2)
-	if d.get("fall", 0.0) > 0.0 or d.get("dive", false) and far >= 4.0:
+	if d.get("fall", 0.0) > 0.0 or d.get("dive", false) and far >= 4.0 or far >= 9.0 and _clinch < 0:      # the camera goes along
 		_follow = foe.id
-		await _send(e, me, foe, true, clampf(0.2 + far * 0.06, 0.2, 1.2))
+		await _send(e, me, foe, true, clampf(0.2 + far * 0.06, 0.2, 1.2 if far < 20.0 else 2.4))
 		_follow = -1
 		return
 	if (d.get("into", "") != "" or d.has("through")) and _clinch < 0:
@@ -2049,6 +2049,8 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 		await _wait(0.22)
 		_busy.erase(g.id)
 		_show.play("takeoff", g.root, e.d.strength)
+		var known: Dictionary = main.live.w.powers.state.known.get(g.id, {})
+		if not known.is_empty(): _wear({"power": known.id, "strength": known.strength}, g)      # wings, or a body that flies
 		_noise.play("swish", 1.0, 0.5)
 	elif e.d.what in ["fly_off", "land"]: main.say(e.id)
 	elif e.d.has("with"): main.say(e.id)

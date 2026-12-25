@@ -184,12 +184,12 @@ func zone() -> void:
 	var two = free[1]
 	for i in 2:
 		w.stop(free[i])
-		free[i].pos = at + Vector2i(i * (9 if a[2] in ["wall", "plants"] else 2), 0)
+		free[i].pos = at + Vector2i(i * (9 if a[2] in ["wall", "plants"] else (1 if a[2].begins_with("use_") else (6 if a[2].begins_with("act_") else 2))), 0)
 	var ev: int = w.habits.gift(one.id, a[3], int(a[4]))
 	var k: Dictionary = w.powers.state.known[one.id]
 	main.city.apply_snapshot(main.live.snapshot(), false)
 	var near: bool = a[2] in ["carry", "possess", "sickness", "heal", "give_power"] or a[2].begins_with("use_") or a[2].begins_with("act_")
-	main.cam.look(Vector3((at.x + 1.5) * 2.0, 0.6, at.y * 2.0), 7.5 if near else 22.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
+	main.cam.look(Vector3((at.x + (0.5 if a[2].begins_with("use_") else (0.0 if a[2].begins_with("act_") else 1.5))) * 2.0, 0.6, at.y * 2.0), 8.0 if near else 22.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
 	await _roll(1.0)
 	main.story_time = w.events.size()
 	match a[2]:
@@ -207,7 +207,7 @@ func zone() -> void:
 		"sickness":
 			w.habits.life._used(one, k, "sickness", [two.id], [ev], {})
 			w.habits.deep.infect(two, one.id, 1.0, ev)
-		_ when a[2].begins_with("act_"): w.habits.life._used(one, k, a[2].trim_prefix("act_"), [two.id], [ev], {"metres": 400})
+		_ when a[2].begins_with("act_"): w.habits.life._used(one, k, a[2].trim_prefix("act_"), [two.id], [ev], {"metres": 400, "target": two.home, "hours": 6.0})
 		_ when a[2].begins_with("use_"):
 			if a[2] == "use_heal": two.injury = 40.0
 			for held in w.powers.powers_of(one.id):

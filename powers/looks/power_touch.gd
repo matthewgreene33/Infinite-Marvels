@@ -241,7 +241,7 @@ func go(hits: bool, end: Vector3) -> void:
 	_clock = 0.0
 	var k := size()
 	if _look.way == "flock":
-		_stream = PowerStream.make(show, int(7 + 0.22 * strength), Vector3(0.34, 0.05, 0.15) * _look.get("bit", 1.0) * k, _look.colours, 0.0, false, true)
+		_stream = PowerStream.make(show, int(7 + 0.22 * strength), Vector3(0.52, 0.05, 0.22) * _look.get("bit", 1.0) * k, _look.colours, 0.0, false, true)
 	if _look.way in ["stream", "fall", "draw"]:
 		_stream = PowerStream.make(show, int(44 + 0.5 * strength), _look.bit * k, _look.colours, _look.get("glow", 0.0), _look.get("round", false))
 	elif _look.way == "cloud":
@@ -300,7 +300,7 @@ func tick(dt: float) -> void:
 	match _look.way:
 		"stream": _stream.flow(from, to, share, dt)
 		"draw": _stream.flow(to, from, share, dt)
-		"flock": _stream.swarm(from, to, clampf(_clock * 2.0, 0.0, 1.0), 0.55 + 0.35 * size(), share, dt)
+		"flock": _stream.swarm(from, to, clampf(_clock * 1.4, 0.0, 1.0), 0.65 + 0.4 * size(), share, dt)
 		"fall": _stream.fall((foe.pts[Fighter.HEAD] if _hits else _end) + Vector3.UP * 0.55, 0.5 * size(), foe.root.y, share, dt)
 		"cloud": _stream.billow(from, to, clampf(_clock * 2.2, 0.0, 1.0), 0.75 * size(), share, dt)
 		"strings": _pull_strings(share)

@@ -6,7 +6,7 @@ extends RefCounted
 
 const KINDS := {"claws": "claws", "sharp_body": "blade", "bones": "bone", "body_stone": "stone", "earth": "stone", "body_crystal": "crystal",
 	"crystal": "crystal", "body_ice": "ice", "body_wood": "wood", "body_junk": "junk", "summon_armor": "suit", "metal_shape": "plate", "spikes": "spikes", "like_hedgehog": "spikes",
-	"adapt": "hide", "alien_body": "alien", "tough": "thick", "cocoon": "silk", "sword_master": "sword",
+	"adapt": "hide", "alien_body": "alien", "tough": "thick", "cocoon": "silk", "sword_master": "sword", "many_heads": "heads",
 	"muscles": "muscle", "angry_strength": "rage", "burning_body": "flame", "power_form": "form", "body_guns": "cannon"}
 
 ## Plates that cover the body: their colours, how far they stick out, how uneven they are, and what they are made of.
@@ -95,6 +95,7 @@ func _build() -> void:
 		"blade": _add(Fighter.EL_R, Fighter.HA_R, "hand", _blade(1.0 * k, 0.2 * k, Color("#c9d4de"), false))
 		"bone":
 			for hand in 2: _add(Fighter.EL_L + hand, Fighter.HA_L + hand, "hand", _blade(0.66 * k, 0.15 * k, Color("#efe6cf"), true))
+		"heads": _more_heads(k)
 		"sword": _add(Fighter.EL_R, Fighter.HA_R, "hand", _sword(k))
 		"spikes": _spikes(k)
 		"cannon": _add(Fighter.EL_R, Fighter.HA_R, "hand", _cannon(k))
@@ -293,6 +294,19 @@ func _cannon(k: float) -> Mesher:
 	g.box(Vector3(0, -0.02, 0.14 * k), Vector3(0.05, 0.22, 0.06), Color("#ffb347"), Mesher.GLOW, 0.0, true)
 	g.xf = Transform3D.IDENTITY
 	return g
+
+
+## Another head on each shoulder, with the same face, looking a little to its own side.
+func _more_heads(k: float) -> void:
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var g := Mesher.new()
+		var big := 0.66 + 0.16 * k
+		g.box(Vector3(-side * 0.09, -0.24, 0) * big, Vector3(0.13, 0.34, 0.13) * big, who.colours.skin.darkened(0.12), Mesher.PLAIN, 0.0, true, Basis(Vector3.BACK, -side * 0.5))
+		g.box(Vector3.ZERO, Vector3(0.32, 0.32, 0.32) * big, who.colours.skin, Mesher.PLAIN, 0.0, true)
+		g.box(Vector3(0, 0.15, -0.03) * big, Vector3(0.35, 0.11, 0.35) * big, who.colours.hair, Mesher.PLAIN, 0.0, true)
+		for eye in [-0.07, 0.07]: g.box(Vector3(eye, 0.0, 0.165) * big, Vector3(0.04, 0.05, 0.01) * big, Color("#201a1c"), Mesher.PLAIN, 0.0, true)
+		_add(Fighter.PELVIS, Fighter.CHEST, "torso", g, 0.2, Vector3(side * 0.47, 0.5, 0.04), [Vector3(0.2, 1, 0).normalized(), 0.3, 2.3, i * 1.7])
 
 
 ## A long sword held in the fist.
