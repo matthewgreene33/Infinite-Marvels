@@ -10,10 +10,11 @@ var story: RefCounted
 
 
 func _init() -> void:
+	PowerParts.data().awaken.merge({"start_share": 0.0, "at_least": 0, "people_per_power": 1000000}, true)  # only the powers this test hands out
 	var a := OS.get_cmdline_user_args()
 	for number in range(int(a[0]) if a.size() > 0 else 1, (int(a[1]) if a.size() > 1 else 3) + 1):
 		for moment: Callable in [_undying, _revive, _cure, _quench, _mend, _night, _barriers, _evidence, _thoughts, _hunger, _water, _back, _over,
-				_fever, _bad_luck, _nowhere, _truth, _dreams, _undone, _body, _gifts, _story, _strong, _streets, _roads, _calm_place, _details, _all_of_them, _to_the_clinic, _warnings, _no_warning, _a_body, _one_mind, _marks_stay, _on_the_street, _sound_asleep, _another_face]:
+				_fever, _bad_luck, _nowhere, _truth, _dreams, _undone, _body, _gifts, _story, _strong, _streets, _roads, _calm_place, _details, _all_of_them, _to_the_clinic, _warnings, _no_warning, _a_body, _one_mind, _marks_stay, _on_the_street, _sound_asleep, _another_face, _had_it]:
 			_start(number)
 			moment.call()
 			for f: Dictionary in w.faults:
@@ -785,3 +786,21 @@ func _another_face() -> void:
 	_check(w.events.any(func(e: Dictionary) -> bool: return e.kind == "recognised" and not e.d.right and story.line(e).contains("somebody who looked like")), "disguise: the line does not say it was somebody else")
 	w.powers.state.shapes[p.id].until = w.tick
 	_check(w.habits.life.face_of(p) == p, "disguise: it never ends")
+
+
+## Whoever has just had it cannot be given it again, by a power or by standing next to somebody ill.
+func _had_it() -> void:
+	var p: Object = _able()[0]
+	var o: Object = _able()[1]
+	_hold(p, "sickness", "revenge", 90)
+	w.powers.state.immune[o.id] = w.tick + 5 * w.DAY
+	_check(not _deep().useful(p, o, "sickness"), "sickness: used on somebody who cannot catch it")
+	_deep().infect(p, p.id, 5.0, w.events.size() - 1)
+	_put(p, w.places[w.first_of("grocery")].front)
+	for i in 400:
+		p.pos = o.pos
+		w.powers.state.ill[p.id].met = {}
+		_deep()._be_ill(p, w.powers.state.ill[p.id])
+	_check(not w.powers.state.ill.has(o.id) and not w.events.any(func(e: Dictionary) -> bool: return e.kind == "caught_it" and e.who[0] == o.id), "sickness: said to catch it while immune")
+	w.powers.state.immune.erase(o.id)
+	_check(_deep().useful(p, o, "sickness"), "sickness: no use on anybody")

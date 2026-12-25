@@ -76,7 +76,7 @@ func _report(p) -> bool:
 				w.go(p, "ask_news", w.look_for(p, q), 5 * MIN, {"lead": w.press.leads.find(l), "who": id})
 				return true
 		if p.asked_day < w.day():
-			var desk: int = w.nearest("police", p.pos)
+			var desk: int = w.police.desk(p.pos)
 			if desk >= 0:
 				p.asked_day = w.day()
 				w.go(p, "ask_station", w.map.floor_tile(desk, false, w.rng), 5 * MIN)
@@ -178,7 +178,7 @@ func finish(p, a: Dictionary) -> bool:
 	if p.job < 0 or w.places[p.job].kind != "newspaper": return true
 	match a.k:
 		"ask_station":
-			var on: Array = w.people.filter(func(q): return q.role in ["officer", "detective"] and q.status == "free" and here >= 0 and q.job == here and w.map.place_of(q.pos) == here)
+			var on: Array = w.people.filter(func(q): return q.role in ["officer", "detective"] and q.status == "free" and here >= 0 and here == w.police.desk(p.pos) and w.map.place_of(q.pos) == here)
 			if on.is_empty(): return true
 			var open: Array = w.cases.filter(func(c): return c.open and c.crime not in w.places[p.job].notices and not w.press.editions.any(func(ed): return ed.paper == p.job and c.crime in ed.notices))
 			if not open.is_empty() and w.city > 2000:

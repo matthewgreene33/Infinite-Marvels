@@ -31,6 +31,10 @@ func _news(d: Dictionary) -> String:
 		"car_thrown": "the car that was thrown", "outside_came": "the help from out of town", "lab_accident": "the accident" + where, "arrest": "an arrest", "sold_out": "the empty shelves" + where, "laid_off": "jobs that went" + where, "hired": "somebody new" + where, "crop_lost": "the lost crops" + where, "vault_short": "the bank that could not pay out", "short_pay": "thin wages" + where, "fight": "a fight" + where}[d.of]
 
 
+## Who pays when it is built again.
+func _builder(place: int) -> String: return "The city" if w.places[place].kind in ["clinic", "police"] else "The bank"
+
+
 func _building(place: int) -> String:
 	var l = w.places[w.map.lots[place].get("tower", place)]
 	return l.address if l.kind in ["home", "flats"] else l.name
@@ -114,14 +118,14 @@ func line(e: Dictionary) -> String:
 		"threat": return "%s finds %s %s and tells %s what happens to people who owe %s." % [a, b, where(e.place, j), him(j), money(d.amt)]
 		"cleaned_out": return "%s comes back and takes everything %s has, %s, and calls the %s debt closed." % [a, b, money(d.amt), money(d.owed)] if d.amt > 0 else "%s comes back for the %s, finds %s with nothing at all, and gives up on it." % [a, money(d.owed), b]
 		"fight_start": return _start(e, d)
-		"blow": return w.powers.tell(e.id) if d.move in ["gadget", "power"] or "fly" in d.get("power", []) or "leap" in d.get("power", []) or d.has("known") and not d.hit else _blow(e, d)
+		"blow": return _blow(e, d) if d.move == "clash" else w.powers.tell(e.id) if d.move in ["gadget", "power"] or "fly" in d.get("power", []) or "leap" in d.get("power", []) or d.has("known") and not d.hit else _blow(e, d)
 		"fight": return _fight(e, d)
 		"bystander": return "%s is caught in it when %s's power goes off." % [a, b] if d.has("power") else "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
 		"got_supplies": return "%s buys %s at %s for %s: %s, from %s." % [a, d.label, pl, at(d.place), money(d.amt), {"till": "the till", "bank": "the bank, which owns the house", "city": "the city budget"}[d.payer]]
 		"mended": return "%s mends %s %s." % [a, {"wall": "the hole in the wall of", "window": "the broken window of"}.get(d.what, "the broken %s in" % d.what), pl]
 		"smashed":
 			if d.has("car"): return "The car %s of %s." % ["smashes a window" if d.what == "window" else "breaks through the wall", pl]
-			return w.powers.tell(e.id) if d.has("power") else "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
+			return "A window of %s breaks from the force of it." % pl if d.has("clash") else w.powers.tell(e.id) if d.has("power") else "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
 		"groans": return "%s groans. %s has broken too much of what holds it up." % [cap(_building(e.place)), a]
 		"collapse":
 			var after := []
@@ -134,12 +138,14 @@ func line(e: Dictionary) -> String:
 		"bank_wont_build": return "%s asks %s for a loan to build %s up again. The bank does not have the money." % [a, b, _building(d.place)]
 		"loan_paid": return "%s has paid back what it cost to build %s up again." % [a, pl]
 		"signs_for" when d.loan: return "%s asks the bank for a loan to build %s up again, and %s signs for it." % [a, _building(d.place), b]
+		"signs_for" when d.get("city", false): return "%s looks at what is left of %s, and signs for the work: %s." % [a, _building(d.place), "the city will pay to have it cleared, and the bank builds with what is in the vault" if w.places[d.place].kind == "bank" else "the city will pay to have it cleared and built up again"]
 		"signs_for": return "%s signs for the work on %s: the bank will pay to have it cleared and built up again." % [a, _building(d.place)]
-		"buys_bricks": return "%s buys a load of bricks from %s for %s. The bank pays %s." % [a, b, _building(d.place), money(d.amt)]
+		"buys_bricks": return "%s buys a load of bricks from %s for %s. %s pays %s." % [a, b, _building(d.place), _builder(d.place), money(d.amt)]
 		"fetches_things": return "%s fetches what was dug out of %s: %s%s." % [a, _building(e.place), "one thing" if d.n == 1 else "%d things" % d.n, ", %d of them broken" % d.broken if d.broken > 0 and d.n > 1 else ", and it is broken" if d.broken > 0 else ""]
-		"brings_bricks": return "%s brings back from %s %d load%s of bricks for %s. The bank paid %s%s." % [a, d.town, d.n, "" if d.n == 1 else "s", _building(d.place), money(d.amt), " and %s for the trip" % money(d.wage) if d.get("wage", 0) > 0 else ""]
+		"brings_bricks": return "%s brings back from %s %d load%s of bricks for %s. %s paid %s%s." % [a, d.town, d.n, "" if d.n == 1 else "s", _building(d.place), _builder(d.place), money(d.amt), " and %s for the trip" % money(d.wage) if d.get("wage", 0) > 0 else ""]
+		"city_borrows": return "The city has spent nearly all it has on building. %s at %s lends it %s." % [a, _building(e.place), money(d.amt)]
 		"bank_borrows": return "%s is running out of money for %s, and %s asks %s for help. They lend %s." % [cap(pl), _building(d.place), a, w.places[d.from].name, money(d.amt)]
-		"site_cleared": return "The last of the rubble of %s is gone. %s%s" % [_building(e.place), "%d things that people owned come out of it, %d of them broken." % [d.found, d.broken] if d.found > 0 else "Nothing anybody owned was left in it.", " The city keeps %s that nobody can account for." % money(d.cash) if d.cash > 0 else ""]
+		"site_cleared": return "The last of the rubble of %s is gone. %s%s" % [_building(e.place), "%d things that people owned come out of it, %d of them broken." % [d.found, d.broken] if d.found > 0 else "Nothing that people owned was left in it.", " The city keeps %s that nobody can account for." % money(d.cash) if d.cash > 0 else " The vault held, with %s in it." % money(d.vault) if d.get("vault", 0) > 0 else ""]
 		"rebuilt": return "%s puts in the last bricks, and %s stands again, %d days after it fell. It cost %s." % [a, _building(e.place), d.days, money(d.cost)]
 		"moves_back": return "%s moves back to %s." % [a, at(e.place)]
 		"press_hears": return "%s asks %s what has happened, and hears of %s." % [a, b + " at the police station" if w.people[e.who[1]].role in ["officer", "detective"] else b,"one thing" if d.n == 1 else "%d things" % d.n]
@@ -298,6 +304,10 @@ func line(e: Dictionary) -> String:
 		"mask_down":
 			if d.why == "killed": return "%s never meant for %s to die. %s will not wear the mask again." % [a, b, cap(he(i))]
 			return "The police have someone else for it. %s beat %s for nothing, and is done with the mask." % [a, b] if d.why == "wrong" else "%s cannot do another night of this. The mask stays off." % a
+		"escapes": return "%s climbs out of what is left of %s, and walks away. %d days were still to come." % [a, _building(e.place), d.left]
+		"new_cell": return "%s is led away from the ruins, to a locked room at %s." % [a, _building(e.place)]
+		"slips_away": return "%s finds %s, who runs for it and gets away." % [b, a]
+		"taken_back": return "%s finds %s %s and takes them back to a cell, for the %d days that are left." % [a, b, "in the street" if e.place < 0 else "at home" if w.people[e.who[1]].home == e.place else "at " + _building(e.place), d.days]
 		"released": return "%s walks out of the cells." % a
 		"split": return "%s gives %s an even share: %s." % [a, b, money(d.cut)] if d.even else "%s gives %s what is left in the bag: %s." % [a, b, money(d.cut)]
 		"shortchanged": return "%s gives %s %s out of %s and calls it fair. %s was there. %s knows what was in the bag." % [a, b, money(d.cut), money(d.total), b, cap(he(j))]
@@ -333,14 +343,21 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 	var b := n(e.who[1])
 	var on: String = PARTS.get(d.part, "")
 	var walls: int = d.get("through", []).filter(func(q): return q.n < 0).size()
-	if walls > 0 or d.has("out"):
+	if (walls > 0 or d.has("out")) and d.move != "clash":
 		var how: String = {"throw": "throws", "slam": "throws", "shove": "shoves", "strike": "hits", "smash": "hits", "tackle": "tackles", "takedown": "tackles"}.get(d.move, "sends")
 		if d.has("out"):
 			var way := "a hole in the wall" if walls == 0 else "a window" if d.through.filter(func(q): return q.n < 0)[-1].what == "window" else "the wall"
 			return "%s %s %s out through %s. %s falls %d feet to the street." % [a, how, b, way, b, roundi(d.from_up * 3.281)]
 		return "%s %s %s through %s." % [a, how, b, ("a window" if d.through.filter(func(q): return q.n < 0)[0].what == "window" else "a wall") if walls == 1 else "%d walls" % walls]
 	match d.move:
+		"block": return "%s blocks %s's punch%s." % [b, a, " and slides back %d feet" % roundi(d.metres * 3.281) if d.get("metres", 0.0) >= 0.9 else ""]
+		"catch": return "%s catches %s's fist." % [b, a]
+		"clash":
+			var apart: String = " Both are thrown back." if d.get("metres", 0.0) >= 0.9 and d.has("back") else ""
+			if d.with == "fists": return "%s and %s swing at the same moment, and their fists meet.%s" % [a, b, apart]
+			return "%s and %s fire at each other, and the two powers meet. %s" % [a, b, "Neither gives way." + apart if d.winner < 0 else "%s's is stronger." % n(d.winner)]
 		"strike":
+			if d.get("lands", 0) == 2 and d.tool == "": return "%s and %s swing together. %s is hit in the %s." % [a, b, b, on]
 			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s runs in and hits %s in the %s%s" % [a, b, on, ". %s hits the %s." % [b, d.into] if d.into != "" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
 			if d.tool == "kitchen knife": return "%s cuts %s in the %s." % [a, b, on]
 			if d.tool != "": return "%s hits %s in the %s with the %s." % [a, b, on, d.tool]

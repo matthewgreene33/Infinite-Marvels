@@ -127,9 +127,9 @@ func carry(p) -> bool:
 	var far := false             # their own shops first, then any that another greenhouse has let run low
 	if l.food >= 10:
 		for x in w.places:
-			if not WANT.has(x.kind): continue
-			var has: float = float(x.food) / WANT[x.kind]
-			if has >= 0.65 or x.cash < 10 * FOOD_PRICE and x.kind != "police" or not _somebody(x) or w.people.any(func(q): return q.load.get("to", -1) == x.id and q.load.get("food", 0) > 0): continue
+			if _want(x) <= 0: continue
+			var has: float = float(x.food) / _want(x)
+			if has >= 0.65 or x.cash < 10 * FOOD_PRICE and not _cells(x) or not _somebody(x) or w.people.any(func(q): return q.load.get("to", -1) == x.id and q.load.get("food", 0) > 0): continue
 			var other: bool = w.nearest("greenhouse", x.front) != l.id
 			if other and has >= 0.4: continue
 			if best < 0 or far and not other or far == other and (has < need if not other else w.map.apart(x.front, l.front) < w.map.apart(w.places[best].front, l.front)):
@@ -162,8 +162,15 @@ func shift_left(p) -> int:
 	return w.life.shift_ends(p) - w.tick
 
 
+## A station, or whatever the police use for one: the city buys what the prisoners eat.
+func _cells(l) -> bool: return l.kind == "police" and not w.collapse.is_down(l.id) or not w.fallen.is_empty() and not WANT.has(l.kind) and w.police.desk(l.front) == l.id
+
+
+func _want(l) -> int: return 0 if w.collapse.is_down(l.id) else WANT.police if _cells(l) else WANT.get(l.kind, 0)
+
+
 func _somebody(l) -> bool:
-	return not w.staff_in(l.id).is_empty() or l.kind == "police"
+	return not w.staff_in(l.id).is_empty() or _cells(l)
 
 
 ## What should move from one place to the other.
@@ -205,7 +212,7 @@ func _load(p, a: Dictionary) -> void:
 	var food := 0
 	var things := []
 	if from.kind == "greenhouse":
-		food = mini(CART, mini(from.food, WANT[w.places[a.to].kind] - w.places[a.to].food))
+		food = mini(CART, mini(from.food, _want(w.places[a.to]) - w.places[a.to].food))
 		if food <= 0: return
 		from.food -= food
 	else:
@@ -225,7 +232,7 @@ func _drop_off(p) -> void:
 		_take_back(p)
 		return
 	if p.load.food > 0:
-		var purse: Array = ["c", 0] if to.kind == "police" else ["l", to.id]
+		var purse: Array = ["c", 0] if _cells(to) else ["l", to.id]
 		var n: int = p.load.food if back else mini(p.load.food, w.balance(purse) / FOOD_PRICE)
 		if not back: w.pay(purse, ["l", p.load.home], n * FOOD_PRICE)
 		to.food += n

@@ -25,7 +25,7 @@ func out(p) -> bool:
 ## The police have just told these people that nobody will be caught.
 func failed_by_police(told: Array, cold_ev: int, plan: Dictionary) -> void:
 	for x in w.personas:
-		if x.active:
+		if x.active and w.events[x.ev].kind == "mask_up":     # one at a time, beside those who have a power
 			return
 	for id in told:
 		var p = w.people[id]

@@ -40,7 +40,7 @@ func _how_bad(f: Dictionary) -> void:
 		if e.causes.is_empty() or e.causes[0] != f.start: continue
 		var more := 0.0
 		if e.kind == "blow":
-			if e.d.move == "power": more = 0.4 if f.scare < 0.4 else 0.05
+			if e.d.move == "power" or e.d.move == "clash" and not e.d.small: more = 0.4 if f.scare < 0.4 else 0.05
 			elif e.d.move == "shoot": more = 0.5
 			if e.d.has("through"): more += 0.15
 		elif e.kind == "bystander": more = 0.25

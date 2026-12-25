@@ -27,6 +27,19 @@ func _snap(folder: String, shot: String) -> void:
 	root.get_texture().get_image().save_png("%s/%s.png" % [folder, shot])
 	print("%s: %d triangles, %d draws, day %d" % [shot, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), main.live.w.day() + 1])
 
+func powers() -> void: main.panel.show_powers()
+
+## How a new city opens: the hero, then the villain.
+func intro() -> void:
+	for i in 60:
+		main.tick_view(0.05)
+		main.cam._process(0.05)
+
+func intro2() -> void:
+	for i in 160:
+		main.tick_view(0.05)
+		main.cam._process(0.05)
+
 func _until(hour: float) -> void:
 	main._set_auto(false)
 	main._close_panel()
