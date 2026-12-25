@@ -73,6 +73,11 @@ func _go() -> void:
 						told[id] = true
 						bad += 1
 						print("seed %d %s: %s lies %.1f m up in the air. %s" % [s, pair, w.people[id].name, gap, ring.showing.get("d", {})])
+			if ring:
+				for t in ring.touches:
+					if t[2] and t[1] > 0.1:
+						bad += 1
+						print("seed %d %s: a %s lands from %.1f m away" % [s, pair, t[0], t[1]])
 			if main.ring: main._stop_fight()
 			main.queue_free()
 			await process_frame
