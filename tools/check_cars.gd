@@ -21,7 +21,7 @@ func _go() -> void:
 			var on_road: bool = w.cars.any(func(c): return c.driver >= 0)
 			var before := {}
 			for c in w.cars: before[c.id] = c.driver >= 0
-			if on_road: main.live._step_watched()
+			if on_road: main.live.step_watched()
 			else:
 				w.step()
 				main.live._way.clear()
