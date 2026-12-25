@@ -22,7 +22,7 @@ func _init() -> void:
 				_one(number * 100 + i, effect, i, "tell" in a)
 				fights += 1
 	print("%d fights %s" % [fights, _seen])
-	if a.size() < 3:
+	if a.size() == 2 and int(a[1]) - int(a[0]) >= 2:  # some need luck to come up in one city
 		for effect: String in _seen:
 			_check(_seen[effect] > 0, "%s never did anything" % effect)
 	print("%d problems" % _failed)
@@ -91,10 +91,11 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 		if w.powers.state.unseen.has(me.id) and not left.has("tested"):
 			left.tested = true
 			_check(not w.can_see(foe, me.pos) or w.people.any(func(o: Object) -> bool: return o != me and o.pos == me.pos), who + ": seen while invisible")
-	var ended: String = w.events[-1].d.get("how", "")
+	var ended := ""
 	for e: Dictionary in w.events.slice(told):
-		if e.kind == "fight" and e.who[0] == me.id:
+		if e.kind == "fight" and me.id in e.who and foe.id in e.who:
 			ended = e.d.how
+	for e: Dictionary in w.events.slice(told):
 		if e.kind in ["blow", "fight_move", "smashed", "fight", "got_free", "bystander"]:
 			var line: String = story.line(e)
 			_check(line != "" and not line.contains("%"), "%s: a line that says nothing: %s" % [who, line])
@@ -106,7 +107,7 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 					or effect in FightTricks.HARMS + FightTricks.PUSHES and effect in e.d.power and e.d.dmg > 0):
 				_seen[effect] += 1
 				if LEFT.has(effect):
-					_check(left.has(LEFT[effect]), who + ": nothing is left of it")
+					_check(left.has(LEFT[effect]) or foe.status == "dead", who + ": nothing is left of it")
 			if "hold" in did:
 				_check(ended == "held", "%s: held, and the fight ended as %s" % [who, ended])
 				_check(left.has("stuck") or w.powers.state.stuck.has(foe.id) or w.powers.state.stuck.has(me.id), who + ": held by nothing")

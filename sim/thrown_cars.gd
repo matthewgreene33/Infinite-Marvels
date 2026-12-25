@@ -11,6 +11,8 @@ const Walls := preload("res://sim/walls.gd")
 const LIFTS := 30.0          # on the strength scale. Below this nobody gets a car off the ground.
 const ABOVE := 2.55          # metres. A car held overhead.
 const ROOF := 1.45           # how tall a car is that another one hits
+const MINDS := ["telekinesis", "magnet"]      # powers that move things from where they stand
+const MIND_REACHES := 8.0    # tiles from them to a car they lift by thought
 const WRECK := 1.1           # metres of bends in all that no garage puts right
 
 var w
@@ -28,22 +30,34 @@ static func speed_of(strength: float) -> float:
 ## In a fight: is there a car at hand, and do they use it? True if it was thrown.
 func use(f: Dictionary, me, foe) -> bool:
 	var s: float = w.brawl.strength(me)
+	var mind := by_mind(me)
+	var far_off: bool = not mind.is_empty() and mind.strength > s
+	if far_off: s = mind.strength
 	if s < LIFTS or w.map.place_of(me.pos) >= 0 or w.map.place_of(foe.pos) >= 0 or f.over in ["arrest", "robbery"]: return false
 	var far: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
 	if far < 5.0 or far > reach(speed_of(s)) + 6.0 or f.arms[me.id] >= 0 or not w.can_see(me, foe.pos): return false
 	var best := {}
-	var near := 3.0
+	var near := MIND_REACHES if far_off else 3.0
 	for c in w.cars:
 		if c.driver >= 0 or c.spot < 0 and not c.has("rest") or c.state == "away" or c.get("kind", "car") != "car": continue
 		var d := INF
 		for t in tiles(c): d = minf(d, Vector2(t - me.pos).length())
 		if d < near:
+			if far_off and not w.can_see(me, tiles(c)[0]): continue
 			near = d
 			best = c
 	# Somebody who cares about others thinks twice about doing this to a stranger's car.
-	if best.is_empty() or _stand(tiles(best), me, foe).x < 0 or w.rng.randf() > 0.55 + 0.3 * me.temper - 0.4 * me.honesty: return false
-	throw(f, me, foe, best, speed_of(s))
+	if best.is_empty() or w.rng.randf() > 0.55 + 0.3 * me.temper - 0.4 * me.honesty: return false
+	# Nor does anybody throw one straight into the nearest tree.
+	if not _clear(_spot(tiles(best)[0]), _spot(foe.pos)) if far_off else _stand(tiles(best), me, foe).x < 0: return false
+	throw(f, me, foe, best, speed_of(s), mind if far_off else {})
 	return true
+
+
+## The power that lets them throw a car without touching it, or {}. It has to be one that already throws people from afar.
+func by_mind(me) -> Dictionary:
+	var k: Dictionary = w.powers.state.get("known", {}).get(me.id, {})
+	return k if k.get("id", "") in MINDS and k.does.has("throw") else {}
 
 
 ## The best a throw can reach before it starts to slide.
@@ -93,16 +107,17 @@ func _clear(from: Vector3, to: Vector3) -> bool:
 
 
 ## Throws it at them, `v` metres a second. Says which event that was.
-func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
+## `mind` is the power that lifts it, when no hands do. Then it goes up from where it stands, and they stay where they are.
+func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	f.n += 1
 	var stood: Array = tiles(c)
 	var from := _spot(stood[0])
 	if stood.size() > 1: from = (from + _spot(stood[-1])) * 0.5
 	# They walk up to it before they lift it.
 	var next := _stand(stood, me, foe)
-	if next.x >= 0: me.pos = next
+	if next.x >= 0 and mind.is_empty(): me.pos = next
 	var b := Body.new()
-	var hands := _spot(me.pos)
+	var hands := _spot(me.pos) if mind.is_empty() else from
 	b.at = Vector3(hands.x, ABOVE, hands.z)
 	var line := _spot(foe.pos) - hands
 	var far := maxf(line.length(), 0.5)
@@ -166,6 +181,7 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
 	var owner: int = c.owner
 	var ev: int = w.event("car_thrown", [me.id, foe.id, owner], -1, [f.last, f.start], {"car": c.id, "beat": f.beat, "over": f.over, "at": a_at(me.pos), "stood": [snappedf(from.x, 0.01), snappedf(from.z, 0.01)], "heading": c.heading,
 		"foe": [was, a_at(foe.pos)], "speed": snappedf(v, 0.1), "path": b.path, "seconds": snappedf(seconds, 0.01), "bends": b.bends, "lies": b.lies(), "state": c.state, "hit": hit.has(foe.id)})
+	if not mind.is_empty(): w.events[ev].d.mind = {"power": mind.id, "strength": mind.strength}
 	w.events[ev].seen = w.who_sees(me.pos)
 	c.ev = ev
 	f.last = ev

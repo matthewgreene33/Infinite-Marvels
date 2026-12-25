@@ -196,7 +196,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -417,11 +417,11 @@ func hidden_from(p: Person, at: Vector2i) -> bool:
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
-	if asleep(p) or p.status in ["dead", "away"] or hidden_from(p, at):
+	if asleep(p) or p.status in ["dead", "away"] or hidden_from(p, at) or habits.life.dark(p, at):
 		return false
 	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
 	if night() and map.place_of(at) < 0:
-		far = mini(far, 9)
+		far = mini(far, habits.life.night_eyes(p, at))
 	if (p.pos - at).length_squared() > far * far:
 		return false
 	return map.between(p.pos, at).x == 0
@@ -438,7 +438,7 @@ func who_sees(at: Vector2i) -> Array:
 ## Loudness is the range in tiles on open ground. Walls eat 7 tiles each, glass 3.
 func who_hears(at: Vector2i, loud: int) -> Array:
 	var out := []
-	loud = int(loud * Above.HUSH[sky.kind])
+	loud = 2 if habits.life.silent(at) else int(loud * Above.HUSH[sky.kind])
 	for p in people:
 		if p.status in ["dead", "away"] or habits.fight.tricks.deaf(p):
 			continue

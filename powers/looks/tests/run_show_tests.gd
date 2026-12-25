@@ -48,6 +48,7 @@ func _go() -> void:
 	if part == 0: _shots(show)
 	if part == 1: _bodies(show)
 	if part == 0: _holds(show)
+	if part == 2: _guards(show)
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(mini(_failed, 1))
 
@@ -108,13 +109,36 @@ func _holds(show: PowerShow) -> void:
 	for s in range(1, 100): _check(PowerSize.huge(s + 1) > PowerSize.huge(s) and PowerSize.tiny(s + 1) < PowerSize.tiny(s), "size changes with every point, at %d" % s)
 
 
+## Every shield grows with every point, comes up, takes a blow and is gone again.
+func _guards(show: PowerShow) -> void:
+	var who := Fighter.new()
+	root.add_child(who)
+	who.setup(0, {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}, Vector3.ZERO, 0.0)
+	for power in PowerGuard.KINDS:
+		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
+		_check(EffectWorld.catalog()[power].uses.any(func(u): return u.calls.any(func(c): return c in ["shield_self", "shield_others", "reflect"])), power + " really shields somebody")
+		var last := 0.0
+		for s in [1.0, 50.0, 51.0, 100.0]:
+			var g := PowerGuard.on(power, s, show, who)
+			_check(g.size() > last, "%s is bigger at %d" % [power, s])
+			last = g.size()
+			for i in 12: g.tick(0.05)
+			_check(g.grown == 1.0, power + " is up")
+			g.hit(Vector3(0, 1, 2))
+			g.tick(0.05)
+			g.close()
+			for i in 12: g.tick(0.05)
+			_check(g.gone(), power + " goes down")
+			g.off()
+
+
 ## Every changed body grows out, gets bigger with every point, moves with the limbs and comes off again.
 func _bodies(show: PowerShow) -> void:
 	var who := Fighter.new()
 	root.add_child(who)
 	who.setup(0, {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}, Vector3.ZERO, 0.0)
 	var before := who._parts.size()
-	for power in PowerBody.KINDS.keys() + Beasts.KINDS.keys():
+	for power in PowerBody.KINDS.keys() + Beasts.KINDS.keys() + PowerBody.MADE.keys():
 		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
 		var last := 0.0
 		for s in [1.0, 50.0, 51.0, 100.0]:

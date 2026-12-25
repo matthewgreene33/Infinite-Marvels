@@ -247,3 +247,16 @@ against street-fight ac16d9b). Without them these powers stay switched off.
 - New ends of a fight: `held` and `sent_away`. A poisoning can kill: over is "poison".
 - Reach: KnownPowers.from_afar(id). Everybody else has to be at arm's length.
 - Tests: powers/tests/check_tricks.gd -- FIRST LAST [tell] [EFFECT ...]. PROGRESS.md lists what works and what comes next.
+
+## Powers in everyday life (25 December, batch 2)
+`city/life_tricks.gd`, reached as `world.habits.life`. The same `city/tricks_patch.diff` holds its lines (made against street-fight ac16d9b).
+- One event kind, `uses_power`: who = [user, others...], d {known, effect, strength, look, ...}. It always has a cause. `powers.tell(id)` gives the line.
+- Senses only find what is really going on. A name only comes from who really did it, and becomes an ordinary belief, so tips, police and grudges work as usual.
+- `look_into` is a new thing somebody does: they walk to where a crime happened. `habits.life.finish()` ends it.
+- "called" has two new values for how: `power` and `foresaw`.
+- `powers.state`: zones [{kind: dark, light or silent, at, r (tiles), until, ev}], barriers [{kind, tiles [{at, was}], until, ev}], hasted, lent, made, expects.
+  A barrier is real: its tiles are SOLID until the "way_clear" event, and everybody has to walk round.
+- `death.die()` first asks `habits.life.cheats_death()`. If a power will not have it, they lie "down" and asleep with stuck.kind "death" until they get up.
+- Coming down from a height takes time now: "came_down" {how: flies or climbs}, and `climb_down` is what somebody on a roof is doing.
+- Burning people in a fight lose three seconds to rolling. "fire_out" has `rolled` and `quenched`.
+- Tests: powers/tests/check_moments.gd -- FIRST LAST, and powers/tests/check_life.gd -- FIRST LAST [tell] [EFFECT ...].

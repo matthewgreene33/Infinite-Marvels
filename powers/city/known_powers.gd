@@ -30,6 +30,12 @@ const IN_FIGHTS := ["bind", "paralyze", "freeze", "petrify", "heavy_other", "pla
 		"fireproof", "shockproof", "coldproof", "poisonproof", "no_air", "escape"]
 ## Groups whose powers cross a room. Everything else needs to be at arm's length, apart from the powers below.
 const FROM_AFAR := ["fighting", "elements", "mind", "magic", "things", "powers", "reality", "space, time and chance"]
+## What city/life_tricks.gd carries out, outside fights. It needs the lines in city/tricks_patch.diff too.
+const IN_LIFE := {
+	"sight": 1, "hearing": 1, "true_sight": 1, "night_sight": 1, "danger_sense": 1, "see_future": 1, "track": 1, "see_past": 1, "read_object": 1,
+	"find_metal": 1, "ask_dead": 1, "animals": 1, "talk_mind": 1, "darkness": 1, "light": 1, "silence": 1, "haste": 1, "portal": 1, "wall": 1, "move_car": 1,
+	"cure": 1, "boost_power": 1, "lend_power": 1, "give_power": 1, "mend_thing": 1, "make_thing": 1, "undying": 1, "revive": 1, "no_food": 1, "quench": 1,
+}
 const FROM_AFAR_TOO := ["breath_weapon", "dragon", "acid", "spikes", "strong_breath", "glow", "ink", "stench", "scent_charm", "voice_copy", "smoke_cloud",
 		"animals", "lines", "like_spider", "like_eel", "gorgon", "demon", "mermaid", "ghost", "fairy", "body_light", "body_lightning", "body_fire", "body_sand",
 		"body_crystal", "body_swarm", "body_junk", "wake_dead", "sickness", "flesh", "soul", "grow_things", "shrink_things", "robot_body", "big_spirit", "sea_monster",
@@ -60,10 +66,10 @@ func _fights() -> bool:
 func _shows(use: Dictionary) -> bool:
 	if "carry" in use.calls and "fly" not in use.calls:
 		return false  # so far only fliers can pick somebody up
-	if use.calls.any(func(e: String) -> bool: return e in IN_FIGHTS) and not w.has_method("hidden_from"):
+	if use.calls.any(func(e: String) -> bool: return e in IN_FIGHTS or IN_LIFE.has(e)) and not w.has_method("hidden_from"):
 		return false  # a city without the lines these need
 	return not use.calls.is_empty() and use.missing.is_empty() and use.calls.all(func(e: String) -> bool:
-		return (DOES.has(e) or e in IN_FIGHTS) and (e not in NEEDS_FIGHTS or _fights()) and (e != "fly" or w.map.has_method("roof_height")))
+		return (DOES.has(e) or e in IN_FIGHTS or IN_LIFE.has(e)) and (e not in NEEDS_FIGHTS or _fights()) and (e != "fly" or w.map.has_method("roof_height")))
 
 
 ## The uses this person can really do in the city now.
@@ -108,6 +114,23 @@ func _unlock(person: int) -> Array:
 	if k.does.has("speed"):
 		powers.state.fast[person] = k.strength
 	return added
+
+
+## A boost that comes or goes. What the new strength does not unlock is out of reach again.
+func set_strength(person: int, strength: int) -> void:
+	var k := _of(person)
+	k.strength = strength
+	var still: Array = []
+	for use: Dictionary in uses_of(k.id, strength):
+		still.append_array(use.calls)
+	for effect: String in k.does.keys():
+		if effect not in still:
+			powers.state.held[person].erase(k.does[effect])
+			k.does.erase(effect)
+	for pair: Array in [["strength", "strong"], ["speed", "fast"]]:
+		if not k.does.has(pair[0]):
+			powers.state[pair[1]].erase(person)
+	_unlock(person)
 
 
 func _add(person: int, effect: String) -> int:
@@ -195,19 +218,30 @@ func burn() -> void:
 				w.death.die(p, w.people[on.by], on.ev, "fire", "")
 			p.injury = minf(90.0, p.injury + dmg)
 			p.hurt_ev = on.ev
+			for f: Dictionary in w.fights:  # nobody fights on while their clothes burn: they drop and roll
+				if f.on and f.wait.has(person):
+					f.wait[person] = maxi(f.wait[person], 3)
+					on.rolled = true
+		if w.people.any(func(o: Object) -> bool: return _of(o.id).get("does", {}).has("quench") and o.status == "free" and not w.asleep(o) and w.can_see(o, p.pos) and w.rng.randf() < EffectWorld.value_at("quench", _of(o.id).strength)):
+			on.quenched = true
 		var wet: bool = w.sky.kind in ["rain", "storm"] and w.map.place_of(p.pos) < 0
-		if p.status == "dead" or w.rng.randf() < 0.4 + 0.3 * p.sharp + (0.25 if wet else 0.0):
+		if p.status == "dead" or on.has("quenched") or w.rng.randf() < 0.4 + 0.3 * p.sharp + (0.25 if wet else 0.0):
 			powers.state.burning.erase(person)
 			if p.status != "dead":
-				w.event("fire_out", [person, on.by], w.map.place_of(p.pos), [on.ev], {"dmg": on.dmg, "ticks": w.tick - on.since + 1, "rain": wet})
+				w.event("fire_out", [person, on.by], w.map.place_of(p.pos), [on.ev], {"dmg": on.dmg, "ticks": w.tick - on.since + 1, "rain": wet, "quenched": on.has("quenched"), "rolled": on.has("rolled")})
+
+
+## Metres a second that somebody else's power adds.
+func habits_hurry(person: int) -> float:
+	return powers.state.hasted[person].more * TILES_PER_STREET * 2.0 / 60.0 if powers.state.hasted.has(person) else 0.0
 
 
 ## Called on every tick the city does not skip: whoever runs, runs as fast as they can. A tick is 5 seconds.
 func run() -> void:
-	for person: int in powers.state.fast:
+	for person: int in powers.state.fast.keys() + powers.state.hasted.keys():
 		var p: Object = w.people[person]
 		if p.act.get("k", "") in RUNNING and not p.path.is_empty() and p.status == "free":
-			p.act.speed = maxi(p.act.get("speed", 0), int(run_speed(powers.state.fast[person]) * 5.0 / w.TILE_METRES))
+			p.act.speed = maxi(p.act.get("speed", 0), int((run_speed(powers.state.fast.get(person, 0.0)) if powers.state.fast.has(person) else RUN) * 5.0 + habits_hurry(person) * 5.0 / w.TILE_METRES))
 
 
 ## Effects that never stop: healing fast and hardly tiring.
@@ -219,6 +253,8 @@ func step() -> void:
 		k.last = w.tick
 		if p.status == "dead" or hours <= 0.0:
 			continue
+		if k.does.has("no_food"):
+			p.hunger = maxf(0.0, p.hunger - 6.0 * hours * (1.0 - 4.0 / EffectWorld.value_at("no_food", k.strength) * 0.9))
 		if k.does.has("no_sleep") and not w.asleep(p) and p.status == "free":
 			p.energy = minf(100.0, p.energy + 4.8 * hours * maxf(0.0, 1.0 - 100.0 / 4.8 / EffectWorld.value_at("no_sleep", k.strength)))
 		if not k.does.has("regenerate") or p.injury <= 0.0:

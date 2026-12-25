@@ -17,6 +17,23 @@ const PLATES := {
 	"junk": [["#9a5a34", "#7f8a92", "#c9a23a", "#5b6670", "#4f7f73"], 0.06, 0.35, Mesher.PLAIN],
 	"suit": [["#2f5fd0", "#e9eef5", "#2a53b5", "#e9eef5"], 0.035, 0.0, Mesher.PLAIN]}
 
+## Bodies that are made of something. See body_skin.gdshader for a, b, glow, holes, edge, grain, flow and sway. sheds: [how, how many, box, colours, glow].
+const MADE := {
+	"body_fire": {"a": "#ffa81c", "b": "#ff3a08", "glow": 1.1, "holes": 0.12, "grain": 9.0, "flow": Vector3(0, -1.6, 0), "sway": 0.02, "sheds": ["rise", 44, Vector3(0.11, 0.16, 0.11), ["#ffe36a", "#ff9a2a", "#ff4a12"], 0.6]},
+	"body_water": {"a": "#7fd8ff", "b": "#2f86d8", "glow": 0.25, "edge": 1.1, "grain": 4.0, "flow": Vector3(0, 1.1, 0), "sway": 0.035, "sheds": ["drip", 34, Vector3(0.07, 0.1, 0.07), ["#9fe4ff", "#4aa8ee"], 0.0, true]},
+	"body_sand": {"a": "#e8cf98", "b": "#c49f62", "holes": 0.08, "grain": 26.0, "flow": Vector3(0, 0.5, 0), "sheds": ["fall", 60, Vector3(0.05, 0.05, 0.05), ["#e8cf98", "#c9a76a"], 0.0]},
+	"body_smoke": {"a": "#8f939c", "b": "#5d616b", "holes": 0.2, "edge": 0.25, "grain": 6.0, "flow": Vector3(0.2, -0.7, 0), "sway": 0.05, "sheds": ["rise", 40, Vector3(0.36, 0.34, 0.36), ["#8f939c", "#70747e", "#a7abb3"], 0.0, true]},
+	"body_lightning": {"a": "#f4fbff", "b": "#3a98ff", "glow": 1.3, "holes": 0.14, "edge": 1.4, "grain": 8.0, "flow": Vector3(3.0, 5.0, 2.0), "arcs": true},
+	"body_shadow": {"a": "#1d1728", "b": "#08060d", "holes": 0.12, "edge": 0.35, "grain": 8.0, "flow": Vector3(0.3, -0.5, 0.2), "sway": 0.04, "sheds": ["rise", 34, Vector3(0.12, 0.2, 0.12), ["#1d1728", "#2c2340"], 0.0]},
+	"body_paper": {"a": "#fbf6e6", "b": "#ddd3b8", "grain": 5.0, "sheds": ["fly", 26, Vector3(0.16, 0.22, 0.01), ["#fbf6e6", "#efe6cc"], 0.0]},
+	"body_digital": {"a": "#7dffb0", "b": "#0c5a38", "glow": 1.0, "holes": 0.2, "edge": 0.8, "grain": 13.0, "flow": Vector3(0, 1.0, 0), "sheds": ["rise", 34, Vector3(0.07, 0.07, 0.07), ["#7dffb0", "#2fd07a"], 0.4]},
+	"body_swarm": {"a": "#2a2420", "b": "#8a6618", "holes": 0.42, "grain": 17.0, "flow": Vector3(0.6, 0.9, -0.5), "sheds": ["buzz", 90, Vector3(0.055, 0.04, 0.07), ["#2a2420", "#f2c230"], 0.0]},
+	"ghost": {"a": "#d4e8ff", "b": "#8fb0d8", "glow": 0.45, "holes": 0.34, "edge": 1.3, "grain": 15.0, "flow": Vector3(0, -0.4, 0), "sway": 0.05},
+	"phase": {"a": "#8fd0ff", "b": "#5a86d8", "glow": 0.3, "holes": 0.4, "edge": 1.2, "grain": 19.0, "flow": Vector3(0, -0.3, 0), "part": 0.7},
+	"density": {"a": "#b8c4d4", "b": "#8a97aa", "holes": 0.4, "edge": 0.6, "grain": 19.0, "flow": Vector3(0, -0.3, 0), "part": 0.6},
+	"slime": {"a": "#a2ec5e", "b": "#5fb52a", "glow": 0.2, "edge": 0.9, "grain": 3.0, "flow": Vector3(0, 0.5, 0), "sway": 0.03, "sheds": ["drip", 22, Vector3(0.09, 0.13, 0.09), ["#8fe04a", "#6cc22e"], 0.0, true]},
+	"void": {"a": "#2a1640", "b": "#050308", "edge": 1.6, "grain": 6.0, "flow": Vector3(0.6, 0.6, 0.6)}}
+
 const LIMBS := [[Fighter.SH_L, Fighter.EL_L], [Fighter.SH_R, Fighter.EL_R], [Fighter.EL_L, Fighter.HA_L], [Fighter.EL_R, Fighter.HA_R],
 	[Fighter.HIP_L, Fighter.KN_L], [Fighter.HIP_R, Fighter.KN_R], [Fighter.KN_L, Fighter.FT_L], [Fighter.KN_R, Fighter.FT_R]]
 
@@ -29,16 +46,23 @@ var _pieces: Array = []      # [holder in Fighter._parts, the mesh in it, second
 var _clock := 0.0
 var _flames := 0.0
 var _beast := {}             # the parts of an animal, from Beasts
+var _made := {}              # what it is made of, from MADE
+var _motes: PowerStream
+var _splash: PowerStream
+var _through := 9.0          # seconds since something went through it
+var _where := Vector3.ZERO
+var _way := Vector3.ZERO
 var _dice := RandomNumberGenerator.new()
 
 
-static func has_look(power: String) -> bool: return KINDS.has(power) or Beasts.KINDS.has(power)
+static func has_look(power: String) -> bool: return KINDS.has(power) or Beasts.KINDS.has(power) or MADE.has(power)
 
 
 static func on(power: String, how_strong: float, with: PowerShow, fighter: Fighter) -> PowerBody:
 	if not has_look(power): return null
 	var b := PowerBody.new()
-	b.kind = KINDS.get(power, "beast")
+	b.kind = KINDS.get(power, "beast" if Beasts.KINDS.has(power) else "made")
+	b._made = MADE.get(power, {})
 	b._beast = Beasts.KINDS.get(power, {})
 	b.strength = how_strong
 	b.show = with
@@ -64,6 +88,7 @@ func _build() -> void:
 		"cannon": _add(Fighter.EL_R, Fighter.HA_R, "hand", _cannon(k))
 	if PLATES.has(kind): _plates(PLATES[kind], k)
 	if kind == "beast": _animal(_beast, k)
+	if kind == "made": _become(k)
 
 
 ## `moves` is a small motion of its own: [axis, how far in radians, how fast, where in the swing it starts].
@@ -84,6 +109,11 @@ func off() -> void:
 		who._parts = who._parts.filter(func(q): return q[0] != p[0])
 		p[0].queue_free()
 	_pieces.clear()
+	if _motes: _motes.off()
+	if _splash: _splash.off()
+	if kind == "made":
+		show.skin(who).set_shader_parameter("made", 0.0)
+		show.skin(who).set_shader_parameter("hole", 0.0)
 	if kind in ["rage", "flame", "form"]: show.skin(who).set_shader_parameter("held", 0.0)
 
 
@@ -98,6 +128,7 @@ func tick(dt: float) -> void:
 		"muscle": _bulk(1.0 + 0.85 * k_bulk())
 		"beast":
 			if _beast.has("bulk"): _bulk(1.0 + _beast.bulk * k_bulk())
+		"made": _stream(dt)
 		"rage":
 			_bulk(1.0 + 0.7 * k_bulk())
 			_aura(Color("#ff3a24"), 0.35 + 0.12 * sin(_clock * 11.0))
@@ -108,6 +139,10 @@ func tick(dt: float) -> void:
 		"flame":
 			_aura(Color("#ff7a1c"), 0.8 + 0.2 * sin(_clock * 13.0))
 			_rising("burning", 1.9, dt)
+
+
+## Shrinks everything that grew, for a power that is leaving them. 1 is all there, 0 gone.
+func fade(left: float) -> void: grown = clampf(left, 0.0, 1.0) * 0.98 - 0.0001
 
 
 func k_bulk() -> float: return grown * size()
@@ -138,6 +173,51 @@ func _rising(effect: String, every: float, dt: float) -> void:
 		show.play("lick" if effect == "burning" else "aura_lick", at.call(), strength * 0.35, Vector3.ZERO, at)
 
 
+# --- bodies made of something ---
+
+func _become(k: float) -> void:
+	var m := show.skin(who)
+	m.set_shader_parameter("made_a", Color(_made.a))
+	m.set_shader_parameter("made_b", Color(_made.b))
+	for key in ["glow", "holes", "edge", "grain", "sway"]: m.set_shader_parameter("made_" + key, _made.get(key, 0.0))
+	m.set_shader_parameter("made_flow", _made.flow if _made.has("flow") else Vector3.ZERO)
+	var box := Vector3.ONE * 0.09
+	var colours := [_made.a, _made.b]
+	if _made.has("sheds"):
+		var d: Array = _made.sheds
+		box = d[2]
+		colours = d[3]
+		_motes = PowerStream.make(show, int(d[1] * (0.6 + 0.4 * k)), d[2] * (0.75 + 0.25 * k), d[3], d[4], d.size() > 5)
+	_splash = PowerStream.make(show, 40, box * 1.2, colours, 0.4 if _made.get("glow", 0.0) > 0.9 else 0.0, _made.has("sheds") and _made.sheds.size() > 5)
+
+
+## Something went through it here: it opens, splashes out behind and closes again.
+func through(at: Vector3, way: Vector3) -> void:
+	_through = 0.0
+	_where = at
+	_way = way
+
+
+func _stream(dt: float) -> void:
+	var m := show.skin(who)
+	m.set_shader_parameter("clock", _clock)
+	m.set_shader_parameter("made", grown * _made.get("part", 1.0))
+	if _motes: _motes.shed(who, _made.sheds[0], grown, dt)
+	if _made.has("arcs"):
+		_flames -= dt
+		if _flames <= 0.0:
+			_flames = 0.16
+			var one: Array = LIMBS[_dice.randi() % 8]
+			show.between("arc", who.pts[one[1]], who.pts[LIMBS[_dice.randi() % 8][0]] + Vector3(_dice.randf_range(-0.4, 0.4), 0.2, _dice.randf_range(-0.4, 0.4)), strength * 0.3)
+	_through += dt
+	if _through < 0.75:
+		var u := _through / 0.7
+		m.set_shader_parameter("hole_at", _where)
+		m.set_shader_parameter("hole", 0.24 * sin(minf(u, 1.0) * PI))
+		_splash.burst(_where, _way, minf(u, 1.0))
+	elif _through < 1.0: m.set_shader_parameter("hole", 0.0)
+
+
 ## Puts an animal together from its parts.
 func _animal(d: Dictionary, k: float) -> void:
 	var out := 0.0
@@ -151,6 +231,7 @@ func _animal(d: Dictionary, k: float) -> void:
 	_add(Fighter.CHEST, Fighter.HEAD, "head", Beasts.head(d, k, out), 0.7)
 	_add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.back(d, k, out), 0.4)
 	if d.has("tail"): _add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.tail(d.tail, k), 0.5, Vector3(0, -0.3, -0.1 - out), [Vector3.UP, 0.22, 3.1, 0.0])
+	if d.has("cape"): _add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.cape(d.cape, k), 0.3, Vector3(0, 0.27, -0.2), [Vector3.RIGHT, 0.12, 2.4, 0.0])
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
 		if d.has("wings"): _add(Fighter.PELVIS, Fighter.CHEST, "torso", Beasts.wing(d.wings, side, k), 0.4, Vector3(side * 0.09, 0.14, -0.16 - out), [Vector3.UP, 0.3 * side, 3.6 if d.wings[2] != "clear" else 40.0, 0.0])

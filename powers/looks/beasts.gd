@@ -39,6 +39,7 @@ const KINDS := {
 	"like_eel": {"hide": [["#27506b", "#326480", "#1f4258"], 0.025, 0.08], "fin": "#58c0d8", "tail": ["#27506b", 1.2, 0.12, "fin"]},
 	"demon": {"hide": [["#7a1c22", "#8f252b", "#64161b"], 0.05, 0.2], "horns": ["#241a1c", "bull"], "tail": ["#7a1c22", 1.2, 0.07, "arrow"], "wings": ["#4c1218", "#7a1c22", "skin", 1.4], "claws": 0.6},
 	"phoenix": {"wings": ["#ff6a1f", "#ffd23a", "fire", 1.8], "tail": ["#ff8a2a", 1.0, 0.2, "down"]},
+	"vampire": {"cape": ["#17131c", "#8a1226"], "teeth": 2, "pale": "#dcd6dc"}, "reaper": {"cape": ["#141318", "#26242e"], "hood": "#141318"},
 	"gorgon": {"hide": [["#7fa06a", "#8db077"], 0.02, 0.08], "snakes": "#4f8a3a"},
 	"horns": {"horns": ["#e8dcc0", "bull"]}, "tail": {"tail": ["#a8784a", 1.3, 0.08, "up"]},
 	"many_arms": {"arms": ["skin", "coat", "arm", 2]},
@@ -120,6 +121,14 @@ static func head(d: Dictionary, k: float, out: float) -> Mesher:
 		for s in [-1.0, 1.0]: chain(g, Vector3(s * 0.08, top - 0.03, 0.1), Vector3(s * 0.4, 1, 0.3), Basis(Vector3.RIGHT, 0.25), 0.42 * k, 0.03, 0.8, 4, Color(d.feelers), Color(d.feelers))
 	if d.has("jaws"):
 		for s in [-1.0, 1.0]: chain(g, Vector3(s * 0.13, -0.12, front - 0.03), Vector3(s * 0.5, 0, 1), Basis(UP, -s * 0.5), 0.26 * k, 0.06, 0.4, 3, Color(d.jaws), Color(d.jaws))
+	if d.has("pale"):
+		g.box(Vector3(0, -0.02, 0.0), Vector3(0.375, 0.35, 0.375), Color(d.pale), Mesher.PLAIN, 0.0, true)
+		for s in [-1.0, 1.0]:
+			g.box(Vector3(s * 0.09, 0.04, 0.19), Vector3(0.06, 0.06, 0.02), Color("#e02030"), Mesher.GLOW, 0.0, true)
+			cone(g, Vector3(s * 0.06, -0.1, 0.195), Vector3(0, -1, 0), 0.022, 0.1, Color("#ffffff"), 4)
+	if d.has("hood"):
+		g.box(Vector3(0, 0.08, -0.05), Vector3(0.48, 0.44, 0.44), Color(d.hood), Mesher.PLAIN, 0.0, true)
+		g.box(Vector3(0, 0.0, 0.175), Vector3(0.34, 0.32, 0.03), Color("#050407"), Mesher.PLAIN, 0.0, true)
 	if d.has("eyes_up"):
 		for s in [-1.0, 1.0]:
 			g.box(Vector3(s * 0.15, top, 0.06), Vector3(0.15, 0.15, 0.15) * (0.7 + 0.3 * k), Color(d.eyes_up), Mesher.PLAIN, 0.0, true)
@@ -222,6 +231,26 @@ static func back(d: Dictionary, k: float, out: float) -> Mesher:
 	if d.has("fin"): sheet(g, [Vector3(0, 0.26, -0.14 - out), Vector3(0, 0.3, -0.62 * k), Vector3(0, -0.02, -0.28 - out), Vector3(0, -0.2, -0.14 - out)], Color(d.fin))
 	if d.has("ridge"):
 		for i in 5: sheet(g, [Vector3(0, 0.32 - i * 0.13, -0.13 - out), Vector3(0, 0.3 - i * 0.13, -0.36 * k), Vector3(0, 0.17 - i * 0.13, -0.13 - out)], Color(d.ridge))
+	return g
+
+
+## A cape from the shoulders to the knees with a high collar. It hangs from 0, where it is fastened.
+static func cape(c: Array, k: float) -> Mesher:
+	var g := Mesher.new()
+	var long := 0.95 * (0.8 + 0.2 * k)
+	for i in 5:
+		var x := (i - 2) * 0.17
+		for j in 3:
+			var y0 := -long * j / 3.0
+			var y1 := -long * (j + 1) / 3.0
+			var f0 := 1.0 + 0.16 * j
+			var f1 := 1.0 + 0.16 * (j + 1)
+			var z := func(n: float, q: int) -> float: return -0.05 * q - 0.05 * (int(absf(n)) % 2)
+			var a := [Vector3((x - 0.085) * f0, y0, z.call(i, j)), Vector3((x + 0.085) * f0, y0, z.call(i + 1, j)), Vector3((x + 0.085) * f1, y1, z.call(i + 1, j + 1)), Vector3((x - 0.085) * f1, y1, z.call(i, j + 1))]
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				g.tri(a[t[0]], a[t[1]], a[t[2]], Color(c[0]), Mesher.PLAIN, 0.0, Vector3(0, 0, -1))
+				g.tri(a[t[0]] + Vector3(0, 0, 0.015), a[t[1]] + Vector3(0, 0, 0.015), a[t[2]] + Vector3(0, 0, 0.015), Color(c[1]), Mesher.PLAIN, 0.0, Vector3(0, 0, 1))
+	for s in [-1.0, 1.0]: g.box(Vector3(s * 0.2, 0.1, 0.08), Vector3(0.05, 0.3, 0.26), Color(c[1]), Mesher.PLAIN, 0.0, true, Basis(Vector3.BACK, -s * 0.35))
 	return g
 
 
