@@ -433,26 +433,26 @@ func come_down() -> void:
 ## For the city's story.
 static func tell(e: Dictionary, name: String, other: String) -> String:
 	if e.kind == "fight_move":
-		var high := roundi(e.d.up)
+		var high := roundi(e.d.up * 3.281)
 		match e.d.what:
-			"take_off": return "%s leaves the ground. That is %s." % [name, KnownPowers.name_of(e.d.known).to_lower()]
-			"climb": return "%s goes up to %d meters%s." % [name, high, " with %s" % other if e.d.has("with") else ""]
+			"take_off": return "%s leaves the ground and flies up to %d feet." % [name, high]
+			"climb": return "%s goes up to %d feet%s." % [name, high, " with %s" % other if e.d.has("with") else ""]
 			"land": return "%s comes down %s." % [name, "on the roof" if e.d.roof else "to the street"]
 			"fly_off": return "%s has had enough, and flies off." % name
 			"swoop": return "%s swoops down to grab %s, and cannot get hold." % [name, other]
 			"lift": return "%s picks up %s and flies up." % [name, other]
-		return "%s circles %d meters up." % [name, high]
+		return "%s circles %d feet up." % [name, high]
 	if e.d.move == "drop":
 		if e.d.loose:
-			return "%s breaks free of %s %d meters up, and falls." % [other, name, roundi(e.d.get("from_up", 0.0))]
-		return "%s drops %s from %d meters up." % [name, other, roundi(e.d.get("from_up", 0.0))]
+			return "%s breaks free of %s %d feet up, and falls." % [other, name, roundi(e.d.get("from_up", 0.0) * 3.281)]
+		return "%s drops %s from %d feet up." % [name, other, roundi(e.d.get("from_up", 0.0) * 3.281)]
 	var ram: bool = "throw" in e.d.power
 	if not e.d.hit:
-		return "%s %s %s out of the air and misses." % [name, "dives at" if e.d.dive else "swings at", other]
+		return "%s %s %s from the air and misses." % [name, "dives at" if e.d.dive else "swings at", other]
 	var how: String = ("dives into" if ram else "dives and hits") if e.d.dive else ("rams" if ram else "hits")
 	var goes := ""
-	if e.d.get("fall", 0.0) > 0.0:
-		goes = " and %s falls %d meters" % [other, roundi(e.d.get("from_up", 0.0) - e.d.get("up", 0.0))]
+	if e.d.get("fall", 0.0) > 0.0 and e.d.get("from_up", 0.0) - e.d.get("up", 0.0) >= 1.0:
+		goes = " and %s falls %d feet" % [other, roundi((e.d.get("from_up", 0.0) - e.d.get("up", 0.0)) * 3.281)]
 	elif e.d.get("metres", 0.0) >= 2.0:
-		goes = " and throws them %d meters" % roundi(e.d.metres)
-	return "%s %s %s out of the air%s." % [name, how, other, goes]
+		goes = " and throws them %d feet" % roundi(e.d.metres * 3.281)
+	return "%s %s %s from the air%s." % [name, how, other, goes]
