@@ -15,7 +15,7 @@ func _init() -> void:
 		var story = load("res://sim/story.gd").new(w)
 		var first: int = w.events.size()
 		var money: int = _money(w)
-		var shells: Array = w.map.lots.filter(func(l): return l.kind == "flats").slice(0, 2) + w.map.lots.filter(func(l): return l.kind == "home" and not l.has("tower")).slice(0, 2)
+		var shells: Array = w.map.lots.filter(func(l): return l.kind == "flats").slice(0, 2) + w.map.lots.filter(func(l): return l.kind == "home" and not l.has("tower")).slice(0, 2) + w.map.lots.filter(func(l): return l.kind in w.collapse.FALLS and l.kind not in ["home", "flats"]).slice(0, 3)
 		for l in shells:
 			var breaker = w.people.filter(func(p): return p.status == "free" and p.plan < 0)[-1]
 			var start: int = w.event("fight_start", [breaker.id, breaker.id], -1, [], {"over": "grudge", "tool": ""})

@@ -23,6 +23,7 @@ const SHOPS := {
 	"pawnshop": [[10, 20], 2200, true, [["pawnbroker", 11, 20, [6], 130], ["pawnshop clerk", 10, 17, [3], 75]]],
 	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]],
 	"greenhouse": [[7, 18], 900, false, [["head grower", 7, 15, [6], 100], ["grower", 9, 17, [2], 85], ["carrier", 10, 18, [0], 85]]],
+	"newspaper": [[7, 22], 3500, false, [["editor", 9, 15, [6], 62], ["reporter", 8, 13, [5], 46], ["reporter", 13, 18, [0], 46], ["printer", 18, 22, [6], 34], ["newspaper seller", 8, 12, [0], 34]]],
 	"workshop": [[8, 13], 800, false, [["mender", 8, 13, [0, 6], 55]]]}
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
 ## What stands on the shelves on the first day. After that, only what people hand in and the workshop mends comes back.
@@ -34,7 +35,8 @@ const EMPTY := {"cityhall": "city hall", "office": "office building"}
 const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Union Street Bank"], "bar": ["the Rusty Anchor", "the Low Lamp", "Finnegan's"],
 	"police": ["the police station"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
 	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"],
-	"greenhouse": ["the Glasshouse", "Second Leaf Greenhouse"], "workshop": ["Good As New Repairs", "the Mending Room"]}
+	"greenhouse": ["the Glasshouse", "Second Leaf Greenhouse"], "newspaper": ["the Harbor Lantern", "the Morning Ledger", "the Street Courier"],
+	"workshop": ["Good As New Repairs", "the Mending Room"]}
 
 
 func fill(w) -> bool:
@@ -121,7 +123,7 @@ func fill(w) -> bool:
 				p.honesty = minf(p.honesty, 0.3)
 				p.nerve = maxf(p.nerve, 0.6)
 				p.cash = 4000
-		if p.role.ends_with("owner") or p.role in ["pawnbroker", "grocer", "head grower", "mender"]:
+		if p.role.ends_with("owner") or p.role in ["pawnbroker", "grocer", "head grower", "mender", "editor"]:
 			w.places[p.job].owner = p.id
 	for p in w.people:
 		p.began = "%s at %s" % [p.role, w.places[p.job].name] if p.job >= 0 and p.role != "pawnbroker" else ("runs %s and lends money on the side" % w.places[p.job].name if p.job >= 0 else "out of work")
@@ -151,6 +153,7 @@ func fill(w) -> bool:
 			for i in SHELF[l.kind][k]:
 				w.new_item(k, ["l", l.id], -1, l.id)
 	w.goods.open_up()
+	w.paper.open_up()
 	w.city = 300 * w.people.size()
 	return true
 

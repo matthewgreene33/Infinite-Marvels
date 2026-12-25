@@ -16,7 +16,7 @@ const SHIFT := 15                    # minutes one person digs before they look 
 const STRONG := 30.0                 # on the strength scale: gets out from under it alone
 
 ## Buildings that can fall. The others have steel frames, until the rest of the city can do without them.
-const FALLS := ["home", "flats"]
+const FALLS := ["home", "flats", "bar", "grocery", "diner", "pawnshop", "hardware", "newspaper"]
 
 var w
 
@@ -131,6 +131,7 @@ func falls(shell: int) -> void:
 	for p in here: _caught(p, it, all.size())
 	for p in w.people:
 		if p.home in places and p.status != "dead": w.ruins.rehome(p, ev)
+	w.ruins.work_gone(it)
 	w.wake = 0
 
 

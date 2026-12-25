@@ -6,6 +6,7 @@ extends RefCounted
 
 const BUILDING_WALL := 0.3     # how far inside the building line a body's middle stops
 const BODY := 0.35
+const CHAIR := 0.75           # from the middle of a desk that stands against a side wall
 const SOFT := ["sofa", "bed", "bunk", "hospital bed", "plant"]
 
 
@@ -47,8 +48,8 @@ static func pieces(kind: String, room: String, w: float, d: float, door_x: float
 			for s in [-1.0, 1.0]:
 				for i in 3: _put(out, "chair", s * (hw - 0.4), hd - 0.9 - i * 0.9, 0.6, 0.55, 0.6)
 		["front", "newspaper"]:   # the editor and two reporters, and two desks for whoever comes next
-			for z in [-0.3, 0.0, 0.3]: _put(out, "desk", -hw + 0.95, z * d, 1.5, 0.72, 0.75)
-			for z in [-0.15, 0.25]: _put(out, "desk", hw - 0.95, z * d, 1.5, 0.72, 0.75)
+			for z in [2.0, 4.0, 6.0]: _put(out, "desk", -hw + 1.1, z - d / 2, 0.75, 0.72, 1.5)      # each beside its own tile, see desks()
+			for z in [2.0, 6.0]: _put(out, "desk", hw - 1.1, z - d / 2, 0.75, 0.72, 1.5)
 		["front", "office"], ["front", "cityhall"]:
 			for s in [-1.0, 1.0]:
 				for z in [-0.25, 0.25]: _put(out, "desk", s * (hw - 0.95), z * d, 1.5, 0.72, 0.75)
@@ -117,6 +118,25 @@ static func in_room(w, tile: Vector2i) -> Dictionary:
 		var size := Vector2(p.size.x, p.size.z)
 		out.append({"what": p.what, "n": n, "box": Rect2(mid + Vector2(p.at.x, p.at.z) * way - size / 2, size)})
 	return {"room": r, "kind": room, "solid": out}
+
+
+## The desks of a newspaper: [{tile (where its writer stands or sits), chair, desk, n}], the last two in metres on the ground.
+static func desks(w, place: int) -> Array:
+	var out := []
+	for q in in_room(w, w.map.lots[place].counter).solid:
+		if q.what != "desk": continue
+		var mid: Vector2 = q.box.get_center()
+		var inward := signf(w.map.lots[place].rect.get_center().x * w.TILE_METRES + 1.0 - mid.x)
+		var chair := mid + Vector2(inward * CHAIR, 0)
+		out.append({"tile": Vector2i(((mid + Vector2(inward * 1.5, 0)) / w.TILE_METRES).floor()), "chair": chair, "desk": mid, "n": q.n})
+	return out
+
+
+## Where the printer stands: in front of the press.
+static func at_press(w, place: int) -> Vector2i:
+	for q in in_room(w, w.map.lots[place].safe).solid:
+		if q.what == "press": return Vector2i(((q.box.get_center() + Vector2(0, 2.2 if w.map.facing(place) == 2 else -2.2)) / w.TILE_METRES).floor())
+	return Vector2i(-1, -1)      # it is smashed
 
 
 ## Sends a body from `from`, in the room that `tile` is part of, along `dir` for `metres`. Returns how far it gets inside this room and what stops it:

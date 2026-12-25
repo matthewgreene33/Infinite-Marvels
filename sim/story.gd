@@ -25,6 +25,12 @@ func at(place: int) -> String:
 	return w.places[place].name if place >= 0 else "the street"
 
 
+func _news(d: Dictionary) -> String:
+	var where: String = " at " + at(d.at) if d.at >= 0 else ""
+	return {"collapse": "the building that came down" + where, "rebuilt": "the building that stands again" + where, "holdup": "the robbery" + where, "loot": "the robbery" + where, "found_body": "the body that was found" + where, "death": "a death" + where,
+		"car_thrown": "the car that was thrown", "outside_came": "the help from out of town", "lab_accident": "the accident" + where, "arrest": "an arrest", "sold_out": "the empty shelves" + where, "laid_off": "jobs that went" + where, "hired": "somebody new" + where, "crop_lost": "the lost crops" + where, "vault_short": "the bank that could not pay out", "short_pay": "thin wages" + where, "fight": "a fight" + where}[d.of]
+
+
 func _building(place: int) -> String:
 	var l = w.places[w.map.lots[place].get("tower", place)]
 	return l.address if l.kind in ["home", "flats"] else l.name
@@ -123,18 +129,34 @@ func line(e: Dictionary) -> String:
 			if not d.trapped.is_empty(): after.append("%s under the rubble" % ("one is" if d.trapped.size() == 1 else "%d are" % d.trapped.size()))
 			return "%s comes down.%s" % [cap(_building(e.place)), " Nobody was inside." if d.inside == 0 else " Everybody inside gets out alive." if after.is_empty() else " %s." % cap(" and ".join(after))]
 		"moves_in": return "%s has nowhere to live, and moves %s." % [a, "in with %s" % b if e.who.size() > 1 else "to " + at(e.place)]
+		"job_gone": return "%s has no job any more, now that %s is a heap of rubble." % [a, pl]
+		"back_to_work": return "%s goes back to work at %s, as %s." % [a, pl, d.role]
+		"bank_wont_build": return "%s asks %s for a loan to build %s up again. The bank does not have the money." % [a, b, _building(d.place)]
+		"loan_paid": return "%s has paid back what it cost to build %s up again." % [a, pl]
+		"signs_for" when d.loan: return "%s asks the bank for a loan to build %s up again, and %s signs for it." % [a, _building(d.place), b]
 		"signs_for": return "%s signs for the work on %s: the bank will pay to have it cleared and built up again." % [a, _building(d.place)]
 		"buys_bricks": return "%s buys a load of bricks from %s for %s. The bank pays %s." % [a, b, _building(d.place), money(d.amt)]
-		"brings_bricks": return "%s comes back from %s with %d load%s of bricks for %s. The bank paid %s." % [a, d.town, d.n, "" if d.n == 1 else "s", _building(d.place), money(d.amt)]
+		"fetches_things": return "%s fetches what was dug out of %s: %s%s." % [a, _building(e.place), "one thing" if d.n == 1 else "%d things" % d.n, ", %d of them broken" % d.broken if d.broken > 0 and d.n > 1 else ", and it is broken" if d.broken > 0 else ""]
+		"brings_bricks": return "%s brings back from %s %d load%s of bricks for %s. The bank paid %s." % [a, d.town, d.n, "" if d.n == 1 else "s", _building(d.place), money(d.amt)]
 		"site_cleared": return "The last of the rubble of %s is gone. %s%s" % [_building(e.place), "%d things that people owned come out of it, %d of them broken." % [d.found, d.broken] if d.found > 0 else "Nothing anybody owned was left in it.", " The city keeps %s that nobody can account for." % money(d.cash) if d.cash > 0 else ""]
-		"rebuilt": return "%s puts in the last bricks, and %s stands again, %d days after it fell. It cost the bank %s." % [a, _building(e.place), d.days, money(d.cost)]
+		"rebuilt": return "%s puts in the last bricks, and %s stands again, %d days after it fell. It cost %s." % [a, _building(e.place), d.days, money(d.cost)]
 		"moves_back": return "%s moves back to %s." % [a, at(e.place)]
+		"press_hears": return "%s asks %s what has happened, and hears of %s." % [a, b + " at the police station" if w.people[e.who[1]].role in ["officer", "detective"] else b,"one thing" if d.n == 1 else "%d things" % d.n]
+		"police_notice": return "%s at the police station gives %s a notice to print: who saw the crime at %s? The city pays %s." % [a, b, at(d.at), money(d.amt)]
+		"answers_notice": return "%s reads in the newspaper that the police want witnesses for the crime at %s, and decides to tell them what they saw." % [a, at(d.at)]
+		"tells_press": return "%s asks %s about %s. %s" % [b, a, _news(d), {"names": "It was %s, says %s." % [n(e.who[-1]), a], "silent": "%s will not say what they know." % a, "saw": "%s saw it, but cannot say who did it." % a, "was there": "%s was there." % a}[d.how]]
+		"writes_up": return "%s writes a story about %s%s" % [a, _news(d), "." if e.who.size() < 2 else ", and it names %s." % b]
+		"prints": return "%s prints %d copies of %s, with %s in it." % [a, d.n, pl, "only a notice" if d.stories == 0 else "one story" if d.stories == 1 else "%d stories" % d.stories]
+		"papers_come": return "%s takes %d copies of the newspaper from %s to sell, for %s." % [b, d.n, a, money(d.amt)]
+		"takes_ad": return "%s pays %s for an advertisement in the next newspaper." % [a, money(d.amt)]
+		"named_in_paper": return "%s reads their own name in the newspaper, in the story about %s. %s" % [a, _news(d), "It is true." if d.right else "They had nothing to do with it."]
 		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
 		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
 		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
+		"day_out" when d.get("errand", false): return "%s drives over to %s for bricks." % [a, d.town]
 		"day_out": return "%s %s to %s for the day and spends %s there." % [a, "walks out of the city and over" if d.get("on_foot", false) else "drives over", d.town, money(d.spent)]
 		"visit": return "%s drives in from %s for %s." % [a, d.town, " and ".join(d["for"].map(at))]
 		"visit_over": return "%s goes home to %s%s." % [a, d.town, " early, shaken" if d.scared else ""] + (" %s spent %s here." % [cap(he(i)), money(d.spent)] if d.spent > 0 else "")
@@ -193,7 +215,7 @@ func line(e: Dictionary) -> String:
 		"postponed": return "%s puts it off: %s." % [a, "nobody goes out in this storm" if d.why == "storm" else "an officer is on the street" if d.why == "police around" else "%s has not turned up" % names(d.missing)]
 		"no_show": return "%s never turns up. %s goes ahead without %s." % [b, a, him(j)]
 		"dropped":
-			var end: String = {"too risky": "does not like the odds, and lets the idea go", "no free hour": "cannot find an hour to do it, and lets the idea go", "ran out of time": "keeps putting it off until it is no longer a plan",
+			var end: String = {"gone": "has nothing left to rob there, and lets the idea go", "too risky": "does not like the odds, and lets the idea go", "no free hour": "cannot find an hour to do it, and lets the idea go", "ran out of time": "keeps putting it off until it is no longer a plan",
 				"no tool": "has nothing left to break in with, and gives up", "never showed up": "does not turn up for %s own robbery" % his(i), "police around": "gives up after finding police on the street again", "partner missing": "will not do it alone, and gives up", "money turned up": "does not need to do it any more, and lets the idea go", "closed": "finds the door shut, and goes home", "dream": "wakes from a dream about it, and lets the idea go", "dead": "will not be robbing anyone now"}[d.why]
 			return "%s %s." % [a, end]
 		"holdup":
@@ -297,6 +319,7 @@ func _start(e: Dictionary, d: Dictionary) -> String:
 		"robbery": return "%s fights back." % b
 		"arrest": return "%s will not go quietly, and turns on %s%s." % [a, b, arm]
 		"stop": return "%s, masked, runs %s down%s." % [a, b, ". %s has a %s" % [b, d.tool] if d.tool != "" else ""]
+		"day_out" when d.get("errand", false): return "%s drives over to %s for bricks." % [a, d.town]
 		"day_out": return "%s %s to %s for the day and spends %s there." % [a, "walks out of the city and over" if d.get("on_foot", false) else "drives over", d.town, money(d.spent)]
 		"visit": return "It comes to blows between the masked %s and %s." % [a, b]
 	return "%s finds %s %s and goes for %s%s." % [a, b, where(e.place, j), him(j), arm]

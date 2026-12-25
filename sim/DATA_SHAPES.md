@@ -189,3 +189,22 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - Events: signs_for [bank clerk] {place, hours}; buys_bricks [buyer, seller] {place, amt, got, need}; brings_bricks [driver] {place, n, town, amt}; site_cleared [worker] {found, broken, cash, days}; rebuilt [worker] {cost, days}; moves_back [person].
 - Claims: `claim.fell` is the collapse event and `claim.bank` the bank whose staff ask for the money. `d.fell` is true on their events.
 - `is_open` is false for a fallen place. `nearest` does not look at it yet, so only homes and apartment buildings may fall for now.
+
+## Added with the newspaper (sim/paper.gd, `world.paper`, saved in `world.press`; based on collapse 8651733)
+
+- Medium and large cities only. Roles: editor (owner), reporter (two), printer, newspaper seller. The editor prints or does the round when nobody else can.
+- `world.press`: leads, stories, editions, sheets (paper left by the press; it is never restocked). An edition: {paper, stories, ads, notices, n, sold, printed (event), day}. On a shop: `papers` {ed, n, got}. On the newspaper: `ads`, `notices` for the next edition.
+- Acts: ask_station, ask_shop_news, ask_news {lead, who}, write_up, print, take_papers {to}.
+- Events: press_hears [reporter, teller] {n}; tells_press [witness, reporter, named?] {how: names / silent / saw / was there, of, at}; writes_up [writer, named?] {of, at, n, right}; prints [printer] {n, stories, ads, notices}; papers_come [seller, shop] {n, amt}; takes_ad [shop, seller] {amt}; police_notice [officer, reporter] {at, amt}; answers_notice [reader] {at}; named_in_paper [reader, writer] {right, of, at}. `of` is the kind of event the story is about, `at` its place or -1.
+- A reader believes the name in a story as they would a rumor (belief source "read"). An advertisement draws them to that shop for four days if it is not much further away.
+- People whose nearest grocery or diner has sold out now go to the next one that has food.
+
+## Added with shops that can collapse (sim/ruins.gd; based on newspaper c966e99)
+
+- `collapse.FALLS` now has home, flats, bar, grocery, diner, pawnshop, hardware and newspaper. Bank, police, clinic, greenhouse and workshop still cannot fall.
+- `nearest` skips fallen places, and returns one only if nothing of that kind stands. `is_open` is false for them.
+- An entry of `world.fallen` also has worked [[person, slot]], boss (the owner's id, or -1 for homes), trip and tried (days), and fetched (who has come for their things). `it.coming` is gone.
+- The owner borrows from the bank: `place.loan` {to, left, rate, ev}, paid back every week. Labour, cleaning up and bricks are paid with that loan.
+- `person.bricks` {at (collapse), n, cost}: loads in somebody's car on the way to the site (act bring_bricks). Things dug out lie beside the site until their owner comes (act fetch_things) and takes them home (act put_away).
+- Events: job_gone [worker]; bank_wont_build [owner, clerk]; signs_for [owner, clerk] with d.loan; loan_paid [owner], when the last of it is paid; back_to_work [worker]; fetches_things [owner] {n, broken}; day_out has d.errand when somebody drives over for bricks (spent 0).
+- Paper is now kept per newspaper: `place.sheets`. `world.press.sheets` is gone.
