@@ -162,7 +162,11 @@ func line(e: Dictionary) -> String:
 		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
-		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
+		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen.", "duck": "%s gets down behind a parked car." if d.at != d.from else "%s drops to the ground.", "film": "%s holds up a phone and films it.", "help": "%s goes to help " + n(e.who[-1]) + ".", "step_in": "%s goes to break it up."}[d.how] % a + (" %s screams." % a if d.loud else "")
+		"filmed": return "%s has %d seconds of the fight on their phone." % [a, d.secs]
+		"pulls_away": return "%s drags %s out of the way." % [a, b]
+		"helped_up": return "%s stays with %s and helps them up." % [a, b]
+		"sells_film": return "%s sells %s a picture of %s for $%d." % [a, b, _news(d), d.amt]
 		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
 		"day_out" when d.get("errand", false): return "%s drives over to %s for %s." % [a, d.town, d.get("for", "bricks")]

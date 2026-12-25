@@ -53,12 +53,13 @@ func car_hurt(car: Dictionary, v, ev: int) -> void:
 
 ## What the owner is out of pocket: the repair, or what the car was worth.
 func car_paid(car: int, p, amt: int, ev: int) -> void:
-	for c in w.claims:
-		if c.get("car", -1) == car and c.by == p.id and c.step in ["open", "named"]:
-			c.amt += amt
-			c.payer = ["p", p.id]
-			c.day = w.day()
-			c.ev = ev
+	var open: Array = w.claims.filter(func(c): return c.get("car", -1) == car and c.by == p.id and c.step in ["open", "named"] and c.amt == 0)      # not for what somebody did to it later
+	var last: Array = open.filter(func(c): return c.evs.any(func(x): return x in w.events[ev].causes))
+	for c in last if not last.is_empty() else open.slice(-1):       # one repair is paid for once
+		c.amt = amt
+		c.payer = ["p", p.id]
+		c.day = w.day()
+		c.ev = ev
 
 
 ## A whole building. It belongs to the bank, so somebody who works there asks for the money. What was still open for its walls goes with it.

@@ -236,3 +236,16 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 ## Added with a city that can borrow (based on law-falls 469de68)
 
 - When building has brought the city's budget below $1,500, a bank with at least $6,000 lends it money. `world.city_owes` is {to (bank), left, rate, ev}, or empty. It is paid back every week the city can afford it. Event city_borrows [clerk] {amt}, place is the bank.
+
+## Added with bystanders who react
+
+People near a fight decide from their own nerve, honesty, age, wounds and who they like, and decide again (at most 4 times a fight) when it gets worse or comes within 4 tiles.
+
+- **Acts:** `run_off`, `take_cover` (indoors), `duck` (down behind a parked car, or flat where they are), `watch`, `film` (a phone held up), `go_to_hurt`, `pull_away` (dragging somebody who lies hurt; the hurt person's `pos` follows), `see_to` (kneeling by them), `step_in`, `to_fight` (police). All but `watch` and `film` run at up to 10 tiles a tick (4 m/s; 6 from the age of 60, 4 with a bad leg). Watchers and filmers give ground, follow the fight and shift about, so their `pos` changes while the act stays the same.
+- **Snapshot:** a person with act `watch`, `film` or `duck` also has `eyes`: [x, z] in metres of the fighter they look at.
+- **`react`:** d.how is run, hide, duck, watch, film, help (who[3] is the hurt person) or step_in; d.loud is true when they scream (heard up to 22 tiles away, and those who hear it react too); d.again is true when they change their mind. It is also sent for a fight that was over in a single blow, and up to 2 ticks after the last one.
+- **`filmed`** [who, a, b] d {secs}: at the end, how long they really had it in view. `person.films`: {fight, ev, sold}.
+- **`sells_film`** [who, reporter] d {amt, of, at}: the newspaper pays $40 for a picture. `writes_up` then has d.picture.
+- **`pulls_away`**, **`helped_up`** [helper, hurt]. Both like each other more afterwards.
+- Someone caught by a blow worth 14 or more goes `down`.
+- People with nothing to do go out after about three hours indoors, half the time to the pavement in front of an open shop.
