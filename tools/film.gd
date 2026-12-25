@@ -96,7 +96,7 @@ func dug() -> void:
 	_before("dug_out", 60)
 	await _roll(18.0)
 
-## What the fight brought down, for as long as it takes to stand again. A day goes by in under two seconds, always drawn at noon.
+## What the fight brought down, for as long as it takes to stand again. A day goes by in ten seconds, always drawn at noon.
 func rebuilt() -> void:
 	_set_down()
 	var w = main.live.w
@@ -115,7 +115,7 @@ func rebuilt() -> void:
 	var said := {}
 	var line := ""
 	for i in int(75 * FPS):
-		for n in 12 * 24:
+		for n in 60:
 			var known: int = w.events.size()
 			w.step()
 			for e in w.events.slice(known):
