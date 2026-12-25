@@ -919,16 +919,22 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	_wear(look, me)
 	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
-	await _wait(0.42)
+	var past := Vector3.ZERO
+	if not e.d.hit: past = _tile(Vector2i(look.did[0].to[0][0], look.did[0].to[0][1])) + Vector3.UP * 1.1
+	await _wait(0.12)
+	if not e.d.hit: past = _step_aside(me, foe, past)
+	await _wait(0.3)
 	me.play("Spell_Simple_Shoot")
 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
-	if not e.d.hit: landed = _tile(Vector2i(look.did[0].to[0][0], look.did[0].to[0][1]))
+	if not e.d.hit: landed = past * Vector3(1, 0, 1)
 	main.say(e.id)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
+		if not e.d.hit: end = _wide_of(me, foe, end)
 		shot.fire(end)
+		if not e.d.hit: touches.append(["beam", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
 		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
 	else:
@@ -947,6 +953,51 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_busy[foe.id] = true
 		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
 		await _wait(0.5)
+
+
+const BEAM := 0.2             # metres from the middle of a shot to its edge
+
+## A shot that misses has to go past them, so they throw themselves out of its way. Whoever cannot, because
+## they are down or a wall is beside them, is missed because the shot is aimed wide.
+## Returns where the shot goes.
+func _step_aside(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
+	var line := (end - me.root) * Vector3(1, 0, 1)
+	if line.length() < 0.1: line = me.ahead()
+	var side := line.normalized().cross(Vector3.UP)
+	var off: float = (foe.root - me.root).dot(side)
+	var way := 1.0 if off >= 0.0 else -1.0
+	_busy[foe.id] = true
+	if absf(off) >= 1.15: return end
+	if not foe.ragdoll and foe.id != _pinned:
+		for s in [way, -way]:
+			var to: Vector3 = foe.root + side * (s * 1.15 - off)
+			if _floor_at(to, foe.root).distance_to(to) > 0.12: continue
+			_run_to(foe.id, to, 0.3, true)
+			foe.pose({"drop": 0.3, "lean": 0.1, "side": 0.3 * s, "stance": 0.5, "l": Vector3(0.3, 0.2, 0.2), "r": Vector3(-0.3, 0.2, 0.2)}, 22.0)
+			return end
+	# As far as where they are, the line has to be wide of them. Beyond that it only gets wider.
+	var far := maxf((foe.root - me.root).dot(line.normalized()), 0.6)
+	return end + side * (off - way * 1.25) * maxf(line.length() / far, 1.0)
+
+
+## The last look before it leaves the hand: if it would still touch them, it goes wider until it does not.
+func _wide_of(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
+	var hand: Vector3 = me.pts[Fighter.HA_L]
+	if _air(foe, hand, end) >= 0.05: return end
+	var side := (end - hand).cross(Vector3.UP).normalized()
+	if side == Vector3.ZERO: side = me.ahead().cross(Vector3.UP)
+	for i in range(1, 40):
+		for s in [1.0, -1.0]:
+			var to: Vector3 = end + side * s * 0.25 * i
+			if _air(foe, hand, to) >= 0.05: return to
+	return end
+
+
+## Air between a body and a straight shot.
+func _air(g: Fighter, from: Vector3, to: Vector3) -> float:
+	var least := INF
+	for p in g.pts: least = minf(least, Geometry3D.get_closest_point_to_segment(p, from, to).distance_to(p) - 0.12 - BEAM)
+	return least
 
 
 ## Their body changes the first time their power really does something in the fight.
