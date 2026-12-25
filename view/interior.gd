@@ -14,6 +14,8 @@ var wrecks := []         # smashed furniture: [room kind, number of the piece]
 var holes := []          # middles of broken wall tiles, in metres
 var stock := []          # the things really for sale here, by kind
 var food := 0            # crates of food in store, ten meals each
+var papers := 0              # copies of the newspaper on the counter
+var sheets := 0              # paper beside the press
 var lift := 0.0          # height of the floor
 var beds := []           # days of water each greenhouse bed has had. At 5 it is ripe
 var rng := RandomNumberGenerator.new()
@@ -23,6 +25,8 @@ static func make(m: Dictionary, p: Dictionary, wall: Color, goods := {}, broken 
 	var it := Interior.new()
 	it.stock = goods.get("stock", []).duplicate()
 	it.food = goods.get("food", 0)
+	it.papers = goods.get("papers", 0)
+	it.sheets = goods.get("sheets", 0)
 	it.beds = goods.get("beds", []).duplicate()
 	it.wrecks = smashed
 	it.lift = level * Geo.FLOOR_H
@@ -99,6 +103,12 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 		var size: Vector3 = q.size
 		var up := Vector3(0, size.y / 2, 0)
 		match q.what:
+			"counter" when papers > 0:
+				_top(at, size, Color("#8a5f3f"), Palettes.PAINT)
+				for i in ceili(papers / 40.0):      # as high as there are copies
+					var high := 0.015 * mini(papers - i * 40, 40)
+					g.box(at + Vector3(-size.x / 2 + 0.3 + i * 0.42, size.y + 0.07 + high / 2, 0), Vector3(0.32, high, 0.4), Color("#efe9da"))
+					g.box(at + Vector3(-size.x / 2 + 0.3 + i * 0.42, size.y + 0.075 + high, -0.08), Vector3(0.26, 0.01, 0.1), Color("#4a4a4a"))
 			"counter": _top(at, size, {bank = Color("#7a4b34"), police = Palettes.POLICE, clinic = Color("#8fc4b8"), hospital = Color("#8fc4b8"), lab = Color("#39b8b0"), garage = Palettes.GOLD}.get(p.kind, Color("#8a5f3f")), Palettes.PAINT)
 			"bench": _top(at, size, Color("#2f8f83"), Color("#3aa598"))
 			"plant":
@@ -110,7 +120,7 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 			"bars":
 				for i in int(w / 0.5): g.box(at + Vector3(-hw + i * 0.5, 0.95, 0), Vector3(0.06, 1.9, 0.06), Palettes.STEEL)
 			"bunk": g.box(at + Vector3(0, 0.3, 0), Vector3(1.8, 0.4, 0.8), Color("#5f7fa8"))
-			"desk": _desk(at)
+			"desk": _desk(at, size.z > size.x)
 			"table": _table(at)
 			"back bar": g.box(at + up, size, Color("#8a5f3f"))
 			"booth": _booth(at)
@@ -119,7 +129,9 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 				g.box(at + Vector3(0, 0.75, -0.7), Vector3(0.7, 0.14, 0.4), Color("#8fc4b8"))
 			"chair": g.box(at + Vector3(0, 0.3, 0), size, Color("#3f8f9f"))
 			"lab bench": _top(at, size, Color("#e6eef2"), Palettes.PAINT)
-			"press": _press(at, size)
+			"press":
+				_press(at, size)
+				_reams(at + Vector3(size.x / 2 + 0.9, 0, 0))
 			"school desk": _top(at, size, Color("#a8744a"), Color("#e8c08a"))
 			"tool chest": _top(at, size, Color("#c43a3a"), Palettes.STEEL)
 			"machine":
@@ -187,6 +199,12 @@ func _booth(at: Vector3) -> void:
 	_top(at, Vector3(1.1, 0.7, 0.7), Palettes.STEEL, Palettes.PAINT)
 	for s in [-1.0, 1.0]: g.box(at + Vector3(0, 0.4, s * 0.75), Vector3(1.2, 0.8, 0.35), Color("#c43a3a"))
 
+## Paper beside the press, a pack for every 500 sheets.
+func _reams(at: Vector3) -> void:
+	for i in ceili(sheets / 500.0):
+		g.box(at + Vector3((i % 3) * 0.5, 0.12 + (i / 3 % 6) * 0.22, (i / 18) * 0.42), Vector3(0.44, 0.2, 0.36), Color("#f1ece0").darkened(0.05 * (i % 2)))
+
+
 ## Two rollers in a frame, a table where the paper goes in, and one where the copies come out.
 func _press(at: Vector3, size: Vector3) -> void:
 	var dark := Color("#3c4650")
@@ -203,7 +221,14 @@ func _press(at: Vector3, size: Vector3) -> void:
 	g.xf = keep
 
 
-func _desk(at: Vector3) -> void:
+## Turned, it stands along a side wall with its chair toward the middle of the room.
+func _desk(at: Vector3, turned := false) -> void:
+	if turned:
+		var inward := -signf(at.x)
+		_top(at, Vector3(0.75, 0.72, 1.5), Color("#6d5a48"), Color("#a8845f"))
+		g.box(at + Vector3(-inward * 0.12, 1.0, 0), Vector3(0.08, 0.4, 0.6), Palettes.DARK)
+		g.box(at + Vector3(inward * Furniture.CHAIR, 0.25, 0), Vector3(0.45, 0.5, 0.45), Palettes.DARK)
+		return
 	_top(at, Vector3(1.5, 0.72, 0.75), Color("#6d5a48"), Color("#a8845f"))
 	g.box(at + Vector3(0, 1.0, 0), Vector3(0.6, 0.4, 0.08), Palettes.DARK)
 	g.box(at + Vector3(0, 0.25, 0.7), Vector3(0.45, 0.5, 0.45), Palettes.DARK)

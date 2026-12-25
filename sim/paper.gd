@@ -82,9 +82,17 @@ func _report(p) -> bool:
 	for l in mine:
 		if l.said.is_empty() and l.from != p.id and w.day() - l.day < 2: continue        # nobody has told them anything yet
 		if left < HOUR: break
-		w.go(p, "write_up", w.map.floor_tile(p.job, false, w.rng), HOUR, {"lead": w.press.leads.find(l)})
+		w.go(p, "write_up", desk(p), HOUR, {"lead": w.press.leads.find(l)})
 		return true
 	return false
+
+
+## Every reporter has a desk of their own, for as long as it stands. If it is smashed they write on the counter.
+func desk(p) -> Vector2i:
+	var writers: Array = w.people.filter(func(q): return q.job == p.job and q.role in ["editor", "reporter"]).map(func(q): return q.id)
+	var all: Array = w.brawl.Furniture.desks(w, p.job)
+	var mine := writers.find(p.id)
+	return all[mine].tile if mine >= 0 and mine < all.size() else w.map.floor_tile(p.job, false, w.rng)
 
 
 func _fresh(kinds := NEWS) -> Array:
@@ -235,7 +243,9 @@ func _write(p, l: Dictionary) -> void:
 func _press(p) -> bool:
 	if w.goods.shift_left(p) < HOUR or p.role == "printer" and w.hour() < 17.0: return false
 	if w.press.sheets < RUN[0] or not w.press.stories.any(func(s): return s.paper == p.job and s.out < 0) and w.places[p.job].notices.is_empty(): return false
-	w.go(p, "print", w.map.floor_tile(p.job, true, w.rng), HOUR)
+	var at: Vector2i = w.brawl.Furniture.at_press(w, p.job)
+	if at.x < 0: return false         # no press, no paper
+	w.go(p, "print", at, HOUR)
 	return true
 
 

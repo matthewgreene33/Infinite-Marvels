@@ -200,6 +200,11 @@ func _carry(what: String) -> void:
 	_crate = null
 	if what == "": return
 	var g := Mesher.new()
+	if what == "papers":
+		g.box(Vector3(0, 1.08, 0.42), Vector3(0.46, 0.3, 0.36), Color("#efe9da"), 1.0, 0.0, true)
+		g.box(Vector3(0, 1.08, 0.42), Vector3(0.48, 0.32, 0.05), Color("#7a5a44"), 1.0, 0.0, true)      # the string round them
+		_crate = g.instance(self, "Crate")
+		return
 	g.box(Vector3(0, 1.12, 0.48), Vector3(0.7, 0.46, 0.5), Color("#b98a55"), 1.0, 0.0, true)
 	g.box(Vector3(0, 1.38, 0.48), Vector3(0.56, 0.1, 0.38), Color("#7fbf5a") if what == "food" else Color("#5b62b5"))
 	_crate = g.instance(self, "Crate")
@@ -224,6 +229,10 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		if to.length() > 0.05: rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.3)
 		if to.length() < REACH and to.length() > 0.05: position -= to.normalized() * (REACH - to.length()) * 0.2
 	if seen.has("toward") and not walking: rotation.y = lerp_angle(rotation.y, atan2(seen.toward[0] - position.x, seen.toward[1] - position.z), 0.2)
+	if seen.has("chair") and not walking:
+		var c: Array = seen.chair
+		position = position.lerp(Vector3(c[0], position.y, c[1]), minf(1.0, dt * 6.0))
+		rotation.y = lerp_angle(rotation.y, atan2(c[2] - c[0], c[3] - c[1]), 0.2)
 	var lying := _act in ["sleep", "down", "dead"] and not walking
 	_body.rotation.x = -PI / 2 if lying else 0.0
 	_body.position = Vector3(0, (0.35 if _act == "sleep" else 0.16) if lying else 0.0, 0)
@@ -235,7 +244,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 # --- moving the body ---
 
 const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
-const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk"]
+const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk", "ask_station", "ask_shop_news", "ask_news"]
 const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
 const LIFTS := ["load", "hand_in"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
@@ -256,6 +265,8 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
 	if _act == "carry_to": return ["PickUp_Table", ""]
 	if _act in LIFTS and arms == "": return ["PickUp_Table", ""]
+	if seen.has("chair"): return ["Sitting_Idle_Loop", "desk"]
+	if _act == "print": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
 	if _act in ["lurk", "take_cover"]: return ["Crouch_Idle_Loop", ""]
 	return ["Idle_Loop", arms]
@@ -338,7 +349,7 @@ func _pose(move: String, n: int, arms: String) -> Array:
 			if arms == "point" and i == 0: continue
 			var s := 1.0 if i == 0 else -1.0
 			var way: Array = {"carry": [Vector3(0.0, -0.8, 0.5), Vector3(-0.1 * s, 0.15, 1)], "up": [Vector3(0.6 * s, 0.7, 0.2), Vector3(-0.1 * s, 1, 0.1)],
-				"point": [Vector3(0, -0.1, 1), Vector3(0, 0.05, 1)], "down": [Vector3(0.15 * s, -1, 0), Vector3(0.05 * s, -1, 0.1)]}[arms]
+				"point": [Vector3(0, -0.1, 1), Vector3(0, 0.05, 1)], "desk": [Vector3(0.1 * s, -0.75, 0.6), Vector3(-0.2 * s, 0.0, 1)], "down": [Vector3(0.15 * s, -1, 0), Vector3(0.05 * s, -1, 0.1)]}[arms]
 			p[Fighter.EL_L + i] = p[Fighter.SH_L + i] + way[0].normalized() * Fighter.ARM
 			p[Fighter.HA_L + i] = p[Fighter.EL_L + i] + way[1].normalized() * Fighter.ARM
 	var out := _pieces.map(func(q): return Fighter.seat(p, q[0], q[1], q[2]))
