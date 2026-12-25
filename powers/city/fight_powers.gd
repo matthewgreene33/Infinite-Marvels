@@ -53,6 +53,7 @@ static func braked(strength: float) -> float:
 ## Tiles this person covers in a second beyond an ordinary run. Part of a tile is a chance of one more.
 func extra_tiles(p: Object) -> int:
 	var more: float = (top_speed(p) - KnownPowers.RUN) / w.TILE_METRES
+	more = maxf(more, w.brawl.strength(p) / 30.0)  # legs that strong push off harder too
 	return int(more) + int(more > 0.0 and w.rng.randf() < fposmod(more, 1.0))
 
 
@@ -66,10 +67,10 @@ func slips(p: Object) -> float:
 
 
 ## A power carries the body that holds it, so the strong can take what would finish anybody else.
-## 1 for an ordinary person, 2 at strength 50 and 3 at 100.
+## 1 for an ordinary person, 2.5 at strength 50 and 4 at 100.
 func sturdy(p: Object) -> float:
 	var k := _known(p)
-	return 1.0 if k.is_empty() else 1.0 + 0.02 * k.strength
+	return 1.0 if k.is_empty() else 1.0 + 0.03 * k.strength
 
 
 ## How far apart two fighters can get, in tiles, before the fight is over.
@@ -171,7 +172,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
 	ready[me.id] = f.beat + w.rng.randi_range(2, 4)
 	f.n += 1
-	var met := clashes.meet(f, me, foe, use, did)
+	var met := clashes.meet(f, me, foe, k, use, did)
 	if met.has("done"):
 		return met.done
 	if met.has("share"):  # theirs got through what was sent back at it, with this much left

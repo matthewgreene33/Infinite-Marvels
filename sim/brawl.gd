@@ -177,6 +177,8 @@ func _beat(f: Dictionary) -> void:
 			if f.wait[me.id] == 0 and f.floor == me.id and f.pin == 0:
 				f.floor = -1
 				_note(f, me, "up")
+				f.get_or_add("rose", {})[me.id] = f.beat          # and they come back angry
+				f.heart[me.id] += 0.12 * me.nerve
 			continue
 		if _decide(f, me, order[1] if me == order[0] else order[0]):
 			f.breather = int(w.rng.randf() < 0.22 * (1.0 - maxf(quick(a), quick(b))))
@@ -681,7 +683,7 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 		return
 	var by = me
 	var to = foe
-	var luck := 0.0
+	var luck: float = 0.18 if f.get("rose", {}).get(me.id, -9) >= f.beat - 4 else 0.0
 	for i in 4:
 		if i > 0: f.n += 1
 		tool = _armed(f, by)
@@ -757,7 +759,7 @@ func _at_once(f: Dictionary, me, foe, tool: String) -> void:
 	var other := _armed(f, foe)
 	var least := minf(strength(me), strength(foe))
 	f.n += 1
-	if tool == "" and other == "" and (not one and not two or least >= 20.0 and w.rng.randf() < 0.45):
+	if tool == "" and other == "" and (not one and not two or least >= 20.0 and f.beat >= f.get("met", -9) + 7 and w.rng.randf() < 0.6):
 		_fists_meet(f, me, foe, least)
 		return
 	if not one and not two: one = true
@@ -777,6 +779,7 @@ func _fists_meet(f: Dictionary, me, foe, least: float) -> void:
 	var ev := _blow(f, me, foe, "clash", false, "", 0, least < 20.0, "", "", d)
 	f.speed = 0.0
 	if least < 20.0: return
+	f.met = f.beat
 	_thrown_apart(f, me, foe, ev, Push.of_strength(strength(me)) * 0.3, Push.of_strength(strength(foe)) * 0.3)
 	w.events[ev].d.broke = w.habits.fight.clashes.windows(f, me, foe, ev, 1 + int(least / 15.0), 2 + int(least / 14.0))
 

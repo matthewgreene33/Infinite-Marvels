@@ -76,6 +76,7 @@ func fight() -> void:
 
 ## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
 ## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large] [weather sent from above]
+## A power can be several, joined with a plus.
 func powers() -> void:
 	_set_down()
 	var w = main.live.w
@@ -151,8 +152,8 @@ func _set_down() -> void:
 	var able: Array = w.people.filter(func(p): return p.status == "free" and p.role not in ["officer", "detective"] and p.plan < 0 and p.injury < 5.0 and p.persona < 0 and p.age >= 18 and p.act.get("car", -1) < 0)
 	able.sort_custom(func(p, q): return (p.pos - spot).length_squared() < (q.pos - spot).length_squared())
 	print("day ", w.day(), " hour ", w.hour(), " ", able.slice(0, 2).map(func(p): return [p.name, p.pos]))
-	var gift: int = w.habits.gift(able[0].id, a[6], int(a[7]))
-	w.habits.gift(able[1].id, a[8], int(a[9]))
+	var gift := _gifts(able[0].id, a[6], int(a[7]))
+	_gifts(able[1].id, a[8], int(a[9]))
 	for i in 2:
 		w.stop(able[i])
 		able[i].pos = spot
@@ -166,6 +167,15 @@ func _set_down() -> void:
 	main.city.apply_snapshot(main.live.snapshot(), false)
 	main._set_auto(true)
 	main.story_time = w.events.size() - 1
+
+
+## One power, or several joined with a plus, such as strength+flight.
+func _gifts(id: int, all: String, strength: int) -> int:
+	var h = main.live.w.habits
+	var names := all.split("+")
+	var ev: int = h.gift(id, names[0], strength)
+	for more in names.slice(1): h.known.add(id, more, strength, "gift", ev)
+	return ev
 
 
 ## What a power does to a piece of the street, set off here by hand and kept by the simulation.

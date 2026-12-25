@@ -5,6 +5,7 @@ extends RefCounted
 ## burst where they meet and throw both of them back.
 
 const SHOTS := ["blast", "throw", "shock", "ignite"]  # effects that cross the street and can be met on the way
+const REST := 7  # seconds before two powers can meet again, so that it stays something special
 const EVEN := 0.16  # closer than this and neither gets through
 
 var fight: FightPowers
@@ -17,16 +18,20 @@ func _init(fight_powers: FightPowers) -> void:
 
 
 ## {} when nobody answers. "share" is what is left of the shot that got through. "done" when it is over already.
-func meet(f: Dictionary, me: Object, foe: Object, use: Dictionary, did: Array) -> Dictionary:
-	var k := fight._known(me)
+func meet(f: Dictionary, me: Object, foe: Object, k: Dictionary, use: Dictionary, did: Array) -> Dictionary:
 	var other := fight._known(foe)
-	if other.is_empty() or not _crosses(k, did) or w.brawl._far(me, foe) < 3:
+	if other.is_empty() or not _crosses(k, did) or w.brawl._far(me, foe) < 3 or f.beat < f.get("met", -REST) + REST:
 		return {}
 	var ready: Dictionary = f.ready
 	if foe.energy < FightPowers.REST or f.beat + 1 < ready.get(foe.id, 0) or f.floor == foe.id or f.wait[foe.id] > 0 or f.held >= 0 or f.run == foe.id:
 		return {}
 	var active := fight._active(other)
-	var uses := fight._shots(foe).filter(func(u: Dictionary) -> bool: return _crosses(other, u.calls))
+	var uses: Array = []
+	for part: Dictionary in KnownPowers.each(other):  # the last of theirs that can answer it is the one they use
+		var some := fight._shots_of(part, active).filter(func(u: Dictionary) -> bool: return _crosses(part, u.calls))
+		if not some.is_empty():
+			uses = some
+			other = part
 	if uses.is_empty() or w.rng.randf() > 0.3 + 0.35 * foe.sharp + 0.15 * foe.nerve:
 		return {}
 	var answer: Dictionary = uses[-1]
@@ -38,6 +43,7 @@ func meet(f: Dictionary, me: Object, foe: Object, use: Dictionary, did: Array) -
 	var back: float = (other.strength + 5.0) * w.rng.randf_range(0.8, 1.2) * (1.0 - foe.injury / 300.0)
 	var lead := (mine - back) / maxf(mine, back)
 	var winner: int = -1 if absf(lead) < EVEN else (me.id if lead > 0.0 else foe.id)
+	f.met = f.beat
 	var ev: int = w.brawl._blow(f, me, foe, "clash", false, "", 0, false, "", "", {"with": "powers", "both": true, "winner": winner, "known": k.id, "power": did,
 		"look": fight._look(k, use, did, me.pos, foe.pos), "answer": fight._look(other, answer, theirs, foe.pos, me.pos), "strengths": [k.strength, other.strength]})
 	w.events[ev].causes.append(k.ev)
@@ -46,7 +52,7 @@ func meet(f: Dictionary, me: Object, foe: Object, use: Dictionary, did: Array) -
 	if winner == me.id:
 		return {"share": _left(lead), "ev": ev}
 	if winner == foe.id:
-		return {"done": _through(f, foe, me, answer, theirs, _left(lead), ev)}
+		return {"done": _through(f, foe, me, other, answer, theirs, _left(lead), ev)}
 	_burst(f, me, foe, minf(k.strength, other.strength), ev)
 	return {"done": {"effect": "clash", "hit": false, "ev": ev}}
 
@@ -60,8 +66,7 @@ func _crosses(k: Dictionary, did: Array) -> bool:
 
 
 ## The answer won. It lands with what is left of it.
-func _through(f: Dictionary, me: Object, foe: Object, use: Dictionary, did: Array, share: float, ev: int) -> Dictionary:
-	var k := fight._known(me)
+func _through(f: Dictionary, me: Object, foe: Object, k: Dictionary, use: Dictionary, did: Array, share: float, ev: int) -> Dictionary:
 	var harm := 0.0
 	var push := 0.0
 	for effect: String in did:
