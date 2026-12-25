@@ -180,7 +180,7 @@ func decide(p) -> bool:
 		var says: Dictionary = it.get_or_add("says", {})
 		if not says.has(p.id): says[p.id] = w.rng.randf() < 0.25 + 0.5 * p.loyalty + 0.25 * p.nerve or it.trapped.any(func(t): return p.rel.get(t.id, 0.0) > 20.0)
 		if not says[p.id]: continue
-		w.go(p, "dig", _beside(w.people[it.trapped[0].id].pos, it), SHIFT * MIN, {"at": it.ev})
+		w.go(p, "dig", _beside(w.people[it.trapped[0].id].pos, it), SHIFT * MIN, {"at": it.ev, "for": it.trapped[0].id})
 		return true
 	return false
 
@@ -209,7 +209,9 @@ func finish(p, a: Dictionary) -> bool:
 	if a.k != "dig": return false
 	for it in w.fallen:
 		if it.ev != a.at or it.trapped.is_empty(): continue
-		var t: Dictionary = it.trapped[0]
+		var mine: Array = it.trapped.filter(func(t): return t.id == a["for"])
+		if mine.is_empty(): continue        # somebody else got them out
+		var t: Dictionary = mine[0]
 		t.left -= SHIFT * (1.0 + w.brawl.strength(p) / 15.0)
 		p.energy = maxf(p.energy - 3.0, 0.0)
 		if t.left <= 0: _out(w.people[t.id], p, it)

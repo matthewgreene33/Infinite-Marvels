@@ -13,7 +13,7 @@ func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	for number in range(int(a[0]) if a.size() > 0 else 1, (int(a[1]) if a.size() > 1 else 3) + 1):
 		for moment: Callable in [_undying, _revive, _cure, _quench, _mend, _night, _barriers, _evidence, _thoughts, _hunger, _water, _back, _over,
-				_fever, _bad_luck, _nowhere, _truth, _dreams, _undone, _body, _gifts, _story, _strong, _streets, _roads, _calm_place, _details, _all_of_them, _to_the_clinic, _warnings, _no_warning, _a_body, _one_mind, _marks_stay, _on_the_street]:
+				_fever, _bad_luck, _nowhere, _truth, _dreams, _undone, _body, _gifts, _story, _strong, _streets, _roads, _calm_place, _details, _all_of_them, _to_the_clinic, _warnings, _no_warning, _a_body, _one_mind, _marks_stay, _on_the_street, _sound_asleep, _another_face]:
 			_start(number)
 			moment.call()
 			for f: Dictionary in w.faults:
@@ -585,6 +585,8 @@ func _details() -> void:
 	var p: Object = _able()[0]
 	var plan := _robbery(_able()[1])
 	_knows(p, plan, -1)
+	var seen: Object = w.people[plan.leader]
+	p.beliefs[-1].real = {"height": seen.height, "build": seen.build, "coat": w.coat_of(seen)}
 	_deep()._remember(p, _hold(p, "recall", "protect", 100))
 	_check(p.beliefs[-1].looks.build == w.people[plan.leader].build, "recall: the details are still wrong")
 	_said("recall", "Now they have every detail")
@@ -740,3 +742,46 @@ func _on_the_street() -> void:
 		_check(p.path.is_empty() or p.path[-1] == dead.pos, "ask_dead: goes somewhere else")
 	w.habits.life.finish(p, {"k": "look_into", "crime": plan.id, "how": "ask_dead", "ev": plan.crime_ev})
 	_said("ask_dead", "asks the dead on the street")
+
+
+## A power's sleep lasts as long as its line says, even when a fight starts next to them.
+func _sound_asleep() -> void:
+	var p: Object = _able()[0]
+	var user: Object = _able()[1]
+	_put(p, w.places[w.first_of("grocery")].front)
+	_put(_able()[2], p.pos)
+	_put(_able()[3], p.pos)
+	var ev: int = w.event("blow", [user.id, p.id], -1, [w.events.size() - 1], {"move": "strike", "hit": false, "dmg": 0})
+	w.powers.link.fell_asleep(p, 30 * w.MIN, ev)
+	w.wake = 0
+	w.step()
+	w.brawl.start(_able()[2], _able()[3], [ev], "grudge")
+	for i in 15 * w.MIN:
+		w.step()
+	_check(w.asleep(p), "sleep: a fight wakes them")
+	for i in 16 * w.MIN:
+		w.step()
+	_check(not w.powers.state.stuck.has(p.id), "sleep: it never ends")
+
+
+## In somebody else's shape they have that face, and whoever knows the face blames the wrong person.
+func _another_face() -> void:
+	var p: Object = _able()[0]
+	var as_who: Object = _able()[1]
+	var witness: Object = _able()[2]
+	_put(p, w.places[w.first_of("grocery")].front)
+	_put(witness, p.pos)
+	w.powers.state.shapes[p.id] = {"as": as_who.id, "until": w.tick + w.HOUR}
+	var look: Dictionary = w.snapshot().people.filter(func(q: Dictionary) -> bool: return q.id == p.id)[0].look
+	_check(look.get("as", -1) == as_who.id, "disguise: the face stays their own")
+	witness.rel[as_who.id] = 100.0
+	witness.sharp = 1.0
+	w.crime._make_plan(p, "greed", [w.events.size() - 1], 300, -1)
+	var plan: Dictionary = w.plans[-1]
+	plan.crime_ev = w.event("robbery", [p.id], plan.target, [plan.ev], {"mode": plan.mode})
+	w.crime._glimpse(plan, p)
+	var b: Dictionary = w.crime.belief(witness, plan.id, p.id)
+	_check(not b.is_empty() and b.who == as_who.id and b.real.height == p.height, "disguise: they are recognised anyway")
+	_check(w.events.any(func(e: Dictionary) -> bool: return e.kind == "recognised" and not e.d.right and story.line(e).contains("somebody who looked like")), "disguise: the line does not say it was somebody else")
+	w.powers.state.shapes[p.id].until = w.tick
+	_check(w.habits.life.face_of(p) == p, "disguise: it never ends")

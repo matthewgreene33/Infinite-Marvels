@@ -1,25 +1,63 @@
-diff --git a/sim/police.gd b/sim/police.gd
-index fecc90f..bc4eabc 100644
---- a/sim/police.gd
-+++ b/sim/police.gd
-@@ -47,7 +47,7 @@ func report(p, plan: Dictionary, how: String) -> void:
- 	if plan.crime_ev < 0:
- 		return            # a noise, but nothing had happened yet
- 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
--	if how in ["saw", "victim", "witness", "power"]:
-+	if how in ["saw", "victim", "witness", "power", "mind"]:
- 		_statement(p, case_for(plan, ev), ev)
- 	dispatch(plan, ev)
- 
+diff --git a/sim/crime.gd b/sim/crime.gd
+index efa09a7..c13ed4c 100644
+--- a/sim/crime.gd
++++ b/sim/crime.gd
+@@ -666,6 +666,7 @@ func _glimpse(plan: Dictionary, r) -> void:
+ 			var far: float = w.map.apart(p.pos, r.pos)
+ 			var slip: float = 0.05 + far * 0.015 + 0.12 * (1.0 - p.sharp)
+ 			b = {"ev": plan.crime_ev, "crime": plan.id, "of": r.id, "who": -1, "sure": 0.0, "source": "saw", "near": int(far),
++				"real": {"height": r.height, "build": r.build, "coat": w.coat_of(r)},
+ 				"looks": {"height": _misread(r.height, ["short", "average", "tall"], slip), "build": _misread(r.build, ["slim", "medium", "heavy"], slip), "coat": _misread(w.coat_of(r), w.Setup.COATS, slip)}}
+ 			# Fright and distance leave gaps.
+ 			for k in ["height", "build", "coat"]:
+@@ -679,17 +680,19 @@ func _glimpse(plan: Dictionary, r) -> void:
+ 				b.sure = 0.95
+ 				b.rec_ev = r.died_ev
+ 				continue
+-			var knows: float = p.rel.get(r.id, 0.0)
++			var f = w.habits.life.face_of(r)      # somebody else, if they took that shape
++			var knows: float = p.rel.get(f.id, 0.0)
+ 			var tell: float = 0.0 if absf(knows) < 15.0 else absf(knows) / 260.0 + 0.2 * p.sharp - far * 0.012
+-			if p.home == r.home: tell += 0.25
++			if p.home == f.home: tell += 0.25
+ 			if not r.hidden: tell += 0.5
++			if f == p: tell = 0.0
+ 			if w.rng.randf() < tell:
+-				b.who = r.id
++				b.who = f.id
+ 				b.sure = clampf(0.45 + tell, 0.0, 0.95)
+-				var ev: int = w.event("recognised", [id, r.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden})
++				var ev: int = w.event("recognised", [id, f.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden, "right": f == r})
+ 				b.rec_ev = ev
+-				w.death.learned(p, r.id, plan.id, ev)
+-				p.rel[r.id] = p.rel.get(r.id, 0.0) - 20.0
++				w.death.learned(p, f.id, plan.id, ev)
++				p.rel[f.id] = p.rel.get(f.id, 0.0) - 20.0
+ 		# Bystanders at a safe distance phone it in.
+ 		var at: int = w.map.place_of(p.pos)
+ 		if (at != plan.target or plan.mode == "killing") and plan.calls < 2 and not b.has("called") and p.role not in ["officer", "detective"] and p.act.get("k", "") not in ["call", "fight"] and p.status == "free":
 diff --git a/sim/story.gd b/sim/story.gd
-index 0f86588..b22d059 100644
+index 7ef3295..8891801 100644
 --- a/sim/story.gd
 +++ b/sim/story.gd
-@@ -196,6 +196,7 @@ func line(e: Dictionary) -> String:
+@@ -212,6 +212,7 @@ func line(e: Dictionary) -> String:
+ 		"panicked": return "%s loses %s nerve and runs with nothing." % [a, his(i)]
+ 		"interrupted": return "%s comes through the door, and they run." % n(e.who[-1]) if e.who.size() > 2 else "%s comes into view, and %s runs." % [n(e.who[-1]), a]
+ 		"got_home": return "%s gets home and hides the bag. It holds %s." % [a, money(d.amt)]
++		"recognised" when not d.get("right", true): return "%s is sure it was %s. It was somebody who looked like %s." % [a, b, him(e.who[1])]
  		"recognised": return "%s sees who it is: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"] if not d.masked else "%s knows who is under the mask: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"]
  		"put_together": return "%s tells %s about %s. %s remembers what %s asked %s to do." % [n(e.who[2]), a, at(d.target), a, b, him(i)]
  		"discovered": return "%s opens up %s and finds the lock broken." % [a, pl]
-+		"called" when d.how == "mind": return "%s speaks straight into the minds at the police station. No phone rings." % a
- 		"called": return "%s calls the police%s." % [a, {"saw": ", having seen it from outside", "witness": ", having seen it happen", "victim": "", "found": "", "noise": " about a noise", "shot": " about a gunshot", "alarm bell": " about the bell", "power": ". They know, because of their power", "foresaw": " at once. They knew it was coming"}[d.how]]
- 		"arrived":
- 			return "%s gets there %s." % [a, ("%s after the call. %s %s not gone anywhere" % [_mins(d.minutes), names(d.down), "has" if d.down.size() == 1 else "have"] if not d.down.is_empty() else "while it is still going on" if not d.late else ("%s after the call, too late" % _mins(d.minutes)))]
+diff --git a/sim/world.gd b/sim/world.gd
+index af9e718..19018b0 100644
+--- a/sim/world.gd
++++ b/sim/world.gd
+@@ -631,7 +631,7 @@ func snapshot() -> Dictionary:
+ 			continue
+ 		ps.append({"id": p.id, "pos": _metres(p.pos), "level": map.level(p.pos),
+ 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
+-			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
++			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": habits.life.seen_as(p, {"height": p.height, "build": p.build, "coat": coat_of(p)})})
+ 		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]
+ 	var al := []
+ 	for q in plans:

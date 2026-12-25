@@ -65,7 +65,7 @@ func _arg(key: String, otherwise: String) -> String:
 
 func open(s: int, size := "") -> void:
 	if size == "": size = live.w.map.size if live.w else _arg("--size", "small")
-	live.start(s, size, "--tall" in OS.get_cmdline_user_args())
+	live.start(s, size, true)      # apartment buildings with real floors, in every size but small
 	live.run_to(live.w.HOUR * 7)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)

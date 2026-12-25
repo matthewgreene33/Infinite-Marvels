@@ -284,11 +284,16 @@ swerves), life.gd (the clinic treats poison and fever) and above.gd (a new sky, 
 - Tests: check_moments.gd (each rare power set up on purpose), check_every.gd -- 0 391 (each power once, in a fight and a day of
   life), check_many.gd -- FIRST LAST DAYS (a third of the city has a strong power).
 - `tools/build/finish_catalog.py` holds the effects for the 181 uses that had none. Run it again if the catalog is rebuilt.
-- The two patches now hold only what is still missing: `tricks_patch.diff` for the shared city of 25 December 14:18, and
-  `tricks_patch_fun_fights.diff` for branch `floors` at c8caf31 (`patch -p1`). Both are a line in police.gd and one in story.gd for calls
-  made by thought ("mind"); the second also gives the side panel words for `warn`, `lift` and `run_to`.
-- Changed files since 10:45: city_powers.gd, deep_tricks.gd, life_tricks.gd, power_habits.gd, tests/check_moments.gd.
+- The two patches hold only what is still missing: `tricks_patch.diff` for the shared city of 25 December 15:05, and
+  `tricks_patch_fun_fights.diff` for branch `floors` at 13ef4bb (`patch -p1`).
+  - police.gd, story.gd: calls made by thought ("mind").
+  - crime.gd: a witness keeps `real`, how the person looked at that moment (only `recall` reads it), and somebody in another's shape is
+    recognised as the person whose face they wear (`recognised` gets d.right). story.gd has the line for it.
+  - world.gd snapshot: `look` gets `as` (whose face) and `role` while somebody is in another's shape. view/figure.gd dresses them as that person.
+  - view/panel.gd: words for `warn`, `lift`, `run_to` and `go_to_them`.
+- Changed files since 10:45: city_powers.gd, deep_tricks.gd, life_tricks.gd, power_habits.gd, sim_link.gd, tests/check_moments.gd.
 - New event kinds: `warned` (somebody phones the police about what they know; d.body says whether it is about a body) and `police_ready`
-  (an officer sets off at once because of that call). New `act.k`: `warn`, `lift`, `run_to`.
+  (an officer sets off at once because of that call).
+- A power's sleep now holds until its minutes are over (state.stuck, kind "sleep"). Noise does not end it.
 - A car carried by `move_car` has state "lifted", spot -1 and "from" until the street is clear, then it parks again.
 - Copy the folder without `project.godot`.

@@ -51,16 +51,18 @@ func setup(person: int, q: Dictionary) -> void:
 
 ## Everything about how someone looks that follows from who they are. Fighter dresses its double with this too.
 static func colours(person: int, q: Dictionary) -> Dictionary:
-	var hero: bool = q.get("persona", -1) >= 0 or q.get("role", "") == "hero"
-	var cop: bool = q.get("role", "") == "officer" and not hero
+	var role: String = q.look.get("role", q.get("role", ""))
+	person = q.look.get("as", person)     # somebody in another's shape
+	var hero: bool = q.get("persona", -1) >= 0 or role == "hero"
+	var cop: bool = role == "officer" and not hero
 	return {
-		hero = hero, cop = cop, guard = q.get("role", "") == "guard" and not hero,
+		hero = hero, cop = cop, guard = role == "guard" and not hero,
 		skin = Color(SKIN[hash([person, 3]) % 5]).lerp(Color("#93b06a"), 0.6 if q.get("ill", false) else 0.0),
 		coat = Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(q.look.coat, "#8b909c")),
 		legs = Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
 		hair = Color(HAIR[hash([person, 5]) % 5]),
 		long_hair = hash([person, 6]) % 2 == 0,
-		medic = q.get("role", "") in ["doctor", "nurse"],
+		medic = role in ["doctor", "nurse"],
 		tall = {"short": 0.9, "tall": 1.12}.get(q.look.height, 1.0),
 		wide = {"slim": 0.86, "heavy": 1.22}.get(q.look.build, 1.0),
 	}
@@ -68,7 +70,7 @@ static func colours(person: int, q: Dictionary) -> Dictionary:
 
 ## What they wear. Called again when that changes, such as when a vigilante puts on the mask.
 func _dress(q: Dictionary) -> void:
-	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", ""), q.get("ill", false)]
+	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", ""), q.get("ill", false), q.look.get("as", -1)]
 	for old in _body.get_children():
 		_body.remove_child(old)
 		old.queue_free()
@@ -169,7 +171,7 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	_act = q.act
 	if _bones: (_bones.get_node("Body") as MeshInstance3D).set_instance_shader_parameter("sheltered", 1.0)    # it does not settle on people
 	aloft = q.get("aloft", false)
-	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false)]: _dress(q)
+	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false), q.look.get("as", -1)]: _dress(q)
 	_carry(q.get("carry", ""))
 	if visible: owed = 0.0
 	elif owed > 0.0:   # catch up before setting off again
