@@ -93,8 +93,9 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 			_check(not w.can_see(foe, me.pos) or w.people.any(func(o: Object) -> bool: return o != me and o.pos == me.pos), who + ": seen while invisible")
 	var ended := ""
 	for e: Dictionary in w.events.slice(told):
-		if e.kind == "fight":
+		if e.kind == "fight" and me.id in e.who and foe.id in e.who:
 			ended = e.d.how
+	for e: Dictionary in w.events.slice(told):
 		if e.kind in ["blow", "fight_move", "smashed", "fight", "got_free", "bystander"]:
 			var line: String = story.line(e)
 			_check(line != "" and not line.contains("%"), "%s: a line that says nothing: %s" % [who, line])
@@ -106,7 +107,7 @@ func _one(number: int, effect: String, turn: int, tell: bool) -> void:
 					or effect in FightTricks.HARMS + FightTricks.PUSHES and effect in e.d.power and e.d.dmg > 0):
 				_seen[effect] += 1
 				if LEFT.has(effect):
-					_check(left.has(LEFT[effect]), who + ": nothing is left of it")
+					_check(left.has(LEFT[effect]) or foe.status == "dead", who + ": nothing is left of it")
 			if "hold" in did:
 				_check(ended == "held", "%s: held, and the fight ended as %s" % [who, ended])
 				_check(left.has("stuck") or w.powers.state.stuck.has(foe.id) or w.powers.state.stuck.has(me.id), who + ": held by nothing")

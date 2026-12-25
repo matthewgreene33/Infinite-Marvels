@@ -168,6 +168,30 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
 func a_at(t: Vector2i) -> Array: return [t.x, t.y]
 
 
+## Whether somebody on this tile would be inside or under a car that has come to rest.
+func under(t: Vector2i, c: Dictionary) -> bool:
+	if c.spot >= 0 or not c.has("rest"): return false
+	var r: Array = c.rest
+	var on: Vector3 = Quaternion(r[3], r[4], r[5], r[6]).normalized().inverse() * (_spot(t) + Vector3.UP * 0.5 - Vector3(r[0], r[1], r[2]))
+	return absf(on.x) < 2.5 and absf(on.z) < 1.35 and absf(on.y) < 1.6
+
+
+## The nearest open tile clear of the car, rather in front of it than behind: it shoves them along or aside.
+func _beside(t: Vector2i, c: Dictionary, way: Vector2) -> Vector2i:
+	var best := t
+	var least := INF
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			var to := t + Vector2i(x, y)
+			if not w.map.inside(to) or not w.map.walkable(to) or w.map.place_of(to) != w.map.place_of(t) or under(to, c) or w.things.car_on(to) >= 0: continue
+			if w.map.between(t, to).x != 0: continue
+			var cost := Vector2(x, y).length() - Vector2(x, y).normalized().dot(way) * 0.8
+			if cost < least:
+				least = cost
+				best = to
+	return best
+
+
 ## Out of its way: two steps to the side, if there is room.
 func _jump(me, foe) -> Vector2i:
 	var line := Vector2(foe.pos - me.pos).normalized()
@@ -235,6 +259,7 @@ func _hurt(f: Dictionary, me, p, how: Array, ev: int, car: int) -> void:
 		var to := Vector2i((Vector2(from) + how[2] * (i + 1)).round())
 		if not w.map.inside(to) or not w.map.walkable(to) or w.map.place_of(to) >= 0 or w.things.car_on(to) >= 0: break
 		p.pos = to
+	if under(p.pos, w.cars[car]): p.pos = _beside(p.pos, w.cars[car], how[2])
 	var mine: bool = p.id in [f.a, f.b]
 	var hurt: int = w.event("car_lands", [p.id, me.id], -1, [ev, f.start], {"car": car, "dmg": dmg, "speed": snappedf(v, 0.1), "step": how[1], "from": a_at(from), "to": a_at(p.pos), "beat": f.beat, "over": f.over})
 	w.events[hurt].seen = w.events[ev].seen.duplicate()

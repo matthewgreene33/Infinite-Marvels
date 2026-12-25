@@ -61,6 +61,7 @@ var _hold := ""              # the kind of hold
 var _things := []            # one node for each loose thing, in the order the simulation keeps them
 var _helper := -1
 var _chase: Car = null         # or with this car
+var _solid: Array[Car] = []    # cars thrown in this fight, which nobody passes through
 var _follow := -1            # the camera stays with this one while they fly through things
 var _lamp: OmniLight3D
 var _blocks := []
@@ -247,6 +248,7 @@ func _animate(dt: float) -> void:
 				g.follow(at, dt)
 				if u >= 1.0: _flights.erase(id)
 			else: g.follow(g._mid, dt)
+			_shoved(g)
 			g.draw(dt)
 			continue
 		g.arms_free = not _busy.has(id) and g.tool == ""
@@ -259,11 +261,33 @@ func _animate(dt: float) -> void:
 		if other and other != g and not fast and not g.has_meta("away"):
 			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-6.0 * dt))
 		g.advance(dt * (_rates[id][0] if _rates.has(id) and _clock < _rates[id][1] else 1.0))
+		_shoved(g)
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
 		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
+
+
+## A car pushes whoever is in its way along in front of it or aside.
+func _shoved(g: Fighter) -> void:
+	for car in _solid:
+		if not is_instance_valid(car): continue
+		var on: Vector3 = car.transform.affine_inverse() * g.middle() - BentCar.BODY
+		var wide := Vector3(2.1, 0.75, 0.9) + Vector3.ONE * (0.3 if g.ragdoll else 0.4)
+		if absf(on.x) >= wide.x or absf(on.y) >= wide.y or absf(on.z) >= wide.z: continue
+		var best := Vector3.ZERO
+		var least := INF
+		for k in 3:
+			var out := Vector3.ZERO
+			out[k] = signf(on[k]) if on[k] != 0.0 else 1.0
+			var way: Vector3 = car.basis * out
+			if absf(way.y) > 0.75: continue          # not into the ground, nor onto the roof
+			var flat := (way * Vector3(1, 0, 1)).normalized() * (wide[k] - absf(on[k])) / Vector2(way.x, way.z).length()
+			if flat.length() < least:
+				least = flat.length()
+				best = flat
+		g.shift(best)
 
 
 ## Between blows: weight on the toes, hands up as well as they still can.
@@ -952,9 +976,9 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
-		if not e.d.hit: end = _wide_of(me, foe, end)
+		if not e.d.hit: end = _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
 		shot.fire(end)
-		if not e.d.hit: touches.append(["beam", _air(foe, me.pts[Fighter.HA_L], end), false])
+		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
 		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
 	else: await _wait(0.2)       # nothing crosses the street. What it does shows on the one it is done to.
@@ -1122,8 +1146,11 @@ func _step_aside(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
 	_busy[foe.id] = true
 	if absf(off) >= 1.15: return end
 	if not foe.ragdoll and foe.id != _pinned:
-		for s in [way, -way]:
-			var to: Vector3 = foe.root + side * (s * 1.15 - off)
+		# Right up against the one who shoots, they back off as well, or the hand is already in their chest.
+		var back := line.normalized() * maxf(1.4 - (foe.root - me.root).dot(line.normalized()), 0.0)
+		for q in [[way, back], [-way, back], [way, Vector3.ZERO], [-way, Vector3.ZERO]]:
+			var s: float = q[0]
+			var to: Vector3 = foe.root + side * (s * 1.15 - off) + q[1]
 			if _floor_at(to, foe.root).distance_to(to) > 0.12: continue
 			_run_to(foe.id, to, 0.3, true)
 			foe.pose({"drop": 0.3, "lean": 0.1, "side": 0.3 * s, "stance": 0.5, "l": Vector3(0.3, 0.2, 0.2), "r": Vector3(-0.3, 0.2, 0.2)}, 22.0)
@@ -1134,8 +1161,16 @@ func _step_aside(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
 
 
 ## The last look before it leaves the hand: if it would still touch them, it goes wider until it does not.
-func _wide_of(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
+func _wide_of(me: Fighter, foe: Fighter, end: Vector3, fixed := false) -> Vector3:
 	var hand: Vector3 = me.pts[Fighter.HA_L]
+	# Passing in front of them looks the same as going through them, so it is also kept clear of them on screen:
+	# over their head or to one side, whichever is the smallest change. What it breaks stays where it was.
+	var across := (end - hand).cross(Vector3.UP).normalized()
+	var reach := hand.distance_to(end)
+	for i in 23:        # up to 66 degrees, three at a time
+		for way in [Vector3.ZERO] if i == 0 else ([across, -across] if fixed else [Vector3.UP, across, -across]):
+			var to: Vector3 = end + way * reach * tan(deg_to_rad(3.0 * i))
+			if _air(foe, hand, to) >= 0.15 and _seen_apart(foe, hand, to): return to
 	if _air(foe, hand, end) >= 0.05: return end
 	var side := (end - hand).cross(Vector3.UP).normalized()
 	if side == Vector3.ZERO: side = me.ahead().cross(Vector3.UP)
@@ -1144,6 +1179,24 @@ func _wide_of(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
 			var to: Vector3 = end + side * s * 0.25 * i
 			if _air(foe, hand, to) >= 0.05: return to
 	return end
+
+
+## Whether a viewer sees a gap between a body and a straight shot.
+func _seen_apart(g: Fighter, from: Vector3, to: Vector3) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return true
+	var line := PackedVector2Array()
+	for i in 25:
+		var p := from.lerp(to, i / 24.0)
+		if not cam.is_position_behind(p): line.append(cam.unproject_position(p))
+	var up := cam.global_basis.y
+	for p in g.pts:
+		if cam.is_position_behind(p): continue
+		var at := cam.unproject_position(p)
+		var need := at.distance_to(cam.unproject_position(p + up * (0.2 + BEAM)))
+		for i in range(1, line.size()):
+			if Geometry2D.get_closest_point_to_segment(at, line[i - 1], line[i]).distance_to(at) < need: return false
+	return true
 
 
 ## Air between a body and a straight shot.
@@ -1694,12 +1747,16 @@ func _throw_car(e: Dictionary) -> void:
 	_let_loose()
 	_busy = {me.id: true}
 	_lead = me.id
+	_solid.append(car)
 	if me.ragdoll: me.rise()
 	var stood := Vector3(d.stood[0], FLOOR, d.stood[1])
 	var by := _tile(Vector2i(d.at[0], d.at[1]))
 	var walk := clampf(me.root.distance_to(by) / 4.5, 0.1, 1.2)
 	_at[me.id] = Vector2i(d.at[0], d.at[1])
+	_solid.erase(car)            # they have their hands on it, and it goes over their head
 	_run_to(me.id, by, walk)
+	_chase = car
+	_beside_throw(by, foe.middle())
 	await _wait(walk)
 	me.heading = atan2(stood.x - by.x, stood.z - by.z)
 	main.say(e.id)
@@ -1726,11 +1783,11 @@ func _throw_car(e: Dictionary) -> void:
 	await _wait(0.3)
 	me.pose({"drop": 0.2, "lean": 0.55, "stance": 0.6, "l": Vector3(0.25, 0.35, 0.8), "r": Vector3(-0.25, 0.35, 0.8)}, 26.0)
 	_noise.play("swish", 2.0, 0.4)
-	_chase = car
-	if d.foe[0] != d.foe[1]:                # they saw it coming
-		if foe.ragdoll: foe.rise()
-		_busy[foe.id] = true
-		_run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.5, true)
+	if d.foe[0] != d.foe[1] and foe.ragdoll: foe.rise()     # they saw it coming
+	if not foe.ragdoll:
+		_busy[foe.id] = d.foe[0] != d.foe[1]
+		if not _busy[foe.id]: _busy.erase(foe.id)
+		_run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.45, true)
 		_at[foe.id] = Vector2i(d.foe[1][0], d.foe[1][1])
 	var metal: Array = car.bends.duplicate(true)
 	var made: Array = d.bends.duplicate()
@@ -1746,6 +1803,7 @@ func _throw_car(e: Dictionary) -> void:
 		var at := Vector3(p[0], p[1], p[2]).lerp(Vector3(q[0], q[1], q[2]), share)
 		car.place(at, Quaternion(p[3], p[4], p[5], p[6]).normalized().slerp(Quaternion(q[3], q[4], q[5], q[6]).normalized(), share))
 		var step := t * 120.0
+		if t > 0.35 and car not in _solid: _solid.append(car)
 		var bent := false
 		while not made.is_empty() and made[0][7] <= step:
 			var b: Array = made.pop_front()
@@ -1767,7 +1825,7 @@ func _throw_car(e: Dictionary) -> void:
 	for hit in lands: _car_lands(hit)
 	for b in broke: _break(b)
 	car.let_go()
-	await _wait(0.5)
+	await _wait(0.9)             # long enough to see what is left of it
 	_chase = null
 	_busy.erase(me.id)
 
@@ -1786,6 +1844,14 @@ func _car_lands(e: Dictionary) -> void:
 	var end := _tile(Vector2i(e.d.to[0], e.d.to[1]))
 	var way := (end - g.root).normalized() if end.distance_to(g.root) > 0.3 else -g.ahead()
 	_star(g.pts[Fighter.CHEST], 0.6, Color("#ffd75a"))
+	if _chase:
+		# They are rarely right on the middle of their tile, so the last bit is closed here: a hit has to touch.
+		var half := Vector3(2.1, 0.75, 0.9)
+		var here: Vector3 = _chase.transform.affine_inverse() * g.middle() - BentCar.BODY
+		var short: Vector3 = _chase.basis * (here.clamp(-half, half) - here) * Vector3(1, 0, 1)
+		if short.length() > 0.3: g.shift(short.normalized() * minf(short.length() - 0.3, 0.6))
+		var on: Vector3 = (_chase.transform.affine_inverse() * g.middle() - BentCar.BODY).abs() - half
+		touches.append(["car", maxf(maxf(on.x, on.y), maxf(on.z, 0.0)) - 0.3, true])
 	_moves.erase(g.id)
 	_going.erase(g.id)
 	g.let_go(way * e.d.speed, Vector3.UP.cross(way) * 5.0)
@@ -1897,6 +1963,34 @@ func _choose_view(at_once: bool) -> void:
 		_drift.clear()
 
 
+## A throw is seen from low down, a little to the side and past the one it is meant for, so the car comes towards
+## whoever watches. One clean cut at most.
+func _beside_throw(from: Vector3, to: Vector3) -> void:
+	var line := atan2(to.x - from.x, to.z - from.z)
+	var mid := (from + to) * 0.5 * Vector3(1, 0, 1)
+	_held_view = 0.0
+	_find_blocks(mid)
+	var best := -INF
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.24, 0.4, 0.6, 0.85]:
+			var score: float = minf(absf(sin(t - line)), 0.55) * 2.4 + cos(t - line) * 0.5 - up * 2.4 - absf(angle_difference(t, _turn)) * 0.15 - _hidden_from(_eye(mid, t, up, _reach_for_throw())) * 4.0
+			if score > best:
+				best = score
+				_turn = t
+				_tilt = up
+	if drives and absf(angle_difference(_turn, main.cam.turn)) > 0.6:
+		main.cam.focus = mid
+		main.cam.turn = _turn
+		main.cam.tilt = _tilt
+		main.cam.zoom_to(_reach_for_throw())
+		_drift.clear()
+
+
+func _reach_for_throw() -> float:
+	return clampf(8.5 + 0.75 * cast[f.a].middle().distance_to(cast[f.b].middle()), 11.0, 21.0)
+
+
 ## How much stands between the camera and the two of them: 0 is a clear view of both.
 func _in_the_way(mid: Vector3, turn: float, tilt: float) -> float:
 	return _hidden_from(_eye(mid, turn, tilt, _reach_for_two()))
@@ -1950,7 +2044,7 @@ func _film(dt: float) -> void:
 	var mid := (a + b) * 0.5
 	mid.y = -0.15
 	if _follow >= 0: mid = cast[_follow].middle() * Vector3(1, 0, 1)
-	if _chase: mid = (_chase.position * 0.65 + cast[_other(_lead)].middle() * 0.35 if _chase.position.distance_to(cast[_other(_lead)].middle()) < 14.0 else _chase.position) * Vector3(1, 0, 1)
+	if _chase: mid = (_chase.position * 0.5 + cast[_other(_lead)].middle() * 0.5) * Vector3(1, 0, 1)
 	_pull = move_toward(_pull, 7.0 if _follow >= 0 else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
@@ -1961,7 +2055,7 @@ func _film(dt: float) -> void:
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else 19.0 if _chase else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
+	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else _reach_for_throw() if _chase else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)

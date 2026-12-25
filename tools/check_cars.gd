@@ -48,6 +48,9 @@ func _init() -> void:
 			for e in w.events.slice(from):
 				if a.size() > 6 and e.kind in ["blow", "car_thrown", "car_lands", "smashed", "fight", "bystander", "death"]: print("   ", story.line(e))
 				if e.kind == "car_lands": n["hit" if e.who[0] in [one.id, two.id] else "others hit"] += 1
+				if e.kind == "car_lands" and w.thrown.under(Vector2i(e.d.to[0], e.d.to[1]), w.cars[e.d.car]) and w.cars[e.d.car].ev == e.causes[0]:
+					bad += 1
+					print("seed %d: %s ends up inside the car that hit them" % [s, w.people[e.who[0]].name])
 				if e.kind == "death": n.deaths += 1
 				if e.kind != "car_thrown": continue
 				var last: Array = e.d.path[-1]
