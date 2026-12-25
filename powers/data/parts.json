@@ -756,11 +756,17 @@
   "copy.people": "wear another face",
   "copy.memory": "copy a memory",
   "sense.memory": "read a memory",
-  "change.memory": "twist a memory"
+  "change.memory": "twist a memory",
+  "control.people": "take hold of a mind"
  },
  "awaken": {
   "note": "Which city events can push someone, and how often a push wakes a power. Everything here is a number to tune.",
   "chance": 0.3,
+  "strong_share": 0.4,
+  "starting_strength": [
+   8,
+   25
+  ],
   "holding_power_pulls": 0.2,
   "suits": {
    "protect": [
@@ -787,7 +793,8 @@
     "break.metal",
     "copy.people",
     "move.self",
-    "change.memory"
+    "change.memory",
+    "control.people"
    ]
   },
   "people_per_power": 1000,
@@ -803,35 +810,114 @@
    "fight": "threat"
   }
  },
- "lab": {
-  "note": "Lab crates: where freak accidents and serums come from. breaks is the chance that each kind of event in the same building breaks a crate.",
-  "days_between": [
-   5,
-   14
-  ],
-  "days_kept": [
-   7,
-   13
-  ],
-  "places": [
-   "hardware",
-   "pawnshop",
-   "grocery",
-   "diner",
-   "bank",
-   "bar",
-   "clinic"
-  ],
-  "breaks": {
-   "fight_start": 0.6,
-   "fight": 0.6,
-   "holdup": 0.15,
-   "loot": 0.3,
-   "power": 0.3
+ "turns": {
+  "note": "What changes sides. A change of heart needs two kinds of blow and a total of needs + firmness * how honest a hero is (or how dishonest a villain is).",
+  "to_dark": {
+   "grief": 0.5,
+   "jailed": 0.45,
+   "wrongly_accused": 0.4,
+   "betrayed": 0.35,
+   "used": 0.35,
+   "lost_job": 0.25,
+   "beaten": 0.2,
+   "refused_money": 0.15
   },
-  "accident_chance": 0.6,
-  "serum_chance": 0.8,
-  "nerve_to_swallow": 0.55
+  "to_good": {
+   "killed": 0.5,
+   "grief": 0.45,
+   "healed": 0.45,
+   "used": 0.4,
+   "hurt_bystander": 0.35,
+   "jailed": 0.3,
+   "betrayed": 0.25,
+   "helped": 0.25
+  },
+  "events": {
+   "jailed": "jailed",
+   "laid_off": "lost_job",
+   "fired_rumor": "lost_job",
+   "bank_refused": "refused_money",
+   "friend_refused": "refused_money",
+   "friend_loan": "helped"
+  },
+  "season_days": 40,
+  "needs": 0.45,
+  "firmness": 0.45,
+  "trait_shift": 0.35,
+  "hold_days": [
+   0,
+   3,
+   6
+  ],
+  "knock": 18,
+  "signs_needed": 3
+ },
+ "gear": {
+  "note": "Gear for people without powers in the city. price is in dollars, build_hours is work at home, sharp is how clever they must be.",
+  "kinds": {
+   "shock baton": {
+    "shop": "pawnshop",
+    "price": 80,
+    "charge": 12,
+    "build_hours": 0,
+    "sharp": 0
+   },
+   "armored vest": {
+    "shop": "pawnshop",
+    "price": 170,
+    "charge": 1,
+    "build_hours": 0,
+    "sharp": 0
+   },
+   "smoke pellets": {
+    "shop": "hardware",
+    "price": 40,
+    "charge": 3,
+    "build_hours": 0,
+    "sharp": 0
+   },
+   "field kit": {
+    "shop": "clinic",
+    "price": 45,
+    "charge": 4,
+    "build_hours": 0,
+    "sharp": 0
+   },
+   "foam gun": {
+    "shop": "hardware",
+    "price": 130,
+    "charge": 6,
+    "build_hours": 5,
+    "sharp": 0.5
+   },
+   "magnet glove": {
+    "shop": "hardware",
+    "price": 190,
+    "charge": 8,
+    "build_hours": 8,
+    "sharp": 0.55
+   }
+  },
+  "first": [
+   "shock baton",
+   "foam gun",
+   "smoke pellets",
+   "armored vest"
+  ],
+  "first_for_crooks": [
+   "smoke pellets",
+   "armored vest"
+  ],
+  "days_between": 2,
+  "wait": 2,
+  "refill": 0.4,
+  "use_chance": 0.7,
+  "glove_hits": 0.75,
+  "foam_hits": 0.65,
+  "foam_beats": 120,
+  "baton_hits": 0.7,
+  "vest_stops": 0.5,
+  "vest_lasts": 45
  },
  "starter": {
   "note": "What works on the city's fields as they are today. Add to these lists when the city gains the field.",
@@ -847,7 +933,8 @@
    "copy.people",
    "copy.memory",
    "sense.memory",
-   "change.memory"
+   "change.memory",
+   "control.people"
   ],
   "shapes": [
    "touch",

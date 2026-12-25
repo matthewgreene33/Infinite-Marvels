@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay", "crate", "weather", "dream"]
+const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay", "weather", "dream"]
 
 
 class Ears extends Logger:

@@ -1,0 +1,16 @@
+
+import re
+def ed(p,rs):
+    s=open(p).read()
+    for a,b in rs:
+        assert s.count(a)==1,(p,s.count(a),a); s=s.replace(a,b)
+    open(p,'w').write(s)
+ed('sim/brawl.gd',[
+("	# Lost heart: out if there is a way out.\n","	# (gear)\n	# Lost heart: out if there is a way out.\n"),
+("	if f.heart[me.id] <= 0.0:\n		if f.held","	if not w.habits.gear.fight_move(f, me, foe).is_empty():\n		return\n	if f.heart[me.id] <= 0.0:\n		if f.held"),
+("	var lasting := dmg >= 11\n","	dmg = w.habits.gear.soften(foe, dmg, tool, f)\n	var lasting := dmg >= 11\n"),
+("dmg, not lasting, tool)\n	var fatal := _fatal(foe","dmg, not lasting, tool)\n	w.habits.gear.mark(f, foe, ev)\n	var fatal := _fatal(foe"),
+("	w.events[ev].seen = seen\n	if winner","	w.events[ev].seen = seen\n	w.habits.gear.after_fight(f, ev)\n	if winner")])
+ed('sim/brawl.gd',[("	# (gear)\n","")])
+ed('sim/story.gd',[('"blow": return _blow(e, d)','"blow": return w.powers.tell(e.id) if d.move == "gadget" else _blow(e, d)'),
+('"seen": "thinks the way','"gear": "knows that gear. %s bought it at the shop" % b, "seen": "thinks the way')])

@@ -105,4 +105,4 @@ Call these at any time; they take effect through the same rules as everything el
   - `"peace", {who}` and `"anger", {who}` about someone
   - `"guilt", {}` for someone who has done something
 - Events: `weather` (who [], d {kind, was, sent}), `dream` (who [dreamer, person if any], d {tells, place, crime, heeded}), `stays_away`. `heeded` says whether they believed it.
-- Lab crates, serums and teams come from powers/; see its own notes.
+- Serums and teams come from powers/; see its own notes.

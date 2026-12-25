@@ -12,24 +12,28 @@ const REST := 17280 * 3  # a helper leaves the same kind of errand alone for thr
 
 var powers: CityPowers
 var w: Object
-var lab: LabCrates
 var teams: PowerTeams
+var gear: HeroGear
+var turns: SideTurns
 var due := 0  # never saved: it follows from the rest
 
 
 func _init(city_powers: CityPowers) -> void:
 	powers = city_powers
 	w = city_powers.link.world
-	lab = LabCrates.new(self)
 	teams = PowerTeams.new(self)
+	gear = HeroGear.new(self)
+	turns = SideTurns.new(self)
 
 
 ## The city calls this when it is finished with everything.
 func close() -> void:
-	lab.habits = null
-	lab.w = null
 	teams.habits = null
 	teams.w = null
+	gear.habits = null
+	gear.w = null
+	turns.habits = null
+	turns.w = null
 	w = null
 
 
@@ -39,17 +43,13 @@ func step() -> void:
 		powers.tick()
 		if w.events.size() > powers.state.read_to:
 			_look_for_pushes()
-		lab.step()
 		for id: int in powers.state.held:
 			_consider(w.people[id])
 		teams.step()
-	var waiting: bool = not powers.state.held.is_empty() or lab.has_vials() or w.events.size() > powers.state.read_to
-	due = (w.tick / every + 1) * every if waiting else maxi(w.tick + 1, _on_the_beat(lab.due()))
-
-
-## The first look at or after a tick.
-func _on_the_beat(at: int) -> int:
-	return ceili(at / float(QUIET)) * QUIET
+		gear.step()
+		turns.step()
+	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
+	due = (w.tick / every + 1) * every if waiting else NEVER
 
 
 # --- who gets a power ---
@@ -58,10 +58,9 @@ func _look_for_pushes() -> void:
 	var rules: Dictionary = PowerParts.data().awaken
 	var from: int = powers.state.read_to
 	powers.state.read_to = w.events.size()
-	lab.state = powers.state.lab
 	for i in range(from, powers.state.read_to):
 		var e: Dictionary = w.events[i]
-		lab.notice(e)
+		turns.notice(e)
 		if e.t / w.DAY < int(rules.first_day):
 			continue
 		if rules.events.has(e.kind):
@@ -146,6 +145,11 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 	var ev: int = w.event("awakened", [who], w.map.place_of(p.pos), [cause], {"push": push, "choice": decision.choice,
 			"scores": decision.scores, "verb": power.verb, "target": power.target})
 	powers.give(who, power, ev)
+	# Only a city whose fights can throw people has a use for super strength.
+	if w.brawl.has_method("strength") and w.rng.randf() < float(rules.strong_share):
+		var range_of: Array = rules.starting_strength
+		powers.state.strong[who] = w.rng.randi_range(int(range_of[0]), int(range_of[1]))
+		w.event("stronger", [who], w.map.place_of(p.pos), [ev], {"strength": powers.state.strong[who]})
 	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}, "shown": []}
 
 
@@ -186,6 +190,11 @@ func _help_own_crime(id: int, cell: String, p: Object, plan: Dictionary, role: D
 	var why := [plan.crime_ev if plan.crime_ev >= 0 else plan.ev]
 	var aim := {"place": plan.target}
 	match cell:
+		"control.people":
+			if plan.step in ["case", "crew"] and plan.leader == p.id:
+				var victim := turns.pick_victim(p, plan)
+				if victim != -1:
+					_try(id, p, {"person": victim}, why, role, true)
 		"break.electricity":
 			if plan.step == "act" and w.places[plan.target].alarm and not plan.alarm:
 				_try(id, p, aim, why, role, true)

@@ -7,7 +7,11 @@
   "Enhanced",
   "World"
  ],
- "vigilante": [
+ "level_needs": {
+  "deeds": 12,
+  "known": 40
+ },
+ "revenge": [
   "wants the one who did it to pay",
   "has a list of names, and is halfway down it",
   "will stop when the last of them is behind bars",
@@ -1854,6 +1858,10 @@
    "body": [
     "skin",
     "strange"
+   ],
+   "not_groups": [
+    "old stories",
+    "magic"
    ]
   },
   "accident": {
@@ -1937,6 +1945,10 @@
    "body": [
     "skin",
     "strange"
+   ],
+   "not_groups": [
+    "old stories",
+    "magic"
    ]
   },
   "alien": {
@@ -2016,6 +2028,10 @@
    ],
    "body": [
     "strange"
+   ],
+   "not_groups": [
+    "old stories",
+    "magic"
    ]
   },
   "armor": {
@@ -2325,6 +2341,10 @@
    ],
    "body": [
     "skin"
+   ],
+   "not_groups": [
+    "old stories",
+    "magic"
    ]
   },
   "magic": {
@@ -2479,6 +2499,10 @@
    ],
    "body": [
     "metal"
+   ],
+   "not_groups": [
+    "old stories",
+    "magic"
    ]
   },
   "freak": {
@@ -2691,10 +2715,162 @@
    "body": [
     "skin",
     "strange"
+   ],
+   "not_groups": [
+    "old stories",
+    "magic"
    ]
   }
  },
+ "name_words": [
+  "Barrier",
+  "Blackout",
+  "Blur",
+  "Boulder",
+  "Branches",
+  "Breach",
+  "Burst",
+  "Cage",
+  "Circle",
+  "Cocoon",
+  "Current",
+  "Decoys",
+  "Drift",
+  "Dust",
+  "Eavesdrop",
+  "Eruption",
+  "Facets",
+  "Feather",
+  "Fever",
+  "Fizzle",
+  "Flock",
+  "Footsteps",
+  "Fortress",
+  "Gallop",
+  "Gate",
+  "Gills",
+  "Glue",
+  "Grip",
+  "Gust",
+  "Handcuffs",
+  "Harvest",
+  "Haunting",
+  "Hedge",
+  "Horn",
+  "Hose",
+  "Inferno",
+  "Ink",
+  "Jaws",
+  "Keyhole",
+  "Kick",
+  "Madness",
+  "Map",
+  "Meltdown",
+  "Moonshine",
+  "Mudslide",
+  "Net",
+  "Noon",
+  "Null",
+  "Odds",
+  "Overload",
+  "Pincers",
+  "Pinball",
+  "Plague",
+  "Pond",
+  "Puddle",
+  "Puppets",
+  "Quills",
+  "Rampage",
+  "River",
+  "Roots",
+  "Rust",
+  "Sandstorm",
+  "Shards",
+  "Shelter",
+  "Shortcut",
+  "Shuffle",
+  "Sinkhole",
+  "Smoke",
+  "Spires",
+  "Spores",
+  "Squeeze",
+  "Stampede",
+  "Statue",
+  "Swing",
+  "Tangle",
+  "Teeth",
+  "Thaw",
+  "Thunderstorm",
+  "Tightrope",
+  "Tornado",
+  "Torpedo",
+  "Tower",
+  "Trap",
+  "Tumble",
+  "Uproar",
+  "Whip",
+  "Whisper",
+  "Winter",
+  "Yesterday",
+  "Hurricane",
+  "Silence",
+  "Wall",
+  "Gale",
+  "Sunbeam",
+  "Doodle",
+  "Rattle",
+  "Buzz",
+  "Hop",
+  "Pounce",
+  "Undertow"
+ ],
+ "spare_words": [
+  "Stranger",
+  "Neighbor",
+  "Visitor",
+  "Signal",
+  "Corner",
+  "Landmark",
+  "Rumor",
+  "Exception",
+  "Remainder",
+  "Witness",
+  "Errand",
+  "Matinee",
+  "Postcard",
+  "Ferry",
+  "Lamplight",
+  "Overpass",
+  "Turnstile",
+  "Skylight",
+  "Doorbell",
+  "Newsprint"
+ ],
+ "group_icons": {
+  "body": "fist",
+  "elements": "flame",
+  "mind": "eye",
+  "animals": "paw",
+  "senses": "eye",
+  "travel": "wing",
+  "things": "dot",
+  "life": "leaf",
+  "old stories": "moon",
+  "reality": "spiral",
+  "made of something": "shield",
+  "powers": "star",
+  "magic": "star",
+  "space, time and chance": "ring",
+  "fighting": "claw"
+ },
  "taken": [
+  "Black Lightning",
+  "Wild Beast",
+  "Iron Fist",
+  "Winter Soldier",
+  "The Whisper",
+  "The Wall",
+  "The Puppets",
   "Silver Surfer",
   "Iron Man",
   "Night Thrasher",
