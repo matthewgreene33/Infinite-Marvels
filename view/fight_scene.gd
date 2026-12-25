@@ -114,7 +114,10 @@ func _cast(id: int) -> Fighter:
 	var figure: Figure = main.city.figure_of(id)
 	var g := Fighter.new()
 	add_child(g)
-	g.setup(id, figure.seen, Vector3(figure.position.x, FLOOR, figure.position.z), figure.rotation.y)
+	# The figure may still be on its way, or have been sitting in a car. Then start from where they really are.
+	var here := _tile(main.live.w.people[id].pos)
+	var seen := Vector3(figure.position.x, FLOOR, figure.position.z)
+	g.setup(id, figure.seen, seen if seen.distance_to(here) < 3.0 else here, figure.rotation.y)
 	g.limp = main.live.w.brawl.has_mark(main.live.w.people[id], "leg")
 	figure.doubled = true
 	cast[id] = g
@@ -270,7 +273,7 @@ func _show_beat(track: Array, events: Array) -> void:
 		if ids[i] < 0 or track[i].is_empty() or not cast.has(ids[i]): continue
 		var to := Vector2i(track[i][0], track[i][1])
 		# Somebody pushed or thrown gets there by being pushed or thrown.
-		if touch.any(func(e): return e.who[1] == ids[i] and e.d.move in ["shove", "throw", "slam"] and e.d.hit): continue
+		if touch.any(func(e): return e.who[1] == ids[i] and e.d.hit and (e.d.move in ["shove", "throw", "slam"] or e.d.get("metres", 0.0) >= 1.0)): continue
 		if to != _at[ids[i]] and not cast[ids[i]].ragdoll:
 			runs = _go(ids[i], to) or runs
 		_at[ids[i]] = to
@@ -494,7 +497,8 @@ func _exchange(e: Dictionary) -> void:
 		me = cast[e.who[1]]
 		foe = cast[e.who[0]]
 	_at[me.id] = Vector2i(d.from[0], d.from[1]) if d.move != "dodge" else Vector2i(d.to[0], d.to[1])
-	_at[foe.id] = Vector2i(d.to[0], d.to[1]) if d.move != "dodge" else Vector2i(d.from[0], d.from[1])
+	# Somebody who is about to be knocked away is still standing where they were.
+	if d.get("metres", 0.0) < 1.0: _at[foe.id] = Vector2i(d.to[0], d.to[1]) if d.move != "dodge" else Vector2i(d.from[0], d.from[1])
 	var ground: bool = _pinned >= 0
 	if me.ragdoll and not ground:
 		me.rise()
@@ -529,6 +533,7 @@ func _exchange(e: Dictionary) -> void:
 		"surrender": await _surrender(e, me)
 		"gadget": await _gadget(e, me, foe)
 	_busy.clear()
+	if d.get("metres", 0.0) >= 1.0: _at[foe.id] = Vector2i(d.to[0], d.to[1])
 	# What the simulation says about the hold is what stays on screen.
 	if d.get("pin", false): _pinned = d.held
 	else:
@@ -550,7 +555,7 @@ func _slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_noise.play("block", -3.0, 0.6)
 		await _wait(0.4)
 		return
-	if e.d.get("into", "") != "":
+	if e.d.get("into", "") != "" or e.d.has("through"):
 		me.pose({"drop": 0.06, "lean": 0.5, "l": Vector3(0.2, 0.05, 0.9), "r": Vector3(-0.2, 0.05, 0.9), "stance": 0.44}, 26.0)
 		_noise.play("swish", 0.0, 0.6)
 		_lunge(me, foe, 0.7, 0.1)
@@ -615,7 +620,7 @@ func _bring_down(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	_moves.erase(foe.id)
 	_going.erase(foe.id)
 	foe.let_go(way * 3.0, Vector3.UP.cross(way) * (4.0 if chase else -4.0))
-	var end := _floor_at(foe.root + way * 0.9, _spot(foe.id))
+	var end := _floor_at((foe.root + way * 0.9).lerp(_spot(foe.id), 0.35), _spot(foe.id))
 	_flights[foe.id] = [foe.middle(), end, 0.25, 0.36, 0.0]
 	_drop_sound(0.34, foe)
 	await _wait(0.2)
@@ -678,7 +683,7 @@ func _reverse(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		var spot := me.middle()           # rolls them over and comes up on top
 		_pinned = -1
 		foe.let_go(Vector3.UP * 2.0, me.ahead() * 6.0)
-		_flights[foe.id] = [foe.middle(), _floor_at(Vector3(spot.x, FLOOR, spot.z) + foe.to_world(Vector3(0.8, 0, 0)), _spot(foe.id)), 0.35, 0.35, 0.0]
+		_flights[foe.id] = [foe.middle(), _floor_at((Vector3(spot.x, FLOOR, spot.z) + foe.to_world(Vector3(0.8, 0, 0))).lerp(_spot(foe.id), 0.35), _spot(foe.id)), 0.35, 0.35, 0.0]
 		_drop_sound(0.33, foe)
 		me.rise()
 		_pinned = foe.id

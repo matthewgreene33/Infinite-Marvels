@@ -6,8 +6,9 @@ extends RefCounted
 ## Harm when it lands, and whether it breaks on them.
 const KINDS := {"chair": [7, 15, true], "bar stool": [7, 15, true], "bottle": [5, 12, true], "plate": [3, 8, true], "tin": [3, 9, false],
 	"lamp": [5, 12, true], "frying pan": [6, 13, false], "bin lid": [5, 12, false], "crate": [8, 16, true], "plank": [7, 15, true], "tray": [4, 9, false], "toolbox": [8, 16, false]}
+## Never something the shop sells: those are real items on its shelf.
 const FOUND := {"home": ["chair", "lamp", "frying pan", "plate"], "bar": ["bar stool", "bottle", "bottle", "bar stool"], "diner": ["chair", "plate", "tray", "frying pan"],
-	"grocery": ["tin", "crate", "bottle"], "hardware": ["plank", "toolbox", "crate"], "pawnshop": ["lamp", "chair", "crate"], "clinic": ["tray", "chair"],
+	"grocery": ["tin", "crate", "bottle"], "hardware": ["plank", "bin lid", "crate"], "pawnshop": ["chair", "chair", "crate"], "clinic": ["tray", "chair"],
 	"bank": ["chair", "lamp"], "police": ["chair", "tray"], "": ["bin lid", "crate", "bottle", "plank"]}
 const PATCH := 8        # the street is cut into squares this many tiles wide
 

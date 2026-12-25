@@ -211,7 +211,7 @@ func line(e: Dictionary) -> String:
 		"mask_up": return "%s has had enough of waiting for the police. %s %s a %s coat and covers %s face." % [a, cap(he(i)), s(i, "finds", "find"), d.coat, his(i)] if w.people[i].pro != 2 else "%s has had enough of waiting for the police. They find a %s coat and cover their face." % [a, d.coat]
 		"mask_named": return "%s, describing a %s coat and a covered face, calls the stranger %s." % [a, d.coat, d.name]
 		"anon_call": return "A call comes in from nobody: there is a body, and it is %s." % b if d.dead else "A call comes in from nobody: %s is on the ground, waiting to be collected." % b
-		"suspects_mask": return "%s %s" % [a, {"home": "sees %s come in late and hurt, and wonders" % b, "clinic": "has seen a lot of falls, and %s did not fall" % b, "mark": "sees the same mark on %s that the masked stranger had" % b, "seen": "thinks the way the mask moves looks like %s" % b}[d.how]] + "."
+		"suspects_mask": return "%s %s" % [a, {"home": "sees %s come in late and hurt, and wonders" % b, "clinic": "has seen a lot of falls, and %s did not fall" % b, "mark": "sees the same mark on %s that the masked stranger had" % b, "seen": "thinks the way the mask moves looks like %s" % b, "gear": "knows the gear: %s bought it over that very counter" % b}[d.how]] + "."
 		"knows_mask": return "%s is sure now. It is %s under the mask." % [a, b]
 		"mask_visit": return "%s, masked, is at %s's door in the dark, asking about %s.%s" % [a, b, n(d.victim) if d.victim >= 0 else at(d.target), "" if d.guilty else " %s had nothing to do with it." % b]
 		"believed": return "%s believes %s, and goes." % [a, b]

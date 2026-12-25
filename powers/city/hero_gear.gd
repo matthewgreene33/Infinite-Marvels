@@ -1,8 +1,8 @@
 class_name HeroGear
 extends RefCounted
-## Gear for people without powers. A masked vigilante, or a robber who got away, saves up, buys a piece from a real shop, or buys
-## parts there and builds it at home. Gear is an ordinary city item with a `charge` and a `wear`, so it
-## works for whoever holds it, runs out, breaks from use and can be taken.
+## Gear for people without powers. A masked vigilante, or a robber who got away, saves up and buys a piece that a
+## shop really has on its shelf, or something there to rebuild at home. Gear is an ordinary city item with a `charge` and a
+## `wear`, so it works for whoever holds it, runs out, breaks from use and can be taken. Nothing makes more of it.
 ## Prices, shops and numbers are in data/parts.json under "gear".
 
 const CARRY := 3
@@ -21,8 +21,13 @@ func _rules() -> Dictionary:
 	return PowerParts.data().gear
 
 
+## A pistol has a charge too, so the kind is what counts.
+func is_gear(it: Dictionary) -> bool:
+	return _rules().kinds.has(it.kind) and it.has("charge")
+
+
 func works(it: Dictionary) -> bool:
-	return it.has("charge") and it.charge > 0 and it.wear < 1.0
+	return is_gear(it) and it.charge > 0 and it.wear < 1.0
 
 
 ## The working piece of this kind that someone carries, or an empty dictionary.
@@ -34,7 +39,7 @@ func carried(p: Object, kind: String) -> Dictionary:
 
 
 func all_of(p: Object) -> Array:
-	return w.items.filter(func(it: Dictionary) -> bool: return it.holder == p.id and it.has("charge"))
+	return w.items.filter(func(it: Dictionary) -> bool: return it.holder == p.id and is_gear(it))
 
 
 # --- getting it ---
@@ -71,7 +76,7 @@ func _customers() -> Dictionary:
 	return out
 
 
-## Mend first, then build what they have parts for, then buy.
+## Build what they have parts for first, then buy.
 func _think(p: Object, why: int) -> void:
 	var h: float = w.hour()
 	if h < 7.0 or h > 22.0 or p.injury >= 30.0 or w.life.until_shift(p) < 2 * w.HOUR:
@@ -82,14 +87,11 @@ func _think(p: Object, why: int) -> void:
 			w.go(p, "tinker", w.places[p.home].safe, 2 * w.HOUR)
 		return
 	var spare: int = p.cash - w.life.shortfall(p) - LEAST_CASH
-	for it: Dictionary in all_of(p):
-		if not works(it) and spare >= _bill(it) and _go_to_shop(p, _rules().kinds[it.kind].shop, {"fix": it.id, "want": it.kind, "ev": it.history.back()}):
-			return
-	if all_of(p).size() >= CARRY or all_of(p).any(func(it: Dictionary) -> bool: return w.tick - it.get("since", 0) < int(_rules().days_between) * w.DAY):
+	if all_of(p).filter(works).size() >= CARRY or all_of(p).any(func(it: Dictionary) -> bool: return w.tick - it.get("since", 0) < int(_rules().days_between) * w.DAY):
 		return
 	var want := _wish(p, why)
 	if not want.is_empty() and spare >= int(_rules().kinds[want.kind].price):
-		_go_to_shop(p, _rules().kinds[want.kind].shop, {"fix": -1, "want": want.kind, "ev": want.ev})
+		_go_to_shop(p, _rules().kinds[want.kind].shop, {"want": want.kind, "ev": want.ev})
 
 
 ## What the last fight taught them. The event that taught it becomes the cause of the purchase.
@@ -112,10 +114,21 @@ func _wish(p: Object, why: int) -> Dictionary:
 		list.append([kind, why])
 	for pair: Array in list:
 		var rule: Dictionary = _rules().kinds[pair[0]]
-		var has: bool = all_of(p).any(func(it: Dictionary) -> bool: return it.kind == pair[0])
-		if not has and p.sharp >= float(rule.sharp):
+		var has: bool = all_of(p).any(func(it: Dictionary) -> bool: return it.kind == pair[0] and works(it))
+		if not has and p.sharp >= float(rule.sharp) and _in_stock(rule.shop, _off_shelf_kind(pair[0])):
 			return {"kind": pair[0], "ev": pair[1]}
 	return {}
+
+
+## What has to be on the shelf: the piece itself, or the thing it is built from.
+func _off_shelf_kind(kind: String) -> String:
+	return _rules().kinds[kind].get("built_from", kind)
+
+
+func _in_stock(shop_kind: String, what: String) -> bool:
+	var shop: int = w.first_of(shop_kind)
+	return shop >= 0 and w.items.any(func(it: Dictionary) -> bool:
+		return it.place == shop and it.holder < 0 and it.kind == what and it.owner[0] == "l" and it.owner[1] == shop)
 
 
 func _go_to_shop(p: Object, kind: String, errand: Dictionary) -> bool:
@@ -127,38 +140,25 @@ func _go_to_shop(p: Object, kind: String, errand: Dictionary) -> bool:
 	return true
 
 
-func _bill(it: Dictionary) -> int:
-	var rule: Dictionary = _rules().kinds[it.kind]
-	var share := maxf(it.wear, float(_rules().refill) * (1.0 - it.charge / float(rule.charge)))
-	return maxi(5, int(share * int(rule.price)))
-
-
-## Money only changes hands with someone there to take it.
+## Money only changes hands with someone there to take it, and for something that is on the shelf.
 func _at_the_counter(p: Object, why: int) -> void:
 	var a: Dictionary = p.act
 	var shop: int = w.map.place_of(p.pos)
-	if shop < 0 or w.places[shop].kind != _rules().kinds[a.want].shop or w.staff_in(shop).is_empty():
-		return
 	var rule: Dictionary = _rules().kinds[a.want]
-	var seller: int = w.staff_in(shop)[0]
-	var it: Dictionary = {}
-	if a.fix >= 0:
-		it = w.items[a.fix]
-	var price: int = int(rule.price) if it.is_empty() else _bill(it)
-	if p.cash >= price and (it.is_empty() or it.holder == p.id):
-		w.pay(["p", p.id], ["l", shop], price)
-		if it.is_empty():
-			it = w.new_item("parts" if rule.build_hours > 0 else a.want, ["p", p.id], p.id, -1)
-			if rule.build_hours > 0:
-				it.merge({"makes": a.want, "hours": 0.0})
-			else:
-				_ready(it)
-			it.history.append(w.event("bought_gear", [p.id, seller], shop, [a.ev, why], {"what": a.want, "parts": rule.build_hours > 0, "amt": price}))
-			it.seller = seller
-			it.since = w.tick
+	if shop < 0 or w.places[shop].kind != rule.shop or w.staff_in(shop).is_empty():
+		return
+	var it: Dictionary = w.off_shelf(shop, [_off_shelf_kind(a.want)]) if p.cash >= int(rule.price) else {}
+	if not it.is_empty():
+		var seller: int = w.staff_in(shop)[0]
+		w.pay(["p", p.id], ["l", shop], int(rule.price))
+		it.owner = ["p", p.id]
+		w.give(it, p.id, -1, w.event("bought_gear", [p.id, seller], shop, [a.ev, why], {"what": it.kind, "for": a.want, "amt": int(rule.price)}))
+		it.seller = seller
+		it.since = w.tick
+		if rule.has("built_from"):
+			it.merge({"makes": a.want, "hours": 0.0})
 		else:
 			_ready(it)
-			it.history.append(w.event("mended_gear", [p.id, seller], shop, [a.ev], {"what": a.want, "amt": price}))
 	w.stop(p)
 
 
@@ -184,11 +184,12 @@ func _build(p: Object) -> void:
 	it.clock = now
 	if it.hours < float(_rules().kinds[it.makes].build_hours):
 		return
+	var was: String = it.kind
 	it.kind = it.makes
 	for key: String in ["makes", "hours", "clock"]:
 		it.erase(key)
 	_ready(it)
-	it.history.append(w.event("built_gear", [p.id], p.home, [it.history.back()], {"what": it.kind}))
+	it.history.append(w.event("built_gear", [p.id], p.home, [it.history.back()], {"what": it.kind, "from": was}))
 	w.stop(p)
 
 
@@ -314,18 +315,16 @@ func after_fight(f: Dictionary, ev: int) -> void:
 
 # --- telling it ---
 
-const KINDS := ["bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up"]
+const KINDS := ["bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up"]
 
 
 static func tell(e: Dictionary, name: String, other: String, place: String) -> String:
 	var what: String = e.d.get("what", e.d.get("tool", ""))
 	match e.kind:
 		"bought_gear":
-			return "%s buys %s at %s for $%d." % [name, ("parts for " if e.d.parts else "") + _a(what), place, e.d.amt]
-		"mended_gear":
-			return "%s has the %s made ready again at %s, for $%d." % [name, what, place, e.d.amt]
+			return "%s buys %s at %s for $%d%s." % [name, _a(what), place, e.d.amt, "" if e.d.for == what else ", to build %s" % _a(e.d.for)]
 		"built_gear":
-			return "%s finishes building %s at home." % [name, _a(what)]
+			return "%s turns %s into %s at home." % [name, _a(e.d.from), _a(what)]
 		"gear_empty":
 			return "That was the last of %s's %s." % [name, what]
 		"gear_broke":

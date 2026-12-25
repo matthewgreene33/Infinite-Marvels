@@ -15,6 +15,7 @@ var w: Object
 var teams: PowerTeams
 var gear: HeroGear
 var turns: SideTurns
+var names: HeroNames
 var due := 0  # never saved: it follows from the rest
 
 
@@ -24,6 +25,7 @@ func _init(city_powers: CityPowers) -> void:
 	teams = PowerTeams.new(self)
 	gear = HeroGear.new(self)
 	turns = SideTurns.new(self)
+	names = HeroNames.new(self)
 
 
 ## The city calls this when it is finished with everything.
@@ -34,6 +36,8 @@ func close() -> void:
 	gear.w = null
 	turns.habits = null
 	turns.w = null
+	names.habits = null
+	names.w = null
 	w = null
 
 
@@ -46,8 +50,10 @@ func step() -> void:
 		for id: int in powers.state.held:
 			_consider(w.people[id])
 		teams.step()
-		# gear.step() waits until shops hold real gear on their shelves
+		if w.brawl.has_method("strength"):
+			gear.step()  # nobody buys gear that the city's fights cannot use
 		turns.step()
+		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
 

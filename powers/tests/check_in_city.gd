@@ -17,6 +17,7 @@ func _init() -> void:
 	_a_hero_team(first)
 	_a_change_of_heart(first)
 	_a_mind_held(first)
+	_a_name_for_a_mask(first)
 	print(JSON.stringify(totals))
 	print("%d problems" % _failed)
 	quit(1 if _failed else 0)
@@ -210,3 +211,43 @@ func _a_mind_held(number: int) -> void:
 		_check(hero.beliefs.any(func(b: Dictionary) -> bool: return b.who == boss.id and b.sure == 1.0), "%s: they do not know who did it" % how)
 		_check(hero.rel[boss.id] < 0.0, "%s: no hard feelings" % how)
 		w.close()
+
+
+## Three good deeds that a few people saw. Word spreads by talk until enough of the block knows, and one killing ends it.
+func _a_name_for_a_mask(number: int) -> void:
+	var w := _city(number)
+	w.run_days(1)
+	var p: Object = w.people.filter(func(q: Object) -> bool: return q.role not in ["officer", "detective"] and q.persona < 0)[0]
+	var others: Array = w.people.filter(func(q: Object) -> bool: return q.id != p.id).map(func(q: Object) -> int: return q.id)
+	var up: int = w.event("mask_up", [p.id], -1, [], {"coat": "red"})
+	var x := {"id": w.personas.size(), "wearer": p.id, "name": "Cardinal", "coat": "red", "active": true, "since": w.day(), "nights": 0,
+			"last_night": w.day() + 99, "deeds": [], "wrongs": [], "visited": [], "carry": -1, "ev": up}
+	w.personas.append(x)
+	p.persona = x.id
+	for i in 2:
+		x.deeds.append(w.event("left_on_step", [p.id], 0, [up], {"amt": 5}))
+		w.events[x.deeds[-1]].seen = others.slice(0, 2)
+	x.deeds.append(w.event("fight", [others[5], p.id], 0, [up], {"winner": others[5], "loser": p.id, "over": "stop", "how": "fled", "tool": ""}))
+	w.events[x.deeds[-1]].seen = [others[4]]
+	var names: HeroNames = w.habits.names
+	names.step()
+	_check(names.deeds(x).size() == 2 and names.who_knows(x).size() == 2, "a lost fight counts as a deed")
+	x.deeds.append(w.event("left_on_step", [p.id], 0, [up], {"amt": 5}))
+	names.step()
+	_check(not names.is_hero(x.id), "a hero that hardly anybody has heard of")
+	for day in 12:
+		w.run_days(1)
+		if names.is_hero(x.id):
+			break
+	_check(names.is_hero(x.id), "word never got around: %d know" % names.who_knows(x).size())
+	var named: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "called_hero")
+	_check(named.size() == 1 and named[0].d.know >= 0.4 * named[0].d.of and x.deeds[0] in named[0].causes, "called a hero for no reason")
+	for e: Dictionary in w.events:
+		if e.kind == "told_of_mask":
+			_check(e.causes.size() == 1 and (e.who[0] in w.events[e.causes[0]].seen or e.who[0] in w.events[e.causes[0]].who), "someone passed on what they never heard")
+	x.active = false
+	w.event("mask_down", [p.id, others[0]], 0, [up], {"why": "killed", "name": x.name})
+	names.step()
+	_check(not names.is_hero(x.id) and w.events[-1].kind == "hero_no_more", "still a hero after a killing")
+	print("     hero name: %s" % (w.powers.tell(named[0].id) if not named.is_empty() else "none"))
+	w.close()

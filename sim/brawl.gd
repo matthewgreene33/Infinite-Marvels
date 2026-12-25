@@ -811,7 +811,7 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 			var side: bool = next.x != foe.pos.x and next.y != foe.pos.y and not (w.map.walkable(Vector2i(next.x, foe.pos.y)) and w.map.walkable(Vector2i(foe.pos.x, next.y)))
 			var leaves: bool = w.map.place_of(next) != w.map.place_of(foe.pos)
 			if f.over == "robbery" and leaves: break
-			if w.map.walkable(next) and not side: foe.pos = next
+			if w.map.walkable(next) and (not side or w.map.tile(next) == w.map.RUBBLE): foe.pos = next
 			elif w.map.place_of(foe.pos) < 0 or leaves:
 				# Round a corner, the wall is on one of the two sides.
 				var cell := next

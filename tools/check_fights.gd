@@ -1,7 +1,7 @@
 extends SceneTree
 ## Plays fights in the city view with no graphics and checks that what is shown is what the simulation decided:
 ## every blow, move and ending once and in order, and everybody left standing where the simulation has them.
-## godot --headless --path . -s tools/check_fights.gd -- <from seed> <to seed> <days>
+## godot --headless --path . -s tools/check_fights.gd -- <from seed> <to seed> <days> [strength of everybody]
 
 var bad := 0
 var fights := 0
@@ -26,6 +26,9 @@ func _city(s: int, days: int) -> void:
 	main.cam.set_process(false)
 	main.open(s)
 	var w = main.live.w
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 3:
+		for p in w.people: w.powers.state.strong[p.id] = float(a[3])
 	var seen := 0
 	while w.tick < days * w.DAY:
 		w.step()
@@ -61,10 +64,16 @@ func _city(s: int, days: int) -> void:
 		shown += got.size()
 		got.sort()
 		if got != want: _wrong(s, f, "shows %s but %s happened" % [got, want])
+		for b in w.smashed:
+			var there: Array = main.city._holes.get(b.place, []) if b.n < 0 else main.city._wrecks.get(b.place, [])
+			if (b.at if b.n < 0 else [b.room, b.n]) not in there: _wrong(s, f, "the broken %s is not shown" % b.what)
 		if log.any(func(id): return w.events[id].kind == "fight" and w.events[id].d.how != "fled"):
 			for id in spots:
 				var off: Vector3 = spots[id][0] - spots[id][2]
 				off.y = 0.0
+				# Somebody thrown lies on the very spot the blow says, which can be up against a wall.
+				var thrown: Array = w.events.filter(func(e): return e.id > f.start and e.kind == "blow" and e.who[1] == id and e.d.has("stop"))
+				if not thrown.is_empty() and Vector2(spots[id][0].x - thrown[-1].d.stop[0], spots[id][0].z - thrown[-1].d.stop[1]).length() < 0.6: continue
 				if off.length() > 2.9: _wrong(s, f, "%s ends %.1f m from where they are (%s)" % [w.people[id].name, off.length(), w.events[log[-1]].d.how])
 	main.queue_free()
 	await process_frame

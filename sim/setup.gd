@@ -20,8 +20,8 @@ const SHOPS := {
 	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]]}
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
 ## What stands on the shelves on the first day. Nothing restocks them: a thing sold is gone from the shop.
-const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10},
-	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4}}
+const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10, "smoke pellets": 3},
+	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4, "shock baton": 2, "armored vest": 2}, "clinic": {"field kit": 4}}
 const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Union Street Bank"], "bar": ["the Rusty Anchor", "the Low Lamp", "Finnegan's"],
 	"police": ["the police station"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
 	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"]}

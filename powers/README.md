@@ -31,7 +31,7 @@ to `starter.cells` in `data/parts.json`. Once every pair has moved, delete the t
 ## Classic powers, gear, skills and whole heroes
 
 - `data/heroes.json` holds 38 classic powers, 19 pieces of gear, 9 skills, 28 themed sets and 12 kinds of hero. Lists of four numbers are for tiers 1 to 4. Strength is on the 0 to 100 scale shared with `force/`.
-- `data/catalog.json`: 317 known powers with uses that unlock from 1 to 100. It is made by `power-catalog/build.py`.
+- `data/catalog.json`: 392 known powers with uses that unlock from 1 to 100. It is made by `power-catalog/build.py`.
 - `EFFECTS.md` and `data/effects.json`: the 116 effects those uses can have.
 - `src/effect_world.gd`: a test world where every effect happens. `src/effect_maker.gd` is what each used effect does.
 - `src/street_test.gd`: the bank robbery for anyone with catalog powers.

@@ -10,12 +10,13 @@ const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
 ## Every event kind this module logs. The city's story text calls tell() for these.
 const KINDS := ["power", "awakened", "teamed_up", "stronger",
-		"bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
+		"told_of_mask", "called_hero", "hero_no_more",
+		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 		"turned", "acts_wrong", "came_to", "power_grew"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": []}
+		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -188,6 +189,8 @@ func tell(event_id: int) -> String:
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
 	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:
 		return HeroGear.tell(ev, name, other, place)
+	if ev.kind in HeroNames.KINDS:
+		return HeroNames.tell(ev, name, other)
 	if ev.kind in SideTurns.KINDS:
 		return SideTurns.tell(ev, name, other)
 	match ev.kind:
