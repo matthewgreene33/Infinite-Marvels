@@ -357,4 +357,11 @@ pictures("stars", "wish_star", [0.85, 1.25])
 # round, thin and shiny, and they pop where they arrive
 shape("bubbles", 1.7, {**homing, "id": "skins", "role": "core", "life": 0.7, "rate": 40, "seed": 16, "speed": [2, 5], "attract": 0.93, "lifetime": [0.6, 0.95], "shape": "texture", "texture": "bubble", "size": [0.35, 0.85],
       "size_over_life": [[0, 0.3], [0.4, 1], [1, 1.1]], "alpha_over_life": [[0, 0.9], [0.95, 0.9], [1, 0]], "color_random": [[0, "$primary"], [0.5, "$accent"], [1, "$secondary"]], "color": "#ffffff", "blend": "mix", "emission": 1.3})
+# a way to somewhere else: it stands up in front of them, is open for a moment and closes. It faces along x.
+gate = take("energy/portal_3d", "void", "haze", "swirl", "rim_glow", "inflow", "motes")
+for l in gate:
+    l["life"] = 1.5
+    if l["type"] == "burst": l["prewarm"] = False
+    else: l["size"] = {"curve": [[0, 0.05], [0.18, l["size"] * 1.1], [0.8, l["size"] * 1.1], [1, 0.02]], "ease": "in_out"}
+save("portal", 1.8, json.load(open(SRC + "energy/portal_3d.vfx.json"))["palette"], gate)
 print(len(os.listdir(OUT)), "effects")

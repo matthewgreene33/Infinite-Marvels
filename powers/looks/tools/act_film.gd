@@ -3,12 +3,14 @@ extends SceneTree
 ## How far, how fast and how long all come from the powers' own numbers and from sim/push.gd.
 ## godot --path . -s powers/looks/tools/act_film.gd -- <act> <strength> [sheet.png [columns [rows]]]
 ## With a picture name it saves evenly spread frames as one sheet. Without it, run it with --write-movie and --fixed-fps 30.
+## With "clip" and a number instead of a picture it leaves out the caption and stops after that many seconds, for the page with all powers.
 
 const Push := preload("res://sim/push.gd")
 const CarBody := preload("res://sim/car_body.gd")
 const ThrownCars := preload("res://sim/thrown_cars.gd")
 const FLOOR := 0.17
 const STREET := 40.0
+const WALL := 46.0          # the front of the brick house behind them
 const SIDE := -PI / 2 + 0.42     # over the shoulder of whoever acts, so the camera stays in the street
 
 signal ticked(dt: float)
@@ -38,6 +40,7 @@ var big: PowerSize          # how large whoever has the power is right now
 var hurt: PowerWounds
 var guard: PowerGuard
 var theirs: PowerBody       # what the other one's power makes of them
+var far_back := 1.0          # a square picture needs more room
 var rates := {}             # Fighter -> how fast time goes for them, 1 if not here
 var shots: Array = []
 var every := 0
@@ -71,14 +74,18 @@ func _go() -> void:
 	_run(a[0])
 	var i := 0
 	var step := 1.0 / 30.0
-	var sheet := a.size() > 2
+	var clip := a.size() > 3 and a[2] == "clip"
+	text.visible = not clip
+	if clip: far_back = 1.3
+	var sheet := a.size() > 2 and not clip
 	var cols := int(a[3]) if a.size() > 3 else 5
 	var rows := int(a[4]) if a.size() > 4 else 2
 	var gap := float(a[5]) if a.size() > 5 else 0.4
 	var next := float(a[6]) if a.size() > 6 else 0.2
-	while not done and (not sheet or shots.size() < cols * rows):
+	while not done and not (clip and i * step >= float(a[3])) and (not sheet or shots.size() < cols * rows):
 		_tick(step)
 		i += 1
+		if clip and i % 2: continue           # 15 pictures a second are enough there
 		if not sheet: await process_frame
 		elif i * step >= next:
 			next += gap
@@ -104,7 +111,9 @@ func _run(act: String) -> void:
 	if has_method(act): await call(act)
 	elif _acts(act): await _any_act(act)
 	elif PowerBody.has_look(act) and not (PowerShot.KINDS.has(act) and not _use(act).calls.any(func(c): return c in ["strength", "tough", "spikes", "shield_self"])): await _any_body(act)
-	else: await _any_shot(act)
+	elif PowerShot.KINDS.has(act): await _any_shot(act)
+	elif PowerTouch.LOOKS.has(act) and PowerTouch.LOOKS[act].way != "none": await _any_touch(act)
+	else: await _any_deed(act)
 	done = true
 
 
@@ -186,7 +195,7 @@ func _aim(dt: float) -> void:
 	cam.reach = lerpf(cam.reach, reach, how)
 	cam.turn = lerp_angle(cam.turn, turn, how)
 	cam.tilt = lerpf(cam.tilt, tilt, how)
-	cam.position = cam.focus + Vector3(sin(cam.turn) * cos(cam.tilt), sin(cam.tilt), cos(cam.turn) * cos(cam.tilt)) * cam.reach + Vector3.UP * 0.3
+	cam.position = cam.focus + Vector3(sin(cam.turn) * cos(cam.tilt), sin(cam.tilt), cos(cam.turn) * cos(cam.tilt)) * cam.reach * far_back + Vector3.UP * 0.3
 	cam.look_at(cam.focus + Vector3.UP * 0.3 + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake)
 	main.city.follow_camera(cam)
 	for id in main.city._people: main.city._people[id].visible = main.city._people[id].visible and main.city._people[id].position.distance_to(cam.position) > 2.5
@@ -508,7 +517,7 @@ func flight() -> void:
 	show.play("takeoff", me.root, s)
 	shake = 0.08
 	free_bodies[me] = true
-	lens = 7.0
+	lens = maxf(7.0, v * 0.5)      # fast ones would leave the picture
 	reach = 5.6
 	tilt = 0.05
 	var at := me.middle()
@@ -1273,16 +1282,14 @@ func _drained() -> void:
 	walk(me, Vector3.RIGHT * 0.6, 0.25)
 	foe.pose(PowerPoses.JOLTED, 16.0)
 	await wait(0.3)
-	var stream := PowerStream.make(show, int(24 + s * 0.5), Vector3.ONE * 0.1, ["#ff4a5a", "#c81e3a", "#ff8a7a"], 0.35)
+	show.pass_over(foe.pts[Fighter.CHEST], me.pts[Fighter.CHEST], s, ["#ff4a5a", "#c81e3a", "#ff8a7a"], me.middle)
 	var share := clampf(value("drain_life") * 1.6, 0.15, 1.0)
 	var t := 0.0
 	while t < 1.9:
 		var dt: float = await ticked
 		t += dt
-		stream.flow(foe.pts[Fighter.CHEST], me.pts[Fighter.CHEST], minf(t * 4.0, 1.0) * minf((1.9 - t) * 4.0, 1.0), dt)
 		hurt.left = 0.8 * (1.0 - share * t / 1.9)
 		foe.pose(PowerPoses.JOLTED.merged({"drop": 0.1 + 0.34 * share * t / 1.9, "nod": 0.5 * t / 1.9, "lean": 0.1, "l": Vector3(0.36, -0.4, 0.16), "r": Vector3(-0.36, -0.4, 0.16)}, true), 6.0)
-	stream.off()
 	me.pose(PowerPoses.CHEST_OUT, 5.0)
 	if share > 0.6:
 		foe.let_go(Vector3(0.4, 0, 0), Vector3(0, 0, -1.0))
@@ -1298,16 +1305,12 @@ func _loses_it(taken: bool) -> void:
 	walk(me, Vector3.RIGHT * 0.45, 0.25)
 	foe.pose(PowerPoses.JOLTED, 14.0)
 	await wait(0.35)
-	var stream := PowerStream.make(show, 46, Vector3(0.09, 0.14, 0.09), ["#49c8e8", "#8fe8ff", "#c9f7ff"], 0.2)
+	show.pass_over(foe.pts[Fighter.CHEST], me.pts[Fighter.CHEST] if taken else foe.root + Vector3(-0.35, 0.05, 0.3), s, ["#49c8e8", "#1f7fa8", "#c9f7ff"], me.middle if taken else Callable())
 	var t := 0.0
 	while t < 1.5:
 		var dt: float = await ticked
 		t += dt
-		var on := minf(t * 4.0, 1.0) * minf((1.5 - t) * 4.0, 1.0)
-		var to: Vector3 = me.pts[Fighter.CHEST] if taken else foe.root + Vector3(-0.35, 0.05, 0.3)
-		stream.flow(foe.pts[Fighter.CHEST], to, on, dt)
 		theirs.fade(1.0 - t / 1.5)
-	stream.off()
 	theirs.off()
 	theirs = null
 	foe.pose(PowerPoses.HURT, 8.0)
@@ -1528,7 +1531,7 @@ func _withstood() -> void:
 	foe.pose(PowerPoses.FIST_OUT, 36.0)
 	walk(foe, Vector3.LEFT * 0.45, 0.1)
 	await wait(0.1)
-	show.play("steel_hit" if worn.kind in ["crystal", "ice", "suit", "spikes"] else "blow", fist(foe), s * 0.6, Vector3.RIGHT)
+	show.play("steel_hit" if worn and worn.kind in ["crystal", "ice", "suit", "spikes"] else "blow", fist(foe), s * 0.6, Vector3.RIGHT)
 	hit_stop(0.06, 0.05)
 	walk(me, Vector3.LEFT * 0.04, 0.12)
 	await wait(0.09)
@@ -1541,3 +1544,365 @@ func _withstood() -> void:
 func fire_blast() -> void:
 	await _shot("fire", PowerPoses.GATHER, PowerPoses.THRUST, 6.0, 7.4)
 	await _sent("blast")
+
+
+# --- powers that work from a distance, and powers that do nothing to anybody ---
+
+## What is sent goes over, and shows in the one it reaches.
+func _any_touch(act: String) -> void:
+	pair(4.2)
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	turn = 0.3
+	tilt = 0.1
+	reach = 5.8
+	var calls: Array = _use(act).calls
+	var touch := PowerTouch.of(act, s, show, me, foe, calls)
+	await wait(0.4)
+	touch.act()
+	await wait(0.3)
+	touch.go(true, foe.middle())
+	each = touch.tick
+	await wait(0.4)
+	var takes: Array = calls.filter(func(c): return PowerTouch.TAKEN.has(c))
+	if not takes.is_empty(): touch.landed([takes[0]])
+	elif "throw" in calls:
+		await _sent()
+		return
+	else: foe.pose(PowerPoses.JOLTED if touch._look.way == "send" else PowerPoses.HURT, 14.0)
+	await wait(1.3)
+	me.pose(PowerPoses.CHEST_OUT, 6.0)
+	await wait(1.0)
+
+
+## How they hold themselves while they listen, look far away or think. The same signs people make in the city, see PowerDeeds.
+const SIGNS := {"ear": {"lean": 0.12, "side": 0.12, "twist": 0.35, "nod": 0.05, "drop": 0.05, "l": Vector3(0.36, -0.42, 0.06), "r": Vector3(-0.17, 0.42, 0.04)},
+	"shade": {"lean": 0.14, "twist": 0.1, "nod": -0.06, "drop": 0.06, "stance": 0.3, "l": Vector3(0.36, -0.42, 0.0), "r": Vector3(-0.05, 0.5, 0.2)},
+	"temple": {"lean": 0.04, "nod": 0.15, "drop": 0.05, "l": Vector3(0.17, 0.4, 0.1), "r": Vector3(-0.17, 0.4, 0.1)}, "touch": PowerPoses.HANDS_ON, "reach": PowerPoses.REACH_OUT, "raise": PowerPoses.RAISE, "chest": PowerPoses.CHEST_OUT}
+
+
+## Fire, cold, a shock or poison that does nothing to them, by effect.
+const IMMUNE := {"fireproof": "fire", "coldproof": "ice", "shockproof": "arc", "poisonproof": "poison_touch"}
+
+
+func _any_deed(act: String) -> void:
+	if IMMUNE.has(act):
+		await _immune(IMMUNE[act])
+		return
+	var calls: Array = _use(act).calls
+	_use_calls = calls
+	pair(3.0)
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	turn = 0.3
+	tilt = 0.1
+	reach = 5.0
+	for c: String in calls:
+		match c:
+			"fly":
+				_alone()
+				await flight()
+				return
+			"strength", "throw", "move_car":
+				if c != "move_car": await _punched(shove() if c == "throw" else Push.work_out("strike", "medium", value("strength"), 0.0, "medium", 0.0, 0.5).push)
+				else:
+					_alone()
+					await strength()
+				return
+			"tough":
+				await _withstood()
+				return
+			"danger_sense", "see_future", "dodge":
+				me.root = foe.root + Vector3.LEFT * 1.6
+				me.place_feet()
+				await wait(0.3)
+				await _dodged()
+				return
+			"pull_metal", "disarm", "move_thing":
+				await _pulls()
+				return
+			"climb":
+				await _climbs()
+				return
+			"leap", "soft_landing":
+				await _leaps()
+				return
+			"speed":
+				_alone()
+				await speed()
+				return
+			"teleport":
+				_alone()
+				await teleport()
+				return
+			"portal", "teleport_other", "phase":
+				await _through(act)
+				return
+			"revive", "undying", "come_back":
+				await _gets_up()
+				return
+			"helper", "double":
+				await _joined(act, c)
+				return
+			"make_thing", "mend_thing", "machine", "cut_power", "wall", "break_thing":
+				await _on_things(act, c)
+				return
+			"swim":
+				me.play("Glide_Loop")
+	for c: String in calls:
+		if PowerDeeds.PASSES.has(c):
+			await _passes(c)
+			return
+	await _senses(calls)
+
+
+var _use_calls: Array = []
+
+
+func _alone() -> void:
+	for f in [me, foe]: f.queue_free()
+	me = null
+	foe = null
+
+
+func _passes(what: String) -> void:
+	var p: Array = PowerDeeds.PASSES[what]
+	await wait(0.4)
+	me.pose(SIGNS[PowerDeeds.SIGNS.get(what, "reach")], 12.0)
+	foe.pose(PowerPoses.CHEST_OUT, 6.0)
+	await wait(0.35)
+	var a: Fighter = [me, foe][p[0]]
+	var b: Fighter = [me, foe][p[1]]
+	show.pass_over(a.pts[Fighter.CHEST], b.pts[Fighter.CHEST], s, p[2], b.middle)
+	await wait(0.6)
+	if what in ["boost_power", "lend_power", "give_power", "awaken", "haste"]: foe.play("Power_Up", 0.0, 0.5)
+	elif what in ["read_mind", "confess"]: foe.pose({"twist": 0.5, "nod": 0.2}, 8.0)
+	await wait(1.9)
+
+
+## Nothing here can be seen but what they do with their body.
+func _senses(calls: Array) -> void:
+	foe.visible = false
+	foe.root += Vector3.RIGHT * 60.0
+	focus = func(): return me.pts[Fighter.CHEST]
+	turn = 0.9
+	reach = 3.4
+	var sign := "chest"
+	for c in calls:
+		if PowerDeeds.SIGNS.get(c, "") != "":
+			sign = PowerDeeds.SIGNS[c]
+			break
+	await wait(0.5)
+	me.pose(SIGNS[sign], 9.0)
+	await wait(0.9)
+	for side in [0.55, -0.45]:
+		me.pose({"twist": side}, 4.0)
+		await wait(1.1)
+
+
+func _leaps() -> void:
+	foe.visible = false
+	foe.root += Vector3.RIGHT * 60.0
+	focus = func(): return me.middle()
+	turn = -0.5
+	reach = 6.5
+	me.pose(PowerPoses.CROUCH, 9.0)
+	await wait(0.6)
+	show.play("takeoff" if s >= 30.0 else "step_dust", me.root, s)
+	var high := maxf(value("leap") if "leap" in _use_calls else 1.5, 1.2)
+	high = minf(high, 14.0)
+	var from := me.root
+	var seconds := 2.0 * sqrt(2.0 * high / 9.8)
+	var t := 0.0
+	while t < seconds:
+		t += await ticked
+		var u := minf(t / seconds, 1.0)
+		me.root = from + Vector3.RIGHT * minf(high * 1.4, 14.0) * u + Vector3.UP * high * 4.0 * u * (1.0 - u)
+		me.pose({"lean": 0.25, "drop": 0.0, "stance": 0.5, "l": Vector3(0.5, 0.4, 0.2), "r": Vector3(-0.5, 0.35, 0.1)} if u < 0.6 else {"lean": 0.1, "drop": 0.1, "stance": 0.2, "l": Vector3(0.5, 0.1, 0.2), "r": Vector3(-0.5, 0.1, 0.2)}, 9.0)
+	me.root.y = FLOOR
+	show.play("thump" if s >= 60.0 else "step_dust", me.root, s)
+	me.pose(PowerPoses.LANDED, 26.0)
+	shake = 0.05
+	await wait(0.6)
+	me.pose(PowerPoses.CHEST_OUT, 6.0)
+	await wait(0.6)
+
+
+## In at one place and out at another.
+func _through(act: String) -> void:
+	foe.root += Vector3.RIGHT * 0.8
+	reach = 6.0
+	await wait(0.3)
+	me.pose(SIGNS.reach, 12.0)
+	var gate := 0.8 + 0.004 * s
+	var here := me.root + Vector3.RIGHT * 1.1
+	var there := foe.root + Vector3(1.0, 0, 0)
+	show.resize_to(show.play("portal", here, s, Vector3.FORWARD), gate)
+	show.resize_to(show.play("portal", there, s, Vector3.FORWARD), gate)
+	await wait(0.55)
+	walk(me, Vector3.RIGHT * 1.1, 0.35)
+	await wait(0.35)
+	me.root = there
+	me.heading = -PI / 2
+	me.place_feet()
+	walk(me, Vector3.LEFT * 0.35, 0.3)
+	foe.pose({"twist": 1.1, "lean": -0.1}, 9.0)
+	await wait(1.6)
+
+
+## Down in the street, and up again.
+func _gets_up() -> void:
+	var who := foe if "revive" in _use_calls else me
+	(me if who == foe else foe).root += Vector3.LEFT * 1.0 if who == foe else Vector3.RIGHT * 60.0
+	focus = func(): return who.root + Vector3.UP * 0.8
+	reach = 4.6
+	who.let_go(Vector3(0.3, 0, 0), Vector3(0, 0, -1.4))
+	free_bodies.erase(who)
+	await wait(1.1)
+	if who == foe:
+		me.pose(SIGNS.reach, 12.0)
+		await wait(0.25)
+		show.pass_over(me.pts[Fighter.CHEST], who.middle(), s, PowerDeeds.PASSES.revive[2])
+		await wait(0.45)
+	show.play("shine", Vector3(who.middle().x, FLOOR + 0.95, who.middle().z), 50.0, Vector3.ZERO, Callable(), ["#ffd86a", "#e0a030", "#fff6d0"])
+	await wait(0.4)
+	who.rise()
+	await wait(1.2)
+	who.pose(PowerPoses.CHEST_OUT, 6.0)
+	await wait(0.6)
+
+
+func _joined(act: String, what: String) -> void:
+	reach = 5.6
+	turn = 0.85
+	await wait(0.3)
+	me.pose(SIGNS.raise, 12.0)
+	await wait(0.3)
+	var q := {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}
+	var all := []
+	if what == "helper": all = [PowerHelper.call_up(act, s, show, me, q)]
+	else: for n in 1 + int(s / 30.0): all.append(PowerHelper.copy_of(n, show, me, main.city.figure_of(me.id).seen))
+	each = func(dt: float) -> void: for h in all: h.tick(dt)
+	foe.pose(PowerPoses.SCARED, 6.0)
+	await wait(1.1)
+	me.pose(PowerPoses.CHEST_OUT, 7.0)
+	await wait(1.4)
+
+
+## Something is made, mended, switched on or put up.
+func _on_things(act: String, what: String) -> void:
+	focus = func(): return me.middle() + Vector3(0.5, 0, 0)
+	reach = 4.4
+	await wait(0.4)
+	me.pose(SIGNS.reach, 12.0)
+	await wait(0.3)
+	if what == "wall":
+		guard = PowerGuard.wall(act, s, show, me)
+		await wait(0.8)
+		walk(foe, Vector3.LEFT * 1.1, 0.4)
+		foe.pose(PowerPoses.FIST_BACK, 12.0)
+		await wait(0.5)
+		foe.pose(PowerPoses.FIST_OUT, 34.0)
+		await wait(0.1)
+		guard.hit(foe.middle())
+		show.play("blow", fist(foe), 40.0, Vector3.LEFT)
+		await wait(1.2)
+		return
+	foe.visible = false
+	foe.root += Vector3.RIGHT * 60.0
+	var at := me.root + Vector3(1.15, 0.0, 0)
+	if what in ["make_thing", "mend_thing"]:
+		var made := PowerShow.thing("gear", 0.7) if what == "mend_thing" else PowerShow.thing("sword", 1.0)
+		show.add_child(made)
+		made.position = at + Vector3.UP * 1.25
+		show.play("appear", made.position, 35.0)
+		each = func(_dt: float) -> void:
+			made.scale = Vector3.ONE * smoothstep(0.0, 0.5, clock - 0.7)
+			made.rotation = Vector3(PI / 2 - 0.2, clock * 1.5, 0)
+	else:
+		# A car does what they want, or stops working.
+		var car := _car(at + Vector3(1.6, 0, -0.4), PI / 2)
+		focus = func(): return (me.middle() + car.position) * 0.5
+		reach = 6.4
+		await wait(0.35)
+		var from := clock
+		var there := car.position.x
+		match what:
+			"machine": each = func(_dt: float) -> void: car.position.x = there + minf(2.0 * (clock - from) ** 2, 12.0)
+			"cut_power": for i in 3:
+				show.play("crackle", car.position + Vector3(0.7 * (i - 1), 0.9, 0.5), s)
+				await wait(0.18)
+			"break_thing":
+				show.play("steel_hit", car.position + Vector3.UP * 0.8, s)
+				each = func(_dt: float) -> void: car.scale.y = lerpf(1.0, 0.7 - 0.003 * s, smoothstep(0.0, 0.35, clock - from))
+	await wait(2.2)
+
+
+## What would hurt anybody else goes over them, and they stand there.
+func _immune(kind: String) -> void:
+	pair(3.0)
+	turn = 0.3
+	tilt = 0.1
+	foe.root += Vector3.RIGHT * 1.4
+	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	reach = 5.8
+	await wait(0.3)
+	me.pose(PowerPoses.CHEST_OUT, 6.0)
+	foe.pose(PowerPoses.ARM_BACK, 10.0)
+	await wait(0.4)
+	foe.pose(PowerPoses.ONE_HAND, 26.0)
+	await wait(0.1)
+	if kind == "poison_touch":
+		var touch := PowerTouch.of(kind, 60.0, show, foe, me)
+		touch._look = PowerTouch.LOOKS["infect"]
+		touch.go(true, me.middle())
+		each = touch.tick
+	else:
+		var shot := PowerShot.new()
+		shot.kind = kind
+		shot.strength = 60.0
+		shot.show = show
+		shot.body = foe
+		shot.hand = func() -> Vector3: return foe.pts[Fighter.HA_R]
+		for i in 3 if kind == "arc" else 1:
+			shot.fire(me.middle())
+			await wait(0.3)
+	await wait(1.0)
+	me.pose({"twist": 0.3, "nod": -0.1}, 6.0)
+	await wait(1.2)
+
+
+## Metal comes when they reach for it.
+func _pulls() -> void:
+	foe.visible = false
+	foe.root += Vector3.RIGHT * 60.0
+	focus = func(): return me.middle() + Vector3(1.2, 0, 0)
+	reach = 5.4
+	me.pose(SIGNS.reach, 12.0)
+	await wait(0.5)
+	var what := ["dagger", "gear", "sword", "can", "gear", "dagger"]
+	for i in 6:
+		var from := me.root + Vector3(4.5, 0.2 + 0.35 * (i % 3), 0.9 * (i % 3) - 0.9)
+		var far := PowerShow.thing(what[i], 0.55)
+		show.fling(far, from, me.pts[Fighter.HA_R] + Vector3(0.25, 0.25 * (i % 3) - 0.2, 0.25 * (i % 2)), 0.45, Vector3(5, 8, 0))
+		await wait(0.28)
+	await wait(1.0)
+
+
+## Hand over hand up the front of the house behind them.
+func _climbs() -> void:
+	foe.visible = false
+	foe.root += Vector3.RIGHT * 60.0
+	me.root = Vector3(me.root.x + 4.0, FLOOR, WALL + 0.32)
+	me.heading = PI
+	me.place_feet()
+	focus = func(): return me.middle()
+	turn = 0.45
+	reach = 5.0
+	cut()
+	await wait(0.4)
+	var t := 0.0
+	while t < 3.0:
+		var dt: float = await ticked
+		t += dt
+		me.root.y = minf(me.root.y + (0.9 + 0.012 * s) * dt, 4.6)
+		var up := sin(t * 11.0) * 0.28
+		me.pose({"lean": 0.12, "drop": 0.1, "nod": -0.35, "l": Vector3(0.22, 0.45 + up, 0.34), "r": Vector3(-0.22, 0.45 - up, 0.34)}, 22.0)

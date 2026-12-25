@@ -28,13 +28,14 @@ const SOUNDS := {
 	"wind_jet": ["sine", 500, 1000, 1.0, 0.9, 3], "gold_hit": ["sine", 2300, 2100, 0.1, 0.6, 14], "paper_hit": ["sine", 2600, 1800, 1.0, 0.25, 19], "steel_hit": ["square", 1700, 1500, 0.25, 0.3, 0],
 	"muzzle": ["sine", 200, 50, 0.8, 0.25, 0], "sparkle_hit": ["sine", 700, 200, 0.85, 1.4, 26],
 	"acid_jet": ["sine", 900, 600, 0.95, 1.2, 21], "acid_hit": ["sine", 3000, 1400, 1.0, 1.0, 0], "aura": ["saw", 95, 130, 0.35, 2.2, 11],
-	"comets": ["sine", 520, 1100, 0.35, 0.8, 11], "dark_comets": ["saw", 130, 60, 0.6, 0.9, 7], "cloud_roll": ["sine", 260, 120, 1.0, 1.0, 2], "cloud_stay": ["sine", 160, 90, 1.0, 1.0, 3],
+	"portal": ["saw", 70, 210, 0.45, 1.5, 8], "comets": ["sine", 520, 1100, 0.35, 0.8, 11], "dark_comets": ["saw", 130, 60, 0.6, 0.9, 7], "cloud_roll": ["sine", 260, 120, 1.0, 1.0, 2], "cloud_stay": ["sine", 160, 90, 1.0, 1.0, 3],
 	"coil": ["sine", 380, 760, 0.15, 0.9, 9], "dark_coil": ["saw", 90, 50, 0.5, 1.0, 6], "shine": ["sine", 660, 1320, 0.08, 1.2, 4], "crumble": ["sine", 700, 200, 1.0, 0.9, 27], "grains": ["sine", 2200, 1500, 1.0, 0.8, 6],
 	"hearts": ["sine", 520, 880, 0.05, 0.8, 5], "notes": ["sine", 660, 990, 0.02, 1.0, 6], "stars": ["sine", 1050, 1760, 0.1, 0.8, 13], "bubbles": ["sine", 400, 1300, 0.15, 0.7, 19],
 	"lift_motes": ["sine", 95, 210, 0.05, 1.9, 6], "vanish": ["sine", 300, 1300, 0.3, 0.25, 0], "appear": ["sine", 1200, 170, 0.35, 0.35, 0]}
 
 var _live: Array = []        # [player, seconds shown, follows this or null]
 var _ghosts: Array = []
+var _later: Array = []       # [seconds left, what to do then]
 var _skins := {}             # Fighter -> ShaderMaterial
 
 
@@ -109,6 +110,24 @@ func home(effect: String, from: Vector3, to: Vector3, strength: float, colours :
 	return p
 
 
+## Something that belongs to somebody runs from one to the other, and closes around the one who gets it, if `around` says where they are.
+func pass_over(from: Vector3, to: Vector3, strength: float, colours: Array, around := Callable()) -> void:
+	var dye := in_order(colours)
+	resize_to(home("comets", from, to, strength, dye), 0.55 + 0.45 * PowerShow.size(strength), to)
+	if around.is_valid(): _later.append([0.5, func() -> void: if around.is_valid(): resize_to(play("coil", around.call(), strength, Vector3.ZERO, around, dye), 0.55 + 0.45 * PowerShow.size(strength))])
+
+
+## Any few colours as dyed() wants them: the strongest first, then the darkest, then the lightest.
+static func in_order(colours: Array) -> Array:
+	var by: Array = colours.map(func(c: Variant) -> Color: return Color(c))
+	var body: Color = by.reduce(func(a: Color, b: Color) -> Color: return b if b.s * b.v > a.s * a.v else a)
+	var dark: Color = by.reduce(func(a: Color, b: Color) -> Color: return b if b.get_luminance() < a.get_luminance() else a)
+	var light: Color = by.reduce(func(a: Color, b: Color) -> Color: return b if b.get_luminance() > a.get_luminance() else a)
+	if dark == body: dark = body.darkened(0.35)
+	if light == body: light = body.lightened(0.5)
+	return ["#" + body.to_html(false), "#" + dark.to_html(false), "#" + light.to_html(false)]
+
+
 func _aim(p: Node3D, to: Vector3) -> void:
 	var there := p.global_transform.affine_inverse() * to
 	for l in p.core.layers:
@@ -133,6 +152,9 @@ func between(effect: String, from: Vector3, to: Vector3, strength: float) -> Nod
 func tick(dt: float) -> void:
 	_fade_ghosts(dt)
 	_move_things(dt)
+	for w in _later: w[0] -= dt
+	for w in _later.filter(func(x): return x[0] <= 0.0): w[1].call()
+	_later = _later.filter(func(x): return x[0] > 0.0)
 	for l in _live:
 		l[1] += dt
 		if l[2].is_valid(): l[0].global_position = l[2].call()

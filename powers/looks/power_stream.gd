@@ -87,19 +87,6 @@ func _mote(i: int, at: Vector3, big: float, turn := Vector3.ZERO) -> void:
 	node.multimesh.set_instance_transform(i, Transform3D(Basis.from_euler(turn).scaled(Vector3.ONE * maxf(big * _big, 0.001)), at))
 
 
-## Runs from one place to another for as long as `share` is above 0. It bows out and gathers again at the end.
-func flow(from: Vector3, to: Vector3, share: float, dt: float) -> void:
-	clock += dt
-	var way := (to - from).normalized()
-	var side := way.cross(Vector3.UP).normalized()
-	for i in many:
-		var r: Array = _seeds[i]
-		var u := fposmod(r[0] + clock * (0.9 + 0.5 * r[1]), 1.0)
-		var a: float = r[2] * TAU + u * 5.0
-		var out: float = sin(u * PI) * (0.12 + 0.2 * r[3])
-		_mote(i, from.lerp(to, u * u * (3.0 - 2.0 * u)) + (side * cos(a) + Vector3.UP * sin(a)) * out + Vector3.UP * 0.25 * sin(u * PI), share * (0.5 + 0.7 * r[3]) * sin(minf(u * 6.0, 1.0) * PI * 0.5) * minf((1.0 - u) * 7.0, 1.0), Vector3(a, a * 1.7, 0))
-
-
 ## Goes across once, turning over, one after the other. `far` is 1 when the first gets there. They are gone where they arrive.
 func cross(from: Vector3, to: Vector3, far: float, dt: float) -> void:
 	clock += dt

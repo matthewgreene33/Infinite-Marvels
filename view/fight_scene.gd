@@ -1578,13 +1578,8 @@ func _over_the_roofs(e: Dictionary, g: Fighter) -> void:
 
 ## Runs from one to the other for a moment.
 func _drain(from: Fighter, to: Fighter, colours: Array) -> void:
-	var stream := PowerStream.make(_show, 40, Vector3.ONE * 0.075, colours, 0.35)
-	var t := 0.0
-	while t < 1.3:
-		var g: float = await _ticked
-		t += g
-		stream.flow(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], minf(t * 5.0, 1.0) * clampf((1.3 - t) * 4.0, 0.0, 1.0), g)
-	stream.off()
+	_show.pass_over(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], 60.0, colours, to.middle)
+	await _wait(1.3)
 
 
 ## Out of a hold that did not last. Whoever is really caught stays in it.
