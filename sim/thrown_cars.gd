@@ -1,0 +1,258 @@
+extends RefCounted
+## Cars picked up and thrown. The arm does the same work on a car as on a person, so the car, fifteen times
+## as heavy, leaves about four times as slowly. Everything after that is sim/car_body.gd: it flies, tumbles
+## and slides, and what it meets on the way is really broken, bent or hurt.
+## The car stays where it lands: spot -1, driver -1, `lies` its tile, `rest` its place and turn, `bends` its metal.
+## Mending, towing and paying for it belong to things.gd.
+
+const Body := preload("res://sim/car_body.gd")
+const Push := preload("res://sim/push.gd")
+const Walls := preload("res://sim/walls.gd")
+const LIFTS := 30.0          # on the strength scale. Below this nobody gets a car off the ground.
+const ABOVE := 2.55          # metres. A car held overhead.
+const ROOF := 1.45           # how tall a car is that another one hits
+const WRECK := 1.1           # metres of bends in all that no garage puts right
+
+var w
+
+
+func _init(world) -> void:
+	w = world
+
+
+## How fast somebody this strong throws a car, in m/s.
+static func speed_of(strength: float) -> float:
+	return Push.of_strength(strength) / sqrt(float(Push.KG.medium) * Body.KG)
+
+
+## In a fight: is there a car at hand, and do they use it? True if it was thrown.
+func use(f: Dictionary, me, foe) -> bool:
+	var s: float = w.brawl.strength(me)
+	if s < LIFTS or w.map.place_of(me.pos) >= 0 or w.map.place_of(foe.pos) >= 0 or f.over in ["arrest", "robbery"]: return false
+	var far: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
+	if far < 5.0 or far > reach(speed_of(s)) + 6.0 or f.arms[me.id] >= 0 or not w.can_see(me, foe.pos): return false
+	var best := {}
+	var near := 3.0
+	for c in w.cars:
+		if c.driver >= 0 or c.spot < 0 and not c.has("rest") or c.state == "away" or c.get("kind", "car") != "car": continue
+		var d := INF
+		for t in tiles(c): d = minf(d, Vector2(t - me.pos).length())
+		if d < near:
+			near = d
+			best = c
+	# Somebody who cares about others thinks twice about doing this to a stranger's car.
+	if best.is_empty() or w.rng.randf() > 0.55 + 0.3 * me.temper - 0.4 * me.honesty: return false
+	throw(f, me, foe, best, speed_of(s))
+	return true
+
+
+## The best a throw can reach before it starts to slide.
+static func reach(v: float) -> float: return v * v / Body.GRAVITY + 2.0
+
+
+## The tiles a car that is not being driven stands or lies on.
+func tiles(c: Dictionary) -> Array:
+	if c.spot >= 0: return [w.map.spots[c.spot].tile, w.map.spots[c.spot].tile2]
+	if not c.has("rest"): return []
+	var out := []
+	var ahead: Vector3 = Quaternion(c.rest[3], c.rest[4], c.rest[5], c.rest[6]).normalized() * Vector3.RIGHT
+	for k in [-1.4, 0.0, 1.4]:
+		var t := _tile(Vector3(c.rest[0], 0, c.rest[2]) + ahead * k)
+		if t not in out: out.append(t)
+	return out
+
+
+func _tile(p: Vector3) -> Vector2i: return Vector2i(floori(p.x / w.TILE_METRES), floori(p.z / w.TILE_METRES))
+
+
+func _spot(t: Vector2i) -> Vector3: return Vector3((t.x + 0.5) * w.TILE_METRES, 0, (t.y + 0.5) * w.TILE_METRES)
+
+
+## Throws it at them, `v` metres a second. Says which event that was.
+func throw(f: Dictionary, me, foe, c: Dictionary, v: float) -> int:
+	f.n += 1
+	var stood: Array = tiles(c)
+	var from := _spot(stood[0])
+	if stood.size() > 1: from = (from + _spot(stood[-1])) * 0.5
+	# They walk up to it before they lift it.
+	var next := me.pos as Vector2i
+	for t in stood:
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var at: Vector2i = t + d
+			if at not in stood and w.map.walkable(at) and w.map.place_of(at) < 0 and at != foe.pos and (next == me.pos or (at - me.pos).length_squared() < (next - me.pos).length_squared()): next = at
+	me.pos = next
+	var b := Body.new()
+	var hands := _spot(me.pos)
+	b.at = Vector3(hands.x, ABOVE, hands.z)
+	var line := _spot(foe.pos) - hands
+	var far := maxf(line.length(), 0.5)
+	# As flat as gets it there.
+	var drop: float = ABOVE - 0.7
+	var g: float = Body.GRAVITY
+	var up := 0.7
+	for a in 24:
+		var t := 0.04 + a * 0.035
+		var air := (v * sin(t) + sqrt(pow(v * sin(t), 2) + 2.0 * g * drop)) / g
+		if v * cos(t) * air >= far:
+			up = t
+			break
+	var wide: float = w.rng.randfn(0.0, 0.11 - 0.06 * clampf(w.brawl.skill(me), 0.0, 1.0))
+	var way := line.normalized().rotated(Vector3.UP, wide)
+	b.speed = way * v * cos(up) + Vector3.UP * v * sin(up)
+	b.turn = Quaternion(Vector3.UP, atan2(-way.z, way.x) + w.rng.randf_range(0.9, 1.6))      # side on, the way it is easiest to hold
+	var over := Vector3.UP.cross(way)
+	b.spin = over * v * w.rng.randf_range(0.12, 0.3) + Vector3(w.rng.randf_range(-1, 1), w.rng.randf_range(-1, 1), w.rng.randf_range(-1, 1)) * v * 0.06
+	var air := far / maxf(v * cos(up), 0.5)
+	var jumps := Vector2i(-1, -1)
+	if foe.id != f.floor and foe.id != f.held and f.wait[foe.id] == 0 and w.rng.randf() < clampf(0.25 + 0.4 * w.brawl.skill(foe) + 0.2 * air + w.habits.fight.slips(foe), 0.1, 0.9): jumps = _jump(me, foe)
+	var was := a_at(foe.pos)
+	if jumps.x >= 0: foe.pos = jumps
+	var hit := {}                 # who was hit -> [speed, step]
+	var struck := {}              # other cars -> how hard
+	var broke := []
+	var standing := {}
+	for q in w.cars:
+		if q.id == c.id: continue
+		if q.driver >= 0: standing[q.pos] = q.id
+		else: for t in tiles(q): standing[t] = q.id
+	var near: Array = w.people.filter(func(p): return p.id != me.id and p.status == "free" and not (p.act.has("car") and w.cars[p.car].driver == p.id) and w.powers.state.up.get(p.id, 0.0) < 2.0 and Vector2(p.pos - me.pos).length() < 45.0)
+	b.block = func(here: Vector3, last: Vector3, going: Vector3) -> Dictionary: return _block(f, here, last, going, standing, struck, broke, b)
+	b.touch = func(body) -> void:
+		if body.steps % 4 != 0: return
+		for p in near:
+			if hit.has(p.id): continue
+			var at := _spot(p.pos)
+			if absf(at.x - body.at.x) > 3.0 or absf(at.z - body.at.z) > 3.0: continue
+			for h in [0.4, 1.0, 1.5]:
+				var on: Vector3 = body.turn.inverse() * (at + Vector3.UP * h - body.at)
+				if absf(on.x) < 2.35 and absf(on.z) < 1.15 and on.y > -0.85 and on.y < 1.2:
+					if body.speed.length() < 1.0: continue
+					hit[p.id] = [body.speed.length(), body.steps, Vector2(body.speed.x, body.speed.z).normalized()]
+					body.speed *= Body.KG / (Body.KG + float(Push.KG[p.build]))
+					break
+	var seconds: float = b.fly()
+	c.spot = -1
+	c.driver = -1
+	c.stopped = false
+	c.way = []
+	c.rest = b.path[-1]
+	c.pos = _tile(b.at)
+	c.lies = a_at(c.pos)
+	c.bends = _add(c.get("bends", []), b.bends)
+	var deep := 0.0
+	for q in c.bends: deep += q[6]
+	if c.state != "wrecked": c.state = "wrecked" if deep >= WRECK or b.lies() != "wheels" and deep > WRECK * 0.5 else "bent"
+	var owner: int = c.owner
+	var ev: int = w.event("car_thrown", [me.id, foe.id, owner], -1, [f.last, f.start], {"car": c.id, "beat": f.beat, "over": f.over, "at": a_at(me.pos), "stood": [snappedf(from.x, 0.01), snappedf(from.z, 0.01)], "heading": c.heading,
+		"foe": [was, a_at(foe.pos)], "speed": snappedf(v, 0.1), "path": b.path, "seconds": snappedf(seconds, 0.01), "bends": b.bends, "lies": b.lies(), "state": c.state, "hit": hit.has(foe.id)})
+	w.events[ev].seen = w.who_sees(me.pos)
+	c.ev = ev
+	f.last = ev
+	for q in broke:
+		w.walls.told(q, [me.id, foe.id], ev, f.beat)
+		w.events[q.ev].d.car = c.id
+	w.events[ev].d.broke = broke.map(func(q): return {"what": q.what, "place": q.place, "at": q.at, "room": q.room, "n": q.n, "step": q.step})
+	w.events[ev].d.cars = struck.keys()
+	for id in struck:
+		var q: Dictionary = w.cars[id]
+		q.dents += 1
+		if struck[id] > 5.0: q.dents += 1
+	var order := hit.keys()
+	order.sort_custom(func(x, y): return hit[x][1] < hit[y][1])
+	for id in order: _hurt(f, me, w.people[id], hit[id], ev, c.id)
+	if not hit.has(foe.id): f.heart[foe.id] -= 0.08          # a car just missed them
+	f.wait[me.id] = 1 + int(seconds > 3.0)
+	return ev
+
+
+func a_at(t: Vector2i) -> Array: return [t.x, t.y]
+
+
+## Out of its way: two steps to the side, if there is room.
+func _jump(me, foe) -> Vector2i:
+	var line := Vector2(foe.pos - me.pos).normalized()
+	var side := Vector2(-line.y, line.x) * (1.0 if w.rng.randf() < 0.5 else -1.0)
+	for s in [side, -side]:
+		for n in [2, 1]:
+			var to := Vector2i((Vector2(foe.pos) + s * n).round())
+			if to != foe.pos and w.map.inside(to) and w.map.walkable(to) and w.things.car_on(to) < 0 and w.map.between(foe.pos, to).x == 0: return to
+	return Vector2i(-1, -1)
+
+
+## What one point of the car runs into. Walls and windows give way to enough weight, other cars do not.
+func _block(f: Dictionary, here: Vector3, last: Vector3, going: Vector3, standing: Dictionary, struck: Dictionary, broke: Array, b) -> Dictionary:
+	var t := _tile(here)
+	var was := _tile(last)
+	if not w.map.inside(t): return {"normal": -Vector3(going.x, 0, going.z).normalized(), "takes": -1.0} if w.map.inside(was) else {}
+	if standing.has(t) and here.y < ROOF:
+		if standing.has(was) and last.y < ROOF: return {}
+		struck[standing[t]] = maxf(struck.get(standing[t], 0.0), going.length())
+		return {"normal": Vector3.UP if last.y >= ROOF else _face(t, was, going), "takes": -1.0}
+	var place: int = w.map.place_of(t)
+	if place < 0:
+		if w.map.walkable(t) or here.y > 1.6 or not w.map.walkable(was): return {}
+		return {"normal": _face(t, was, going), "takes": -1.0}
+	var tall: float = maxf(w.map.roof_height(place, here.x, here.z), 2.8)
+	if here.y > tall: return {}
+	if last.y > tall: return {"normal": Vector3.UP, "takes": -1.0}
+	if t == was: return {}
+	var what: String = {w.map.WALL: "wall", w.map.WINDOW: "window", w.map.DOOR: "window"}.get(w.map.tile(t), "")
+	if what == "" or w.map.tile(t) == w.map.DOOR: return {}
+	var n := _face(t, was, going)
+	var takes := Walls.gives(what, absf(going.dot(n)) * Body.KG)
+	if takes < 0.0: return {"normal": n, "takes": -1.0}
+	var q: Dictionary = w.walls.smash(what, place, t)
+	q.step = b.steps
+	broke.append(q)
+	return {"normal": n, "takes": takes}
+
+
+## The side of a tile that somebody coming from another tile meets.
+func _face(t: Vector2i, was: Vector2i, going: Vector3) -> Vector3:
+	var d := was - t
+	if d.x != 0 and (d.y == 0 or absf(going.x) > absf(going.z)): return Vector3(signi(d.x), 0, 0)
+	if d.y != 0: return Vector3(0, 0, signi(d.y))
+	return -Vector3(going.x, 0, going.z).normalized()
+
+
+func _add(old: Array, new: Array) -> Array:
+	var out := old.duplicate(true)
+	for b in new:
+		var same := out.filter(func(q): return Vector3(q[0], q[1], q[2]).distance_to(Vector3(b[0], b[1], b[2])) < 0.5)
+		if same.is_empty(): out.append(b.duplicate())
+		else: same[0][6] = minf(same[0][6] + b[6] * 0.5, Body.DEEPEST)
+	return out
+
+
+## A car weighs so much more than a person that they leave at nearly its own speed.
+func _hurt(f: Dictionary, me, p, how: Array, ev: int, car: int) -> void:
+	var v: float = how[0]
+	var tough: float = w.habits.known.tough(p.id)
+	var dmg := int(minf(v * v * w.rng.randf_range(0.5, 0.9) / tough, 90.0))
+	var from: Vector2i = p.pos
+	var go := v * 0.8
+	for i in int(Push.metres_for(go) / w.TILE_METRES):
+		var to := Vector2i((Vector2(from) + how[2] * (i + 1)).round())
+		if not w.map.inside(to) or not w.map.walkable(to) or w.map.place_of(to) >= 0 or w.things.car_on(to) >= 0: break
+		p.pos = to
+	var mine: bool = p.id in [f.a, f.b]
+	var hurt: int = w.event("car_lands", [p.id, me.id], -1, [ev, f.start], {"car": car, "dmg": dmg, "speed": snappedf(v, 0.1), "step": how[1], "from": a_at(from), "to": a_at(p.pos), "beat": f.beat, "over": f.over})
+	w.events[hurt].seen = w.events[ev].seen.duplicate()
+	var fatal: bool = p.injury + dmg >= 95.0
+	p.injury = minf(90.0, p.injury + dmg)
+	if dmg > 0: p.hurt_ev = hurt
+	f.last = hurt
+	if mine:
+		f.hurt[p.id] += dmg
+		f.heart[p.id] -= dmg / 60.0 + 0.1
+		if f.big < 0 or dmg > w.events[f.big].d.dmg: f.big = hurt
+		if f.floor < 0 and f.held < 0: w.brawl._floored(f, p, hurt, 3)
+		if fatal: f.dead = p.id
+	else:
+		f.bystanders.append(p.id)
+		w.stop(p)
+		if not fatal and dmg >= 14:
+			p.act = {"k": "down", "dur": 1}
+			p.next = w.tick + w.rng.randi_range(60, 180)
+	if fatal: f.last = w.death.die(p, me, hurt, f.over, "car")
+	elif not mine and dmg > 0: w.brawl._blame(p, me, hurt, 0.35 + 0.6 * p.temper)

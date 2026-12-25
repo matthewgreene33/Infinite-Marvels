@@ -292,5 +292,5 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		return "%s uses %s on %s and misses." % [name, what, other]
 	var burns := " %s's clothes catch fire." % other if e.d.get("alight", false) else ""
 	if e.d.get("metres", 0.0) >= 2.0:
-		return "%s hits %s with %s and throws them %d meters.%s" % [name, other, what, roundi(e.d.metres), burns]
+		return "%s hits %s with %s and throws them %d feet.%s" % [name, other, what, roundi(e.d.metres * 3.281), burns]
 	return "%s hits %s with %s.%s" % [name, other, what, burns]

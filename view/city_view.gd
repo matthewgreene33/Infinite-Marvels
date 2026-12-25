@@ -224,6 +224,15 @@ func shows(f: Figure) -> bool:
 	return _open.has(shell) and _shown.get(shell, 0) == int(f.seen.get("level", 0))
 
 
+func car_of(id: int) -> Car: return _cars.get(id)
+
+
+## A fight is on screen, or no longer. While one is, thrown cars wait for it to show them.
+func watch_cars(on: bool) -> void:
+	Car.watched = on
+	if not on: for c in _cars.values(): c.let_go()
+
+
 func figure_of(id: int) -> Figure: return _people.get(id)
 
 

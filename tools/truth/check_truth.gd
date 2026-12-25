@@ -8,7 +8,7 @@ const World := preload("res://sim/world.gd")
 const Story := preload("res://sim/story.gd")
 
 var tally := {}
-var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0, "gifts": 0, "size": "small"}
+var opt := {"from": 1, "to": 25, "days": 30, "out": "", "above": 0, "gifts": 0, "size": "small", "tall": 0}
 
 
 func _initialize() -> void:
@@ -17,13 +17,13 @@ func _initialize() -> void:
 		var k := args[i].trim_prefix("--")
 		opt[k] = args[i + 1] if k in ["out", "size"] else int(args[i + 1])
 	var Watched: GDScript = load((get_script() as Script).resource_path.get_base_dir().path_join(HERE))
-	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "made": {}, "meals": 0, "city_low": 1 << 40}
+	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "made": {}, "meals": 0, "city_low": 1 << 40, "town_low": 1 << 40}
 	for s in range(opt.from, opt.to + 1):
 		_one(Watched, s, t)
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
-	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
@@ -44,10 +44,14 @@ func _initialize() -> void:
 		bad += 1
 		print("  %d meals appeared or vanished" % t.meals)
 	if t.city_low < 1 << 40: print("  (the city budget's lowest point in any city: $%d)" % t.city_low)
+	if t.town_low < 1 << 40: print("  (the next town's lowest point: $%d)" % t.town_low)
 	for b in t.books:
 		bad += 1
 		print("  " + b)
 	if opt.out != "": FileAccess.open(opt.out, FileAccess.WRITE).store_string(JSON.stringify(t, "  "))
+	if t.seeds < opt.to - opt.from + 1:
+		bad += 1
+		print("\nFAILED: only %d of %d cities could be run, so nothing here is a pass" % [t.seeds, opt.to - opt.from + 1])
 	print("\n%d kinds of problem" % bad)
 	quit(1 if bad or t.seeds < opt.to - opt.from + 1 else 0)          # a check that could not run is not a pass
 
@@ -55,7 +59,7 @@ func _initialize() -> void:
 func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	var w = Watched.new()
 	w.story = Story.new(w)
-	if not (w.start(s) if opt.size == "small" else w.start(s, opt.size)):
+	if not w.start(s, opt.size, int(opt.tall) > 0):
 		w.close()
 		return
 	for d in opt.days:
@@ -109,6 +113,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	for k in w.far: t.away[k] = t.away.get(k, 0) + w.far[k][1]
 	t.acts.merge(w.acts)
 	t.city_low = mini(t.city_low, w.city_low)
+	t.town_low = mini(t.town_low, w.town_low)
 	for k in w.made: t.made[k] = t.made.get(k, 0) + w.made[k]
 	for k in w.unstocked:
 		if not t.unstocked.has(k): t.unstocked[k] = [0, 0]

@@ -16,6 +16,7 @@ const Walls := preload("res://sim/walls.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
 const Crowd := preload("res://sim/crowd.gd")
+const Thrown := preload("res://sim/thrown_cars.gd")
 const Claims := preload("res://sim/claims.gd")
 const Outside := preload("res://sim/outside.gd")
 const Visitors := preload("res://sim/visitors.gd")
@@ -69,6 +70,7 @@ var walls: Walls
 var things: Things
 var goods
 var crowd
+var thrown
 var court
 var aid
 var guests
@@ -89,6 +91,7 @@ func _init() -> void:
 	things = Things.new(self)
 	goods = Goods.new(self)
 	crowd = Crowd.new(self)
+	thrown = Thrown.new(self)
 	court = Claims.new(self)
 	aid = Outside.new(self)
 	guests = Visitors.new(self)
@@ -588,7 +591,7 @@ func snapshot() -> Dictionary:
 			continue
 		ps.append({"id": p.id, "pos": _metres(p.pos), "level": map.level(p.pos),
 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
-			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
+			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
 		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]
 	var al := []
 	for q in plans:
@@ -602,6 +605,6 @@ func snapshot() -> Dictionary:
 	var cs := []
 	for c in cars:
 		if c.state == "away": continue      # out of town
-		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "pos": _metres(c.pos),
+		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
 	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}
