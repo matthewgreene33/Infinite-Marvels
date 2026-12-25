@@ -1120,7 +1120,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.12)
 	if not e.d.hit: past = _step_aside(me, foe, past)
 	await _wait(0.3)
-	if _touch: me.pose(_touch.stance(), 14.0)
+	if _touch: _touch.act()
 	else: me.play("Spell_Simple_Shoot")
 	if _touch == null: me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.root

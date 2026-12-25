@@ -1,0 +1,363 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "coil",
+ "space": "3d",
+ "duration": 1.9,
+ "palette": {
+  "core": "#fff2ff",
+  "primary": "#d98cff",
+  "secondary": "#8a35ff",
+  "accent": "#f2ccff",
+  "dark": "#1a0630"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "heart": {
+   "path": "res://powers/looks/pictures/heart.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "note": {
+   "path": "res://powers/looks/pictures/note.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "smoke": {
+   "path": "res://powers/looks/pictures/smoke.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "star": {
+   "path": "res://powers/looks/pictures/star.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "bubble": {
+   "path": "res://powers/looks/pictures/bubble.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "wish_star": {
+   "path": "res://powers/looks/pictures/wish_star.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "grit": {
+   "path": "res://powers/looks/pictures/grit.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "light",
+   "type": "light",
+   "role": "light",
+   "position": [
+    0,
+    0.6,
+    0
+   ],
+   "color": "$primary",
+   "range": 3.5,
+   "life": 1.4,
+   "energy": {
+    "curve": [
+     [
+      0,
+      0
+     ],
+     [
+      0.1,
+      1.0
+     ],
+     [
+      0.6,
+      0.6
+     ],
+     [
+      1,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "spiral",
+   "type": "burst",
+   "role": "trail",
+   "rate": 16,
+   "prewarm": false,
+   "seed": 31,
+   "position": [
+    0,
+    -0.95,
+    0
+   ],
+   "emit_shape": "ring",
+   "emit_size": [
+    0.48,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    1,
+    0
+   ],
+   "spread": 0,
+   "speed": [
+    1.7,
+    2.3
+   ],
+   "orbit": [
+    400,
+    450
+   ],
+   "lifetime": [
+    0.75,
+    0.95
+   ],
+   "ribbon": 0.32,
+   "ribbon_segments": 16,
+   "size": [
+    0.12,
+    0.18
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.2,
+     1
+    ],
+    [
+     0.75,
+     0.8
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0
+    ],
+    [
+     0.12,
+     1
+    ],
+    [
+     0.75,
+     0.85
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "$accent"
+    ],
+    [
+     0.25,
+     "$primary"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "emission": 2.6,
+   "start": 0.0,
+   "life": 0.9,
+   "backing": 0.9,
+   "keep_hue": true
+  },
+  {
+   "id": "spiral_back",
+   "type": "burst",
+   "role": "trail",
+   "rate": 12,
+   "prewarm": false,
+   "seed": 32,
+   "position": [
+    0,
+    -0.95,
+    0
+   ],
+   "emit_shape": "ring",
+   "emit_size": [
+    0.4,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    1,
+    0
+   ],
+   "spread": 0,
+   "speed": [
+    1.7,
+    2.3
+   ],
+   "orbit": [
+    -366,
+    -314
+   ],
+   "lifetime": [
+    0.75,
+    0.95
+   ],
+   "ribbon": 0.32,
+   "ribbon_segments": 16,
+   "size": [
+    0.07,
+    0.1
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.2,
+     1
+    ],
+    [
+     0.75,
+     0.8
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0
+    ],
+    [
+     0.15,
+     1
+    ],
+    [
+     0.75,
+     0.8
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.3,
+     "$accent"
+    ],
+    [
+     1,
+     "$primary"
+    ]
+   ],
+   "emission": 2.4,
+   "start": 0.0,
+   "life": 0.9,
+   "backing": 0.9,
+   "keep_hue": true
+  },
+  {
+   "id": "motes",
+   "type": "burst",
+   "role": "ambient",
+   "life": 0.9,
+   "rate": 40,
+   "seed": 33,
+   "emit_shape": "box",
+   "emit_size": [
+    0.35,
+    0.8,
+    0.35
+   ],
+   "direction": [
+    0,
+    1,
+    0
+   ],
+   "spread": 0.2,
+   "speed": [
+    0.3,
+    0.9
+   ],
+   "lifetime": [
+    0.5,
+    0.8
+   ],
+   "shape": "texture",
+   "texture": "star",
+   "size": [
+    0.07,
+    0.14
+   ],
+   "flicker": 0.4,
+   "alpha_over_life": [
+    [
+     0,
+     0
+    ],
+    [
+     0.12,
+     1
+    ],
+    [
+     0.75,
+     0.9
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.5,
+     "$accent"
+    ],
+    [
+     1,
+     "$primary"
+    ]
+   ],
+   "emission": 2.6,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}

@@ -5,6 +5,9 @@ extends Node3D
 ## Every size grows a little with every point of strength.
 
 const Vfx := preload("res://addons/maneki_vfx/maneki_vfx.gd")
+const Spec := preload("res://addons/maneki_vfx/runtime/spec.gd")
+const Style := preload("res://addons/maneki_vfx/runtime/style.gd")
+const Kept := preload("res://addons/maneki_vfx/runtime/effect_cache.gd")
 const SKIN := preload("body_skin.gdshader")
 const GHOST := preload("ghost.gdshader")
 const FOLDER := "res://powers/looks/vfx/%s.vfx.json"
@@ -25,6 +28,9 @@ const SOUNDS := {
 	"wind_jet": ["sine", 500, 1000, 1.0, 0.9, 3], "gold_hit": ["sine", 2300, 2100, 0.1, 0.6, 14], "paper_hit": ["sine", 2600, 1800, 1.0, 0.25, 19], "steel_hit": ["square", 1700, 1500, 0.25, 0.3, 0],
 	"muzzle": ["sine", 200, 50, 0.8, 0.25, 0], "sparkle_hit": ["sine", 700, 200, 0.85, 1.4, 26],
 	"acid_jet": ["sine", 900, 600, 0.95, 1.2, 21], "acid_hit": ["sine", 3000, 1400, 1.0, 1.0, 0], "aura": ["saw", 95, 130, 0.35, 2.2, 11],
+	"comets": ["sine", 520, 1100, 0.35, 0.8, 11], "dark_comets": ["saw", 130, 60, 0.6, 0.9, 7], "cloud_roll": ["sine", 260, 120, 1.0, 1.0, 2], "cloud_stay": ["sine", 160, 90, 1.0, 1.0, 3],
+	"coil": ["sine", 380, 760, 0.15, 0.9, 9], "dark_coil": ["saw", 90, 50, 0.5, 1.0, 6], "shine": ["sine", 660, 1320, 0.08, 1.2, 4], "crumble": ["sine", 700, 200, 1.0, 0.9, 27], "grains": ["sine", 2200, 1500, 1.0, 0.8, 6],
+	"hearts": ["sine", 520, 880, 0.05, 0.8, 5], "notes": ["sine", 660, 990, 0.02, 1.0, 6], "stars": ["sine", 1050, 1760, 0.1, 0.8, 13], "bubbles": ["sine", 400, 1300, 0.15, 0.7, 19],
 	"lift_motes": ["sine", 95, 210, 0.05, 1.9, 6], "vanish": ["sine", 300, 1300, 0.3, 0.25, 0], "appear": ["sine", 1200, 170, 0.35, 0.35, 0]}
 
 var _live: Array = []        # [player, seconds shown, follows this or null]
@@ -43,9 +49,30 @@ func warm_up() -> void:
 		if f.ends_with(".json"): Vfx.warm_up(FOLDER.get_base_dir().path_join(f), self)
 
 
+## The same effect in the colours of one power: the first is its body, the second its shade, the third its light.
+## Each is worked out once and kept under a name of its own.
+static func dyed(effect: String, colours: Array) -> String:
+	var path := FOLDER % effect
+	if colours.is_empty(): return path
+	var name := path + "#" + "".join(colours)
+	if Kept.lookup(name, {}) == null:
+		var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var body := Color(colours[0])
+		var shade := Color(colours[1]) if colours.size() > 1 else body.darkened(0.4)
+		var light := Color(colours[2]) if colours.size() > 2 else body.lightened(0.5)
+		var palette := {"primary": body, "secondary": shade, "accent": light, "core": light.lightened(0.6), "dark": shade.darkened(0.7)}
+		for part in palette: raw.palette[part] = "#" + palette[part].to_html(false)
+		var found := Spec.check(raw, path)
+		if not found.ok:
+			push_error("%s: %s" % [effect, found.errors])
+			return path
+		Kept.store(name, {}, found, Style.load_style("", path.get_base_dir()).style)
+	return name
+
+
 ## Plays one effect. Things that fly go toward `along`. `follow` is a Callable that says where it is now.
-func play(effect: String, at: Vector3, strength: float, along := Vector3.ZERO, follow := Callable()) -> Node3D:
-	var p: Node3D = Vfx.create(FOLDER % effect)
+func play(effect: String, at: Vector3, strength: float, along := Vector3.ZERO, follow := Callable(), colours := []) -> Node3D:
+	var p: Node3D = Vfx.create(dyed(effect, colours))
 	if p == null: return null
 	p.set_meta("mvfx_seed", randi() % 1000)
 	p.set_process(false)
@@ -75,6 +102,25 @@ func _sound(effect: String, at: Vector3, strength: float) -> void:
 	a.finished.connect(a.queue_free)
 
 
+## Magic that leaves a hand, bows out and finds its way to one place, however far that is.
+func home(effect: String, from: Vector3, to: Vector3, strength: float, colours := []) -> Node3D:
+	var p := play(effect, from, strength, to - from, Callable(), colours)
+	if p: _aim(p, to)
+	return p
+
+
+func _aim(p: Node3D, to: Vector3) -> void:
+	var there := p.global_transform.affine_inverse() * to
+	for l in p.core.layers:
+		if l.def.get("attract", 0) > 0: l.material.set_shader_parameter("u_attract_to", there)
+
+
+## A jet is made to cross about four metres, so a longer way needs a longer jet.
+func jet(effect: String, from: Vector3, to: Vector3, strength: float, start: Callable, colours := []) -> void:
+	var p := play(effect, from, strength, to - from, start, colours)
+	if p: p.basis = p.basis * Basis.from_scale(Vector3(maxf(1.0, from.distance_to(to) / (4.0 * PowerShow.size(strength))), 1, 1))
+
+
 ## A bolt, a beam or an arc that goes from one place to another.
 func between(effect: String, from: Vector3, to: Vector3, strength: float) -> Node3D:
 	var p := play(effect, from, strength)
@@ -97,6 +143,13 @@ func tick(dt: float) -> void:
 
 ## Changes how strong something that is already playing looks.
 func resize(p: Node3D, strength: float) -> void: p.basis = p.basis.orthonormalized() * PowerShow.size(strength)
+
+
+## For what has to fit a body: a size of its own. What homes still has to end up at `goal`.
+func resize_to(p: Node3D, k: float, goal := Vector3.INF) -> void:
+	if p == null: return
+	p.basis = p.basis.orthonormalized() * k
+	if goal != Vector3.INF: _aim(p, goal)
 
 
 ## Ends an effect early, such as flames on someone who is put out.
@@ -213,6 +266,16 @@ static func solid(mesh: Mesh, colour: Color, glow := 0.0, clear := 1.0) -> MeshI
 	mi.mesh = mesh
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if clear < 1.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
+
+
+## A ready-made model, `big` metres long, that points the way it flies. See things/CREDITS.md.
+static func thing(name: String, big: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.append_from(load("res://powers/looks/things/%s.res" % name), 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2).scaled(Vector3.ONE * big), Vector3.ZERO))
+	var mi := solid(st.commit(), Color.WHITE)
+	mi.material_override.vertex_color_use_as_albedo = true
+	mi.material_override.vertex_color_is_srgb = true
 	return mi
 
 
