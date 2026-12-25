@@ -92,7 +92,8 @@ save("metal_hit", 0.8, {**FIRE, "smoke": "#8a8a8a"}, change(take("impact_3d", "c
 # --- dust: a skid, a take off, a landing ---
 save("step_dust", 0.9, EARTH, [dust(count=5, size=(0.45, 0.8), speed=(0.4, 1.3), alpha_over_life=[[0, 0], [0.15, 0.5], [1, 0]])])
 save("takeoff", 1.4, EARTH, [dust(count=26, size=(0.8, 1.4), speed=(3, 7)), dust("column", count=8, size=(0.7, 1.1), speed=(0.3, 1.2), gravity=1.6)] + take("combat/ground_slam_3d", "grit", shift=0.06))
-save("slam", 2.6, EARTH, take("combat/ground_slam_3d", "cracks", "dust", "plume", "rocks", "grit", shift=0.06))
+# The cracks reach down to the road, which lies lower than the pavement, but not up onto whoever stands there.
+save("slam", 2.6, EARTH, change(take("combat/ground_slam_3d", "cracks", "dust", "plume", "rocks", "grit", shift=0.06), cracks={"size": [4.2, 0.3, 4.2], "position": [0, -0.11, 0]}))
 
 save("thump", 1.6, EARTH, take("combat/ground_slam_3d", "dust", "plume", "grit", shift=0.06))   # heavy, but nothing breaks
 

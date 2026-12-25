@@ -82,6 +82,8 @@ var _show: PowerShow         # the redone power effects, on the clock of the fig
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
 var _holds := {}             # id -> [PowerHold, whether they cannot get out of it any more]
 var _sizes := {}             # id -> PowerSize of somebody who is not their usual size, or who has to bend down to them
+var _quakes: Array = []       # walls coming apart
+var _shudder := 0.0           # how hard the ground shakes the picture, in metres
 var _touch: PowerTouch        # a power that throws nothing, while it works
 var _helpers := {}           # id -> [PowerHelper]: copies of them, or whatever they called up
 var _guards := {}            # id -> PowerGuard that is up
@@ -193,6 +195,8 @@ func tick(dt: float) -> void:
 	_clock += g
 	if g > 0.0: _animate(g)
 	_film(dt)
+	_shake_view(dt)
+	for q in _quakes: q.tick(g)
 	if _show and g > 0.0:
 		for id in _worn: _worn[id].tick(g)
 		for id in _holds: _holds[id][0].tick(g)
@@ -1084,6 +1088,9 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if "leap" in e.d.get("power", []):
 		await _leap_on(e, me, foe, hard)
 		return
+	if _slams_down(e, me):
+		await _ground_slam(e, me, foe, hard)
+		return
 	_busy = {me.id: true}
 	_lead = me.id
 	if foe.ragdoll and not e.d.hit and foe.id != _pinned: foe.rise()
@@ -1131,6 +1138,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	else: await _wait(0.2)       # nothing crosses the street. What it does shows on the one it is done to.
 	if _touch == null: me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
 	for b in e.d.struck.broke: _break(b)
+	_bring_walls_down(e, foe.root)
 	if e.d.hit: _did_to(e, me, foe)
 	if e.d.hit and not foe.ragdoll and _takes(e) != "":
 		if _touch == null: _touch = PowerTouch.plain(look.power, look.strength, _show, me, foe)
@@ -1338,9 +1346,189 @@ func _leap_on(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.4)
 	await _dive(e, me, foe, e.d.hit)
 	_goal_up[me.id] = 0.0
+	if not _broken_by(e).is_empty():
+		_strike_road(foe.root, e.d.look.strength)
+		_bring_walls_down(e, foe.root)
 	if e.d.hit and e.d.get("metres", 0.0) >= 1.0: await _send(e, me, foe, true, clampf(e.d.metres / 15.0, 0.4, 2.0))
 	elif e.d.hit: await _after(e, me, foe, hard)
 	await _wait(0.3)
+
+
+# --- shaking the buildings ---
+
+## The walls and windows this use shook loose, as the simulation has them.
+func _broken_by(e: Dictionary) -> Array: return e.d.broke if e.d.get("broke") is Array else []
+
+
+func _slams_down(e: Dictionary, me: Fighter) -> bool:
+	return "quake" in e.d.get("power", []) and e.d.look.power in PowerQuake.SLAMS and _goal_up.get(me.id, 0.0) <= 0.3
+
+
+## Up with both fists, and down on the road. The shaking runs out from there, and what it reaches moves then and not before.
+func _ground_slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	_let_loose()
+	_busy = {me.id: true}
+	_lead = me.id
+	if me.ragdoll: me.rise()
+	if foe.ragdoll and not e.d.hit and foe.id != _pinned: foe.rise()
+	if _show == null:
+		_show = PowerShow.new()
+		add_child(_show)
+	var strong: float = e.d.look.strength
+	_moves.erase(me.id)
+	_going.erase(me.id)
+	_wear(e.d.look, me)
+	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
+	me.let_pose()
+	me.heading = _toward(me, foe)
+	if me.root.distance_to(foe.root) < 1.7:      # room to swing both arms
+		_back_off(me, 1.9 - me.root.distance_to(foe.root))
+	_beside_slam(me, foe)
+	me.pose(PowerQuake.COILED, 14.0)
+	main.say(e.id)
+	await _wait(0.36)
+	_moves.erase(me.id)
+	_show.play("step_dust", me.root, strong)
+	_noise.play("swish", 2.0, 0.55)
+	me.pose(PowerQuake.RAISED, 20.0)
+	var base := _storey(_at[me.id])
+	var high := minf(0.7 + 0.012 * strong, 0.4 if base > 0.0 else 9.0)
+	var t := 0.0
+	while t < 0.36:
+		t += await _ticked
+		_raise(me, base + high * sin(minf(t / 0.36, 1.0) * PI / 2))
+	await _wait(0.07)            # it hangs there for a moment
+	_noise.play("swish", 3.0, 0.4)
+	me.pose(PowerQuake.DOWN, 34.0)
+	t = 0.0
+	while t < 0.13:
+		t += await _ticked
+		_raise(me, base + high * (1.0 - pow(minf(t / 0.13, 1.0), 2.0)))
+	_goal_up[me.id] = 0.0
+	var from := me.root + me.ahead() * 0.6
+	var broke := not _broken_by(e).is_empty()
+	if broke: _strike_road(from, strong)
+	else:                        # a heavy landing that breaks nothing
+		_show.play("thump", from, strong * 0.6)
+		_noise.play("heavy", 0.0, 0.7)
+	_bring_walls_down(e, from)
+	if not e.d.hit:              # off to the side before it gets there
+		_busy[foe.id] = true
+		var side := foe.ahead().cross(Vector3.UP) * (1.0 if _luck.randf() < 0.5 else -1.0)
+		_run_to(foe.id, _floor_at(foe.root + side * 1.5, _spot(foe.id)), 0.35, true)
+		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
+		await _wait(0.6)
+	else:
+		await _wait(PowerQuake.reaches(from, foe.root))
+		_did_to(e, me, foe)
+		if e.d.dmg > 0 or e.d.get("metres", 0.0) >= 1.0: _hit(e, me, foe, foe.root + Vector3.UP * 0.3, hard)
+		if e.d.get("metres", 0.0) >= 1.0:
+			if e.d.metres >= 8.0: _follow = foe.id
+			await _send(e, me, foe, true, clampf(e.d.metres / 15.0, 0.4, 2.4))
+			_follow = -1
+		elif e.d.dmg > 0: await _after(e, me, foe, hard)
+		elif broke and not foe.ragdoll and foe.id != _pinned:      # no harm done, but nobody stands still on ground that moves
+			_busy[foe.id] = true
+			for i in 4:
+				var s := 1.0 - 2.0 * (i % 2)
+				foe.pose({"drop": 0.26, "lean": 0.1, "side": 0.3 * s, "twist": 0.3 * s, "stance": 0.3, "wide": 0.34, "l": Vector3(0.6, 0.12 + 0.2 * s, 0.14), "r": Vector3(-0.6, 0.12 - 0.2 * s, 0.14)}, 15.0)
+				await _wait(0.2)
+	if broke: await _wait(0.6)   # the walls are still coming down
+	me.pose({"lean": 0.2, "drop": 0.2}, 7.0)
+	await _wait(0.2)
+
+
+## The one who slams in full view, the other beside or behind them.
+func _beside_slam(me: Fighter, foe: Fighter) -> void:
+	var line := atan2(me.root.x - foe.root.x, me.root.z - foe.root.z)      # from the middle toward the one who slams
+	var mid := (me.middle() + foe.middle()) * 0.5
+	_held_view = 0.0
+	_find_blocks(mid)
+	var side := 1.6 if me.root.distance_to(foe.root) < 5.0 else 0.6      # far apart they fit one behind the other
+	var best := -INF
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.3, 0.45, 0.65, 0.9]:
+			var score: float = absf(sin(t - line)) * side + 0.5 * cos(t - line) - up * 0.9 - absf(angle_difference(t, _turn)) * 0.15 - _in_the_way(mid, t, up) * 4.0
+			if score > best:
+				best = score
+				_turn = t
+				_tilt = up
+	if drives and absf(angle_difference(_turn, main.cam.turn)) > 1.0:
+		main.cam.turn = _turn
+		main.cam.tilt = _tilt
+		_drift.clear()
+
+
+func _raise(g: Fighter, to: float) -> void:
+	_alt[g.id] = to
+	_goal_up[g.id] = to
+	g.root.y = FLOOR + to
+
+
+## Where the shaking starts: the road cracks, stones jump and the picture shakes. More with every point.
+func _strike_road(at: Vector3, strong: float) -> void:
+	_show.play("slam", Vector3(at.x, at.y + 0.02, at.z), strong)
+	_noise.play("slam", 1.0, 0.62)
+	_noise.play("deep", 2.0, 0.8)
+	_freeze = 0.07
+	_shudder = 0.08 + 0.0022 * strong
+
+
+## Everything it shook loose, each when the shaking gets there. The pieces are the size and the colour of the wall they leave.
+func _bring_walls_down(e: Dictionary, from: Vector3) -> void:
+	var steps := {}
+	for b in _broken_by(e):
+		var spot := _tile(Vector2i(b.at[0], b.at[1]))
+		var when := snappedf(PowerQuake.reaches(from, spot), 0.09)
+		steps.get_or_add(when, []).append(b)
+	for when: float in steps: _come_loose(steps[when], from, when, e.d.look.strength)
+
+
+func _come_loose(these: Array, from: Vector3, when: float, strong: float) -> void:
+	var w = main.live.w
+	var panels := []
+	var spots := []
+	for b in these:
+		var c := Vector2i(b.at[0], b.at[1])
+		var spot := _tile(c)
+		var out := Vector3.ZERO
+		var place: int = w.map.place_of(c)
+		for way: Vector2i in [Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT]:
+			if w.map.place_of(c + way) == place: continue
+			var d := Vector3(way.x, 0, way.y)
+			if out == Vector3.ZERO or d.dot(from - spot) > out.dot(from - spot): out = d
+		if out == Vector3.ZERO:            # a wall between two rooms
+			var line := spot - from
+			out = Vector3(signf(line.x), 0, 0) if absf(line.x) > absf(line.z) else Vector3(0, 0, signf(line.z))
+		var glass: bool = b.what == "window"
+		panels.append([spot + out * 0.9, out, main.city.wall_colour(place), false])
+		if glass: panels.append([spot + out * 1.0, out, Color("#cfe6ee"), true])
+		spots.append(spot + out * 1.1)
+		if when > 0.2: _show.play("step_dust", from.lerp(spot + out * 1.6, 0.5), strong)
+	await _wait(when)
+	for b in these: _open_hole(b)
+	var q := PowerQuake.new()
+	add_child(q)
+	q.setup(panels, strong)
+	_quakes.append(q)
+	_noise.play("slam", -3.0, _luck.randf_range(0.7, 0.9))
+	_noise.play("crash", -5.0, _luck.randf_range(0.5, 0.65))
+	if these.any(func(b): return b.what == "window"): _noise.play("crash", 1.0, 1.35)
+	await _wait(0.3)
+	for spot in spots: _dust(spot + Vector3.UP * 0.4, 9)
+	await _wait(0.35)            # the top of it lands
+	_noise.play("heavy", 0.0, _luck.randf_range(0.6, 0.8))
+	_noise.play("crash", -6.0, 0.45)
+
+
+## The ground shakes under whoever is watching, and settles.
+func _shake_view(dt: float) -> void:
+	if _shudder <= 0.0: return
+	_shudder *= exp(-3.4 * dt)
+	if _shudder < 0.004: _shudder = 0.0
+	main.cam.h_offset = sin(_clock * 61.0) * _shudder * 0.6
+	main.cam.v_offset = sin(_clock * 47.0 + 1.0) * _shudder
 
 
 ## Away in one jump, or up a wall and over. They come down where the simulation says they are now.
@@ -1553,14 +1741,18 @@ static func _is_steel(d: Dictionary) -> bool: return d.get("power", "") == "meta
 
 ## Something a missed shot broke, shown at the moment it is hit.
 func _break(b: Dictionary) -> void:
-	for q in main.live.w.smashed:
-		if q.what != b.what or Vector2i(q.at[0], q.at[1]) != Vector2i(b.at[0], b.at[1]) or main.live.shown_broken.has(q.ev): continue
-		main.live.shown_broken[q.ev] = true
-		main.city.smash(q.place, main.live.over_ground(q.at), q.room, q.n)
+	_open_hole(b)
 	var spot := _tile(Vector2i(b.at[0], b.at[1])) + Vector3.UP * 0.9
 	_noise.play("crash" if b.what == "window" else "slam", 0.0, 0.8)
 	_dust(spot, 14)
 	_bits(spot, 20, Color("#cfe6ee") if b.what == "window" else Color("#b5654a"))
+
+
+func _open_hole(b: Dictionary) -> void:
+	for q in main.live.w.smashed:
+		if q.what != b.what or Vector2i(q.at[0], q.at[1]) != Vector2i(b.at[0], b.at[1]) or main.live.shown_broken.has(q.ev): continue
+		main.live.shown_broken[q.ev] = true
+		main.city.smash(q.place, main.live.over_ground(q.at), q.room, q.n)
 
 
 ## Steps in until they are `gap` apart, keeping both near where the simulation has them.
