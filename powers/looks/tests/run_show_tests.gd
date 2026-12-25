@@ -173,7 +173,7 @@ func _places() -> void:
 		for i in 30: zones.tick(0.05)
 		var node: Node3D = zones._has[3][0]
 		_check(Vector2(node.position.x, node.position.z) == Vector2(10, 20), kind + " is in its place")
-		for mi in node.find_children("*", "MeshInstance3D", true, false): _check(mi.get_aabb().size.x <= 13.0 and mi.get_aabb().size.x > 9.0, kind + " is as wide as the simulation says")
+		for mi in node.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.position.y == 0.0): _check(mi.get_aabb().size.x <= 13.0 and mi.get_aabb().size.x > 9.0, kind + " is as wide as the simulation says")
 		zones.update([])
 		for i in 30: zones.tick(0.05)
 		_check(zones._has.is_empty(), kind + " ends")

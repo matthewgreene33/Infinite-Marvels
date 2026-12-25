@@ -93,12 +93,7 @@ func _make(z: Dictionary) -> Node3D:
 		"flood": _water(out, z.r, dice)
 		"dark": _dome(out, z.r, Color("#07060d", 0.8))
 		"light":
-			var lamp := OmniLight3D.new()
-			lamp.light_color = Color("#fff0c8")
-			lamp.light_energy = 3.0
-			lamp.omni_range = z.r * 1.3
-			lamp.position.y = z.r * 0.45
-			out.add_child(lamp)
+			_pool(out, z.r)
 		"peace":
 			_sheet(out, z.r, dice, Color("#ffcf70", 0.18), 1.0, 0.1, true)
 			var mm := MultiMesh.new()
@@ -185,6 +180,42 @@ func _water(on: Node3D, r: float, dice: RandomNumberGenerator) -> void:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	on.add_child(mi)
+
+
+## A pool of light on the ground that fades to its edge, under the bright ball it comes from.
+## Drawn like the pools under the street lamps, because the ground can only take a few real lights at once.
+func _pool(on: Node3D, r: float) -> void:
+	var fade := Gradient.new()
+	fade.offsets = [0.0, 0.55, 1.0]
+	fade.colors = [Color(1, 0.95, 0.8, 0.62), Color(1, 0.9, 0.7, 0.45), Color(1, 0.85, 0.6, 0.0)]
+	var tex := GradientTexture2D.new()
+	tex.gradient = fade
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = tex
+	var flat := PlaneMesh.new()
+	flat.size = Vector2.ONE * r * 2.0
+	flat.material = m
+	var ball := SphereMesh.new()
+	ball.radius = 0.32
+	ball.height = 0.64
+	ball.radial_segments = 8
+	ball.rings = 4
+	var hot := StandardMaterial3D.new()
+	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hot.albedo_color = Color("#fff6d8")
+	ball.material = hot
+	for q in [[flat, 0.0], [ball, 5.0]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = q[0]
+		mi.position.y = q[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		on.add_child(mi)
 
 
 func _dome(on: Node3D, r: float, col: Color) -> void:
