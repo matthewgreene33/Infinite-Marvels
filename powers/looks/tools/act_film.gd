@@ -58,7 +58,7 @@ func _go() -> void:
 	for c in main.get_children():
 		if c is CanvasLayer: c.visible = false
 	main.add_child(show)
-	_caption(a[0] if a[0] != "rise" else "fire")
+	_caption("fire" if a[0] in ["rise", "fire_blast"] else a[0])
 	_run(a[0])
 	var i := 0
 	var step := 1.0 / 30.0
@@ -230,7 +230,7 @@ func hit_stop(seconds: float, how_hard: float) -> void:
 
 func value(effect: String) -> float: return EffectWorld.value_at(effect, s)
 
-func shove(strength: float) -> float: return Push.of_strength(strength) - Push.of_strength(0.0)
+func shove(effect := "throw") -> float: return KnownPowers.shot_push(effect, s)
 
 
 # --- the acts ---
@@ -249,7 +249,7 @@ func force_blast() -> void:
 	me.pose(PowerPoses.THRUST, 34.0)
 	await wait(0.09)
 	await _bolt(func(): return hands(me), foe)
-	throw(foe, Vector3.RIGHT, shove(value("throw")))
+	throw(foe, Vector3.RIGHT, shove())
 	await wait(0.3)               # see it land before the camera goes after them
 	focus = func(): return foe.middle() + Vector3.RIGHT * (1.5 if flights.has(foe) else 0.0)
 	lens = 7.0
@@ -323,7 +323,8 @@ func metal_skin() -> void:
 ## The run is as fast as the power says, over a stretch long enough to see it. First from beside the runner, who is gone
 ## in a blink, then from behind the one they are running at.
 func speed() -> void:
-	var v: float = 4.0 + value("speed") * STREET / 60.0
+	var v: float = KnownPowers.run_speed(s)
+	var hit: float = 4.0 + 1.33 * pow(40.0, (s - 1.0) / 99.0)      # the same as FightPowers.hits_at()
 	pair(80.0, Vector3(20, FLOOR, 51.2))
 	focus = func(): return me.middle() + Vector3.RIGHT * 0.8
 	turn = PI / 2 - 0.55
@@ -341,9 +342,10 @@ func speed() -> void:
 	var trail := [0.0, 0.0]      # metres run, and where the last print was left
 	each = func(dt):
 		if walks.has(me): return
-		var now := minf(v, me.get_meta("v", 0.0) + v * 6.0 * dt)
-		me.set_meta("v", now)
 		var stop := foe.root.x - 1.4
+		var now := minf(v, me.get_meta("v", 0.0) + v * 6.0 * dt)
+		now = minf(now, lerpf(hit, v, clampf((stop - me.root.x) / 14.0, 0.0, 1.0)))       # brakes, for their own sake
+		me.set_meta("v", now)
 		if me.root.x >= stop: return
 		var far := minf(now * dt, stop - me.root.x)
 		me.root.x += far
@@ -366,7 +368,7 @@ func speed() -> void:
 	show.play("blow", foe.pts[Fighter.CHEST], s, Vector3.RIGHT)
 	hit_stop(0.1, 0.2)
 	await wait(0.03)
-	throw(foe, Vector3.RIGHT, (Push.of_strength(0.0) + 78.0 * v) * 0.5)
+	throw(foe, Vector3.RIGHT, Push.work_out("strike", "medium", 0.0, hit, "medium", 0.0, 0.5).push)
 	await wait(0.12)
 	turn = -PI / 2 + 0.4
 	focus = func(): return foe.middle() + Vector3.LEFT
@@ -621,7 +623,7 @@ func telekinesis() -> void:
 	me.pose(PowerPoses.FLING, 24.0)
 	free_bodies.erase(foe)
 	await wait(0.06)
-	throw(foe, Vector3(0.8, 0, -0.1).normalized(), shove(value("throw")) * 0.35)
+	throw(foe, Vector3(0.8, 0, -0.1).normalized(), shove() * 0.35)
 	shake = 0.06
 	focus = func(): return foe.middle()
 	reach = 7.0
@@ -703,6 +705,11 @@ func rise() -> void:
 
 # --- shots: the same PowerShot a fight uses ---
 
+## What they can do with it at this strength.
+func _use(power: String) -> Dictionary:
+	return EffectWorld.catalog()[power].uses.filter(func(u): return u.at <= s)[-1]
+
+
 ## Winds up, shoots, and the other one takes it. `gap` is how far apart they stand.
 func _shot(power: String, wind_up: Dictionary, out: Dictionary, gap := 4.8, near := 6.2) -> PowerShot:
 	pair(gap)
@@ -711,7 +718,7 @@ func _shot(power: String, wind_up: Dictionary, out: Dictionary, gap := 4.8, near
 	tilt = 0.14
 	reach = near
 	var right := func() -> Vector3: return fist(me)
-	var shot := PowerShot.of(power, s, show, me, (func() -> Vector3: return hands(me)) if out == PowerPoses.THRUST else right)
+	var shot := PowerShot.of(power, s, show, me, (func() -> Vector3: return hands(me)) if out == PowerPoses.THRUST else right, _use(power).calls)
 	await wait(0.4)
 	me.pose(wind_up, 9.0)
 	foe.pose(PowerPoses.SCARED, 6.0)
@@ -721,18 +728,28 @@ func _shot(power: String, wind_up: Dictionary, out: Dictionary, gap := 4.8, near
 	await wait(0.09)
 	var at := foe.pts[Fighter.CHEST]
 	shot.fire(at)
+	if PowerShot.LOOKS[shot.kind].has("flies") or shot.kind in ["glass", "cut", "card"]: slow = 0.35      # so the eye can follow a small thing
 	await wait(shot.seconds())
+	slow = 1.0
 	shot.land(at, Vector3.RIGHT, foe)
 	return shot
 
 
 ## Knocked back as far as the push goes, with the camera after them once the hit has been seen.
-func _sent(strength: float) -> void:
+func _sent(effect := "throw") -> void:
 	hit_stop(0.05, 0.12)
-	throw(foe, Vector3.RIGHT, shove(strength))
-	await wait(0.35)
-	focus = func(): return foe.middle() + Vector3.RIGHT * (1.0 if flights.has(foe) else 0.0)
-	lens = 14.0
+	throw(foe, Vector3.RIGHT, shove(effect))
+	if flights[foe][0].distance_to(flights[foe][1]) > 200.0:      # out of sight: stay, and watch them go down the street
+		var here := me.middle() + Vector3.RIGHT * 6.0 + Vector3.UP * 1.2
+		focus = func(): return here
+		turn = -PI / 2 + 0.3
+		reach = 10.0
+		lens = 5.0
+		await wait(0.35)
+	else:
+		await wait(0.35)
+		focus = func(): return foe.middle() + Vector3.RIGHT * (1.0 if flights.has(foe) else 0.0)
+		lens = 14.0
 	me.pose(PowerPoses.GUARD, 5.0)
 	await wait(2.4)
 
@@ -748,7 +765,7 @@ func _hurt(seconds := 1.6) -> void:
 
 func water() -> void:
 	await _shot("water", PowerPoses.GATHER, PowerPoses.THRUST)
-	await _sent(value("throw"))
+	await _sent()
 
 func heat_eyes() -> void:
 	await _shot("heat_eyes", {"lean": 0.08, "drop": 0.08, "nod": 0.25, "l": Vector3(0.3, -0.4, 0.06), "r": Vector3(-0.3, -0.4, 0.06)}, {"lean": 0.2, "drop": 0.12, "nod": -0.05, "stance": 0.36, "l": Vector3(0.4, -0.36, -0.12), "r": Vector3(-0.4, -0.36, -0.12)}, 4.6, 5.4)
@@ -760,11 +777,11 @@ func light() -> void:
 
 func life_energy() -> void:
 	await _shot("life_energy", PowerPoses.GATHER, PowerPoses.THRUST)
-	await _sent(value("throw"))
+	await _sent()
 
 func explosions() -> void:
 	await _shot("explosions", PowerPoses.ARM_BACK, PowerPoses.ONE_HAND, 6.5, 7.6)
-	await _sent(s * 0.6)
+	await _sent("blast")
 
 func glass() -> void:
 	await _shot("glass", PowerPoses.ARM_BACK, PowerPoses.ONE_HAND)
@@ -776,15 +793,15 @@ func cutting() -> void:
 
 func charge_things() -> void:
 	await _shot("charge_things", PowerPoses.ARM_BACK, PowerPoses.ONE_HAND)
-	await _sent(value("throw"))
+	await _sent()
 
 func scream() -> void:
 	await _shot("scream", {"lean": -0.25, "drop": 0.1, "nod": -0.3, "stance": 0.3, "l": Vector3(0.4, -0.2, -0.1), "r": Vector3(-0.4, -0.2, -0.1)}, {"lean": 0.4, "drop": 0.2, "nod": -0.1, "stance": 0.5, "l": Vector3(0.44, -0.3, -0.3), "r": Vector3(-0.44, -0.3, -0.3)})
-	await _sent(value("throw"))
+	await _sent()
 
 func constructs() -> void:
 	await _shot("constructs", PowerPoses.HEAVE_BACK, PowerPoses.HEAVE, 2.0 + 0.5 * PowerShow.size(s), 5.6)
-	await _sent(value("throw"))
+	await _sent()
 
 ## Nothing crosses the street. One points at their own temple, and the other feels it.
 func mind_blast() -> void:
@@ -802,8 +819,13 @@ func _any_shot(act: String) -> void:
 	var kind: String = PowerShot.KINDS[act]
 	var both := kind in ["steam", "mud", "lava", "wind", "odd_fire", "life", "force"]
 	await _shot(act, PowerPoses.GATHER if both else PowerPoses.ARM_BACK, PowerPoses.THRUST if both else PowerPoses.ONE_HAND)
-	var use: Dictionary = {}
-	for u in EffectWorld.catalog()[act].uses:
-		if u.at <= s: use = u
-	if "throw" in use.calls: await _sent(value("throw"))
+	var use := _use(act)
+	if "throw" in use.calls: await _sent()
+	elif "blast" in use.calls: await _sent("blast")
 	else: await _hurt()
+
+
+## Fire strong enough to go off where it lands. Below 75 it only burns.
+func fire_blast() -> void:
+	await _shot("fire", PowerPoses.GATHER, PowerPoses.THRUST, 6.0, 7.4)
+	await _sent("blast")

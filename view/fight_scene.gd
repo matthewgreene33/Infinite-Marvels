@@ -912,7 +912,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_show = PowerShow.new()
 		add_child(_show)
 	# In the recorded move it is the left palm that points at the target.
-	var shot := PowerShot.of(look.power, look.strength, _show, me)
+	var shot := PowerShot.of(look.power, look.strength, _show, me, Callable(), look.did.map(func(x): return x.effect))
 	if shot: shot.charge()
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	await _wait(0.42)
@@ -926,7 +926,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
 		shot.fire(end)
 		await _wait(shot.seconds())
-		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null)
+		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
 	else:
 		for did in look.did: _look(look, did.effect, me.root, [landed], did == look.did[0])
 		await _wait(0.35)        # the beam is on its way
@@ -1151,7 +1151,7 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		"head": {"nod": -0.45, "roll": 0.3, "lean": -0.3, "twist": -0.6, "l": Vector3(0.35, -0.1, 0.2), "r": Vector3(-0.4, 0.0, 0.1)},
 		"body": {"lean": 0.5, "drop": 0.2, "nod": 0.2, "l": Vector3(0.05, -0.35, 0.22), "r": Vector3(-0.05, -0.32, 0.22)},
 		"leg": {"drop": 0.27, "side": 0.26, "lean": 0.22, "l": Vector3(0.45, 0.0, 0.1), "r": Vector3(-0.2, -0.5, 0.2)},
-		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part], 34.0)
+		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part if d.part in ["head", "leg", "arm"] else "body"], 34.0)
 	if d.part in ["head", "body"]: foe.play("Hit_Head" if d.part == "head" else "Hit_Chest")
 	_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.08), _spot(foe.id)), 0.28, true)
 	await _wait(0.2)
