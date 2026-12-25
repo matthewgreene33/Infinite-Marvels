@@ -80,6 +80,7 @@ func update(q: Dictionary, glide: bool) -> void:
 		held = true
 		_due = q
 		return
+	var back := not _rest.is_empty() and rest.is_empty()      # repaired and in a parking space again: nobody drove it there
 	_rest = rest
 	kind = q.get("kind", "car")
 	if _state != q.state or _dents != int(q.get("dents", 0)) or bends != q.get("bends", []):
@@ -105,7 +106,7 @@ func update(q: Dictionary, glide: bool) -> void:
 	_length = 0.0
 	for i in range(1, _way.size()): _length += _way[i - 1].distance_to(_way[i])
 	_gone = 0.0
-	if not glide or _length > 80.0 or _length < 0.01:
+	if not glide or back and not moving or _length > 80.0 or _length < 0.01:
 		position = to
 		_gone = 1.0
 	if not moving and (_gone >= 1.0 or not glide): rotation.y = turn_of(int(q.get("heading", 1)))

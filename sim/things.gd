@@ -96,6 +96,9 @@ func roll(p, tiles: int) -> void:
 		w.walk(p, mini(tiles, left - p.act.lane[0]))
 	elif left > p.act.lane[1]:
 		if c.driver < 0:
+			if c.state != "fine" or c.spot < 0:       # something happened to it while they walked there
+				w.stop(p)
+				return
 			c.driver = p.id
 			c.spot = -1
 			c.trips += 1
