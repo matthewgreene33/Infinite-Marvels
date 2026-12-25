@@ -41,7 +41,7 @@ func mingle(p, here: int) -> void:
 
 ## Nobody saw a face, but this person thinks they know anyway.
 func _guess(p, b: Dictionary, here: int) -> void:
-	if b.crime < 0 or b.source != "saw" or w.plans[b.crime].get("guesses", 0) >= 2 or b.get("guessed", false) or b.looks.size() < 2 or w.rng.randf() > 0.13 - 0.1 * p.sharp:
+	if p.role in ["officer", "detective"] or b.crime < 0 or b.source != "saw" or w.plans[b.crime].get("guesses", 0) >= 2 or b.get("guessed", false) or b.looks.size() < 2 or w.rng.randf() > 0.13 - 0.1 * p.sharp:
 		return
 	b.guessed = true
 	for id in p.rel:

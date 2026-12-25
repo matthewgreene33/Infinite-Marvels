@@ -2,6 +2,7 @@ extends RefCounted
 ## What a death does to the people left behind. Nobody comes back.
 ## The body lies where it fell until midnight; then come the funeral, the empty job and the grief.
 
+const MIN := 12
 const DAY := 17280
 
 var w
@@ -21,6 +22,7 @@ func die(p, by, why: int, over: String, tool: String) -> int:
 	p.act = {"k": "dead"}
 	p.path = []
 	p.next = w.NEVER
+	p.found = w.events[ev].seen.any(func(id): return id != by.id and w.people[id].plan < 0 and not w.asleep(w.people[id]))
 	_leave_crime(p, ev)
 	if p.hidden and p.plan >= 0:          # a robber's mask comes off, and nobody has to guess any more
 		var bare: int = w.event("unmasked", [p.id], w.map.place_of(p.pos), [ev], {"name": ""})
@@ -91,30 +93,70 @@ func close(q, dead) -> bool:
 # ---- midnight
 
 func midnight() -> void:
+	w.wakes = w.wakes.filter(func(k): return w.tick < k.at + DAY)
 	for p in w.people:
 		if p.status == "dead" and p.buried < 0:
-			_found(p)
-			_bury(p)
-			p.buried = w.day()
-	_move_in()
+			if not p.found and w.day() > w.events[p.died_ev].t / DAY + 1:
+				_look_in(p)
+			if p.found:
+				_bury(p)
+				p.buried = w.day()
 
 
-## If nobody called it in, somebody comes across the body.
-func _found(p) -> void:
+## Called when anyone gets where they were going: is there a body here nobody knows about?
+func look(p) -> void:
+	if p.status != "free" or w.asleep(p):
+		return
+	for q in w.people:
+		if q.status == "dead" and not q.found and w.can_see(p, q.pos):
+			var plan := _killing(q)
+			if not plan.is_empty() and (p.id in plan.crew or w.crime.is_guarding(p, plan)):
+				continue
+			q.found = true
+			var ev: int = w.event("found_body", [p.id, q.id], w.map.place_of(q.pos), [q.died_ev], {})
+			if not plan.is_empty():
+				w.police.dispatch(plan, ev, q.pos)
+
+
+func any_unfound() -> bool:
+	for q in w.people:
+		if q.status == "dead" and not q.found: return true
+	return false
+
+
+func _killing(dead) -> Dictionary:
 	for plan in w.plans:
-		if p.id not in plan.get("killed", []):
-			continue
-		var known := false
-		for c in w.cases:
-			known = known or c.crime == plan.id
-		if known:
+		if dead.id in plan.get("killed", []): return plan
+	return {}
+
+
+## Missed for a day or more: an officer goes to look.
+func _look_in(p) -> void:
+	for o in w.police.on_duty():
+		if o.act.get("k", "") in ["patrol", "work"]:
+			w.go(o, "look_in", p.pos, MIN)
 			return
-		var best = null
-		for q in w.people:
-			if q.status == "free" and q.id not in plan.crew and not w.crime.is_guarding(q, plan) and (best == null or (q.pos - p.pos).length_squared() < (best.pos - p.pos).length_squared()):
-				best = q
-		if best != null:
-			w.police.dispatch(plan, w.event("found_body", [best.id, p.id], w.map.place_of(p.pos), [p.died_ev], {}))
+
+
+# ---- the wake
+
+func decide(p) -> bool:
+	for k in w.wakes:
+		if p.id in k.asked and w.tick > k.at - 40 * MIN and w.tick < k.at + 10 * MIN and not w.life.shift_at(p, w.tick):
+			k.asked.erase(p.id)
+			w.go(p, "mourn", w.map.floor_tile(k.place, false, w.rng), maxi(MIN, k.at + 50 * MIN - w.tick), {"wake": k.dead})
+			return true
+	return false
+
+
+## The first to stand up says who was there.
+func mourned(p, a: Dictionary) -> void:
+	for k in w.wakes:
+		if k.dead == a.wake and k.ev < 0 and w.map.place_of(p.pos) == k.place and w.tick >= k.at:
+			var came := [p.id]
+			for q in w.people:
+				if q.id != p.id and q.act.get("k", "") == "mourn" and w.map.place_of(q.pos) == k.place: came.append(q.id)
+			k.ev = w.event("wake", came, k.place, [w.people[k.dead].died_ev], {"dead": k.dead})
 
 
 func _bury(p) -> void:
@@ -158,30 +200,19 @@ func _bury(p) -> void:
 	if kin != null:
 		var left: int = w.pay(["p", p.id], ["p", kin.id], p.cash)
 		kin.dirty += mini(p.dirty, left)
+		kin.saved += p.saved
+		p.saved = 0
 		var cost: int = snappedi(w.rng.randi_range(260, 520), 10)
-		var ev: int = w.event("funeral", [kin.id, p.id], -1, [p.died_ev], {"amt": cost, "left": left, "others": mourners.filter(func(id): return id != kin.id).slice(0, 4)})
-		w.life.owe(kin, "bill", ["o", 0], cost, 5, [ev], w.people[p.id].name.split(" ")[0] + "'s funeral")
+		var ev: int = w.event("funeral", [kin.id, p.id], -1, [p.died_ev], {"amt": cost, "left": left})
+		w.wakes.append({"dead": p.id, "place": p.home, "at": w.tick + w.rng.randi_range(18, 20) * 720, "asked": mourners.duplicate(), "ev": -1})
+		w.life.owe(kin, "bill", ["c", 0], cost, 5, [ev], w.people[p.id].name.split(" ")[0] + "'s funeral")
 	else:
-		w.pay(["p", p.id], ["o", 0], p.cash)
-		w.event("buried", [p.id], -1, [p.died_ev], {"others": mourners.slice(0, 4)})
+		w.pay(["p", p.id], ["c", 0], p.cash)
+		p.saved = 0
+		w.event("buried", [p.id], -1, [p.died_ev], {})
 	p.dirty = 0
-
-
-## An empty bed is let again after a few days.
-func _move_in() -> void:
-	for p in w.people:
-		if p.status != "dead" or p.replaced or w.day() < p.buried + 3 or w.rng.randf() > 0.2:
-			continue
-		p.replaced = true
-		var q = w.Setup.newcomer(w, p.home)
-		if q == null:
-			continue
-		var mates := []
-		for x in w.people:
-			if x.home == q.home and x.id != q.id and x.status != "dead":
-				mates.append(x.id)
-				var warm: float = w.rng.randf_range(0, 25)
-				x.rel[q.id] = warm
-				q.rel[x.id] = warm
-		q.came_ev = w.event("moved_in", [q.id] + mates.slice(0, 1), q.home, [p.died_ev], {"after": p.id})
-		return
+	if p.car >= 0:
+		w.things.get_out(p)
+		w.cars[p.car].owner = kin.id if kin != null and kin.car < 0 else -1
+		if kin != null and kin.car < 0: kin.car = p.car
+		p.car = -1

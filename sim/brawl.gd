@@ -63,6 +63,7 @@ func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 	w.fights.append(f)
 	for p in [a, b]:
 		w.settle(p)
+		w.things.get_out(p)
 		p.path = []
 		p.act = {"k": "fight"}
 		p.next = w.NEVER
@@ -146,8 +147,8 @@ func _exchange(f: Dictionary) -> void:
 	var r: float = w.rng.randf()
 	if facing and r < 0.3 + 0.2 * me.nerve: move = "disarm"
 	elif armed and w.items[f.tool].kind == "pistol":
-		# Most people with a gun do not want to fire it.
-		if f.heart[me.id] < 0.55 or r < 0.2 + 0.4 * me.temper * (1.0 - me.honesty): move = "shoot"
+		# Most people with a gun do not want to fire it. An empty one can still be pointed.
+		if w.items[f.tool].get("charge", 0) > 0 and (f.heart[me.id] < 0.55 or r < 0.2 + 0.4 * me.temper * (1.0 - me.honesty)): move = "shoot"
 		else: move = "draw"
 	elif f.over in ["arrest", "stop"] and me.id != f.b and r < 0.55: move = "grab"
 	elif me.role in ["officer", "bank guard", "bartender", "bar owner"] and r < 0.45: move = "grab"
@@ -180,11 +181,11 @@ func _exchange(f: Dictionary) -> void:
 				_push(me, foe, 1 if move == "shove" else 2)
 				var d := int(w.rng.randf_range(2, 6) + (6.0 * weight(me) if move == "throw" else 0.0))
 				_wound(f, me, foe, move, d, "")
-				_breakage(f, foe)
 			else:
 				_blow(f, me, foe, move, false, "", 0, true)
 		"shoot":
 			f.shot = true
+			w.items[f.tool].charge -= 1
 			f.next = w.tick + 2
 			if hit:
 				_wound(f, me, foe, "shoot", w.rng.randi_range(HARM.pistol[0], HARM.pistol[1]), tool)
@@ -305,17 +306,6 @@ func _blame(p, who, ev: int, heat: float) -> void:
 	else:
 		p.rel[who.id] = p.rel.get(who.id, 0.0) - 45.0
 		p.grudges.append({"who": who.id, "place": -1, "ev": ev, "heat": heat, "day": w.day(), "done": false})
-
-
-func _breakage(f: Dictionary, foe) -> void:
-	var here: int = w.map.place_of(foe.pos)
-	if here < 0 or w.places[here].kind in ["home", "police"] or f.has("broke") or w.rng.randf() > 0.3:
-		return
-	f.broke = true
-	var cost: int = w.pay(["l", here], ["o", 0], w.rng.randi_range(4, 18) * 10)
-	if cost > 0:
-		var what: String = {"bar": "a shelf of bottles", "diner": "the pie case", "grocery": "a stack of shelves", "bank": "the glass at the counter", "clinic": "a cabinet", "pawnshop": "the watch case", "hardware": "a paint display"}[w.places[here].kind]
-		w.events[w.event("breakage", [f.a, f.b], here, [f.start, f.last], {"what": what, "cost": cost})].seen = w.events[f.start].seen.duplicate()
 
 
 # ---- the end of it
