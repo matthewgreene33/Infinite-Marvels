@@ -25,7 +25,8 @@ func smashed(b: Dictionary, did: int, ev: int) -> void:
 		if x.fight == start and x.place == b.place and x.did == did: c = x
 	if c.is_empty():
 		c = {"id": w.claims.size(), "fight": start, "place": b.place, "did": did, "hidden": v.hidden, "mask": v.persona if v.hidden and v.plan < 0 else -1, "plan": v.plan, "saw": {}, "evs": [], "amt": 0,
-			"payer": [], "by": -1, "who": -1, "told": [], "step": "open", "day": w.day(), "began": w.day(), "tries": 0, "ev": ev}
+			"payer": [], "by": -1, "who": -1, "told": [], "step": "open", "day": w.day(), "began": w.day(), "tries": 0, "ev": ev,
+			"duty": v.role in ["officer", "detective"] and w.events[start].d.over not in ["grudge", "debt"] and (v.get("visitor") == true or w.life.shift_at(v, w.tick))}
 		w.claims.append(c)
 	c.evs.append(ev)
 	for id in w.who_sees(Vector2i(b.at[0], b.at[1])) + w.who_sees(v.pos):
@@ -116,6 +117,7 @@ func _find_out(p, c: Dictionary) -> void:
 
 
 func _drop(p, c: Dictionary, why: String) -> void:
+	if why == "unknown" and c.get("silent", false): why = "silent"
 	c.step = "closed"
 	c.end = w.event("claim_dropped", [p.id] + ([c.who] if c.who >= 0 else []), c.place, [c.ev, c.evs[0]], {"why": why, "amt": c.amt})
 
@@ -133,7 +135,7 @@ func finish(p, a: Dictionary) -> bool:
 	if a.k not in ["ask_damage", "demand", "hearing"]: return false
 	var c: Dictionary = w.claims[a.claim]
 	var q = w.people[a.who]
-	if c.step == "closed" or q.status != "free" or w.asleep(q) or w.brawl.busy(q) or q.act.get("k", "") == "down" or not w.reached(p, q): return true
+	if c.step == "closed" or p.home != c.place and p.job != c.place and not p.get("visitor") or q.status != "free" or w.asleep(q) or w.brawl.busy(q) or q.act.get("k", "") == "down" or not w.reached(p, q): return true
 	var here: int = w.map.place_of(p.pos)
 	match a.k:
 		"ask_damage":
@@ -141,6 +143,7 @@ func finish(p, a: Dictionary) -> bool:
 			c.told.append(q.id)
 			var how := "silent" if not told else "names" if c.saw[q.id] else "face" if _knows(p, w.people[c.did]) else "stranger"
 			c.ev = w.event("asks_damage", [p.id, q.id, c.did], here, [c.ev, c.evs[0]], {"how": how, "place": c.place})
+			if how == "silent": c.silent = true
 			if how in ["names", "face"]:
 				c.who = c.did
 				c.tries = 0
@@ -151,7 +154,7 @@ func finish(p, a: Dictionary) -> bool:
 
 
 func _demand(p, v, c: Dictionary, here: int) -> void:
-	if v.role in ["officer", "detective"] and w.city >= c.amt + 1000:       # done on the city's business
+	if c.get("duty", false) and w.city >= c.amt + 1000:       # done on the city's business
 		w.pay(["c", 0], c.payer, c.amt)
 		c.end = w.event("city_covers", [p.id, v.id], here, [c.ev, c.evs[0]], {"amt": c.amt, "place": c.place})
 		c.step = "closed"

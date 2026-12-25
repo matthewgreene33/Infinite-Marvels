@@ -119,7 +119,7 @@ func line(e: Dictionary) -> String:
 		"demand": return "%s asks %s to pay %s for the damage at %s. %s" % [a, b, money(d.amt), at(d.place), {"pays": "%s pays it." % b, "agrees": "%s agrees, and will pay when there is money." % b, "refuses": "%s refuses." % b}[d.how]]
 		"judgment": return "%s hears %s's claim against %s for the damage at %s, and rules that %s" % [a, b, n(e.who[2]), at(d.place), "%s owes %s." % [n(e.who[2]), money(d.amt)] if d.won else "there is not enough to go on."]
 		"city_covers": return "%s asks for %s for what %s broke at %s on duty. The city pays." % [a, money(d.amt), b, at(d.place)]
-		"claim_dropped": return "%s gives up on getting %s back for the damage at %s. %s" % [a, money(d.amt), at(e.place), {"dead": "%s is dead." % b, "unknown": "Nobody can say who did it.", "never_in": "%s is never there when %s comes." % [b, a]}[d.why]]
+		"claim_dropped": return "%s gives up on getting %s back for the damage at %s. %s" % [a, money(d.amt), at(e.place), {"dead": "%s is dead." % b, "unknown": "Nobody can say who did it.", "silent": "Somebody knows, and will not tell.", "never_in": "%s is never there when %s comes." % [b, a]}[d.why]]
 		"brake": return "%s brakes for %s." % [a, b + ", who is lying in the road" if d.lying else "the fight in the road"] if d.how == "wait" else "%s turns the car round and gets away from the fight." % a
 		"car_hit": return "%s cannot stop in time, and the car hits %s." % [a, b]
 		"death": return _killed(e, d)

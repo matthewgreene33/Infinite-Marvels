@@ -182,6 +182,28 @@ func roofs() -> void:
 	main.city._people_scale = 1.0
 	main.caption.text = "Staged picture"
 
+## The looks of the people and the truck from the next town, before the simulation sends any.
+func outside_help() -> void:
+	_until(14.0)
+	var s: Dictionary = main.live.snapshot()
+	var y: float = main.city.map.size[1] - 14.0
+	for i in s.people.size():
+		var q: Dictionary = s.people[i]
+		q.room = -1 if i < 5 else 0
+		if i >= 5: continue
+		q.role = "guard" if i < 4 else "hero"
+		q.look.coat = "green" if i < 4 else "blue"
+		q.act = "stroll"
+		q.pos = [92.0 + i * 1.7, y]
+		q.erase("way")
+	s.cars = [{"id": 900, "kind": "army truck", "state": "fine", "color": "green", "pos": [95.0, y - 4.0], "heading": 1, "driver": -1}]
+	main.city.apply_snapshot(s, false)
+	for q in s.people.slice(0, 5): main.city._people[q.id].rotation.y = 0.3
+	main.city._people_scale = 1.0
+	main.cam.look(Vector3(95.5, 0, y - 1.0), 15, 0.35, 0.35)
+	main.cam._fly_to = Vector3.INF
+	main.caption.text = "Staged picture"
+
 func cities() -> void: main.panel.show_cities()
 
 func poses() -> void:

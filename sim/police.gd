@@ -60,7 +60,7 @@ func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 		return
 	var best = null
 	for o in on_duty():
-		if o.act.get("k", "") in ["chase", "escort", "respond", "fight"]:
+		if o.act.get("k", "") in ["chase", "escort", "respond", "take_in", "fight"]:
 			continue
 		if best == null or (o.pos - w.places[plan.target].front).length_squared() < (best.pos - w.places[plan.target].front).length_squared():
 			best = o
@@ -283,8 +283,10 @@ func finish(o, a: Dictionary) -> bool:
 			if q.status == "free" and w.reached(o, q) and q.act.get("k", "") != "rob":
 				_drop_task(c, "question", a.who)
 				_question(o, c, q)
+		"take_in": _take_in(o, w.cases[a.case], a.ids, a.ev, a.got)
 		"escort":
 			_booked(o, a)
+			for x in a.get("also", []): _booked(o, {"who": x[0], "ev": x[1], "case": a.case})
 		_: return false
 	return true
 
@@ -333,8 +335,22 @@ func _arrive(o, c: Dictionary, why: int) -> void:
 	for id in w.staff_in(c.place):
 		if not w.crime.belief(w.people[id], c.crime).is_empty():
 			_statement(w.people[id], c, ev)
-	for id in down:
-		_arrest(o, w.people[id], c, "scene", [plan.end_ev, ev])
+	if not down.is_empty(): _take_in(o, c, down, ev, [])
+
+
+## Goes to each of them in turn, nearest first, and brings them all in together.
+func _take_in(o, c: Dictionary, ids: Array, why: int, got: Array) -> void:
+	ids = ids.filter(func(id): return w.people[id].status == "free" and w.people[id].act.get("k", "") == "down")
+	if ids.is_empty():
+		if not got.is_empty(): w.go(o, "escort", w.places[desk(o.pos)].safe, 5 * MIN, {"who": got[0][0], "case": c.id, "ev": got[0][1], "also": got.slice(1)})
+		return
+	ids.sort_custom(func(a, b): return (w.people[a].pos - o.pos).length_squared() * 1000 + a < (w.people[b].pos - o.pos).length_squared() * 1000 + b)
+	var q = w.people[ids[0]]
+	if (q.pos - o.pos).length_squared() > 2:
+		w.go(o, "take_in", q.pos, 1, {"case": c.id, "ids": ids, "ev": why, "got": got}, 5)
+		return
+	_arrest(o, q, c, "scene", [w.plans[c.crime].end_ev, why])
+	_take_in(o, c, ids.slice(1), why, got + [[q.id, q.arrest_ev]])
 
 
 ## Does this officer see someone running with a mask on?

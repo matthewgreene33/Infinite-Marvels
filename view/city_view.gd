@@ -118,6 +118,7 @@ func _show_cars(list: Array, smooth: bool) -> void:
 		var id := int(q.id)
 		here[id] = true
 		if int(q.get("driver", -1)) >= 0: _riding[int(q.driver)] = true
+		for rider in q.get("riders", []): _riding[int(rider)] = true
 		var fresh := not _cars.has(id)
 		if fresh:
 			_cars[id] = Car.new()

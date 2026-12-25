@@ -372,7 +372,7 @@ func _get_away(f: Dictionary, me, foe) -> bool:
 	_walk(f, me, to, _pace(me))
 	f.breath[me.id] -= 1
 	# A door between them buys a second or two.
-	if _near(me, foe) == false and w.map.room_of(was) >= 0 and w.map.room_of(me.pos) != w.map.room_of(was) and f.lead < 2 and w.rng.randf() < 0.55:
+	if _near(me, foe) == false and w.map.room_of(was) >= 0 and w.map.room_of(me.pos) != w.map.room_of(was) and f.lead < 2 and w.map.tile(_door_between(was, me.pos)) == w.map.DOOR and w.rng.randf() < 0.55:
 		f.lead += 1
 		f.wait[foe.id] = maxi(f.wait[foe.id], 2)
 		var door := _door_between(was, me.pos)
