@@ -106,10 +106,29 @@ func snapshot() -> Dictionary:
 			if not s.goods.has(it.place): s.goods[it.place] = {}
 			if not s.goods[it.place].has("stock"): s.goods[it.place].stock = []
 			s.goods[it.place].stock.append(it.kind)
+	s.zones = zones()
+	for q in s.people:
+		if w.powers.state.ill.has(q.id): q.ill = true
+		if w.powers.state.stuck.get(q.id, {}).get("kind", "") in ["empty", "death"] and q.status == "free": q.act = "down"   # nobody is in there
+		if w.powers.state.carried.has(q.id): q.borne = w.powers.state.carried[q.id].by
 	s.tape = []
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)
 	return s
+
+
+## Places and barriers that a power keeps up at the moment, in metres.
+func zones() -> Array:
+	var out := []
+	var m: float = w.TILE_METRES
+	for z in w.powers.state.zones:
+		var by: Dictionary = w.events[z.ev].d
+		if z.kind == "silent" or w.events[z.ev].kind == "blow" and w.events[z.ev].t >= w.tick and not shown_broken.has(z.ev): continue      # the fight has not got to it yet
+		out.append({"ev": z.ev, "kind": z.kind, "at": [(z.at[0] + 0.5) * m, (z.at[1] + 0.5) * m], "r": z.r * m, "known": by.get("known", ""), "strength": by.get("strength", 50)})
+	for b in w.powers.state.barriers:
+		var by: Dictionary = w.events[b.ev].d
+		out.append({"ev": b.ev, "kind": b.kind, "tiles": b.tiles.map(func(t): return [(t.at[0] + 0.5) * m, (t.at[1] + 0.5) * m]), "known": by.get("known", ""), "strength": by.get("strength", 50)})
+	return out
 
 
 ## The robbery happening now, or about to. Empty when the streets are calm.

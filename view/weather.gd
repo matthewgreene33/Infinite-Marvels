@@ -8,12 +8,14 @@ const LOOK := {
 	rain = {gloom = 0.45, haze = 0.3, wet = 0.8, rain = 0.5, warm = 0.0},
 	storm = {gloom = 0.75, haze = 0.42, wet = 1.0, rain = 1.0, warm = 0.0},
 	fog = {gloom = 0.3, haze = 1.0, wet = 0.25, rain = 0.0, warm = 0.0},
+	snow = {gloom = 0.2, haze = 0.45, wet = 0.0, rain = 0.55, warm = 0.0, white = 1.0},
 	heat = {gloom = 0.0, haze = 0.12, wet = 0.0, rain = 0.0, warm = 1.0}}
 const DROPS := 1400
 
 var kind := "clear"
-var now := {gloom = 0.0, haze = 0.0, wet = 0.0, rain = 0.0, warm = 0.0}
+var now := {gloom = 0.0, haze = 0.0, wet = 0.0, rain = 0.0, warm = 0.0, white = 0.0}
 var flash := 0.0
+var _flakes := 0.0           # what is falling, or fell last: 1 for snow
 var _next := 5.0
 var _mat := ShaderMaterial.new()
 var _drops := MeshInstance3D.new()
@@ -49,12 +51,13 @@ func _init() -> void:
 
 func turn(to: String, at_once := false) -> void:
 	kind = to if LOOK.has(to) else "clear"
-	if at_once: now = LOOK[kind].duplicate()
+	if kind in ["rain", "storm", "snow"]: _flakes = 1.0 if kind == "snow" else 0.0
+	if at_once: now = LOOK[kind].merged({white = 0.0})
 
 
 func tick(dt: float) -> void:
 	var k := 1.0 - exp(-0.9 * dt)
-	for q in now: now[q] = lerpf(now[q], LOOK[kind][q], k)
+	for q in now: now[q] = lerpf(now[q], LOOK[kind].get(q, 0.0), k * (0.35 if q == "white" else 1.0))   # snow takes a while to settle
 	flash = maxf(0.0, flash - dt * 2.5)
 	if kind == "storm":
 		_next -= dt
@@ -69,3 +72,4 @@ func follow(focus: Vector3, reach: float) -> void:
 	_mat.set_shader_parameter("middle", focus)
 	_mat.set_shader_parameter("span", Vector3(wide, clampf(reach * 0.8, 20.0, 260.0), wide))
 	_mat.set_shader_parameter("amount", now.rain)
+	_mat.set_shader_parameter("snow", _flakes)

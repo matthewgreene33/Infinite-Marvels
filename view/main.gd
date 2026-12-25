@@ -129,6 +129,7 @@ func _tell() -> void:
 			next_marvels.append(i)
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())
 			continue
+		if e.kind in PowerDeeds.KINDS and live.speed <= 12.0: city.show_deed(e)
 		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
 		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
 		if e.kind == "fight_move" or ring and ring.f.start == i: continue

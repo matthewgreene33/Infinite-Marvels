@@ -2,6 +2,8 @@ shader_type spatial;
 // Flat colour from the vertices. Windows light up at night, neon always glows.
 uniform float night : hint_range(0.0, 1.0) = 0.0;
 instance uniform float awake : hint_range(0.0, 1.0) = 1.0;   // 0 when nobody is up inside
+instance uniform float sheltered = 0.0;           // inside a building no snow falls
+uniform float white : hint_range(0.0, 1.0) = 0.0;   // snow on whatever faces the sky
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
 instance uniform float thins : hint_range(0.0, 1.0) = 0.0;   // 1 for trees, lamps and walls, which must not hide a fight
 uniform float clear_to = 0.0;     // metres from the camera within which they fade away
@@ -73,6 +75,8 @@ void fragment() {
 	ALBEDO *= 1.0 - 0.3 * soak;
 	ROUGHNESS = mix(0.95, 0.4, soak);
 	SPECULAR = mix(0.1, 0.5, soak);
+	float up_here = white * (1.0 - sheltered) * smoothstep(0.45, 0.8, facing.y) * step(0.75, kind);
+	ALBEDO = mix(ALBEDO, vec3(0.83, 0.88, 0.95), up_here * 0.92);
 	if (kind < 0.25) {
 		EMISSION = col * mix(0.7, 2.2, night);
 	} else if (kind < 0.75) {

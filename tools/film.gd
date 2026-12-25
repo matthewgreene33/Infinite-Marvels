@@ -109,6 +109,47 @@ func powers() -> void:
 	await _roll(0.4)
 
 
+## What a power does to a piece of the street, set off here by hand and kept by the simulation.
+## zone <kind> <power> <strength> <x> <y> [hour] [turn]: slick, flood, darkness, light, peace, wall, plants, snow, carry, possess, sickness
+func zone() -> void:
+	var a := OS.get_cmdline_user_args()
+	var w = main.live.w
+	main.bar.visible = false
+	while w.hour() < (float(a[7]) if a.size() > 7 else 11.0): w.step()
+	main._set_auto(false)
+	main.live.speed = 0.25
+	var at := Vector2i(int(a[5]), int(a[6]))
+	var free: Array = w.people.filter(func(p): return p.status == "free" and p.plan < 0 and p.act.get("car", -1) < 0 and not p.act.has("car"))
+	free.sort_custom(func(p, q): return (p.pos - at).length_squared() < (q.pos - at).length_squared())
+	var one = free[0]
+	var two = free[1]
+	for i in 2:
+		w.stop(free[i])
+		free[i].pos = at + Vector2i(i * (9 if a[2] in ["wall", "plants"] else 2), 0)
+	var ev: int = w.habits.gift(one.id, a[3], int(a[4]))
+	var k: Dictionary = w.powers.state.known[one.id]
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main.cam.look(Vector3((at.x + 1.5) * 2.0, 0.6, at.y * 2.0), 22.0 if a[2] not in ["carry", "possess", "sickness"] else 11.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
+	await _roll(1.0)
+	main.story_time = w.events.size()
+	match a[2]:
+		"snow": w.habits.deep._let_it_snow(one, k, [ev])
+		"wall", "plants": w.habits.life._block(one, k, a[2], [two], [ev])
+		"carry":
+			two.injury = 60.0
+			two.hurt_ev = ev
+			one.act = {"k": "rest"}
+			w.habits.deep._pick_up(one, k)
+		"possess": w.habits.deep.leaves_body(one, two, ev)
+		"sickness":
+			w.habits.life._used(one, k, "sickness", [two.id], [ev], {})
+			w.habits.deep.infect(two, one.id, 1.0, ev)
+		_: w.habits.life._zone({"darkness": "dark"}.get(a[2], a[2]), at, 6.0, 60.0, w.habits.life._used(one, k, a[2], [two.id], [ev], {"metres": 12, "minutes": 60.0, "target": w.places.reduce(func(p, q): return p if (p.front - at).length_squared() < (q.front - at).length_squared() else q).id}))
+	main._tell()
+	main.city.apply_snapshot(main.live.snapshot(), true)
+	await _roll(5.0)
+
+
 func why() -> void:
 	_before("mask_named", 14)
 	for i in 600: main.tick_view(0.05)

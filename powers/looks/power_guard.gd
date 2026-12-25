@@ -49,6 +49,18 @@ static func on(power: String, how_strong: float, with: PowerShow, fighter: Fight
 	return g
 
 
+## A piece of wall to fight behind, made of whatever the power makes walls of.
+static func wall(power: String, how_strong: float, with: PowerShow, fighter: Fighter) -> PowerGuard:
+	var g := PowerGuard.new()
+	g.kind = "wall"
+	g._look = {"wall": 4, "colours": PowerZones.wall_colours(power), "box": Vector3(0.44, 1.25, 0.3), "rough": 0.1}
+	g.strength = how_strong
+	g.show = with
+	g.who = fighter
+	g._build()
+	return g
+
+
 ## How far out it reaches: from just around the body to a dome several people fit under.
 func size() -> float: return 0.72 + 0.4 * PowerShow.size(strength)
 

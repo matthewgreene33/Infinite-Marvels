@@ -33,6 +33,8 @@ var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
 var _people_scale := 1.0
 var weather := Weather.new()
+var zones := PowerZones.new()
+var deeds := PowerDeeds.new()
 var _minute := 840.0
 
 
@@ -69,6 +71,7 @@ func show_map(m: Dictionary) -> void:
 		_flats[int(p.tower)].append(int(p.id))
 	for p in m.places: _draw_place(p, 0)
 	weather.turn("clear", true)
+	zones.update([])
 	set_time(14 * 60)
 
 
@@ -101,6 +104,7 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 	for id in _houses:
 		var want: int = now.get(id, 0)
 		if want != damage.get(id, 0): set_damage(id, want)
+	zones.update(s.get("zones", []))
 	_show_alerts(s.get("alerts", []))
 	_show_tape(s.get("tape", []))
 	_show_cars(s.get("cars", []), smooth)
@@ -155,6 +159,11 @@ func _show_cars(list: Array, smooth: bool) -> void:
 ## Draws a power the simulation says was used, with the effects from the powers thread.
 func show_power(fx: Dictionary, seconds := 1.6) -> void:
 	_scene.add_child(PowerFx.from_event(fx, seconds))
+
+
+## Draws what somebody just did with a cataloged power, on the people it happened to.
+func show_deed(e: Dictionary) -> void:
+	deeds.show_one(e, _people)
 
 
 ## One exchange of a fight: both people move, and a hit leaves a burst where it lands.
@@ -309,6 +318,8 @@ func _init() -> void:
 	add_child(we)
 	add_child(_scene)
 	add_child(weather)
+	add_child(zones)
+	add_child(deeds)
 	_pool_mat.shader = load("res://view/pool.gdshader")
 
 
@@ -342,6 +353,7 @@ func set_time(minute: float) -> void:
 	night = maxf(1.0 - smoothstep(0.0, 0.45, up), air.gloom * 0.7)   # lights come on under a dark sky
 	for mat in [Mesher.material(), _pool_mat]: mat.set_shader_parameter("night", night)
 	Mesher.material().set_shader_parameter("wet", air.wet)
+	Mesher.material().set_shader_parameter("white", air.white)
 
 
 ## Keeps the scenery out of the way of the camera, and people easy to spot from high up.
@@ -528,6 +540,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
 		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(id, {}), _holes.get(id, []), _wrecks.get(id, [])).instance(node, "Inside").set_instance_shader_parameter("thins", 1.0)
+		node.get_node("Inside").set_instance_shader_parameter("sheltered", 1.0)
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
 		lamp.position = Vector3(r.get_center().x, 5.5, r.get_center().y)
@@ -562,6 +575,7 @@ func _draw_tower(p: Dictionary, state: int, node: Node3D) -> void:
 	for q in map.places:
 		if int(q.id) != id and not (q.get("tower", -1) == id and int(q.level) == level): continue
 		Interior.make(map, q, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(int(q.id), {}), _holes.get(int(q.id), []), _wrecks.get(int(q.id), []), level).instance(node, "Inside%d" % q.id).set_instance_shader_parameter("thins", 1.0)
+		node.get_node("Inside%d" % q.id).set_instance_shader_parameter("sheltered", 1.0)
 	var lamp := OmniLight3D.new()
 	var r := Geo.rect(p.rect)
 	lamp.position = Vector3(r.get_center().x, 5.5 + level * Geo.FLOOR_H, r.get_center().y)
@@ -695,6 +709,8 @@ func _show_alerts(list: Array) -> void:
 func _process(dt: float) -> void:
 	_clock += dt
 	weather.tick(dt)
+	zones.tick(dt)
+	deeds.tick(dt)
 	set_time(_minute)
 	animate(_clock)
 	for c in _cars.values(): c.advance(dt / maxf(tick_seconds, 0.001), _clock, dt)
@@ -708,6 +724,9 @@ func _process(dt: float) -> void:
 			continue
 		f.advance(share + f.owed, _clock, _people_scale if f.room < 0 else minf(_people_scale, 1.25), dt)
 		f.owed = 0.0
+	for f in _people.values():
+		var by: Figure = _people.get(int(f.seen.get("borne", -1)))
+		if by and f.visible: f.lie_in_arms(by)
 
 
 func animate(t: float) -> void:

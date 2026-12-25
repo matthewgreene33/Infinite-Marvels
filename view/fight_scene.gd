@@ -82,6 +82,7 @@ var _show: PowerShow         # the redone power effects, on the clock of the fig
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
 var _holds := {}             # id -> [PowerHold, whether they cannot get out of it any more]
 var _sizes := {}             # id -> PowerSize of somebody who is not their usual size, or who has to bend down to them
+var _helpers := {}           # id -> [PowerHelper]: copies of them, or whatever they called up
 var _guards := {}            # id -> PowerGuard that is up
 var _rates := {}             # id -> [how fast time goes for them, until this moment of _clock]
 var _worn := {}              # id -> what a power really made of their body in this fight: stone, claws, flames
@@ -194,6 +195,8 @@ func tick(dt: float) -> void:
 	if _show and g > 0.0:
 		for id in _worn: _worn[id].tick(g)
 		for id in _holds: _holds[id][0].tick(g)
+		for id in _helpers:
+			for h in _helpers[id]: h.tick(g)
 		for id in _guards.keys():
 			_guards[id].tick(g)
 			if _guards[id].gone():
@@ -592,6 +595,33 @@ func _moved(e: Dictionary) -> void:
 			_goal_up[g.id] = maxf(e.d.get("from_up", 3.0) * 0.6, 2.0)
 			await _wait(0.4)
 		"guard_up": await _guard_up(e, g)
+		"swings_wild": await _swing_wild(e, g, cast[e.who[1]])
+		"leaps_off", "climbs_off": await _over_the_roofs(e, g)
+
+
+## They cannot tell where the other one is, so they swing at a copy, or at the air beside them.
+func _swing_wild(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	if me.ragdoll or _holds.has(me.id): return
+	var copies: Array = _helpers.get(foe.id, []).filter(func(h: PowerHelper) -> bool: return h.copy)
+	var side := (foe.root - me.root).cross(Vector3.UP).normalized() * (1.0 if e.id % 2 else -1.0)
+	var at: Vector3 = copies[e.id % copies.size()].body.root if not copies.is_empty() else me.root + (foe.root - me.root).limit_length(1.6) + side * 1.3
+	var way := ((at - me.root) * Vector3(1, 0, 1)).normalized()
+	if way == Vector3.ZERO: return
+	_busy[me.id] = true
+	main.say(e.id)
+	var far := minf(maxf(me.root.distance_to(at) - 0.9, 0.0), 2.2)
+	var to := _floor_at(me.root + way * far, me.root)
+	me.heading = atan2(way.x, way.z)
+	me.pose(PowerPoses.FIST_BACK, 15.0)
+	_run_to(me.id, to, clampf(far / 5.0, 0.18, 0.45))
+	await _wait(clampf(far / 5.0, 0.18, 0.45))
+	me.heading = atan2(way.x, way.z)
+	me.pose(PowerPoses.FIST_OUT, 32.0)
+	_noise.play("swish", -4.0)
+	await _wait(0.12)
+	me.pose({"lean": 0.62, "twist": 1.2, "drop": 0.2, "side": 0.2}, 12.0)      # nothing there to stop the fist
+	await _wait(0.28)
+	_busy.erase(me.id)
 
 
 ## Waits until they have run where they were going.
@@ -736,7 +766,7 @@ func _exchange(e: Dictionary) -> void:
 	if d.get("pin", false): _pinned = d.held
 	else:
 		_pinned = -1
-		_clinch = d.get("held", -1)
+		_clinch = d.held if d.get("held") is int else -1      # a power that holds writes its own name there
 
 
 # --- wrestling ---
@@ -1044,6 +1074,12 @@ func _gadget(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 
 ## A shot of power. It goes where the simulation says it went, and what it met there is what breaks.
 func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	if "helper" in e.d.get("power", []) and not _helpers.get(me.id, []).is_empty():
+		await _helper_strikes(e, me, foe, hard)
+		return
+	if "leap" in e.d.get("power", []):
+		await _leap_on(e, me, foe, hard)
+		return
 	_busy = {me.id: true}
 	_lead = me.id
 	if foe.ragdoll and not e.d.hit and foe.id != _pinned: foe.rise()
@@ -1148,6 +1184,37 @@ func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 			"teleport_other":
 				_show.play("vanish", foe.middle(), look.strength)
 				foe.visible = false
+			"banish":
+				_show.play("vanish", foe.middle(), look.strength)
+				_show.ghost(foe, Color("#b9a4ff"), 0.7, 0.8)
+				foe.visible = false
+			"sickness":
+				_drain(me, foe, PowerDeeds.PASSES.sickness[2])
+				foe.pose(PowerPoses.HURT, 8.0)
+			"curse":
+				_drain(me, foe, PowerDeeds.PASSES.curse[2])
+				foe.pose(PowerPoses.COLD, 8.0)
+			"slick":
+				main.live.shown_broken[e.id] = true
+				main.city.zones.update(main.live.zones())
+				if not foe.ragdoll: _knock_down(foe, (foe.root - me.root).normalized(), 0.5, Fighter.FT_L, 0.3)
+			"peace":
+				main.live.shown_broken[e.id] = true
+				main.city.zones.update(main.live.zones())
+				for g in [me, foe]:
+					_busy[g.id] = true
+					g.rest({"lean": 0.0, "drop": 0.02}, 4.0)
+			"swap_power":
+				for id in [me.id, foe.id]:
+					if _worn.has(id): _worn[id].off()
+					_worn.erase(id)
+				_drain(me, foe, ["#ffd23a", "#fff0a8", "#ffb12a"])
+				_drain(foe, me, ["#7ad0ff", "#d6f2ff", "#3a9be0"])
+			"copy_power": _drain(foe, me, ["#ffd23a", "#fff0a8", "#ffb12a"])
+			"shrink_other":
+				if not _sizes.has(foe.id): _sizes[foe.id] = PowerSize.of(foe)
+				_sizes[foe.id].to(0.75 - 0.0055 * look.strength, 0.9)
+			"age_other": foe.pose({"lean": 0.5, "drop": 0.16, "nod": 0.3, "l": Vector3(0.18, -0.3, 0.3), "r": Vector3(-0.18, -0.3, 0.3)}, 5.0)
 			"slow_time": _rates[foe.id] = [0.12, _clock + 4.0]
 			"stop_time": _rates[foe.id] = [0.0, _clock + 5.0]
 			"drain_life": _drain(foe, me, ["#ff4a5a", "#c81e3a", "#ff8a7a"])
@@ -1160,6 +1227,85 @@ func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 			"blind": foe.pose({"nod": 0.4, "lean": 0.2, "l": Vector3(-0.06, 0.36, 0.24), "r": Vector3(0.06, 0.36, 0.24)}, 16.0)
 			"poison": foe.pose(PowerPoses.COLD, 10.0)
 			"panic", "illusion": foe.pose(PowerPoses.SCARED, 16.0)
+
+
+## What they called up goes in and hits, while they stay where they are.
+func _helper_strikes(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	var h: PowerHelper = _helpers[me.id][0]
+	main.say(e.id)
+	if not e.d.hit:
+		_busy[foe.id] = true
+		foe.pose({"drop": 0.4, "lean": -0.2, "side": 0.4, "l": Vector3(0.2, 0.2, 0.3), "r": Vector3(-0.2, 0.2, 0.3)}, 18.0)
+	await h.strike(foe, _ticked)
+	if e.d.hit:
+		_hit(e, h.body, foe, _point(foe, e.d.part), hard)
+		if e.d.get("metres", 0.0) >= 1.0: await _send(e, h.body, foe, true, clampf(e.d.metres / 15.0, 0.4, 2.0))
+		else: await _after(e, h.body, foe, hard)
+	else: await _wait(0.4)
+	h.done()
+
+
+## Up from across the street and down on top of them.
+func _leap_on(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	if me.ragdoll: me.rise()
+	var gap := me.root.distance_to(foe.root)
+	_busy[me.id] = true
+	me.pose({"drop": 0.42, "lean": 0.35, "stance": 0.3, "l": Vector3(0.35, -0.4, -0.3), "r": Vector3(-0.35, -0.4, -0.3)}, 16.0)
+	await _wait(0.22)
+	_dust(me.root, 8)
+	_show.play("takeoff", me.root, e.d.look.strength)
+	_busy.erase(me.id)
+	_alt[me.id] = 0.0
+	_goal_up[me.id] = clampf(gap * 0.35, 2.0, 7.0)
+	await _wait(0.4)
+	await _dive(e, me, foe, e.d.hit)
+	_goal_up[me.id] = 0.0
+	if e.d.hit and e.d.get("metres", 0.0) >= 1.0: await _send(e, me, foe, true, clampf(e.d.metres / 15.0, 0.4, 2.0))
+	elif e.d.hit: await _after(e, me, foe, hard)
+	await _wait(0.3)
+
+
+## Away in one jump, or up a wall and over. They come down where the simulation says they are now.
+func _over_the_roofs(e: Dictionary, g: Fighter) -> void:
+	_let_loose()
+	if g.ragdoll: g.rise()
+	_moves.erase(g.id)
+	_going.erase(g.id)
+	_busy[g.id] = true
+	g.set_meta("away", true)
+	var from := g.root
+	var to := _tile(Vector2i(e.d.to[0], e.d.to[1]))
+	var way := ((to - from) * Vector3(1, 0, 1)).normalized()
+	g.heading = atan2(way.x, way.z)
+	main.say(e.id)
+	g.pose({"drop": 0.42, "lean": 0.35, "stance": 0.3, "l": Vector3(0.35, -0.4, -0.3), "r": Vector3(-0.35, -0.4, -0.3)}, 16.0)
+	await _wait(0.25)
+	var climbs: bool = e.d.what == "climbs_off"
+	if not climbs:
+		_dust(from, 8)
+		if _show: _show.play("takeoff", from, e.d.strength)
+		g.pose({"lean": 0.3, "drop": 0.2, "stance": 0.5, "l": Vector3(0.45, 0.3, 0.2), "r": Vector3(-0.45, 0.2, 0.1)}, 14.0)
+	_follow = g.id
+	var far := from.distance_to(to)
+	var seconds := clampf(far / 26.0, 0.8, 2.2) if not climbs else 2.6
+	var high := 9.0 + far * 0.12 if not climbs else 8.0
+	var t := 0.0
+	while t < seconds:
+		t += await _ticked
+		var u := clampf(t / seconds, 0.0, 1.0)
+		if climbs:       # hand over hand to the roof, and across it
+			var up := smoothstep(0.0, 0.6, u)
+			g.root = from.lerp(to, smoothstep(0.45, 1.0, u)) + Vector3.UP * high * (up - smoothstep(0.8, 1.0, u))
+			var reach := sin(t * 14.0) * 0.3
+			g.pose({"lean": 0.1, "drop": 0.1, "l": Vector3(0.2, 0.5 + reach, 0.35), "r": Vector3(-0.2, 0.5 - reach, 0.35)}, 20.0)
+		else: g.root = from.lerp(to, u) + Vector3.UP * high * 4.0 * u * (1.0 - u)
+	g.root = to
+	_at[g.id] = Vector2i(e.d.to[0], e.d.to[1])
+	_dust(to, 8)
+	g.pose({"drop": 0.45, "lean": 0.3, "stance": 0.4}, 20.0)
+	_noise.play("thud", 0.0, 0.7)
+	await _wait(0.35)
+	g.set_meta("gone_over", true)
 
 
 ## Runs from one to the other for a moment.
@@ -1215,9 +1361,13 @@ func _guard_up(e: Dictionary, g: Fighter) -> void:
 		_noise.play("deep" if e.d.effect == "grow_self" else "swish", -4.0, 0.7)
 		await _wait(1.2)
 	else:
-		if e.d.effect in ["shield_self", "reflect"] and not _guards.has(g.id):
-			var up := PowerGuard.on(e.d.known, e.d.strength, _show, g)
+		if e.d.effect in ["shield_self", "reflect", "wall"] and not _guards.has(g.id):
+			var up := PowerGuard.wall(e.d.known, e.d.strength, _show, g) if e.d.effect == "wall" else PowerGuard.on(e.d.known, e.d.strength, _show, g)
 			if up: _guards[g.id] = up
+		if e.d.effect in ["helper", "double"] and not _helpers.has(g.id):
+			var q: Dictionary = main.city.figure_of(g.id).seen
+			_helpers[g.id] = [PowerHelper.call_up(e.d.known, e.d.strength, _show, g, q)] if e.d.effect == "helper" \
+					else range(clampi(roundi(e.d.value), 1, 5)).map(func(n): return PowerHelper.copy_of(n, _show, g, q))
 		await _wait(0.6)
 	_busy.erase(g.id)
 
@@ -1228,6 +1378,7 @@ func _guard_holds(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	if stopped.is_empty(): return
 	var known: Dictionary = main.live.w.powers.state.known.get(foe.id, {})
 	if known.is_empty() or known.id != e.d.get("stopped_by", ""): return
+	if stopped.has("wall") and not stopped.has("shield_self") and _guards.has(foe.id): _guards[foe.id].hit(me.middle(), clampf(stopped.wall / 12.0, 0.5, 1.5))
 	if stopped.has("shield_self"):
 		if not _guards.has(foe.id):
 			var up := PowerGuard.on(known.id, known.strength, _show, foe)
@@ -2285,6 +2436,7 @@ func _ending(e: Dictionary) -> void:
 				_lunge(winner, loser, 0.75, 0.3)
 			loser.pose({"drop": 0.4, "lean": 0.18, "stance": 0.3, "l": Vector3(0.3, 0.6, 0.15), "r": Vector3(-0.3, 0.6, 0.15)}, 7.0)
 			await _wait(1.3)
+		"fled" when loser.has_meta("gone_over"): await _wait(0.9)
 		"fled":
 			_busy[loser.id] = true
 			loser.set_meta("away", true)
