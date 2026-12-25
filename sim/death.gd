@@ -14,7 +14,10 @@ func _init(world) -> void:
 
 ## `why` is the blow that did it. `by` is whoever struck it.
 func die(p, by, why: int, over: String, tool: String) -> int:
+	if w.habits.life.cheats_death(p, why):
+		return why
 	w.settle(p)
+	w.things.get_out(p)
 	var ev: int = w.event("death", [p.id, by.id], w.map.place_of(p.pos), [why], {"over": over, "tool": tool, "masked": p.hidden, "by_masked": by.hidden})
 	w.events[ev].seen = w.who_sees(p.pos).filter(func(id): return id != p.id)
 	p.status = "dead"
@@ -191,9 +194,8 @@ func _bury(p) -> void:
 			d.open = false
 			w.event("debt_dies", [d.who, p.id], -1, [p.died_ev, d.ev], {"amt": d.amt, "kind": d.kind, "label": d.label, "owed_to": true})
 	if p.visitor:
-		w.event("taken_home", [p.id], -1, [p.died_ev], {"town": w.outside.town})
-		if p.car >= 0 and w.cars[p.car].get("kind", "car") == "car": w.cars[p.car].merge({"driver": -1, "spot": -1, "state": "away"}, true)
-		p.dirty = 0
+		w.visitors.trips.erase(p.id)
+		w.visitors.dead.append(p.id)          # somebody from their own town comes to fetch them
 		return
 	var kin = null
 	var mourners := []

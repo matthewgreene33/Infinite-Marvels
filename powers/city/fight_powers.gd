@@ -74,9 +74,16 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if tricks.swings_at_nothing(f, me) or tricks.wriggle(f, me, foe):
 		return {"effect": "", "hit": false, "ev": -1}
 	if not _known(me).is_empty() and f.held < 0 and w.rng.randf() < 0.6:
-		var guard := tricks.raise(f, me)
+		var guard := tricks.raise(f, me, foe)
 		if not guard.is_empty():
 			return guard
+	if not _known(me).is_empty():
+		tricks.helper_strikes(f, me, foe)
+		if not f.on:
+			return {"effect": "helper", "hit": true, "ev": f.last}
+		var jump := tricks.leap(f, me, foe) if not flying.can(me) else {}
+		if not jump.is_empty():
+			return jump
 	var air := flying.move(f, me, foe)
 	if not air.is_empty():
 		return air
@@ -117,9 +124,9 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var ready: Dictionary = f.get_or_add("ready", {})
 	if uses.is_empty() or f.beat < ready.get(me.id, 0) or me.energy < REST:
 		return {}
-	var far: float = Vector2(me.pos - foe.pos).length()
+	var far: float = habits.life._far(me.pos, foe.pos)
 	if far > (8.0 + k.strength * 0.25 if KnownPowers.from_afar(k.id) else 1.5):  # stopping time needs no aim and no reach
-		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls)
+		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls or "stretch" in u.calls and far <= _value(me, "stretch") * KnownPowers.TILES_PER_STREET)
 	if uses.is_empty() or not flying.sees(me, foe):
 		return {}
 	if w.rng.randf() > (0.75 if far > 1.5 else 0.45):
@@ -130,7 +137,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var did: Array = use.calls.filter(func(e: String) -> bool: return e in active)
 	for effect: String in did:
 		var value := EffectWorld.value_in(use, effect, k.strength)
-		harm += tricks.harm_of(effect, value, foe)
+		harm += tricks.harm_of(effect, value, foe, k.strength)
 		push = maxf(push, KnownPowers.shot_push(effect, k.strength))
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
 	ready[me.id] = f.beat + w.rng.randi_range(2, 4)
@@ -148,6 +155,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		at = past.at
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
+	if hit and "ignite" in did and tricks.keeps_out(foe, "ignite") < 1.0:
+		harm = maxf(harm, 2.0 + 0.04 * k.strength)  # it singes, even when nothing catches fire
 	var ev := -1
 	if hit and harm + push <= 0.0:
 		ev = w.brawl._blow(f, me, foe, "power", true, "", 0, false, "", "", more)
@@ -231,7 +240,7 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 		if p.act.has("car") and w.cars[p.car].driver == p.id:
 			w.cars[p.car].dents += 1      # the car takes it, not the one inside
 			continue
-		var dmg := int(minf(harm * w.rng.randf_range(0.5, 1.0) / habits.known.tough(p.id), 60.0))
+		var dmg := int(tricks._covered(f, p, me, minf(harm * w.rng.randf_range(0.5, 1.0) / habits.known.tough(p.id), 60.0)))
 		if dmg < 1:
 			continue
 		var fatal: bool = p.injury + dmg >= 95.0
@@ -319,6 +328,10 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 	if e.kind == "smashed":
 		var power := KnownPowers.name_of(e.d.power).to_lower()
 		return "%s misses with %s and %s %s." % [name, power, "breaks a window of" if e.d.what == "window" else "blows a hole in the wall of", place]
+	if e.d.move == "strike":
+		if "leap" in e.d.power:
+			return "%s leaps at %s and %s." % [name, other, "misses" if not e.d.hit else ("sends them back %s" % CityPowers.feet(e.d.metres) if e.d.get("metres", 0.0) >= 2.0 else "hits them")]
+		return "%s swings at %s in a blur, and misses." % [name, other]
 	var what := "\"%s\"" % EffectWorld.catalog()[e.d.known].uses[e.d.look.use].name
 	if not e.d.hit:
 		return "%s uses %s on %s and misses." % [name, what, other]
@@ -326,5 +339,5 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 	if e.d.dmg == 0 and e.d.get("metres", 0.0) < 2.0:
 		return "%s uses %s on %s.%s" % [name, what, other, burns + FightTricks.also(e, name, other)]
 	if e.d.get("metres", 0.0) >= 2.0:
-		return "%s hits %s with %s and throws them %d meters.%s" % [name, other, what, roundi(e.d.metres), burns + FightTricks.also(e, name, other)]
+		return "%s hits %s with %s and throws them %s.%s" % [name, other, what, CityPowers.feet(e.d.metres), burns + FightTricks.also(e, name, other)]
 	return "%s hits %s with %s.%s" % [name, other, what, burns + FightTricks.also(e, name, other)]

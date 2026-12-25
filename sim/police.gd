@@ -47,7 +47,7 @@ func report(p, plan: Dictionary, how: String) -> void:
 	if plan.crime_ev < 0:
 		return            # a noise, but nothing had happened yet
 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
-	if how in ["saw", "victim", "witness"]:
+	if how in ["saw", "victim", "witness", "power"]:
 		_statement(p, case_for(plan, ev), ev)
 	dispatch(plan, ev)
 
@@ -164,6 +164,7 @@ func decide(o) -> bool:
 				c.busy_until = w.tick + 2 * HOUR
 				return true
 	if o.hunger < 70.0 and w.aid.survey(o): return true
+	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < 0.5 and w.beat.decide(o): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < {"storm": 0.25, "rain": 0.45}.get(w.sky.kind, 0.6):
 		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)
 		o.worked += 15 * MIN

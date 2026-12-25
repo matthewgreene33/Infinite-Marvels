@@ -17,6 +17,8 @@ var gear: HeroGear
 var turns: SideTurns
 var names: HeroNames
 var known: KnownPowers
+var life: LifeTricks
+var deep: DeepTricks
 var fight: RefCounted
 var due := 0  # never saved: it follows from the rest
 
@@ -29,6 +31,8 @@ func _init(city_powers: CityPowers) -> void:
 	turns = SideTurns.new(self)
 	names = HeroNames.new(self)
 	known = KnownPowers.new(city_powers)
+	life = LifeTricks.new(self)
+	deep = DeepTricks.new(self)
 	if w.brawl.has_method("strength"):
 		fight = load("res://powers/city/fight_powers.gd").new(self)
 
@@ -46,6 +50,12 @@ func close() -> void:
 	if fight:
 		fight.habits = null
 		fight.w = null
+	deep.habits = null
+	deep.life = null
+	deep.w = null
+	life.habits = null
+	life.known = null
+	life.w = null
 	known.powers = null
 	known.w = null
 	w = null
@@ -56,6 +66,8 @@ func step() -> void:
 	known.burn()
 	if fight.tricks.busy():
 		fight.tricks.step()
+	if deep.busy():
+		deep.tick()
 	if not powers.state.up.is_empty():
 		fight.flying.come_down()
 	var every := LIVE if w.crime.live or w.police.chasing else QUIET
@@ -66,6 +78,7 @@ func step() -> void:
 			_look_for_pushes()
 		for id: int in powers.state.held:
 			_consider(w.people[id])
+		life.step()
 		teams.step()
 		if w.brawl.has_method("strength"):
 			gear.step()  # nobody buys gear that the city's fights cannot use
@@ -73,7 +86,7 @@ func step() -> void:
 		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
-	if fight.tricks.busy():
+	if fight.tricks.busy() or life.busy():
 		due = mini(due, (w.tick / w.MIN + 1) * w.MIN)
 	if not powers.state.burning.is_empty() or not powers.state.up.is_empty():
 		due = w.tick + 1
