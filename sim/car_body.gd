@@ -66,7 +66,7 @@ func _step() -> void:
 	for p in POINTS: was.append(at + turn * p)
 	at += speed * STEP
 	if spin.length() > 0.0001: turn = (Quaternion(spin.normalized(), spin.length() * STEP) * turn).normalized()
-	spin *= 0.9992 if steps < 240 else 0.985 if steps < 480 else 0.97       # nothing rocks for ever
+	spin *= 0.9992 if steps < 240 else 0.99       # nothing rocks for ever
 	var low := 0.0
 	for round in 3:
 		for i in POINTS.size():
@@ -80,8 +80,10 @@ func _step() -> void:
 				if b.is_empty(): continue
 				if b.takes >= 0.0: _spend(r, -b.normal, b.takes, i)
 				else:
-					_knock(i, r, b.normal, SPRING, 0.4, round)
-					at += b.normal * 0.02
+					# Flung against it, it comes back a little. Leaning on it, it does not.
+					var hard := -(speed + spin.cross(r)).dot(b.normal) > 1.0
+					_knock(i, r, b.normal, SPRING if hard else 0.0, 0.4, round)
+					at += b.normal * (0.02 if hard else 0.004)
 	at.y -= low * 0.6
 	if touch.is_valid(): touch.call(self)
 
