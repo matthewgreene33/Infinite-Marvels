@@ -1,0 +1,276 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "aura_lick",
+ "space": "3d",
+ "duration": 6.4,
+ "palette": {
+  "core": "#fffbe0",
+  "primary": "#ffd23a",
+  "secondary": "#ff9d14",
+  "accent": "#fff09a",
+  "dark": "#7a4a04"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "flame_main",
+   "type": "sprite",
+   "role": "core",
+   "position": [
+    0,
+    0.42,
+    0.12
+   ],
+   "size": {
+    "curve": [
+     [
+      0.0,
+      [
+       0.213,
+       0.15
+      ]
+     ],
+     [
+      0.1545,
+      [
+       1.425,
+       1.5
+      ]
+     ],
+     [
+      0.8049,
+      [
+       1.425,
+       1.5
+      ]
+     ],
+     [
+      0.935,
+      [
+       0.427,
+       0.3
+      ]
+     ],
+     [
+      0.9919,
+      [
+       0.0,
+       0.0
+      ]
+     ],
+     [
+      1.0,
+      [
+       0.0,
+       0.0
+      ]
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "inset",
+      "op": "uv_transform",
+      "scale": [
+       0.97,
+       0.97
+      ]
+     },
+     {
+      "id": "fb",
+      "op": "flipbook",
+      "uv": "inset",
+      "texture": "fire",
+      "fps": 20,
+      "start": 0,
+      "channel": "a"
+     },
+     {
+      "id": "soft",
+      "op": "depth_fade",
+      "distance": 0.12
+     },
+     {
+      "id": "a",
+      "op": "math",
+      "fn": "multiply",
+      "a": "fb",
+      "b": "soft"
+     },
+     {
+      "id": "ramp",
+      "op": "gradient_map",
+      "in": "fb",
+      "gradient": [
+       [
+        0,
+        "$dark"
+       ],
+       [
+        0.35,
+        "$secondary"
+       ],
+       [
+        0.8,
+        "$primary"
+       ],
+       [
+        1,
+        "$accent"
+       ]
+      ]
+     }
+    ],
+    "color": "ramp",
+    "alpha": "a",
+    "emission": 1.8,
+    "depth_test": true,
+    "backing": 0.6
+   },
+   "start": 0.075
+  },
+  {
+   "id": "flame_left",
+   "type": "sprite",
+   "role": "core",
+   "position": [
+    0.28,
+    0.2,
+    0.05
+   ],
+   "rotation": [
+    0,
+    0,
+    9
+   ],
+   "size": {
+    "curve": [
+     [
+      0.0,
+      [
+       0.142,
+       0.097
+      ]
+     ],
+     [
+      0.1333,
+      [
+       0.945,
+       0.972
+      ]
+     ],
+     [
+      0.8,
+      [
+       0.945,
+       0.972
+      ]
+     ],
+     [
+      0.9333,
+      [
+       0.284,
+       0.194
+      ]
+     ],
+     [
+      0.9917,
+      [
+       0.0,
+       0.0
+      ]
+     ],
+     [
+      1.0,
+      [
+       0.0,
+       0.0
+      ]
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "inset",
+      "op": "uv_transform",
+      "scale": [
+       0.97,
+       0.97
+      ]
+     },
+     {
+      "id": "fb",
+      "op": "flipbook",
+      "uv": "inset",
+      "texture": "fire",
+      "fps": 22,
+      "start": 17,
+      "channel": "a"
+     },
+     {
+      "id": "soft",
+      "op": "depth_fade",
+      "distance": 0.12
+     },
+     {
+      "id": "a",
+      "op": "math",
+      "fn": "multiply",
+      "a": "fb",
+      "b": "soft"
+     },
+     {
+      "id": "ramp",
+      "op": "gradient_map",
+      "in": "fb",
+      "gradient": [
+       [
+        0,
+        "$dark"
+       ],
+       [
+        0.35,
+        "$secondary"
+       ],
+       [
+        0.8,
+        "$primary"
+       ],
+       [
+        1,
+        "$accent"
+       ]
+      ]
+     }
+    ],
+    "color": "ramp",
+    "alpha": "a",
+    "emission": 1.8,
+    "depth_test": true,
+    "backing": 0.6
+   },
+   "start": 0.12
+  }
+ ]
+}

@@ -8,7 +8,8 @@ const KINDS := {"force_blast": "force", "fire": "fire", "cold": "ice", "lightnin
 	"life_energy": "life", "explosions": "boom", "glass": "glass", "cutting": "cut", "charge_things": "card", "scream": "scream", "constructs": "hammer", "mind_blast": "mind",
 	"pain": "mind", "doll": "mind", "strange_fire": "odd_fire", "heat": "fire", "oil": "fire", "plasma": "plasma", "radiation": "rays", "steam": "steam", "mud": "mud", "lava": "lava",
 	"wind": "wind", "spinning": "wind", "pressure": "wind", "push_pull": "wind", "shaking": "wind", "momentum": "force", "absorb_energy": "life", "gold": "coins", "paper": "paper", "cards": "cards",
-	"make_weapons": "blades", "sharpen": "blades", "mind_weapon": "mind_blade", "body_guns": "gun", "fireworks": "rocket"}
+	"make_weapons": "blades", "sharpen": "blades", "mind_weapon": "mind_blade", "body_guns": "gun", "fireworks": "rocket",
+	"breath_weapon": "breath", "dragon": "breath", "strong_breath": "gust", "acid": "acid", "spikes": "quills", "body_light": "light"}
 
 ## travel: seconds until it arrives. charge, beam, jet and hit: effects in vfx/. from: the part of the body it leaves.
 const LOOKS := {
@@ -32,13 +33,17 @@ const LOOKS := {
 	"mud": {"travel": 0.33, "jet": "mud_jet", "hit": "mud_hit"},
 	"lava": {"travel": 0.33, "jet": "lava_jet", "hit": "burning", "stays": true, "skin": "soot", "spread": 0.45},
 	"wind": {"travel": 0.24, "jet": "wind_jet"},
-	"coins": {"travel": 0.24, "hit": "gold_hit", "flies": "coin", "colour": "#ffc935", "many": 5},
+	"coins": {"travel": 0.24, "hit": "gold_hit", "flies": "coin", "colour": "#ffc935", "many": 9},
 	"paper": {"travel": 0.34, "hit": "paper_hit", "flies": "sheet", "colour": "#fbf6e6", "many": 9},
 	"cards": {"travel": 0.28, "hit": "paper_hit", "flies": "card", "colour": "#ffffff", "many": 5},
-	"blades": {"travel": 0.26, "hit": "steel_hit", "flies": "blade", "colour": "#c3d0dc", "many": 1},
+	"blades": {"travel": 0.26, "hit": "steel_hit", "flies": "blade", "colour": "#dfe8f0", "many": 3},
 	"mind_blade": {"travel": 0.2, "hit": "cut_hit", "flies": "blade", "colour": "#ff6ad0", "glows": true, "many": 1},
 	"gun": {"travel": 0.05, "hit": "steel_hit", "muzzle": "muzzle", "flies": "bullet", "colour": "#ffd27a", "glows": true, "many": 3},
 	"rocket": {"travel": 0.4, "hit": "sparkle_hit", "flies": "bullet", "colour": "#ffd93d", "glows": true, "many": 1},
+	"breath": {"travel": 0.35, "jet": "fire_jet", "hit": "burning", "from": "mouth", "stays": true, "skin": "soot", "spread": 0.45},
+	"gust": {"travel": 0.24, "jet": "wind_jet", "from": "mouth"},
+	"acid": {"travel": 0.33, "jet": "acid_jet", "hit": "acid_hit"},
+	"quills": {"travel": 0.24, "hit": "steel_hit", "flies": "quill", "colour": "#e8dcc4", "many": 7},
 	"hammer": {"travel": 0.16, "hit": "blow"},
 	"mind": {"travel": 0.05},          # nothing crosses the street. What it does shows on the one it hurts
 }
@@ -121,21 +126,21 @@ func fire(to: Vector3) -> void:
 func _volley(look: Dictionary, from: Vector3, to: Vector3, size: float) -> void:
 	var many: int = roundi(look.many * (0.7 + strength * 0.012)) if look.many > 1 else 1
 	for i in many:
-		var off := Vector3(randf_range(-0.3, 0.3), randf_range(-0.35, 0.35), randf_range(-0.3, 0.3)) * size if many > 1 else Vector3.ZERO
+		var off := Vector3(randf_range(-0.3, 0.3), randf_range(-0.35, 0.35), randf_range(-0.3, 0.3)) * size * (1.5 if look.flies == "blade" else 1.0) if many > 1 else Vector3.ZERO
 		var piece := PowerShow.solid(_piece(look.flies, size), Color(look.colour), 2.4 if look.has("glows") else 0.25)
 		var spin: Vector3 = {"coin": Vector3(24, 0, 0), "sheet": Vector3(5, 9, 7), "card": Vector3(0, 26, 0), "blade": Vector3(26, 0, 0) if not look.has("glows") else Vector3.ZERO}.get(look.flies, Vector3.ZERO)
 		var late := 0.05 * i if many > 1 else 0.0        # one after the other, so they don't fly as one lump
 		show.fling(piece, from + off * 0.3, to + off * 0.6, seconds(), spin * randf_range(0.8, 1.2), 1.0, 1.0, late)
-		if look.flies in ["bullet", "coin"] or look.has("glows"): show.trail(from + off * 0.3, to + off * 0.6, seconds(), 0.09 * size, Color(look.colour), 0.8, late)
+		if look.flies in ["bullet", "coin", "quill", "blade"] or look.has("glows"): show.trail(from + off * 0.3, to + off * 0.6, seconds(), 0.09 * size, Color(look.colour), 0.8, late)
 
 
 static func _piece(what: String, size: float) -> Mesh:
 	var k := 0.7 + 0.5 * size
 	if what == "coin":
 		var c := CylinderMesh.new()
-		c.top_radius = 0.09 * k
+		c.top_radius = 0.13 * k
 		c.bottom_radius = c.top_radius
-		c.height = 0.025 * k
+		c.height = 0.035 * k
 		c.radial_segments = 10
 		c.rings = 0
 		return c
@@ -149,6 +154,16 @@ static func _piece(what: String, size: float) -> Mesh:
 		tip.size = Vector3(0.1, 0.18, 0.025) * k
 		st.append_from(tip, 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0, -0.54 * k)))
 		return st.commit()
+	if what == "quill":
+		var q := CylinderMesh.new()
+		q.top_radius = 0.0
+		q.bottom_radius = 0.035 * k
+		q.height = 0.55 * k
+		q.radial_segments = 5
+		q.rings = 0
+		var turned := SurfaceTool.new()
+		turned.append_from(q, 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3.ZERO))
+		return turned.commit()
 	var b := BoxMesh.new()
 	b.size = {"sheet": Vector3(0.2, 0.008, 0.28), "card": Vector3(0.16, 0.012, 0.23), "bullet": Vector3(0.05, 0.05, 0.2)}[what] * k
 	return b
@@ -164,13 +179,13 @@ func _jet(effect: String, from: Vector3, to: Vector3) -> void:
 ## Flames stay on somebody only if their clothes really caught fire (`alight`).
 func land(at: Vector3, way: Vector3, who: Fighter = null, alight := true) -> void:
 	var look: Dictionary = LOOKS[kind]
-	if bursts and kind in ["fire", "eyes", "lava", "plasma", "cards", "gun", "rocket"]:
+	if bursts and kind in ["fire", "breath", "acid", "quills", "eyes", "lava", "plasma", "cards", "gun", "rocket"]:
 		show.play("boom", Vector3(at.x, who.root.y if who else maxf(at.y - 1.0, 0.0), at.z) - way * 0.4, strength)
 	if look.has("hit") and (who and alight or not look.get("stays", false)):
 		var spot := at
 		if kind == "boom": spot = Vector3(at.x, who.root.y if who else maxf(at.y - 1.0, 0.0), at.z) - way * 0.4
 		elif kind in ["force", "life", "card"]: spot = at - way * 0.15
-		show.play(look.hit, spot, strength, Vector3.ZERO if kind in ["boom", "fire", "arc", "odd_fire", "lava"] else way, who.middle if who and kind in ["fire", "arc", "odd_fire", "lava"] else Callable())
+		show.play(look.hit, spot, strength, Vector3.ZERO if kind in ["boom", "fire", "breath", "arc", "odd_fire", "lava"] else way, who.middle if who and kind in ["fire", "breath", "arc", "odd_fire", "lava"] else Callable())
 	if who == null or not look.has("skin"): return
 	var skin := show.skin(who)
 	skin.set_shader_parameter("origin", at)
