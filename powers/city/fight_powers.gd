@@ -186,6 +186,9 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 	for p: Object in w.people:
 		if p.id in [me.id, foe.id] or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or w.rng.randf() < slips(p):
 			continue
+		if p.act.has("car") and w.cars[p.car].driver == p.id:
+			w.cars[p.car].dents += 1      # the car takes it, not the one inside
+			continue
 		var dmg := int(minf(harm * w.rng.randf_range(0.5, 1.0) / habits.known.tough(p.id), 60.0))
 		if dmg < 1:
 			continue
@@ -277,5 +280,5 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		return "%s uses %s on %s and misses." % [name, what, other]
 	var burns := " %s's clothes catch fire." % other if e.d.get("alight", false) else ""
 	if e.d.get("metres", 0.0) >= 2.0:
-		return "%s hits %s with %s and throws them %d meters.%s" % [name, other, what, roundi(e.d.metres), burns]
+		return "%s hits %s with %s and throws them %d feet.%s" % [name, other, what, roundi(e.d.metres * 3.281), burns]
 	return "%s hits %s with %s.%s" % [name, other, what, burns]

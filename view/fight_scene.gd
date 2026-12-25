@@ -102,6 +102,15 @@ func begin(fight: Dictionary, from: Node) -> void:
 	add_child(_show)
 	for t in f.things: _things.append(_lay(t))
 	_choose_view(true)
+	if start.d.get("power", "") != "" or cast[f.a].middle().distance_to(cast[f.b].middle()) > 9.0:
+		_lead = f.a          # far apart from the start: open from behind the one who came for the other
+		_behind = true
+		var mid := _look_past(_lead, true)
+		if drives:
+			main.cam.focus = mid
+			main.cam.turn = _turn
+			main.cam.tilt = _tilt
+			main.cam.zoom_to(BEHIND)
 	_run()
 
 
@@ -245,6 +254,7 @@ func _animate(dt: float) -> void:
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
+		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
 
 
@@ -289,7 +299,9 @@ func _stand_guard(g: Fighter) -> void:
 # --- the fight, one exchange after another ---
 
 func _run() -> void:
-	await _wait(0.5)
+	main.waiting.erase(f.start)
+	main.say(f.start)          # why it starts comes before the first blow, not after it
+	await _wait(1.6)
 	while true:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
@@ -1165,7 +1177,7 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		"head": {"nod": -0.45, "roll": 0.3, "lean": -0.3, "twist": -0.6, "l": Vector3(0.35, -0.1, 0.2), "r": Vector3(-0.4, 0.0, 0.1)},
 		"body": {"lean": 0.5, "drop": 0.2, "nod": 0.2, "l": Vector3(0.05, -0.35, 0.22), "r": Vector3(-0.05, -0.32, 0.22)},
 		"leg": {"drop": 0.27, "side": 0.26, "lean": 0.22, "l": Vector3(0.45, 0.0, 0.1), "r": Vector3(-0.2, -0.5, 0.2)},
-		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part], 34.0)
+		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part if d.part in ["head", "leg", "arm"] else "body"], 34.0)
 	if d.part in ["head", "body"]: foe.play("Hit_Head" if d.part == "head" else "Hit_Chest")
 	_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.08), _spot(foe.id)), 0.28, true)
 	await _wait(0.2)
