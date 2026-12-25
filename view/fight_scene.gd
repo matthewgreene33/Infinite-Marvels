@@ -101,6 +101,15 @@ func begin(fight: Dictionary, from: Node) -> void:
 	add_child(_show)
 	for t in f.things: _things.append(_lay(t))
 	_choose_view(true)
+	if start.d.get("power", "") != "" or cast[f.a].middle().distance_to(cast[f.b].middle()) > 9.0:
+		_lead = f.a          # far apart from the start: open from behind the one who came for the other
+		_behind = true
+		var mid := _look_past(_lead, true)
+		if drives:
+			main.cam.focus = mid
+			main.cam.turn = _turn
+			main.cam.tilt = _tilt
+			main.cam.zoom_to(BEHIND)
 	_run()
 
 
@@ -243,6 +252,7 @@ func _animate(dt: float) -> void:
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
+		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
 
 

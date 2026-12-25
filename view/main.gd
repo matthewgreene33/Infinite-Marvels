@@ -137,6 +137,7 @@ func _tell() -> void:
 			if live.speed <= 12.0: city.show_blow(e)
 			if e.d.small: continue
 		if ring and _in_ring(e): continue
+		if ring and ring.f.start in e.causes and e.kind in ["react", "brake", "fight_call", "fight_law"] and not _on_screen(e.who[0]): continue
 		var tint := InfoPanel.tint_of(e.kind)
 		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
@@ -148,6 +149,12 @@ func _tell() -> void:
 	else:
 		for f in fresh: waiting.append(f[0])
 		while waiting.size() > 5: waiting.pop_front()
+
+
+## Whether the viewer can see this person well enough to be told what they do.
+func _on_screen(id: int) -> bool:
+	var at: Vector3 = city.person_pos(id) + Vector3.UP
+	return cam.is_position_in_frustum(at) and cam.global_position.distance_to(at) < 45.0
 
 
 func _show_caption() -> void:

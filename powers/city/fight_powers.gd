@@ -254,5 +254,5 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 	if not e.d.hit:
 		return "%s uses %s on %s and misses." % [name, what, other]
 	if e.d.get("metres", 0.0) >= 2.0:
-		return "%s hits %s with %s and throws them %d meters." % [name, other, what, roundi(e.d.metres)]
+		return "%s hits %s with %s and throws them %d feet." % [name, other, what, roundi(e.d.metres * 3.281)]
 	return "%s hits %s with %s." % [name, other, what]
