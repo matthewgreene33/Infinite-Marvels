@@ -220,6 +220,7 @@ func show_place(id: int) -> void:
 		var count := {}
 		for k in shelf: count[k] = count.get(k, 0) + 1
 		_note("On the shelves: %s." % ", ".join(count.keys().map(func(k): return "%s x%d" % [k, count[k]])))
+	if l.kind in ["grocery", "diner", "bar"]: _note("What it serves is not real yet. The simulation does not know where the food and drink come from.")
 	if l.owner >= 0: _row("Run by " + w.people[l.owner].name, TINT.money, show_person.bind(l.owner))
 	var lives: Array = w.people.filter(func(p): return p.status != "dead" and (p.home == id if l.kind == "home" else p.job == id))
 	if not lives.is_empty():

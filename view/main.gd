@@ -340,6 +340,13 @@ func _build_ui() -> void:
 	clock.add_theme_constant_override("outline_size", 10)
 	clock.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13, 0.75))
 	root.add_child(clock)
+	var owed := Label.new()   # what the simulation still makes up. Take a thing off this line once it is real.
+	owed.text = "Not real yet: food, drinks and groceries"
+	owed.position = Vector2(28, 62)
+	owed.add_theme_font_size_override("font_size", 17)
+	owed.add_theme_constant_override("outline_size", 7)
+	owed.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13, 0.75))
+	root.add_child(owed)
 	var low := VBoxContainer.new()
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 20)
 	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
