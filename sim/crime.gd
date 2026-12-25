@@ -98,7 +98,7 @@ func _drop(plan: Dictionary, why: String, causes := []) -> void:
 
 func decide(p) -> bool:
 	if p.plan < 0:
-		if p.eyed >= 0 and w.day() > w.events[p.eyed].t / DAY and w.day() >= p.quiet_until and p.nerve > 0.45 and p.role not in ["officer", "detective", "pawnbroker"]:
+		if p.eyed >= 0 and w.life.shortfall(p) <= 0 and w.day() > w.events[p.eyed].t / DAY and w.day() >= p.quiet_until and p.nerve > 0.45 and p.role not in ["officer", "detective", "pawnbroker"]:
 			_make_plan(p, "greed", [p.eyed], 400, -1)
 			p.eyed = -1
 		elif p.job < 0 or not w.life.shift_at(p, w.tick + 30 * MIN):
@@ -277,11 +277,17 @@ func _buy_tool(p, plan: Dictionary, a: Dictionary) -> void:
 	var staff: Array = w.staff_in(shop)
 	if plan.is_empty() or plan.step != "tool" or staff.is_empty() or p.cash < a.price:
 		return
+	var it: Dictionary = w.off_shelf(shop, [a.want])
+	if it.is_empty():             # sold out
+		plan.shop_tries = 3
+		return
 	w.pay(["p", p.id], ["l", shop], a.price)
-	var it: Dictionary = w.new_item(a.want, ["p", p.id], p.id, -1)
+	it.owner = ["p", p.id]
+	w.give(it, p.id, -1)
 	var ev: int = w.event("bought_tool", [p.id, staff[0]], shop, [plan.ev], {"item": a.want, "amt": a.price})
 	it.history.append(ev)
 	it.sold = ev
+	if a.want == "pistol": it.charge = 6
 	plan.tool_ev = ev
 	_ready(plan, it.id)
 
@@ -358,6 +364,11 @@ func _start(plan: Dictionary) -> void:
 	if plan.mode == "holdup" and not w.is_open(plan.target):
 		_drop(plan, "closed")
 		return
+	if plan.tool >= 0 and w.items[plan.tool].holder not in plan.crew:      # lost in a fight, or taken away
+		if plan.mode == "break-in":
+			_drop(plan, "no tool")
+			return
+		plan.tool = w.held(lead.id, ["pistol", "kitchen knife", "crowbar"]).get("id", -1)
 	plan.step = "act"
 	plan.phase = "enter"
 	plan.until = w.tick + 5 * MIN
@@ -459,6 +470,7 @@ func after_fight(after: Dictionary, ev: int, lead, c) -> void:
 	plan.fight_ev = ev
 	plan.end_ev = ev
 	plan.loud = plan.loud or d.shot
+	if d.shot: plan.shots = plan.get("shots", 0) + 1
 	var l = w.places[plan.target]
 	if c.status == "free" and c.act.is_empty():       # nobody walks out from behind the counter yet
 		c.act = {"k": "work", "dur": 1}
@@ -536,7 +548,7 @@ func _take(plan: Dictionary, l) -> void:
 	var amt: int = w.pay(["l", l.id], ["i", bag.id], mini(DRAWER.get(l.kind, 9999), int(l.cash * w.rng.randf_range(0.7, 1.0))))
 	plan.bag = bag.id
 	plan.loot = amt
-	plan.loot_ev = w.event("loot", plan.crew.duplicate(), l.id, [plan.crime_ev, plan.ev], {"amt": amt, "need": plan.need, "clerk": plan.get("clerk", -1), "left": l.cash})
+	plan.loot_ev = w.event("loot", plan.crew.duplicate(), l.id, [plan.crime_ev, plan.ev], {"amt": amt, "need": 0 if plan.motive == "greed" else plan.need, "clerk": plan.get("clerk", -1), "left": l.cash})
 	bag.history.append(plan.loot_ev)
 	l.loss_ev = plan.loot_ev
 	plan.end_ev = plan.loot_ev
@@ -608,7 +620,7 @@ func _home_safe(p) -> void:
 	for it in w.items:
 		if it.kind == "bag of cash" and it.holder == p.id:
 			w.give(it, -1, p.home)
-	if plan.loot_ev >= 0 and p.id == plan.leader:
+	if plan.loot_ev >= 0 and p.id == plan.leader and w.items[plan.bag].cash > 0:
 		w.event("got_home", [p.id], p.home, [plan.loot_ev], {"amt": w.items[plan.bag].cash})
 
 
@@ -797,6 +809,8 @@ func _share_out(p) -> bool:
 	for b in p.beliefs:
 		if b.get("wants_tip", false):
 			b.wants_tip = false
+			if w.people[b.who].status != "free":     # everyone knows already
+				continue
 			w.go(p, "tip", w.map.floor_tile(w.first_of("police"), false, w.rng), 10 * MIN, {"crime": b.crime})
 			return true
 	if not p.conscience.is_empty():
@@ -841,11 +855,11 @@ func _split(p, a: Dictionary) -> void:
 	if not w.reached(p, q) or plan.split or bag.place != p.home:
 		return
 	plan.split = true
-	var fair := bag.cash / plan.crew.size() as int
+	var fair := plan.loot / plan.crew.size() as int      # of what was taken, not of what is left in the bag
 	var mean: bool = p.greed > 0.55 and p.loyalty < 0.5
-	var cut := int(fair * w.rng.randf_range(0.2, 0.45)) if mean else fair
+	var cut := mini(bag.cash, int(fair * w.rng.randf_range(0.2, 0.45)) if mean else fair)
 	w.pay(["i", bag.id], ["p", q.id], cut)
-	var ev: int = w.event("shortchanged" if mean else "split", [p.id, q.id], w.map.place_of(q.pos), [plan.loot_ev], {"cut": cut, "total": plan.loot})
+	var ev: int = w.event("shortchanged" if mean else "split", [p.id, q.id], w.map.place_of(q.pos), [plan.loot_ev], {"cut": cut, "total": plan.loot, "even": cut >= fair - 2})
 	q.windfall = ev
 	q.dirty += cut
 	if mean:
@@ -862,5 +876,9 @@ func _cheated(q, p, ev: int, plan: Dictionary) -> void:
 func _tip(p, a: Dictionary) -> void:
 	for b in p.beliefs:
 		if b.crime == a.crime and b.who >= 0:
-			w.police.tipped(p, w.plans[a.crime], b)
+			if w.police.on_duty().any(func(o): return w.map.place_of(o.pos) == w.police.desk()):
+				w.police.tipped(p, w.plans[a.crime], b)
+			else:                     # nobody at the desk: come back another time
+				b.tip_tries = b.get("tip_tries", 0) + 1
+				b.wants_tip = b.tip_tries < 5
 			return

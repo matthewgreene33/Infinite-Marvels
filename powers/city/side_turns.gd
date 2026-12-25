@@ -121,7 +121,7 @@ func _turn(p: Object, was_good: bool, list: Array) -> void:
 	if p.persona >= 0 and was_good:
 		w.personas[p.persona].active = false
 		if not roles.has(p.id):
-			w.crime._make_plan(p, "greed", [ev], 400, -1)
+			w.crime._make_plan(p, "greed" if w.life.shortfall(p) <= 0 else "debt", [ev], maxi(400, w.life.shortfall(p)), -1)
 	_leave_team(p.id)
 
 

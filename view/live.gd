@@ -72,7 +72,7 @@ func run_to(tick: int) -> void:
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
 	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
-	for b in w.broken:
+	for b in w.smashed:
 		if b.t < w.tick or shown_broken.has(b.ev): continue
 		if b.n < 0: s.damage[b.place].erase(b.at)
 		else: s.wrecks[b.place].erase([b.room, b.n])

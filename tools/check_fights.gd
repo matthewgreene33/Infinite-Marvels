@@ -56,7 +56,7 @@ func _city(s: int, days: int) -> void:
 		if main.ring:
 			_wrong(s, f, "never ends on screen")
 			main._stop_fight()
-		var want: Array = w.events.filter(func(e): return e.id > f.start and (e.kind == "fight" and e.who == [f.a, f.b] and e.id <= log.max() or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "breakage", "broken_up"])).map(func(e): return e.id)
+		var want: Array = w.events.filter(func(e): return e.id > f.start and (e.kind == "fight" and e.who == [f.a, f.b] and e.id <= log.max() or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"])).map(func(e): return e.id)
 		var got := log.duplicate()
 		shown += got.size()
 		got.sort()

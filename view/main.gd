@@ -223,7 +223,7 @@ func fight_tick() -> Array:
 
 
 func _in_ring(e: Dictionary) -> bool:
-	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "breakage", "broken_up"]
+	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up"]
 
 
 ## Puts an event in the caption now, because the viewer is looking at it.

@@ -249,7 +249,7 @@ func _stand_guard(g: Fighter) -> void:
 func _run() -> void:
 	await _wait(0.5)
 	while true:
-		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "breakage", "broken_up"])
+		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"])
 		var last: int = f.beat
 		for i in f.track.size():
 			var beat: int = last - f.track.size() + 1 + i
@@ -356,11 +356,6 @@ func _perform(e: Dictionary) -> void:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
 		"bystander": await _bystander(e)
-		"breakage":
-			main.say(e.id)
-			_bits(cast[f.b].root + Vector3.UP * 0.8, 16, Color("#cfe3ea"))
-			_noise.play("crash")
-			_shake = maxf(_shake, 0.3)
 		"broken_up":
 			main.say(e.id)
 			if cast.has(e.who[0]):
@@ -1071,7 +1066,7 @@ func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, secon
 		await _wait(maxf((share - gone) * seconds, 0.0))
 		gone = share
 		main.city.smash(b.place, b.at, b.room, b.n)
-		for q in main.live.w.broken:
+		for q in main.live.w.smashed:
 			if q.place == b.place and q.at == b.at and q.n == b.n: main.live.shown_broken[q.ev] = true
 		var spot := from.lerp(end, share) + Vector3.UP * 0.9
 		var wall: bool = b.n < 0

@@ -46,7 +46,7 @@ func step() -> void:
 		for id: int in powers.state.held:
 			_consider(w.people[id])
 		teams.step()
-		gear.step()
+		# gear.step() waits until shops hold real gear on their shelves
 		turns.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
@@ -183,7 +183,7 @@ func _scheme(p: Object, role: Dictionary) -> void:
 	if w.day() <= w.events[role.ev].t / w.DAY or w.day() < p.quiet_until or p.injury > 25.0 or p.role == "pawnbroker":
 		return
 	role.schemed = true
-	w.crime._make_plan(p, "greed", [role.ev], 400, -1)
+	w.crime._make_plan(p, "greed" if w.life.shortfall(p) <= 0 else "debt", [role.ev], maxi(400, w.life.shortfall(p)), -1)
 
 
 func _help_own_crime(id: int, cell: String, p: Object, plan: Dictionary, role: Dictionary) -> void:

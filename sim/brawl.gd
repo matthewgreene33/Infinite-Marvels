@@ -93,7 +93,7 @@ func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 	f.things = Things.near(w, b.pos, 7)
 	w.fights.append(f)
 	for p in [a, b]:
-		if w.get("things"): w.things.get_out(p)       # nobody fights from behind a wheel
+		w.things.get_out(p)       # nobody fights from behind a wheel
 		w.settle(p)
 		p.path = []
 		p.act = {"k": "fight"}
@@ -601,7 +601,6 @@ func _hurl_body(f: Dictionary, me, foe, move: String, hit: bool) -> void:
 	f.held = -1
 	f.pin = 0
 	_wound(f, me, foe, move, w.rng.randi_range(2, 5) + (3 if move == "slam" else 0), "")
-	_breakage(f, foe)
 
 
 func _take_down(f: Dictionary, me, foe, hit: bool) -> void:
@@ -877,17 +876,6 @@ func _blame(p, who, ev: int, heat: float) -> void:
 	else:
 		p.rel[who.id] = p.rel.get(who.id, 0.0) - 45.0
 		p.grudges.append({"who": who.id, "place": -1, "ev": ev, "heat": heat, "day": w.day(), "done": false})
-
-
-func _breakage(f: Dictionary, foe) -> void:
-	var here: int = w.map.place_of(foe.pos)
-	if here < 0 or not w.places[here].kind in ["bar", "diner", "grocery", "bank", "clinic", "pawnshop", "hardware"] or f.has("broke") or w.rng.randf() > 0.3:
-		return
-	f.broke = true
-	var cost: int = w.pay(["l", here], ["o", 0], w.rng.randi_range(4, 18) * 10)
-	if cost > 0:
-		var what: String = {"bar": "a shelf of bottles", "diner": "the pie case", "grocery": "a stack of shelves", "bank": "the glass at the counter", "clinic": "a cabinet", "pawnshop": "the watch case", "hardware": "a paint display"}[w.places[here].kind]
-		w.events[w.event("breakage", [f.a, f.b], here, [f.start, f.last], {"what": what, "cost": cost, "beat": f.beat})].seen = w.events[f.start].seen.duplicate()
 
 
 # ---- the end of it
