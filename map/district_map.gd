@@ -237,10 +237,22 @@ static func _lane(heading: int) -> int: return 2 if heading <= 1 else 1
 
 ## Tiles a car drives over between two parking spots, first the lane beside it, last the lane beside the other.
 func drive(from: int, to: int) -> Array:
-	var a: Dictionary = spots[from]
-	var b: Dictionary = spots[to]
 	if from == to: return []
-	var start: Vector2i = _beside(a)
+	return drive_from(_beside(spots[from]), spots[from].heading, to)
+
+
+## The other lane beside a car on the road, for turning back. (-1, -1) at a crossing.
+func other_lane(c: Vector2i, heading: int) -> Vector2i:
+	var in_block := c % PITCH
+	if heading % 2 == 1:
+		return Vector2i(c.x, c.y - in_block.y + 3 - in_block.y) if in_block.x > 3 and in_block.y in [1, 2] else Vector2i(-1, -1)
+	return Vector2i(c.x - in_block.x + 3 - in_block.x, c.y) if in_block.y > 3 and in_block.x in [1, 2] else Vector2i(-1, -1)
+
+
+## The same from any tile in a lane, facing the way that lane goes.
+func drive_from(start: Vector2i, heading: int, to: int) -> Array:
+	var a := {"heading": heading}
+	var b: Dictionary = spots[to]
 	var goal: Vector2i = _beside(b)
 	var turn: Vector2i = AHEAD[a.heading]
 	var on := (goal - start) * turn

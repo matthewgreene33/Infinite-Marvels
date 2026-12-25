@@ -148,6 +148,14 @@ func show_blow(e: Dictionary) -> void:
 	if d.hit and d.move in ["strike", "shove", "throw", "shoot"]: _burst(to, 0.35 + float(d.dmg) * 0.02)
 
 
+## A car hits somebody.
+func show_crash(e: Dictionary) -> void:
+	if not _people.has(e.who[1]): return
+	var who: Figure = _people[e.who[1]]
+	who.play("hurt")
+	_burst(who.position + Vector3.UP * who.scale.y, 0.35 + float(e.d.harm) * 0.02)
+
+
 func flash(a: Vector3, b: Vector3) -> void:
 	var g := Mesher.new()
 	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
@@ -515,7 +523,7 @@ func _light(id: int, on: bool) -> void:
 
 func _sign(p: Dictionary, node: Node3D) -> void:
 	if p.group == "home": return
-	var words: String = {police = "POLICE", clinic = "CLINIC", hospital = "HOSPITAL", firehouse = "FIRE STATION", school = "SCHOOL", cityhall = "CITY HALL"}.get(p.style, p.name.trim_prefix("the ").to_upper())
+	var words: String = {police = "POLICE", clinic = "CLINIC", hospital = "HOSPITAL", firehouse = "FIRE STATION", school = "SCHOOL", cityhall = "CITY HALL"}.get(p.style if not p.name.begins_with("the empty ") else "", p.name.trim_prefix("the ").to_upper())
 	var text := TextMesh.new()
 	text.text = words
 	text.font_size = 64

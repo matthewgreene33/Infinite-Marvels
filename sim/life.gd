@@ -65,7 +65,7 @@ func decide(p) -> void:
 		if p.energy < 8.0:
 			_sleep(p)
 			return
-		var clinic: int = w.first_of("clinic")
+		var clinic: int = w.nearest("clinic", p.pos)
 		if w.is_open(clinic) and not w.staff_in(clinic).is_empty() and p.role != "doctor":
 			w.go(p, "treat", w.map.floor_tile(clinic, false, w.rng), 45 * MIN)
 			return
@@ -98,8 +98,8 @@ func decide(p) -> void:
 	if not night and w.hour() >= 7.0 and (w.things.chores(p) or w.walls.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
 		return
 	if w.places[p.home].pantry < 4 and p.cash >= 45 and w.places[p.home].broken.get("what", "") != "pipes":
-		var g: int = w.first_of("grocery")
-		if w.is_open(g) and w.places[g].food > 0 and not w.above.dreads(p, g) and w.hour() < 20.5:
+		var g: int = w.nearest("grocery", p.pos)
+		if _serves(p, g) and not w.above.dreads(p, g) and w.hour() < 20.5:
 			w.go(p, "shop", w.map.floor_tile(g, false, w.rng), 15 * MIN)
 			return
 	# Money to spare gets spent: something for the house, bought over a counter.
@@ -172,11 +172,25 @@ func _relief(p, here: int, meals: int) -> void:
 	w.event("food_relief", [p.id], here, [p.lost_job_ev if p.job < 0 else w.places[p.job].short_ev], {"meals": meals})
 
 
+func _serves(p, shop: int) -> bool:
+	return w.is_open(shop) and w.places[shop].food > 0 and p.shut.get(shop, 0) <= w.tick
+
+
+## Nobody behind the counter: wait a little for them, then try somewhere else.
+func _unserved(p, here: int, a: Dictionary) -> bool:
+	if here < 0 or w.places[here].food <= 0 or not w.is_open(here): return false
+	if a.get("tries", 0) < 2:
+		w.go(p, a.k, p.pos, 15 * MIN, {"tries": a.get("tries", 0) + 1})
+		return true
+	p.shut[here] = w.tick + 3 * HOUR
+	return false
+
+
 ## False if there is nothing to eat that they can get to now.
 func _eat(p) -> bool:
 	var diner: int = w.nearest("diner", p.pos)
 	var home = w.places[p.home]
-	var out: bool = w.sky.kind != "storm" and not w.above.dreads(p, diner) and w.is_open(diner) and w.hour() < 20.4 and p.job != diner and w.places[diner].food > 0
+	var out: bool = w.sky.kind != "storm" and not w.above.dreads(p, diner) and _serves(p, diner) and w.hour() < 20.4 and p.job != diner
 	if out and p.cash > 70 and w.rng.randf() < clampf(0.4 + (p.cash + p.saved) / 4000.0, 0.0, 0.9):
 		w.go(p, "dine", w.map.floor_tile(diner, false, w.rng), 30 * MIN)
 		return true
@@ -184,13 +198,13 @@ func _eat(p) -> bool:
 		w.go(p, "eat", w.map.floor_tile(p.home, false, w.rng), 25 * MIN)
 		return true
 	var g: int = w.nearest("grocery", p.pos)
-	if w.is_open(g) and w.places[g].food > 0 and p.cash >= MEAL and p.job != g:
+	if _serves(p, g) and p.cash >= MEAL and p.job != g:
 		w.go(p, "shop", w.map.floor_tile(g, false, w.rng), 15 * MIN)
 		return true
-	if w.is_open(g) and w.places[g].food > 0 and w.city >= 6 * MEAL:        # too poor to eat: the city pays
+	if _serves(p, g) and w.city >= 6 * MEAL:        # too poor to eat: the city pays
 		w.go(p, "shop", w.map.floor_tile(g, false, w.rng), 15 * MIN)
 		return true
-	if w.is_open(diner) and w.places[diner].food > 0 and (p.cash >= 22 or w.city >= 22):
+	if _serves(p, diner) and (p.cash >= 22 or w.city >= 22):
 		w.go(p, "dine", w.map.floor_tile(diner, false, w.rng), 30 * MIN)
 		return true
 	return false
@@ -239,7 +253,7 @@ func finish(p, a: Dictionary) -> void:
 				p.hunger = 5.0
 				p.fun = minf(100.0, p.fun + 10.0)
 				_eye_till(p, here)
-			else:
+			elif not _unserved(p, here, a) and not _eat(p):
 				w.go(p, "home", w.map.floor_tile(p.home, false, w.rng), 10 * MIN)
 		"shop":
 			if not w.staff_in(here).is_empty():
@@ -254,7 +268,7 @@ func finish(p, a: Dictionary) -> void:
 				w.places[here].food -= meals
 				w.places[p.home].pantry += meals
 				_eye_till(p, here)
-			else:
+			elif not _unserved(p, here, a) and not _eat(p):
 				w.go(p, "home", w.map.floor_tile(p.home, false, w.rng), HOUR)
 		"drink":
 			if w.places[here].food <= 0: w.goods.bare(p, here)
@@ -440,16 +454,16 @@ func _money(p) -> bool:
 	if "bank" not in d.tried and w.day() - p.bank_no_day < (12 if p.job < 0 else 7):
 		d.tried.append("bank")
 	if "bank" not in d.tried:
-		var bank: int = w.first_of("bank")
+		var bank: int = w.nearest("bank", p.pos)
 		if w.is_open(bank) and w.hour() < 16.6 and not w.staff_in(bank).is_empty():
 			p.errand_day = w.day()
 			w.go(p, "bank_loan", w.map.floor_tile(bank, false, w.rng), 20 * MIN, {"debt": d.id, "amt": short + 40})
 			return true
 		if d.due > w.day() + 1:
 			return false       # wait for the bank to open
-	if w.is_open(w.first_of("pawnshop")) and not ("sell" in d.tried and "shark" in d.tried):
+	if w.is_open(w.nearest("pawnshop", p.pos)) and not ("sell" in d.tried and "shark" in d.tried):
 		p.errand_day = w.day()
-		w.go(p, "pawn", w.map.floor_tile(w.first_of("pawnshop"), false, w.rng), 10 * MIN, {"debt": d.id, "amt": short + 20})
+		w.go(p, "pawn", w.map.floor_tile(w.nearest("pawnshop", p.pos), false, w.rng), 10 * MIN, {"debt": d.id, "amt": short + 20})
 		return true
 	if p.job >= 0 and p.extra_day != w.day() + 1 and (w.day() + 1) % 7 in p.days_off:
 		p.extra_day = w.day() + 1
@@ -549,7 +563,7 @@ func _pawn(p, a: Dictionary, shop: int) -> void:
 				return
 	var shark = null
 	for q in w.people:
-		if q.role == "pawnbroker":
+		if q.role == "pawnbroker" and q.job == shop:
 			shark = q
 	if "shark" in d.tried or shark == null or shark.id not in staff:
 		return

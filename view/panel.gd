@@ -12,14 +12,14 @@ const BACK := Color(0.07, 0.09, 0.16, 0.93)
 const TINT := {crime = Color("#ff5a4d"), police = Color("#5aa2ff"), money = Color("#f0bf3f"), hurt = Color("#ff9a4a"), talk = Color("#b48cff"), mask = Color("#ff7fc0"), power = Color("#4fe0d0"), above = Color("#cfe6ff"), other = Color("#a9b2c8")}
 const KIND := {
 	crime = ["plan", "cased", "joined", "bought_tool", "holdup", "broke_in", "alarm", "loot", "got_home", "split", "shortchanged", "left_tool", "panicked", "interrupted", "stalled", "cut_out", "no_show", "refused_job", "postponed", "dropped"],
-	police = ["called", "arrived", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
-	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
+	police = ["called", "arrived", "fight_call", "fight_law", "chase", "lost_chase", "found_tool", "interviewed", "named", "tipped", "asked_shop", "questioned", "alibi", "search_hit", "recovered", "confessed", "let_go", "arrest", "gave_up", "held_tongue", "jailed", "solved", "cold", "released", "kept_quiet", "recognised", "put_together", "discovered", "found_casing"],
+	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "got_supplies", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
 	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
 	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger"],
 	above = ["weather", "dream", "stays_away"],
-	hurt = ["fight", "fight_start", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
-const DOING := {get_supplies = "buying what it takes to mend the damage", mend = "mending the damage", sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
+	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "healed_fast", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
+const DOING := {run_off = "getting away from a fight", take_cover = "taking cover from a fight", watch = "watching a fight", to_fight = "on the way to a fight", step_in = "stepping in to stop a fight", escorted = "being taken in", get_supplies = "buying what it takes to mend the damage", mend = "mending the damage", sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
 	treat = "getting patched up", patrol = "on patrol", respond = "answering a call", rob = "robbing the place", flee = "running", case = "looking the place over", wait = "waiting", escort = "taking someone in",
 	recruit = "looking for a partner", buy_tool = "buying a tool", tip = "talking to the police", collect = "collecting a debt", confront = "looking for a fight", ask = "asking for a loan", pawn = "at the pawnshop",
 	repay = "paying a debt back", bank_loan = "asking the bank for money",
@@ -31,6 +31,7 @@ const DOING := {get_supplies = "buying what it takes to mend the damage", mend =
 	fight = "in a fight", down = "on the ground, hurt",
 	prowl = "out in the mask, watching", swoop = "going after someone", call_on = "calling on someone in the mask", deliver = "giving something back", unmask = "taking off the mask", own_up = "owning up"}
 
+var open_city: Callable     # set by the main screen: opens a new city of this size
 var live: Live
 var title := Label.new()
 var body := VBoxContainer.new()
@@ -319,6 +320,17 @@ func _dream_row(id: int, text: String, tells: String, about: Dictionary) -> void
 	_row(text, TINT.above, func():
 		if live.w.above.dream(id, tells, about): show_above("%s will dream it when %s next wakes." % [live.w.people[id].name, live.story.he(id)])
 		else: show_above("That dream could not be sent."))
+
+
+const SIZES := [["small", "Small", "One district, about 30 people. The best choice for a phone."],
+	["medium", "Medium", "Several districts, about 100 people."],
+	["large", "Large", "The biggest so far, about 260 people. It needs a computer."]]
+
+## Asks how big the next city should be.
+func show_cities() -> void:
+	_start("New city")
+	_note("Every city has its own streets, people and troubles.")
+	for s in SIZES: _row("%s\n%s" % [s[1], s[2]], TINT.other, open_city.bind(s[0]), live.w.map.size == s[0])
 
 
 func show_stories() -> void:

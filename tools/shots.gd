@@ -14,7 +14,7 @@ func _go() -> void:
 	main.set_process(false)    # after _ready, which turns it back on
 	main.open(int(args[1]))
 	main.cam.set_process(false)
-	for s in args.slice(2):
+	for s in args.slice(2, args.find("--size") if "--size" in args else args.size()):
 		await call(s)
 		await _snap(args[0], s)
 	quit()
@@ -123,6 +123,17 @@ func outside() -> void:
 	for p in main.city.map.places:
 		if p.kind == "greenhouse": main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 55, (PI if int(p.facing) == 0 else 0.0) + 0.4, 0.55)
 ## Staged, to look at everybody's moves side by side.
+## The busiest corner found in seed 1, medium.
+func rush() -> void:
+	_until(8.2)
+	while main.live.w.hour() < 8.235: main.live.step_watched()
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	for k in 3: main.city._process(0.05)
+	main.cam.look(Vector3(118, 0, 130), 45, 0.5, 0.6)
+	main.cam._fly_to = Vector3.INF
+
+func cities() -> void: main.panel.show_cities()
+
 func poses() -> void:
 	_until(14.0)
 	var s: Dictionary = main.live.snapshot()

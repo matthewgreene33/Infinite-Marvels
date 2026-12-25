@@ -219,7 +219,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 # --- moving the body ---
 
-const HURRY := ["flee", "chase", "respond", "backup", "swoop"]
+const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "backup", "swoop"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk"]
 const KNEELS := ["mend", "fix", "tinker"]
 const LIFTS := ["load", "hand_in"]
@@ -240,7 +240,7 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _act in TALKS: return ["Idle_Talking_Loop", arms]
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
 	if _act in LIFTS and arms == "": return ["PickUp_Table", ""]
-	if _act == "lurk": return ["Crouch_Idle_Loop", ""]
+	if _act in ["lurk", "take_cover"]: return ["Crouch_Idle_Loop", ""]
 	return ["Idle_Loop", arms]
 
 
