@@ -202,7 +202,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 			if left <= leg or i == _way.size() - 2:
 				position = _way[i].lerp(_way[i + 1], clampf(left / maxf(leg, 0.001), 0, 1)) + _nudge
 				var dir := _way[i + 1] - _way[i]
-				if dir.length() > 0.01: rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.35)
+				if Vector2(dir.x, dir.z).length() > 0.01: rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.35)
 				break
 			left -= leg
 	if is_instance_valid(foe) and not walking:

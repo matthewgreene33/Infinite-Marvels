@@ -16,6 +16,7 @@ const Walls := preload("res://sim/walls.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
 const Crowd := preload("res://sim/crowd.gd")
+const Claims := preload("res://sim/claims.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -44,6 +45,7 @@ var cars: Array = []         # {id, owner, driver, spot, pos, heading, state, ..
 var wakes: Array = []        # {dead, kin, place, at, asked, ev}: people gathering for someone
 var slots: Array = []        # {place, role, shift, off, wage}
 var smashed: Array = []       # walls and furniture smashed and not yet mended, see walls.gd
+var claims: Array = []        # bills for what was smashed, see claims.gd
 var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
 var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
@@ -63,6 +65,7 @@ var walls: Walls
 var things: Things
 var goods
 var crowd
+var court
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -80,6 +83,7 @@ func _init() -> void:
 	things = Things.new(self)
 	goods = Goods.new(self)
 	crowd = Crowd.new(self)
+	court = Claims.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -98,6 +102,7 @@ func close() -> void:
 	things.w = null
 	goods.w = null
 	crowd.w = null
+	court.w = null
 	powers.link.world = null
 	habits.close()
 
@@ -162,7 +167,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (crowd.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (crowd.finish(p, a) or court.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -485,7 +490,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "claims", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:

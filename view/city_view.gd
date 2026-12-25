@@ -104,7 +104,8 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			_people[id].setup(id, q)
 			_scene.add_child(_people[id])
 		var way := PackedVector3Array()
-		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17, w[1]))
+		var high: float = q.get("high", 0.0)    # metres above the ground: on a roof, or in the air
+		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17 + (w[2] if w.size() > 2 else high), w[1]))
 		_people[id].update(q, way, smooth and not q.get("jumped", false))
 		var foe: int = q.get("facing", -1)
 		_people[id].foe = _people.get(foe) if here.has(foe) else null
@@ -195,7 +196,7 @@ func person_at(at: Vector3, near: float) -> int:
 
 
 ## Out in the street, or in a building whose walls are down.
-func shows(f: Figure) -> bool: return f.room < 0 or _open.has(f.room / 2)
+func shows(f: Figure) -> bool: return f.room < 0 or f.seen.get("high", 0.0) > 0.0 or _open.has(f.room / 2)
 
 
 func figure_of(id: int) -> Figure: return _people.get(id)
@@ -291,10 +292,10 @@ func set_time(minute: float) -> void:
 	sky = sky.lightened(weather.flash * 0.35)
 	_env.background_color = sky
 	_env.fog_light_color = sky
-	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#c79ab8"), low * 0.7)
+	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#a3a2d0"), low * 0.7)
 	_env.ambient_light_energy = lerpf(0.46, 0.58, day)
-	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffa35c"), low)
-	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.35
+	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffc08a"), low * 0.9)
+	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.25
 	_sun.light_energy *= 1.0 - air.gloom * 0.62 - air.haze * 0.15
 	_sun.light_color = _sun.light_color.lerp(Color("#ffd48a"), air.warm * day * 0.6).lerp(Color("#c3d0e6"), air.gloom * 0.7)
 	_sun.shadow_opacity = 1.0 - air.gloom * 0.45 - air.haze * 0.3
@@ -325,14 +326,19 @@ func _draw_beyond() -> void:
 	var g := Mesher.new()
 	var grass := Color(pal.ground).lerp(Color(pal.sky), 0.18)
 	var south := land if not map.water.is_empty() else land + 900
-	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass)
+	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass, Mesher.GRAIN)
 	if not map.water.is_empty(): g.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
 	var edge := maxf(w, land) / 2
+	var gate: float = map.get("gate", -1.0)   # the road out of the city, for whoever comes from outside
+	if gate >= 0.0:
+		g.box(Vector3(gate, -0.11, -300), Vector3(8, 0.1, 600), Palettes.ROAD, Mesher.GRAIN)
+		for i in 70: g.box(Vector3(gate, -0.05, -5 - i * 6.0), Vector3(0.18, 0.02, 2.2), Color("#e9e0c0"))
 	for i in 46:   # hills and trees
 		var luck := float(hash([map.seed, i]) % 1000) / 1000.0
 		var turn := TAU * i / 46.0
 		var at := Vector3(w / 2 + cos(turn) * (edge + 190 + luck * 170), -4, land / 2 + sin(turn) * (edge + 190 + luck * 170))
 		if not map.water.is_empty() and at.z > land - 75: continue
+		if gate >= 0.0 and at.z < 0 and absf(at.x - gate) < 85: continue
 		g.blob(at, Vector3(60 + luck * 50, 18 + luck * 34, 60 + luck * 40), grass.darkened(0.06 + luck * 0.1), i)
 	for i in 260:
 		var a := float(hash([map.seed, i, "x"]) % 10000) / 10000.0
@@ -340,6 +346,7 @@ func _draw_beyond() -> void:
 		var at := Vector3(w / 2 + (a - 0.5) * (w + 330), -0.15, land / 2 + (b - 0.5) * (land + 330))
 		if Rect2(-9, -9, w + 18, land + 18).has_point(Vector2(at.x, at.z)): continue
 		if not map.water.is_empty() and at.z > land - 6: continue
+		if gate >= 0.0 and at.z < 0 and absf(at.x - gate) < 9: continue
 		var leaf := Color(pal.leaf[i % 3])
 		g.drum(at, 0.3, 0.2, 2.4, 5, Color("#7a5a44"))
 		g.blob(at + Vector3(0, 3.8, 0), Vector3(1.9, 2.2, 1.9) * (0.8 + a * 0.5), leaf, i)
@@ -353,7 +360,7 @@ func _draw_ground() -> void:
 	var w: float = map.size[0]
 	var depth: float = map.size[1]
 	var land: float = map.water[1] if not map.water.is_empty() else depth
-	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD)
+	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD, Mesher.GRAIN)
 	if land < depth:
 		g.box(Vector3(w / 2, -0.8, land - 0.4), Vector3(w, 1.5, 1.0), Palettes.CONCRETE)
 		for i in 40:  # little waves
@@ -363,17 +370,17 @@ func _draw_ground() -> void:
 	for b in map.blocks:
 		var r := Geo.rect(b.rect)
 		var c := r.get_center()
-		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY)
+		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY, Mesher.PAVING)
 		var inner := r.grow(-Geo.WALK)
-		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY)
+		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY, Mesher.GRAIN)
 	for y in map.get("yards", []):
 		var r := Geo.rect(y.rect)
 		var c := r.get_center()
-		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground))
+		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground), Mesher.GRAIN)
 	for p in map.places:
 		if p.style == "house":
 			var r := Geo.rect(p.rect)
-			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground))
+			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground), Mesher.GRAIN)
 	# Crossings and park paths are drawn from the tiles people really walk on.
 	var t: Dictionary = map.tiles
 	for y in int(t.h):
@@ -392,7 +399,7 @@ func _draw_ground() -> void:
 				var path: bool = t.data[x + y * int(t.w)] in [0, 8] and x < int(r.end.x / 2) - 1
 				if path and from < 0: from = x
 				if not path and from >= 0:
-					g.box(Vector3(from + x, 0.13, y * 2 + 1), Vector3((x - from) * 2, 0.13, 2.02), Color("#ddd2b8"))
+					g.box(Vector3(from + x, 0.13, y * 2 + 1), Vector3((x - from) * 2, 0.13, 2.02), Color("#ddd2b8"), Mesher.PAVING)
 					from = -1
 	for road in map.roads:  # lane dashes, left out where roads meet
 		var r := Geo.rect(road.rect)
@@ -546,7 +553,7 @@ func _sign(p: Dictionary, node: Node3D) -> void:
 	var at := Vector3(0, 3.65, d / 2 + 0.22)
 	if p.style in ["bank", "cityhall"]: at = Vector3(0, p.floors * Geo.FLOOR_H + 0.36, d / 2 + 1.12)
 	elif p.style == "police": at.y = 4.2
-	elif p.floors == 1: at.y = 2.85
+	elif p.floors == 1: at.y = Geo.FLOOR_H + 1.0   # stands on the edge of the roof, clear of the awning
 	if not p.style in ["bank", "cityhall"]:
 		var board := Mesher.new()
 		var back: Color = {police = Palettes.POLICE, bar = Color("#2c1c2a"), clinic = Color("#ffffff"), hospital = Color("#ffffff"), firehouse = Color("#7f221c"), garage = Palettes.DARK, lab = Color("#1f5f6a")}.get(p.style, Color("#3a4250"))
