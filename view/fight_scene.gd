@@ -47,6 +47,7 @@ var _clinch := -1            # who is being held
 var _busy := {}              # people whose pose a blow is using
 var _moves := {}             # id -> [from, to, seconds, passed]
 var _flights := {}           # id -> [from, to, height, seconds, passed]
+var showing := {}            # the event on screen, for the checks
 var _clock := 0.0
 var _turn := 0.0
 var _tilt := 0.5
@@ -523,6 +524,7 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 
 func _perform(e: Dictionary) -> void:
 	log.append(e.id)
+	showing = e
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
@@ -1790,6 +1792,8 @@ func _knock_down(foe: Fighter, way: Vector3, far: float, where: int, high := 0.1
 	_going.erase(foe.id)
 	var end := stop if stop != Vector3.INF else _floor_at(foe.root + way * far, _spot(foe.id))
 	var time := clampf(0.42 + far * 0.07, 0.42, 0.9)
+	var low := stop.y - FLOOR if stop != Vector3.INF else maxf(_goal_up.get(foe.id, 0.0), _storey(_cell(end)))
+	if _hangs_over(foe, low): time = maxf(time, _drop_to(foe, low))
 	foe.let_go(way * far / time, Vector3.UP.cross(way) * -(1.5 + far * 0.8))
 	foe.jolt(where, (way + Vector3.UP * 0.25) * (6.0 + far))
 	_flights[foe.id] = [foe.middle(), end, high, time, 0.0]
@@ -1848,8 +1852,8 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		end = _stop(e)
 		way = (end - foe.root).normalized() if end.distance_to(foe.root) > 0.2 else way
 	if e.d.has("through"): seconds = clampf(e.d.metres / 16.0, 0.5, 1.8)
-	if e.d.get("fall", 0.0) > 0.0:       # out of the air: gravity says how long that takes
-		seconds = maxf(seconds, _drop_to(foe, e.d.get("up", 0.0)))
+	if e.d.get("fall", 0.0) > 0.0 or e.d.get("down", false) and _hangs_over(foe, end.y - FLOOR):       # out of the air: gravity says how long that takes
+		seconds = maxf(seconds, _drop_to(foe, end.y - FLOOR if e.d.has("stop") else e.d.get("up", 0.0)))
 		end.y = foe.root.y
 	if e.d.get("down", false) or e.d.move == "throw" or e.d.get("fall", 0.0) > 0.0:
 		_let_loose()
@@ -2118,7 +2122,7 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 		_dust(foe.root, 6)
 	# They swing back up on what is left of the speed.
 	me.set_meta("way", ((aim - from) * Vector3(1, 0, 1)).normalized() + Vector3.UP * 0.6)
-	_goal_up[me.id] = maxf(e.d.get("up", 0.0), 0.0) + 0.6
+	_goal_up[me.id] = maxf(_alt[me.id], 0.0) + 0.6
 	_hold_pose.erase(me.id)
 	_busy.erase(me.id)
 	_at[me.id] = _cell(me.root)
@@ -2170,6 +2174,10 @@ func _let_drop(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	_freeze = 0.05
 	await _wait(0.7)
 	_follow = -1
+
+
+## Still on the way down on screen when the simulation has them lower already.
+func _hangs_over(g: Fighter, up: float) -> bool: return _alt.get(g.id, 0.0) - up > 0.3
 
 
 ## From here on they are falling to `up`. Says how long that takes.
