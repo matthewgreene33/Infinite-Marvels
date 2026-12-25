@@ -15,10 +15,10 @@ var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
 
 
-func start(s: int) -> bool:
+func start(s: int, size := "small") -> bool:
 	if w: w.close()
 	w = World.new()
-	if not w.start(s): return false
+	if not w.start(s, size): return false
 	story = Story.new(w)
 	_left = 0.0
 	shown_broken.clear()

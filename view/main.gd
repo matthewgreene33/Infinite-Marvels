@@ -63,8 +63,8 @@ func _arg(key: String, otherwise: String) -> String:
 	return a[i + 1] if i >= 0 and i + 1 < a.size() else otherwise
 
 
-func open(s: int) -> void:
-	live.start(s)
+func open(s: int, size := "small") -> void:
+	live.start(s, size)
 	live.run_to(live.w.HOUR * 7)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
