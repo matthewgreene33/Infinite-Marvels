@@ -44,7 +44,7 @@ static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glo
 	on.add_child(s.node)
 	for i in how_many:
 		s._seeds.append([s._dice.randf(), s._dice.randf(), s._dice.randf(), s._dice.randf()])
-		mm.set_instance_color(i, Color(colours[i % colours.size()]) * (1.0 + glow))
+		mm.set_instance_color(i, Color(colours[i % colours.size()]) * (1.0 + minf(glow, 0.12)))      # more than this turns every colour white
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3.ZERO))
 	return s
 

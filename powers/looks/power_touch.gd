@@ -32,7 +32,7 @@ const LOOKS := {
 	"sleep_touch": {"stance": "palms_down", "way": "fall", "colours": ["#8fa4ff", "#c3ceff", "#ffe9a8"], "bit": DUST, "glow": 0.6},
 	"dreams": {"stance": "temple", "way": "fall", "colours": ["#b79cff", "#7fd4ff", "#ffd0f0"], "bit": DUST, "glow": 0.6},
 	"despair": {"stance": "loom", "way": "fall", "colours": ["#39424f", "#59646f", "#2a3038"], "bit": SHARD},
-	"laughter": {"stance": "laugh", "way": "none"},
+	"laughter": {"stance": "laugh", "way": "none", "makes": "laugh"},
 	"command_voice": {"stance": "shout", "from": "mouth", "way": "stream", "colours": ["#ffd75a", "#fff0b8"], "bit": SHARD, "glow": 0.5},
 	"word_power": {"stance": "shout", "from": "mouth", "way": "stream", "colours": ["#ffffff", "#ffe08a"], "bit": SHARD, "glow": 0.8},
 	"true_names": {"stance": "shout", "from": "mouth", "way": "stream", "colours": ["#9fe8c0", "#e0fff0"], "bit": SHARD, "glow": 0.6},
@@ -40,7 +40,7 @@ const LOOKS := {
 	"mermaid": {"stance": "sing", "from": "mouth", "way": "stream", "colours": ["#4fd0c8", "#a8f0e4", "#e8fffb"], "bit": BALL, "glow": 0.3, "round": true},
 	"voice_copy": {"stance": "shout", "way": "none"}, "liar": {"stance": "open", "way": "none"}, "leader": {"stance": "proud", "way": "none"}, "languages": {"stance": "open", "way": "none"},
 	"quick_thinking": {"stance": "temple", "way": "none"}, "taunt": {"stance": "beckon", "way": "none"}, "rumors": {"stance": "open", "way": "none"},
-	"dance": {"stance": "dance", "way": "none"},
+	"dance": {"stance": "dance", "way": "none", "makes": "dance"},
 	# time
 	"time": {"stance": "stop", "way": "stream", "colours": ["#ffcf5a", "#7fd8ff", "#ffffff"], "bit": SHARD, "glow": 0.6, "from": "hand"},
 	"time_loop": {"stance": "stop", "way": "stream", "colours": ["#ffcf5a", "#ff9a3a"], "bit": SHARD, "glow": 0.6, "from": "hand"},
@@ -118,6 +118,9 @@ const TAKEN := {
 	"choke": [{"lean": 0.3, "drop": 0.2, "nod": -0.2, "stance": 0.14, "wide": 0.2, "l": Vector3(0.05, 0.2, 0.17), "r": Vector3(-0.05, 0.2, 0.17)}, [0.05, 0.1, 13.0]],
 	"block_power": [PowerPoses.HURT, [0.0, 0.05, 8.0]],
 	"kept_out": [{"lean": 0.12, "drop": 0.14, "nod": 0.1, "stance": 0.36, "wide": 0.24, "l": Vector3(0.24, 0.0, 0.34), "r": Vector3(-0.24, 0.0, 0.34)}, [0.0, 0.55, 17.0]]}
+## Two powers whose hold on somebody shows in what they make them do.
+const MAKES := {"laugh": [{"lean": 0.34, "drop": 0.14, "nod": -0.3, "stance": 0.14, "wide": 0.24, "l": Vector3(0.08, -0.2, 0.2), "r": Vector3(-0.08, -0.2, 0.2)}, [0.04, 0.12, 17.0]],
+	"dance": [{"lean": 0.0, "drop": 0.1, "nod": -0.1, "stance": 0.24, "wide": 0.16, "l": Vector3(0.46, 0.5, 0.05), "r": Vector3(-0.46, 0.1, 0.2)}, [0.2, 0.9, 6.0]]}
 const LONG := 1.25
 const SCARY := Color("#0d0812")
 
@@ -206,7 +209,7 @@ func go(hits: bool, end: Vector3) -> void:
 func landed(did: Array) -> void:
 	for what in did:
 		if TAKEN.has(what):
-			_taken = TAKEN[what]
+			_taken = MAKES[_look.makes] if _look.has("makes") and what in ["calm", "charm", "paralyze"] else TAKEN[what]
 			_clock = 0.0
 			return
 
