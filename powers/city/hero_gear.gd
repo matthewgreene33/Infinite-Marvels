@@ -198,8 +198,9 @@ func _build(p: Object) -> void:
 ## Asked before a fighter picks an ordinary move. Returns {} if they use no gear, or {effect, hit, ev}.
 ## Smoke, and foam on a robber, also end the fight.
 func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
-	if all_of(me).is_empty():
-		return {}
+	var power: Dictionary = habits.fight.fight_move(f, me, foe)
+	if not power.is_empty() or all_of(me).is_empty():
+		return power
 	if f.heart[me.id] < 0.3 and me.hidden and f.held != me.id:
 		var smoke := carried(me, "smoke pellets")
 		if not smoke.is_empty():
@@ -275,6 +276,9 @@ func strength(p: Object) -> float:
 ## A vest takes part of a blow and wears out from it. Returns the harm that gets through.
 func soften(p: Object, dmg: int, _tool: String, f: Dictionary) -> int:
 	f.armor = 0
+	var harm := dmg
+	dmg = roundi(dmg / habits.known.tough(p.id))
+	f.shrugged = harm - dmg
 	var vest := carried(p, "armored vest")
 	if vest.is_empty() or dmg < 4:
 		return dmg
@@ -284,6 +288,11 @@ func soften(p: Object, dmg: int, _tool: String, f: Dictionary) -> int:
 
 ## Called with the blow that soften() was asked about, once it has an event.
 func mark(f: Dictionary, p: Object, ev: int) -> void:
+	if f.get("shrugged", 0) > 0:
+		w.events[ev].d.shrugged = f.shrugged
+		w.events[ev].d.guard = habits.known.look_of(p.id, "tough")
+		w.events[ev].d.guard.who = p.id
+		f.shrugged = 0
 	if f.get("armor", 0) <= 0:
 		return
 	var vest := carried(p, "armored vest")

@@ -16,6 +16,8 @@ var teams: PowerTeams
 var gear: HeroGear
 var turns: SideTurns
 var names: HeroNames
+var known: KnownPowers
+var fight: RefCounted
 var due := 0  # never saved: it follows from the rest
 
 
@@ -26,6 +28,9 @@ func _init(city_powers: CityPowers) -> void:
 	gear = HeroGear.new(self)
 	turns = SideTurns.new(self)
 	names = HeroNames.new(self)
+	known = KnownPowers.new(city_powers)
+	if w.brawl.has_method("strength"):
+		fight = load("res://powers/city/fight_powers.gd").new(self)
 
 
 ## The city calls this when it is finished with everything.
@@ -38,6 +43,11 @@ func close() -> void:
 	turns.w = null
 	names.habits = null
 	names.w = null
+	if fight:
+		fight.habits = null
+		fight.w = null
+	known.powers = null
+	known.w = null
 	w = null
 
 
@@ -45,6 +55,7 @@ func step() -> void:
 	var every := LIVE if w.crime.live or w.police.chasing else QUIET
 	if w.tick % every == 0:
 		powers.tick()
+		known.step()
 		if w.events.size() > powers.state.read_to:
 			_look_for_pushes()
 		for id: int in powers.state.held:
@@ -131,7 +142,7 @@ func busy(p: Object) -> bool:
 ## Living people whose power woke by itself. Accidents and serums are not counted.
 func _living_holders() -> int:
 	return powers.state.held.keys().filter(func(id: int) -> bool:
-		return w.people[id].status != "dead" and powers.powers_of(id).any(func(i: int) -> bool: return powers.state.powers[i].source == "mutation")).size()
+		return w.people[id].status != "dead" and (powers.state.known.get(id, {}).get("source", "") == "mutation" or powers.powers_of(id).any(func(i: int) -> bool: return powers.state.powers[i].source == "mutation"))).size()
 
 
 ## About one person in a thousand. A town too small for that can still have one.
@@ -143,6 +154,8 @@ func _room_for(rules: Dictionary) -> int:
 func _wake(who: int, push: String, decision: Dictionary, source: String, cause: int) -> void:
 	var rules: Dictionary = PowerParts.data().awaken
 	var p: Object = w.people[who]
+	if w.rng.randf() < float(rules.known_share) and _wake_known(who, push, decision, source, cause):
+		return
 	var fixed := {"source": source}
 	if rules.suits.has(decision.choice):
 		var cell: String = PowerParts.pick(w.rng, rules.suits[decision.choice])
@@ -156,7 +169,34 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 		var range_of: Array = rules.starting_strength
 		powers.state.strong[who] = w.rng.randi_range(int(range_of[0]), int(range_of[1]))
 		w.event("stronger", [who], w.map.place_of(p.pos), [ev], {"strength": powers.state.strong[who]})
-	powers.state.roles[who] = {"choice": decision.choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}, "shown": []}
+	_take_role(who, decision.choice, ev)
+
+
+## Gives someone a power from above, at any strength. The city logs it as exactly that. Returns the event.
+func gift(who: int, id: String, strength: int, choice := "protect") -> int:
+	var ev: int = w.event("gift", [who], w.map.place_of(w.people[who].pos), [], {"known": id, "strength": strength,
+			"uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
+	known.give(who, id, strength, "gift", ev)
+	_take_role(who, choice, ev)
+	return ev
+
+
+## A power from the catalog, if one of them suits what they want.
+func _wake_known(who: int, push: String, decision: Dictionary, source: String, cause: int) -> bool:
+	var range_of: Array = PowerParts.data().awaken.known_strength
+	var strength: int = w.rng.randi_range(int(range_of[0]), int(range_of[1]))
+	var id := known.pick(decision.choice, strength)
+	if id == "":
+		return false
+	var ev: int = w.event("awakened", [who], w.map.place_of(w.people[who].pos), [cause], {"push": push, "choice": decision.choice, "scores": decision.scores,
+			"known": id, "strength": strength, "uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
+	known.give(who, id, strength, source, ev)
+	_take_role(who, decision.choice, ev)
+	return true
+
+
+func _take_role(who: int, choice: String, ev: int) -> void:
+	powers.state.roles[who] = {"choice": choice, "ev": ev, "last": -REST, "schemed": false, "last_ev": -1, "uses": {}, "worked_on": {}, "shown": []}
 
 
 # --- when they use it ---
@@ -165,6 +205,8 @@ func _consider(p: Object) -> void:
 	var role: Dictionary = powers.state.roles.get(p.id, {})
 	if role.is_empty() or role.choice == "carry_on" or p.status != "free" or w.asleep(p):
 		return
+	if powers.powers_of(p.id).is_empty() and role.choice in ["profit", "rule"] and not role.schemed and p.plan < 0:
+		_scheme(p, role)  # strength alone is enough to give them ideas
 	for id: int in powers.powers_of(p.id):
 		var pw: Dictionary = powers.state.powers[id]
 		var cell: String = pw.verb + "." + pw.target
@@ -214,6 +256,15 @@ func _help_own_crime(id: int, cell: String, p: Object, plan: Dictionary, role: D
 				var face := _nearest(p, func(o: Object) -> bool: return o.id not in plan.crew)
 				if face != -1 and _try(id, p, {"person": face}, why, role, true):
 					role.masked = plan.id
+		"lull.people":
+			# Somebody other than the staff is watching. Staff have to be awake to open the till.
+			if plan.step == "act" and p.act.get("k", "") == "rob":
+				var watching := _nearest(p, func(o: Object) -> bool: return o.id not in plan.crew and o.job != plan.target and w.can_see(o, p.pos) and powers.link.can_fall_asleep(o))
+				if watching != -1:
+					_try(id, p, {"person": watching}, why, role, true)
+		"cloud.sky":
+			if plan.step == "flee" and p.act.get("k", "") == "flee" and w.sky.kind in ["clear", "heat"]:
+				_try(id, p, {}, why, role, true)
 		"move.self":
 			if plan.step == "flee" and p.act.get("k", "") == "flee" and w.map.place_of(p.pos) != p.home:
 				_try(id, p, {"place": p.home}, why, role, true)
@@ -248,11 +299,15 @@ func _help_others(id: int, cell: String, p: Object, role: Dictionary) -> void:
 			var hurt := _nearest(p, func(o: Object) -> bool: return o.injury > 30.0)
 			if hurt != -1:
 				_try(id, p, {"person": hurt}, [w.people[hurt].hurt_ev], role)
-		"break.people", "move.metal":
+		"calm.people":
+			var angry := _nearest(p, func(o: Object) -> bool: return o.grudges.any(func(g: Dictionary) -> bool: return not g.done and g.heat >= 0.6))
+			if angry != -1:
+				_try(id, p, {"person": angry}, [w.people[angry].grudges.filter(func(g: Dictionary) -> bool: return not g.done and g.heat >= 0.6)[0].ev], role)
+		"break.people", "move.metal", "lull.people":
 			for plan: Dictionary in w.plans:
 				if plan.step != "act" or plan.crime_ev < 0 or not w.can_see(p, w.people[plan.leader].pos):
 					continue
-				if cell == "break.people":
+				if cell in ["break.people", "lull.people"]:
 					_try(id, p, {"person": plan.leader}, [plan.crime_ev], role, true)
 				elif plan.tool >= 0:
 					_try(id, p, {"item": plan.tool}, [plan.crime_ev], role, true)

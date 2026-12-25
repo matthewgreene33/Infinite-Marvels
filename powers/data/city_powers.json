@@ -1,0 +1,2736 @@
+{
+ "note": "Catalog powers that work in the real city, and which uses. 'now' works today, 'fights' needs the new fights. Made from DOES in city/known_powers.gd.",
+ "powers": {
+  "speed": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "speed"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 15,
+    "needs": "fights",
+    "calls": [
+     "speed"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "dodge"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 72,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "throw"
+    ]
+   }
+  ],
+  "lines": [
+   {
+    "use": 3,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "teleport": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "teleport",
+     "wound"
+    ]
+   },
+   {
+    "use": 5,
+    "at": 97,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   }
+  ],
+  "strength": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 10,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "throw"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "throw"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 60,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "throw"
+    ]
+   },
+   {
+    "use": 6,
+    "at": 100,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "throw"
+    ]
+   }
+  ],
+  "tough": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 98,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "regrow": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 25,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   }
+  ],
+  "claws": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "metal_skin": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "spikes": [
+   {
+    "use": 2,
+    "at": 50,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "future": [
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "mind_read": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 60,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   }
+  ],
+  "telekinesis": [
+   {
+    "use": 2,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "illusions": [
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   }
+  ],
+  "hypnosis": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 25,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 95,
+    "needs": "now",
+    "calls": [
+     "sleep",
+     "calm"
+    ]
+   }
+  ],
+  "possession": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "heat_eyes": [
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "force_blast": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "throw"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "blast"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 98,
+    "needs": "fights",
+    "calls": [
+     "throw",
+     "blast"
+    ]
+   }
+  ],
+  "lightning": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "shock"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "shock"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "cut_power"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 80,
+    "needs": "fights",
+    "calls": [
+     "shock",
+     "blast"
+    ]
+   }
+  ],
+  "weather": [
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "rain"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "fog"
+    ]
+   }
+  ],
+  "plants": [
+   {
+    "use": 3,
+    "at": 60,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "light": [
+   {
+    "use": 2,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "shadow": [
+   {
+    "use": 3,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   }
+  ],
+  "magnet": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "pull_metal"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "pull_metal",
+     "disarm"
+    ]
+   }
+  ],
+  "shapeshift": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 25,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 50,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "heal_touch": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "constructs": [
+   {
+    "use": 1,
+    "at": 20,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "stamina": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "no_sleep"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "no_sleep"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "no_sleep",
+     "tough"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "now",
+    "calls": [
+     "no_sleep"
+    ]
+   }
+  ],
+  "agility": [
+   {
+    "use": 1,
+    "at": 25,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "reflexes": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 60,
+    "needs": "fights",
+    "calls": [
+     "dodge",
+     "disarm"
+    ]
+   }
+  ],
+  "needs_nothing": [
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "no_sleep"
+    ]
+   }
+  ],
+  "adapt": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "many_arms": [
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "dodge"
+    ]
+   }
+  ],
+  "tail": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "tongue": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "bones": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 60,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "blood": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "now",
+    "calls": [
+     "wound",
+     "heal"
+    ]
+   }
+  ],
+  "muscles": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "angry_strength": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "no_pain": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 50,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 72,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "sharp_body": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "detach": [
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "dodge",
+     "regenerate"
+    ]
+   }
+  ],
+  "explode_self": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "blast"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "teleport"
+    ]
+   }
+  ],
+  "density": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   }
+  ],
+  "flat_body": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "bouncy": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "bite": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "eat_all": [
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "regenerate",
+     "tough"
+    ]
+   }
+  ],
+  "acid": [
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "slime": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "scent_charm": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "smoke_cloud": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "fog"
+    ]
+   }
+  ],
+  "peak_human": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "no_sleep"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "strength"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "dodge"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "speed",
+     "tough"
+    ]
+   }
+  ],
+  "body_water": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "body_sand": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "body_stone": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "body_lightning": [
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "teleport",
+     "cut_power",
+     "speed"
+    ]
+   }
+  ],
+  "body_light": [
+   {
+    "use": 2,
+    "at": 66,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "body_wood": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "body_crystal": [
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "wound",
+     "regenerate"
+    ]
+   }
+  ],
+  "body_paper": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   }
+  ],
+  "body_junk": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "pull_metal"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "disarm",
+     "pull_metal"
+    ]
+   }
+  ],
+  "like_dog": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "like_bear": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   }
+  ],
+  "like_lizard": [
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   }
+  ],
+  "like_turtle": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "like_spider": [
+   {
+    "use": 3,
+    "at": 75,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   }
+  ],
+  "like_scorpion": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "like_ant": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   }
+  ],
+  "like_beetle": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "throw",
+     "strength"
+    ]
+   }
+  ],
+  "like_moth": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "like_frog": [
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "like_horse": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "no_sleep"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "throw"
+    ]
+   }
+  ],
+  "like_ape": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "throw",
+     "strength"
+    ]
+   }
+  ],
+  "like_dinosaur": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "wound"
+    ]
+   }
+  ],
+  "like_hedgehog": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "werewolf": [
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "wound"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   }
+  ],
+  "undead": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "tough",
+     "dodge"
+    ]
+   }
+  ],
+  "dragon": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "angel": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "fairy": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wipe_memory"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 66,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "phoenix": [
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "reaper": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   }
+  ],
+  "alien_body": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "robot_body": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 60,
+    "needs": "fights",
+    "calls": [
+     "regenerate",
+     "tough"
+    ]
+   }
+  ],
+  "godlike": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "all_around": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "aura_sight": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   }
+  ],
+  "weak_points": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "direction": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "speed"
+    ]
+   }
+  ],
+  "empathy": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   }
+  ],
+  "emotions": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "memories": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wipe_memory"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wipe_memory"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "false_memory"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "now",
+    "calls": [
+     "false_memory",
+     "wipe_memory"
+    ]
+   }
+  ],
+  "perfect_memory": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "dreams": [
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "mind_blast": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "wipe_memory"
+    ]
+   }
+  ],
+  "mind_weapon": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "quick_thinking": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "battle_mind": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "disarm",
+     "strength"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "fights",
+    "calls": [
+     "dodge",
+     "strength"
+    ]
+   }
+  ],
+  "perfect_aim": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 65,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "sleep_touch": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 66,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "calm_touch": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "calm",
+     "disarm"
+    ]
+   }
+  ],
+  "song": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "body_swap": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   }
+  ],
+  "pain": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "forgettable": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wipe_memory"
+    ]
+   }
+  ],
+  "courage": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "glass": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "fog": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "fog"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "now",
+    "calls": [
+     "fog"
+    ]
+   }
+  ],
+  "paper": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "oil": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "speed",
+     "dodge"
+    ]
+   }
+  ],
+  "bubbles": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "seasons": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "sleep",
+     "calm"
+    ]
+   }
+  ],
+  "colors": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   }
+  ],
+  "mirrors": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   }
+  ],
+  "heat": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "strange_fire": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "explosions": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "blast"
+    ]
+   }
+  ],
+  "absorb_energy": [
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "cut_power",
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "momentum": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "fights",
+    "calls": [
+     "tough",
+     "strength"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 95,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "throw"
+    ]
+   }
+  ],
+  "life_energy": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 60,
+    "needs": "fights",
+    "calls": [
+     "throw",
+     "wound"
+    ]
+   }
+  ],
+  "friction": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "speed"
+    ]
+   }
+  ],
+  "wire_travel": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "teleport"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "cut_power",
+     "teleport"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "fights",
+    "calls": [
+     "teleport",
+     "shock"
+    ]
+   }
+  ],
+  "flesh": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "take_wounds": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "heal",
+     "calm"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "now",
+    "calls": [
+     "heal",
+     "wound"
+    ]
+   }
+  ],
+  "time_loop": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "cause": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "make_weapons": [
+   {
+    "use": 3,
+    "at": 90,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "disarm"
+    ]
+   }
+  ],
+  "melt": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "repair": [
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "holograms": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   }
+  ],
+  "summon_armor": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "curses": [
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "potions": [
+   {
+    "use": 1,
+    "at": 40,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "drive_out": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "doll": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "attack_soak": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "fights",
+    "calls": [
+     "regenerate",
+     "tough"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 70,
+    "needs": "fights",
+    "calls": [
+     "throw",
+     "strength"
+    ]
+   }
+  ],
+  "erase": [
+   {
+    "use": 1,
+    "at": 45,
+    "needs": "now",
+    "calls": [
+     "disarm",
+     "wipe_memory"
+    ]
+   }
+  ],
+  "charge_things": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "throw"
+    ]
+   }
+  ],
+  "cutting": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "sword_master": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "speed"
+    ]
+   }
+  ],
+  "spinning": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "body_guns": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "wound",
+     "throw"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "blast"
+    ]
+   }
+  ],
+  "horns": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "unstoppable": [
+   {
+    "use": 3,
+    "at": 78,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "tough"
+    ]
+   }
+  ],
+  "swallow": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "cocoon": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "no_sleep"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   }
+  ],
+  "shed_skin": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   }
+  ],
+  "cartoon": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "regenerate"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "tough",
+     "regenerate"
+    ]
+   }
+  ],
+  "silent": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "sleep"
+    ]
+   }
+  ],
+  "skeleton": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "like_crocodile": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "like_crab": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "like_mantis": [
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "like_kangaroo": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "mummy": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "tough"
+    ]
+   }
+  ],
+  "many_heads": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "regenerate",
+     "strength"
+    ]
+   }
+  ],
+  "big_spirit": [
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "inner_beast": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "speed"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "regenerate",
+     "wound"
+    ]
+   }
+  ],
+  "power_form": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 30,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "speed"
+    ]
+   },
+   {
+    "use": 4,
+    "at": 98,
+    "needs": "fights",
+    "calls": [
+     "strength",
+     "speed",
+     "tough",
+     "blast"
+    ]
+   }
+  ],
+  "sacrifice": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "strength"
+    ]
+   }
+  ],
+  "truth": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "read_mind"
+    ]
+   }
+  ],
+  "laughter": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "despair": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "dance": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "dodge"
+    ]
+   }
+  ],
+  "take_knowledge": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "wipe_memory"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "read_mind",
+     "wipe_memory"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "now",
+    "calls": [
+     "read_mind",
+     "wipe_memory",
+     "sleep"
+    ]
+   }
+  ],
+  "rumors": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "false_memory"
+    ]
+   }
+  ],
+  "hacking": [
+   {
+    "use": 2,
+    "at": 58,
+    "needs": "now",
+    "calls": [
+     "cut_power"
+    ]
+   }
+  ],
+  "medic": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "leader": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "calm"
+    ]
+   }
+  ],
+  "liar": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "false_memory"
+    ]
+   },
+   {
+    "use": 2,
+    "at": 68,
+    "needs": "now",
+    "calls": [
+     "disguise"
+    ]
+   }
+  ],
+  "trap_maker": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ],
+  "giant_robot": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "fights",
+    "calls": [
+     "tough",
+     "strength"
+    ]
+   }
+  ],
+  "cards": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "sharpen": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "disarm"
+    ]
+   }
+  ],
+  "steam": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "now",
+    "calls": [
+     "fog"
+    ]
+   },
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   },
+   {
+    "use": 3,
+    "at": 92,
+    "needs": "fights",
+    "calls": [
+     "blast",
+     "throw"
+    ]
+   }
+  ],
+  "gold": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "wound"
+    ]
+   }
+  ],
+  "life_link": [
+   {
+    "use": 1,
+    "at": 35,
+    "needs": "now",
+    "calls": [
+     "heal"
+    ]
+   }
+  ],
+  "karma": [
+   {
+    "use": 0,
+    "at": 1,
+    "needs": "fights",
+    "calls": [
+     "throw"
+    ]
+   }
+  ]
+ }
+}

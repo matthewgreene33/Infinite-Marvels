@@ -74,6 +74,36 @@ func fight() -> void:
 	while main.ring: await _roll(0.05)
 	await _roll(0.4)
 
+## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
+## powers <day> <hour> <x> <y> <power> <strength> <power> <strength>
+func powers() -> void:
+	var a := OS.get_cmdline_user_args()
+	var w = main.live.w
+	main.bar.visible = false
+	while w.day() < int(a[2]) or w.hour() < float(a[3]): w.step()
+	main.waiting = []
+	main.live.speed = 1.0
+	var spot := Vector2i(int(a[4]), int(a[5]))
+	var able: Array = w.people.filter(func(p): return p.status == "free" and p.role not in ["officer", "detective"] and p.plan < 0 and p.injury < 5.0 and p.persona < 0 and p.age >= 18 and p.act.get("car", -1) < 0)
+	able.sort_custom(func(p, q): return (p.pos - spot).length_squared() < (q.pos - spot).length_squared())
+	print("day ", w.day(), " hour ", w.hour(), " ", able.slice(0, 2).map(func(p): return [p.name, p.pos]))
+	var gift: int = w.habits.gift(able[0].id, a[6], int(a[7]))
+	w.habits.gift(able[1].id, a[8], int(a[9]))
+	for i in 2:
+		w.stop(able[i])
+		able[i].pos = spot + Vector2i(5 * i, 0)
+		able[i].energy = 90.0
+	w.brawl.start(able[0], able[1], [gift], "grudge")
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main._set_auto(true)
+	main.story_time = w.events.size() - 1
+	for i in 60:
+		if main.ring: break
+		await _roll(0.05)
+	while main.ring: await _roll(0.05)
+	await _roll(0.4)
+
+
 func why() -> void:
 	_before("mask_named", 14)
 	for i in 600: main.tick_view(0.05)

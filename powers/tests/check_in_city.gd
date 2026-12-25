@@ -12,6 +12,8 @@ func _init() -> void:
 	var totals := {"runs": 0, "woke": 0, "runs_used": 0, "uses": 0, "protect": 0, "revenge": 0, "profit": 0, "rule": 0, "carry_on": 0, "teamed_up": 0, "turned": 0, "acts_wrong": 0, "came_to": 0, "power_grew": 0}
 	for number in range(first, last + 1):
 		_one_city(number, totals)
+	_known_powers(first)
+	PowerParts.data().awaken.known_share = 0.0  # the rest is about the invented mixes
 	_shared_accident(first)
 	_after_a_death(first)
 	_a_hero_team(first)
@@ -56,7 +58,7 @@ func _one_city(number: int, totals: Dictionary) -> void:
 				var key := [e.who[0], change.person, e.t / w.DAY]
 				_check(not altered.has(key), "seed %d: %s altered twice in a day" % [number, key])
 				altered[key] = true
-	var by_themselves: Array = w.powers.state.powers.filter(func(p: Dictionary) -> bool: return p.source == "mutation")
+	var by_themselves: Array = w.powers.state.held.keys()
 	_check(by_themselves.size() <= 1, "seed %d has too many powers" % number)
 	for item: Dictionary in w.items:
 		_check((item.holder >= 0) != (item.place >= 0), "seed %d: %s is in two places or none" % [number, item.kind])
@@ -251,3 +253,105 @@ func _a_name_for_a_mask(number: int) -> void:
 	_check(not names.is_hero(x.id) and w.events[-1].kind == "hero_no_more", "still a hero after a killing")
 	print("     hero name: %s" % (w.powers.tell(named[0].id) if not named.is_empty() else "none"))
 	w.close()
+
+
+## Every effect a catalog power can have in the city, used once on something real.
+func _known_powers(number: int) -> void:
+	var w := _city(number)
+	w.run_days(1)
+	while w.hour() < 12.0:
+		w.step()
+	var people: Array = w.people.filter(func(q: Object) -> bool: return q.role not in ["officer", "detective"] and q.plan < 0)
+	var a: Object = people[0]
+	var b: Object = people[1]
+	var known: KnownPowers = w.habits.known
+	for case: Array in [["teleport", 30], ["disarm", 30], ["wound", 30], ["heal", 30], ["wipe_memory", 30], ["false_memory", 30], ["read_mind", 30],
+			["sleep", 45], ["calm", 30], ["fog", 30], ["rain", 30], ["disguise", 30]]:
+		var id := _power_with(case[0], w)
+		known.give(a.id, id, case[1], "mutation", 0)
+		if not w.powers.state.known[a.id].does.has(case[0]):
+			known.give(a.id, id, 100, "mutation", 0)
+		_check(w.powers.state.known[a.id].does.has(case[0]), "%s does not give %s" % [id, case[0]])
+		var pw: int = w.powers.state.known[a.id].does.get(case[0], -1)
+		if pw < 0:
+			continue
+		w.powers.state.powers[pw].flaws = []
+		for p: Object in [a, b]:
+			w.stop(p)
+			w.settle(p)
+			p.pos = w.places[a.home].safe
+			p.energy = 100.0
+			p.injury = 0.0
+		b.act = {"k": "home", "dur": 9999, "speed": 3}
+		b.next = w.tick + 9999
+		var crime: int = w.event("holdup", [a.id, b.id], a.home, [], {"staff": [], "others": []})
+		b.beliefs = [{"ev": crime, "crime": 0, "who": people[2].id, "looks": {}, "sure": 0.9, "source": "saw", "near": 0}]
+		a.beliefs = []
+		b.grudges = [{"who": people[2].id, "place": -1, "ev": crime, "heat": 0.9, "done": false}]
+		if case[0] == "heal":
+			b.injury = 50.0
+			b.hurt_ev = crime
+		var item: Dictionary = w.items[0]
+		w.give(item, b.id, -1, crime)
+		w.sky = {"kind": "clear", "until": 0, "ev": -1, "sent": false}
+		var aim := {"person": b.id, "ev": crime, "blame": people[3].id}
+		if case[0] == "disarm":
+			aim = {"item": item.id}
+		elif case[0] == "teleport":
+			aim = {"place": w.places.filter(func(l: Object) -> bool: return l.id != a.home and w.powers._gap(a.pos, l.safe) <= KnownPowers.reach(w.powers.state.powers[pw]))[0].id}
+		var strength: int = w.powers.state.known[a.id].strength
+		var ev: int = w.powers.use(pw, a.id, aim, [crime])
+		_check(ev >= 0 and not w.events[ev].d.changes.is_empty(), "%s did nothing in the city" % case[0])
+		if ev < 0:
+			continue
+		print("     %s" % w.powers.tell(ev))
+		var seen: Dictionary = w.events[ev].d.look
+		_check(seen.did.size() == 1 and seen.did[0].effect == case[0] and case[0] in EffectWorld.catalog()[seen.power].uses[seen.use].calls and seen.strength == float(strength), "%s is drawn as something else" % case[0])
+		_check(strength == 100 or w.powers.state.known[a.id].strength == strength + 1, "%s did not get better with use" % case[0])
+		match case[0]:
+			"teleport": _check(w.map.place_of(a.pos) == aim.place, "teleport went nowhere")
+			"disarm": _check(item.holder == a.id, "disarm took nothing")
+			"wound": _check(b.injury > 0.0 and b.hurt_ev == ev, "wound hurt nobody")
+			"heal": _check(b.injury < 50.0, "heal closed nothing")
+			"wipe_memory": _check(b.beliefs.is_empty() or b.beliefs[0].sure < 0.9, "wipe left the memory")
+			"false_memory": _check(b.beliefs[0].who == people[3].id, "false memory changed nothing")
+			"read_mind": _check(a.beliefs.size() == 1 and a.beliefs[0].who == people[2].id, "read nothing")
+			"calm": _check(b.grudges[0].done, "still angry")
+			"disguise": _check(a.height == b.height and a.build == b.build, "looks the same")
+			"fog", "rain":
+				_check(w.sky.kind == case[0] and w.above.blame([case[0]]) == ev, "the sky does not know why")
+				for i in 721:
+					w.step()
+				_check(w.sky.kind == "clear", "the weather never ends")
+			"sleep":
+				_check(w.asleep(b) and not w.can_see(b, a.pos), "not asleep")
+				for i in ceili(w.events[ev].d.changes[0].minutes * 12.0) + 3:
+					w.step()
+				_check(b.act.get("k", "") != "sleep" or b.next > w.tick + 24 or b.energy < 40.0, "never woke")
+	# Healing fast and hardly tiring need no choice.
+	for effect: String in ["regenerate", "no_sleep"]:
+		known.give(b.id, _power_with(effect, w), 60, "mutation", 0)
+		b.injury = 40.0
+		b.hurt_ev = 0
+		b.energy = 50.0
+		var plain: Object = people[4]
+		plain.injury = 40.0
+		w.settle(b)
+		known.step()
+		b.act = {"k": "home", "dur": 9999, "speed": 3}
+		b.next = w.tick + 9999
+		for i in 720 * 2:
+			w.step()
+		w.settle(b)
+		if effect == "regenerate":
+			_check(b.injury < 5.0, "healed no faster: %.1f" % b.injury)
+			_check(w.events.any(func(e: Dictionary) -> bool: return e.kind == "healed_fast" and e.who[0] == b.id), "nobody can trace the healing")
+	w.close()
+
+
+func _power_with(effect: String, w: RefCounted) -> String:
+	for strength: int in [30, 60, 100]:
+		for id: String in EffectWorld.catalog():
+			if w.habits.known.uses_of(id, strength).any(func(u: Dictionary) -> bool: return effect in u.calls):
+				return id
+	return ""

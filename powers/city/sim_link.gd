@@ -66,6 +66,33 @@ func struck(person: Object, by: Object, event_id: int) -> void:
 				world.crime._run(plan)
 
 
+## Someone who could nod off where they are. Not in the middle of a fight, a chase or a journey, and never the police.
+func can_fall_asleep(person: Object) -> bool:
+	if person.status != "free" or not person.path.is_empty() or person.role in ["officer", "detective"]:
+		return false
+	return person.act.get("k", "") in ["work", "home", "drink", "dine", "shop", "browse", "eat", "rest"] or _robbing(person) >= 0
+
+
+func fell_asleep(person: Object, ticks: int, event_id: int) -> void:
+	var id := _robbing(person)
+	if id < 0:
+		person.act = {"k": "sleep", "dur": ticks, "speed": 3}
+	else:
+		var plan: Dictionary = world.plans[id]
+		plan.down.append(person.id)
+		plan.end_ev = event_id
+		world.crime._run(plan)
+	person.next = world.tick + ticks
+
+
+## The robbery this person leads and is in the middle of, or -1. Without its leader it is over.
+func _robbing(person: Object) -> int:
+	for plan: Dictionary in world.plans:
+		if plan.step == "act" and plan.leader == person.id and person.act.get("k", "") == "rob" and person.id not in plan.down:
+			return plan.id
+	return -1
+
+
 func lost_item(_from: int, item: int) -> void:
 	for plan: Dictionary in world.plans:
 		if plan.step not in ["done", "dropped"] and plan.get("tool", -1) == item:

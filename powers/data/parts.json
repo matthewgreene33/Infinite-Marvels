@@ -762,6 +762,11 @@
  "awaken": {
   "note": "Which city events can push someone, and how often a push wakes a power. Everything here is a number to tune.",
   "chance": 0.3,
+  "known_share": 0.7,
+  "known_strength": [
+   5,
+   45
+  ],
   "strong_share": 0.4,
   "starting_strength": [
    8,

@@ -153,3 +153,41 @@ hit sends people. When a power wakes, 40% of people also get a strength of 8 to 
 `world.habits.names.is_hero(persona_id)` says whether the title holds now. It ends when they stop wearing the mask. People take it back out loud (`hero_no_more`) only if they killed someone, hurt the wrong person or changed sides.
 
 New event kinds: `told_of_mask`, `called_hero`, `hero_no_more`. `world.powers.tell(id)` gives their lines. The numbers are in `data/parts.json` under `hero_name`.
+
+## Known powers from the catalog
+
+`city/known_powers.gd`, reached as `world.habits.known`. It needs no calls from you. 7 in 10 people who wake a power get one from `data/catalog.json` at a strength from 5 to 45, and the rest get an invented mix as before (`known_share` and `known_strength` under `awaken` in `data/parts.json`).
+
+Someone has every use they have unlocked that the city can really show. Each time a use works they gain one point of strength, which makes it stronger, easier on them, and now and then unlocks something new. The effects that count are in `DOES`; add one there only when the city really has what it changes. `data/city_powers.json` lists the powers and uses this gives. Strength and toughness count only when `sim/brawl.gd` has a `strength` method.
+
+A `power` event from one of these has `d.known` (the id) and, if it changed anything, `d.look` for the 3D view:
+
+```
+{"power": "teleport", "use": 1, "strength": 24.0, "did": [{"effect": "teleport", "from": [x, y], "to": [[x, y]]}]}
+```
+
+A blow that toughness softened has `d.shrugged` (the harm it stopped) and `d.guard`, a look with `who` for the person who was hit. New event kind: `healed_fast`. Fog and rain set `world.sky` with the power as the cause, so `world.above.blame()` finds it.
+
+## Powers in fights
+
+`city/fight_powers.gd`, reached as `world.habits.fight`. `habits.gear.fight_move` already asks it, so the fights need no new call. `city/fight_patch.diff` holds the small changes it needs in `sim/brawl.gd`, `sim/story.gd` and `tools/check_sim.gd` (made against branch street-fight at cd4b540, apply with `patch -p1`):
+
+- `_wound` takes a ready-made push in `more.force`, and kills with a power only when the harm adds up to it.
+- `slips(foe)` lowers the odds of hitting someone fast, `extra_tiles(me)` adds super speed to a run, and `reach(f)` lets two people with powers fight at a longer distance.
+- A `blow` whose move is `power` is told by `world.powers.tell(id)`, and `gift` needs no cause.
+
+`world.habits.gift(person, id, strength, choice)` gives somebody a power from above and logs it as `gift`. `choice` is protect, revenge, profit or rule.
+
+A shot is a `blow` event with move `power`:
+
+| Field | What it holds |
+|---|---|
+| `beat` | the second of the fight |
+| `hit`, `dmg`, `metres` | whether it landed, the harm, how far it threw them |
+| `known`, `power` | the catalog id, and the effects in this shot |
+| `look` | what to draw. `from` is where it started, `to` where it ended, also on a miss |
+| `struck` | what it really met: `people` (ids) and `broke` (`what`, `at`) |
+
+Blows made with super speed are ordinary `strike` moves with `known`, `look` and `flurry` (0 for the first blow of that second). What toughness stopped is in `shrugged`, and its look in `guard`, with `who`.
+
+`powers/tests/check_fight_powers.gd` runs these fights. Add an id and strength for each side, and `tell`, to read one.

@@ -208,7 +208,7 @@ func _show_fight(dt: float) -> void:
 	if live.speed > 2.0 and not auto:      # the viewer wants to move on
 		_stop_fight()
 		return
-	city.tick_seconds = 1.4
+	city.tick_seconds = 6.0      # about as long as the fight takes to show one tick, so everybody else keeps walking
 	if live.speed > 0.0: ring.tick(dt)
 	_finish_view(dt)
 

@@ -51,9 +51,23 @@ static func works(id: String, use: int) -> bool:
 static func value_at(effect: String, strength: float) -> float:
 	var e: Dictionary = effects()[effect]
 	var share := clampf((strength - 1.0) / 99.0, 0.0, 1.0)
-	if e.at_1 <= 0.0:
+	if e.at_1 <= 0.0 or effect in ["strength", "throw"]:  # these two are the shared scale itself
 		return lerpf(e.at_1, e.at_100, share)
 	return e.at_1 * pow(e.at_100 / e.at_1, share)
+
+
+## The same for one use of a power. A few uses in the catalog name their own value. That is what they give at the
+## strength that unlocks them, and it grows by up to half again on the way to 100.
+static func value_in(use: Dictionary, effect: String, strength: float) -> float:
+	if not use.get("values", {}).has(effect):
+		return value_at(effect, strength)
+	return use.values[effect] * (1.0 + 0.5 * clampf((strength - use.at) / 99.0, 0.0, 1.0))
+
+
+## What one effect takes out of whoever makes it, from 0 to 1. Every point of strength makes it a little easier,
+## from 7 effects in a row at strength 1 to 50 at strength 100.
+static func effort(strength: float) -> float:
+	return lerpf(0.14, 0.02, clampf((strength - 1.0) / 99.0, 0.0, 1.0))
 
 
 ## The uses someone with this strength has unlocked.
@@ -66,7 +80,7 @@ static func unlocked(power: Dictionary) -> Array:
 ## traits may hold ladder: [{id, strength}], or gifts: [{effect, value, strength}] to test an effect alone.
 func add_person(name: String, at: int, traits: Dictionary = {}) -> int:
 	var id := super(name, at, {"ladder": [], "gifts": [], "st": {}, "buffs": [], "rel": {}, "poison": 0.0, "shield": 0.0, "reflect": 0.0,
-			"age": 30.0, "frail": 0.0, "awake": 4.0, "under": 0.0, "lost_turns": 0, "boost": 0, "blocked": false, "lent": [], "died": -1, "killer": -1, "hold": 0.0, "unfed": 0.0, "past": []})
+			"age": 30.0, "frail": 0.0, "awake": 4.0, "under": 0.0, "lost_turns": 0, "boost": 0.0, "blocked": false, "lent": [], "died": -1, "killer": -1, "hold": 0.0, "tired": 0.0, "unfed": 0.0, "past": []})
 	people[id].merge(traits, true)
 	return id
 
@@ -106,7 +120,7 @@ func gifts_of(p: Dictionary) -> Array:
 		var held := {"id": power.id, "strength": minf(100.0, power.strength + p.boost)}
 		for u: Dictionary in unlocked(held):
 			for effect: String in u.calls:
-				out.append({"effect": effect, "value": u.get("values", {}).get(effect, value_at(effect, held.strength)), "strength": held.strength})
+				out.append({"effect": effect, "value": value_in(u, effect, held.strength), "strength": held.strength})
 	return out
 
 
@@ -267,7 +281,7 @@ func _lands(t: Dictionary, amount: float, kind: String) -> float:
 
 
 func hits_for(p: Dictionary) -> float:
-	return super(p) * (1.0 - p.frail) * (0.5 if p.unfed > maxf(DAYS_UNFED, stat(p, "no_food")) else 1.0) * (0.1 if has(p, "tiny") else 1.0)
+	return super(p) * (1.0 - p.frail) * (0.5 if p.unfed > maxf(DAYS_UNFED, stat(p, "no_food")) else 1.0) * (0.1 if has(p, "tiny") else 1.0) * (0.7 if has(p, "shaken") else 1.0)
 
 
 func strike(user: int, target: int) -> float:
@@ -294,6 +308,7 @@ func hourly_harm(p: Dictionary) -> float:
 func advance(minutes: int) -> void:
 	for p: Dictionary in people:
 		_remember(p)
+		p.tired = maxf(0.0, p.tired - minutes / 60.0)
 		if p.dead:
 			var hours := _undying_hours(p)
 			if hours > 0.0 and now + minutes - p.died >= hours * 60.0:

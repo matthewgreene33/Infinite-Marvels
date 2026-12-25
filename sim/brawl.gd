@@ -135,7 +135,7 @@ func any() -> bool:
 func _broken_off(f: Dictionary) -> bool:
 	var a = w.people[f.a]
 	var b = w.people[f.b]
-	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < 500:
+	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < pow(w.habits.fight.reach(f), 2):
 		return false
 	_end(f, -1, "broken_off")
 	return true
@@ -183,6 +183,10 @@ func _other(f: Dictionary, id: int) -> int:
 
 func _far(p, q) -> int:
 	return maxi(absi(p.pos.x - q.pos.x), absi(p.pos.y - q.pos.y))
+
+
+func _far_from(p, at: Vector2i) -> int:
+	return maxi(absi(p.pos.x - at.x), absi(p.pos.y - at.y))
 
 
 ## Within reach, with no wall between.
@@ -263,7 +267,7 @@ func _walk(f: Dictionary, me, to: Vector2i, tiles: int, stop_short := false) -> 
 
 ## Two tiles a second is a run, three a sprint. A bad leg turns a run into a hobble.
 func _pace(me) -> int:
-	return 2 + int(w.rng.randf() < 0.45 - 0.012 * maxf(me.age - 25, 0.0) - 0.15 * weight(me) + 0.15 * me.nerve)
+	return 2 + int(w.rng.randf() < 0.45 - 0.012 * maxf(me.age - 25, 0.0) - 0.15 * weight(me) + 0.15 * me.nerve) + w.habits.fight.extra_tiles(me)
 
 
 func _close_in(f: Dictionary, me, foe) -> bool:
@@ -428,7 +432,7 @@ func _give_chase(f: Dictionary, me, foe) -> bool:
 	# Close enough to bring them down.
 	f.n += 1
 	f.run = -1
-	if w.rng.randf() < clampf(0.5 + 0.5 * (skill(me) - skill(foe)) + 0.12 * weight(me), 0.2, 0.85):
+	if w.rng.randf() < clampf(0.5 + 0.5 * (skill(me) - skill(foe)) + 0.12 * weight(me), 0.2, 0.85) * (1.0 - w.habits.fight.slips(foe)):
 		f.held = foe.id
 		f.pin = 1
 		_floored(f, foe, _wound(f, me, foe, "tackle", w.rng.randi_range(2, 6), ""), 1)
@@ -550,7 +554,7 @@ func _aim(f: Dictionary, me, foe) -> bool:
 		_walk(f, me, foe.pos, 2, true)
 		return false
 	f.wait[me.id] = 3
-	var hit: bool = w.rng.randf() < clampf(0.62 + 0.5 * (skill(me) - skill(foe)) - 0.05 * _far(me, foe), 0.12, 0.92)
+	var hit: bool = w.rng.randf() < clampf(0.62 + 0.5 * (skill(me) - skill(foe)) - 0.05 * _far(me, foe), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
 	# Most people with a gun do not want to fire it.
 	var gun: Dictionary = w.items[f.tool]
 	var empty: bool = gun.get("charge", 1) <= 0
@@ -607,7 +611,7 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 	elif tool == "" and weight(me) >= weight(foe) and r > 0.9: move = "throw"
 	elif tool == "" and r > 0.78: move = "shove"
 	var odds: float = 0.55 + 0.6 * (skill(me) - skill(foe))
-	var hit: bool = w.rng.randf() < clampf(odds, 0.12, 0.92)
+	var hit: bool = w.rng.randf() < clampf(odds, 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
 	match move:
 		"disarm":
 			if hit:
@@ -761,7 +765,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	var through := []
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
-	var force := Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
 	force.speed = f.speed
 	force.part = part
 	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))
@@ -781,12 +785,13 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 		force.down = false
 		force.metres = 0.0
 	force.merge(more)
+	force.erase("force")
 	if w.habits.get("gear"): dmg = w.habits.gear.soften(foe, dmg, tool, f)
 	var lasting := dmg >= 11
 	var ev := _blow(f, me, foe, move, true, part, dmg, not lasting, tool, into, force)
 	for b in through: w.walls.told(b, [me.id, foe.id], ev, f.beat)
 	if w.habits.get("gear"): w.habits.gear.mark(f, foe, ev)
-	var fatal := _fatal(foe, dmg, part, tool)
+	var fatal: bool = foe.injury + dmg >= 95.0 if move == "power" else _fatal(foe, dmg, part, tool)
 	foe.injury = minf(90.0, foe.injury + dmg)
 	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev
 	f.hurt[foe.id] += dmg

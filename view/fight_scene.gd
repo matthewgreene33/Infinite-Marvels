@@ -27,6 +27,8 @@ const BLOWS := {
 	"slash": [{"r": Vector3(-0.66, 0.3, 0.05), "twist": -0.8}, {"r": Vector3(0.35, 0.08, 0.7), "twist": 1.0, "lean": 0.3}, 1.2, Fighter.HA_R],
 	"jab": [{"l": Vector3(0.2, 0.05, 0.2)}, {"l": Vector3(0.02, 0.3, 0.95), "twist": -0.45, "lean": 0.26}, 1.15, Fighter.HA_L]}
 
+const BEHIND := 10.5         # metres from the camera to what it looks at, when it stands behind somebody
+
 var f: Dictionary            # the fight, as the simulation keeps it
 var main: Node
 var cast := {}               # person id -> Fighter
@@ -60,9 +62,13 @@ var _helper := -1
 var _follow := -1            # the camera stays with this one while they fly through things
 var _lamp: OmniLight3D
 var _blocks := []
+var _lead := -1              # who shot last
+var _behind := false         # the camera is behind them, because the two are far apart
+var _aside := 0.38           # and this much to one side
 var _held_view := 0.0        # seconds since the camera last chose a new side
 var _pull := 3.0             # how closely the camera keeps up
 var _drift := {}             # how fast each part of the camera is moving
+var _looks: Array[PowerLook] = []
 var _luck := RandomNumberGenerator.new()
 
 
@@ -157,6 +163,8 @@ func tick(dt: float) -> void:
 	_clock += g
 	if g > 0.0: _animate(g)
 	_film(dt)
+	_looks = _looks.filter(func(l): return is_instance_valid(l) and not l.is_queued_for_deletion())
+	for l in _looks: l._tick(g)
 	if g > 0.0: _ticked.emit(g)
 
 
@@ -551,6 +559,7 @@ func _exchange(e: Dictionary) -> void:
 		"flee": await _flee(e, me, foe)
 		"surrender": await _surrender(e, me)
 		"gadget": await _gadget(e, me, foe)
+		"power": await _blast(e, me, foe, hard)
 	_busy.clear()
 	if d.get("metres", 0.0) >= 1.0: _at[foe.id] = Vector2i(d.to[0], d.to[1])
 	# What the simulation says about the hold is what stays on screen.
@@ -845,6 +854,56 @@ func _gadget(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		_busy[foe.id] = true
 		foe.pose({"lean": -0.1, "l": Vector3(0.12, -0.3, 0.1), "r": Vector3(-0.12, -0.3, 0.1)} if kind == "bind" else {"lean": -0.3, "nod": -0.4, "l": Vector3(0.6, 0.3, 0), "r": Vector3(-0.6, 0.3, 0)}, 30.0)
 	await _wait(0.6)
+
+
+## A shot of power. It goes where the simulation says it went, and what it met there is what breaks.
+func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
+	_busy = {me.id: true}
+	_lead = me.id
+	if foe.ragdoll and not e.d.hit and foe.id != _pinned: foe.rise()
+	me.pose({"l": Vector3(0.22, -0.1, 0.1), "r": Vector3(-0.22, -0.1, 0.1), "lean": -0.12, "drop": 0.2, "stance": 0.4}, 12.0)
+	_noise.play("swish", -4.0, 0.5)
+	await _wait(0.45)
+	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
+	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
+	if not e.d.hit: landed = _tile(Vector2i(e.d.look.did[0].to[0][0], e.d.look.did[0].to[0][1]))
+	for did in e.d.look.did: _look(e.d.look, did.effect, me.root, [landed], did == e.d.look.did[0])
+	main.say(e.id)
+	await _wait(0.35)            # the beam is on its way
+	me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
+	for b in e.d.struck.broke: _break(b)
+	if e.d.hit:
+		if e.d.has("guard"): _look(e.d.guard, e.d.guard.did[0].effect, foe.root, [], false)
+		_hit(e, me, foe, _point(foe, e.d.part), hard)
+		if e.d.get("metres", 0.0) >= 1.0:
+			if e.d.metres >= 8.0: _follow = foe.id
+			await _send(e, me, foe, true, clampf(e.d.metres / 15.0, 0.4, 2.4))
+			_follow = -1
+		else: await _after(e, me, foe, hard)
+	else:
+		_busy[foe.id] = true
+		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
+		await _wait(0.5)
+
+
+func _look(d: Dictionary, effect: String, from: Vector3, hits: Array[Vector3], loud: bool) -> void:
+	var look := PowerLook.make(d.power, effect, d.strength, from, hits, 0.9, loud, int(d.get("use", 0)))
+	if look == null: return
+	look.set_process(false)      # it keeps the time of the fight
+	add_child(look)
+	_looks.append(look)
+
+
+## Something a missed shot broke, shown at the moment it is hit.
+func _break(b: Dictionary) -> void:
+	for q in main.live.w.smashed:
+		if q.what != b.what or Vector2i(q.at[0], q.at[1]) != Vector2i(b.at[0], b.at[1]) or main.live.shown_broken.has(q.ev): continue
+		main.live.shown_broken[q.ev] = true
+		main.city.smash(q.place, q.at, q.room, q.n)
+	var spot := _tile(Vector2i(b.at[0], b.at[1])) + Vector3.UP * 0.9
+	_noise.play("crash" if b.what == "window" else "slam", 0.0, 0.8)
+	_dust(spot, 14)
+	_bits(spot, 20, Color("#cfe6ee") if b.what == "window" else Color("#b5654a"))
 
 
 ## Steps in until they are `gap` apart, keeping both near where the simulation has them.
@@ -1351,30 +1410,46 @@ func _choose_view(at_once: bool) -> void:
 		_drift.clear()
 
 
+## How much stands between the camera and the two of them: 0 is a clear view of both.
 func _in_the_way(mid: Vector3, turn: float, tilt: float) -> float:
-	var dir := Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt))
-	for b in _blocks:
-		if b[2] in main.opened: continue
-		for k in range(1, 16):
-			var at := mid + Vector3.UP * 0.9 + dir * k * 0.9
-			if at.y < b[1] and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)): return 1.0
-	return 0.0
+	return _hidden_from(_eye(mid, turn, tilt, _reach_for_two()))
+
+
+func _eye(mid: Vector3, turn: float, tilt: float, reach: float) -> Vector3:
+	return mid + Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)) * reach + Vector3.UP * 1.2
+
+
+func _hidden_from(eye: Vector3) -> float:
+	var hidden := 0.0
+	for who: Fighter in [cast[f.a], cast[f.b]]:
+		var chest: Vector3 = who.middle() * Vector3(1, 0, 1) + Vector3.UP * 0.9
+		var steps := ceili(chest.distance_to(eye) / 0.8)
+		for b in _blocks:
+			if b[2] in main.opened: continue
+			for k in range(1, steps):
+				var at := chest.lerp(eye, float(k) / steps)
+				if at.y < b[1] and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)):
+					hidden += 0.5
+					break
+			if hidden >= 1.0: return 1.0
+	return hidden
 
 
 ## Everything near here that a camera could end up behind: [ground, top, building or -1, bottom].
 func _find_blocks(mid: Vector3) -> void:
 	_blocks = []
+	var wide := _reach_for_two()
 	for p in main.city.map.places:
 		var box := Geo.rect(p.rect).grow(1.5)
-		if box.grow(16.0).has_point(Vector2(mid.x, mid.z)): _blocks.append([box, 9.5 if p.style == "house" else 26.0, int(p.id), -1.0])
+		if box.grow(wide + 4.0).has_point(Vector2(mid.x, mid.z)): _blocks.append([box, 9.5 if p.style == "house" else 26.0, int(p.id), -1.0])
 	for p in main.live.w.people:      # nor behind somebody who stopped to look
 		var figure: Figure = main.city.figure_of(p.id)
 		if figure and not cast.has(p.id) and figure.position.distance_to(mid) < 9.0:
 			_blocks.append([Rect2(figure.position.x - 0.55, figure.position.z - 0.55, 1.1, 1.1), 2.3, -1, -1.0])
 	for q in main.city.map.props:
-		if q.kind == "car" and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < 14.0:
+		if q.kind == "car" and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < wide + 2.0:
 			_blocks.append([Rect2(q.pos[0] - 2.0, q.pos[1] - 2.0, 4.0, 4.0), 1.9, -1, -1.0])
-		if q.kind in ["tree", "container", "dumpster"] and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < 17.0:
+		if q.kind in ["tree", "container", "dumpster"] and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < wide + 4.0:
 			_blocks.append([Rect2(q.pos[0] - 1.7, q.pos[1] - 1.7, 3.4, 3.4), 7.0 if q.kind == "tree" else 2.6, -1, 0.7 if q.kind == "tree" else -1.0])
 
 
@@ -1391,15 +1466,43 @@ func _film(dt: float) -> void:
 	_pull = move_toward(_pull, 7.0 if _follow >= 0 else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
-	if _follow < 0 and _held_view > 2.5: _choose_view(false)
+	var far := _follow < 0 and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0)
+	if far: mid = _look_past(_lead, not _behind)
+	elif _follow < 0 and (_held_view > 2.5 or _behind): _choose_view(false)
+	_behind = far
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
+	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
 
 
-func _reach_for_two() -> float: return clampf(7.4 + cast[f.a].middle().distance_to(cast[f.b].middle()), 8.4, 14.0)
+## People with powers fight across a street, so the camera stands farther back for them.
+func _reach_for_two() -> float:
+	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
+	return clampf(7.4 + apart, 8.4, 14.0 if apart < 9.0 else 34.0)
+
+
+## Far apart, the camera stands behind the one who shoots and looks past them at the other.
+## Returns the point it looks at.
+func _look_past(id: int, fresh: bool) -> Vector3:
+	var me: Vector3 = cast[id].middle() * Vector3(1, 0, 1)
+	var foe: Vector3 = cast[_other(id)].middle() * Vector3(1, 0, 1)
+	var line := atan2(me.x - foe.x, me.z - foe.z)
+	var mid := me.move_toward(foe, minf(me.distance_to(foe) * 0.3, 5.0))
+	if fresh or _held_view > 2.5 and _hidden_from(_eye(mid, _turn, _tilt, BEHIND)) > 0.0:
+		_held_view = 0.0
+		_find_blocks(mid)
+		var best := INF
+		for up in [0.22, 0.4, 0.62]:
+			for aside in [0.38, -0.38, 0.65, -0.65]:
+				var cost: float = _hidden_from(_eye(mid, line + aside, up, BEHIND)) * 4.0 + up + absf(aside) + 0.4 * absf(angle_difference(line + aside, _turn))
+				if cost < best:
+					best = cost
+					_aside = aside
+					_tilt = up
+	_turn = line + _aside
+	return mid
 
 
 ## Glides to a value: starts gently, never overshoots, never jumps.

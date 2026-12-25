@@ -1,0 +1,254 @@
+class_name FightPowers
+extends RefCounted
+## Known powers in the city's fights. sim/brawl.gd asks fight_move() once a second for each fighter, before it
+## picks an ordinary move. Shots go through the same wounds, pushes and walls as every other blow, so what a
+## power does here is worked out by the city and not decided in advance.
+
+## Effects that cross a room, and what each gives a shot: harm as a share of health, push on the strength scale.
+const SHOTS := ["wound", "blast", "shock", "throw"]
+const RUN := 4.0  # metres a second, for anybody
+const STREET := 40.0  # metres
+const REST := 8.0  # energy below which nobody can force out another shot
+
+var habits: PowerHabits
+var w: Object
+var Push: GDScript = load("res://sim/push.gd")  # loaded here, because only cities with the new fights have them
+var Walls: GDScript = load("res://sim/walls.gd")
+
+
+func _init(power_habits: PowerHabits) -> void:
+	habits = power_habits
+	w = habits.w
+
+
+func _known(p: Object) -> Dictionary:
+	return habits.powers.state.known.get(p.id, {})
+
+
+func _value(p: Object, effect: String) -> float:
+	var k := _known(p)
+	return EffectWorld.value_at(effect, k.strength) if not k.is_empty() and k.does.has(effect) else 0.0
+
+
+# --- what the fights ask ---
+
+## Metres a second at a full run. Super speed comes on top of what anybody can do.
+func top_speed(p: Object) -> float:
+	return RUN + _value(p, "speed") * STREET / 60.0
+
+
+## Tiles this person covers in a second beyond an ordinary run. Part of a tile is a chance of one more.
+func extra_tiles(p: Object) -> int:
+	var more: float = _value(p, "speed") * STREET / 60.0 / w.TILE_METRES
+	return int(more) + int(more > 0.0 and w.rng.randf() < fposmod(more, 1.0))
+
+
+## The share of blows that miss someone because they are too fast, or know how to not be there.
+func slips(p: Object) -> float:
+	return 1.0 - (1.0 - 0.45 * w.brawl.quick(p)) * (1.0 - _value(p, "dodge"))
+
+
+## How far apart two fighters can get, in tiles, before the fight is over.
+func reach(f: Dictionary) -> int:
+	return 60 if not _known(w.people[f.a]).is_empty() or not _known(w.people[f.b]).is_empty() else 22
+
+
+## Asked before an ordinary move. {} if no power is used.
+func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
+	if _known(me).is_empty() or f.heart[me.id] <= 0.18 or f.run == me.id:
+		return {}
+	var shot := _shoot(f, me, foe)
+	return shot if not shot.is_empty() else _rush(f, me, foe)
+
+
+# --- shots ---
+
+## The uses they have unlocked that send something across the street, the hardest last.
+func _shots(me: Object) -> Array:
+	var k := _known(me)
+	if EffectWorld.catalog()[k.id].group not in KnownPowers.FROM_AFAR:
+		return []
+	return habits.known.uses_of(k.id, k.strength).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in SHOTS))
+
+
+func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
+	var k := _known(me)
+	var uses := _shots(me)
+	var ready: Dictionary = f.get_or_add("ready", {})
+	if uses.is_empty() or f.beat < ready.get(me.id, 0) or me.energy < REST:
+		return {}
+	var far: float = Vector2(me.pos - foe.pos).length()
+	if far > 8.0 + k.strength * 0.25 or not w.can_see(me, foe.pos):
+		return {}
+	if w.rng.randf() > (0.75 if far > 1.5 else 0.45):
+		return {}
+	var use: Dictionary = uses[-1] if uses.size() == 1 or w.rng.randf() < 0.65 else uses[-2]
+	var harm := 0.0
+	var throws := 0.0
+	var did: Array = use.calls.filter(func(e: String) -> bool: return e in SHOTS)
+	for effect: String in did:
+		var value := EffectWorld.value_in(use, effect, k.strength)
+		harm += 0.0 if effect == "throw" else value * 100.0
+		throws = maxf(throws, value if effect == "throw" else (k.strength * 0.6 if effect == "blast" else 0.0))
+	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
+	ready[me.id] = f.beat + w.rng.randi_range(2, 4)
+	f.n += 1
+	if f.held >= 0:  # nobody keeps their grip through this
+		f.held = -1
+		f.pin = 0
+	var odds: float = clampf(0.72 + 0.4 * (me.sharp - 0.5) - 0.015 * far - me.injury / 250.0, 0.15, 0.95) * (1.0 - slips(foe))
+	var hit: bool = w.rng.randf() < odds
+	var from: Vector2i = me.pos
+	var at: Vector2i = foe.pos
+	var push: float = Push.of_strength(throws) - Push.of_strength(0.0)
+	var broke: Array = []
+	if not hit:
+		var past := _past(f, from, at, int(8.0 + k.strength * 0.25), maxf(push, harm * 12.0))
+		at = past.at
+		broke = past.broke
+	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
+	var ev := -1
+	if hit:
+		more.force = _force(push, foe)
+		ev = w.brawl._wound(f, me, foe, "power", _held_back(me, foe, harm * w.rng.randf_range(0.8, 1.2)), "", "", more)
+	else:
+		ev = w.brawl._blow(f, me, foe, "power", false, "", 0, false, "", "", more)
+	w.events[ev].causes.append(k.ev)
+	for b: Dictionary in broke:
+		w.walls.told(b, [me.id, foe.id], ev, f.beat)
+	# Everything this shot really met, for whoever draws it. People standing by are added below.
+	w.events[ev].d.struck = {"people": [foe.id] if hit else [], "broke": broke.map(func(b: Dictionary) -> Dictionary: return {"what": b.what, "at": b.at})}
+	_heard(ev, me.pos, 24 + int(k.strength / 3.0))
+	for effect: String in did:
+		if f.on and (effect == "blast" or not hit):
+			_others_near(f, me, foe, at, harm * 0.5, ev, 2 if effect == "blast" else 1)
+			break
+	f.heart[foe.id] -= 0.05
+	w.brawl._enough(f, me, foe)
+	return {"effect": did[0], "hit": hit, "ev": ev}
+
+
+## A push that is ready made, in the shape sim/push.gd gives. Strong legs hold a person where they are for longer.
+func _force(push: float, foe: Object) -> Dictionary:
+	var kg: float = Push.KG[foe.build]
+	var stands: float = Push.BRACED + 0.35 * (Push.of_strength(w.brawl.strength(foe)) - Push.of_strength(0.0))
+	var v: float = maxf(0.0, push * w.rng.randf_range(0.85, 1.15) - stands) / kg
+	return {"push": int(push), "v": snappedf(v, 0.01), "metres": snappedf(Push.metres_for(v), 0.01), "down": v >= Push.OFF_FEET}
+
+
+## Most people stop short of killing. It takes a bad temper and little conscience to go all the way.
+func _held_back(me: Object, foe: Object, harm: float) -> int:
+	if me.temper > 0.7 and me.honesty < 0.4:
+		return int(harm)
+	return int(minf(harm, maxf(3.0, (80.0 - foe.injury) * habits.known.tough(foe.id))))
+
+
+## Where a shot that missed ends up. What does not hold is smashed, by the same rule as for a thrown body.
+func _past(f: Dictionary, from: Vector2i, aim: Vector2i, far: int, push: float) -> Dictionary:
+	var way := Vector2(aim - from)
+	way = way.rotated(w.rng.randf_range(-0.12, 0.12)).normalized() if way != Vector2.ZERO else Vector2.RIGHT
+	var at := from
+	var broke: Array = []
+	for i in range(1, far + 1):
+		var next := Vector2i((Vector2(from) + Vector2(0.5, 0.5) + way * i).floor())
+		if not w.map.inside(next):
+			break
+		if not w.map.walkable(next):
+			var what: String = {w.map.WALL: "wall", w.map.WINDOW: "window"}.get(w.map.tile(next), "")
+			var takes: float = Walls.gives(what, push)
+			var place: int = w.map.place_of(next)
+			# A robbery is settled inside the building, so its walls hold.
+			if takes >= 0.0 and place >= 0 and f.over != "robbery":
+				var b: Dictionary = w.walls.smash(what, place, next)
+				b.far = 0.0
+				broke.append(b)
+				at = next
+			break
+		at = next
+	return {"at": at, "broke": broke}
+
+
+## Whoever stands where it lands.
+func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: float, ev: int, tiles: int) -> void:
+	for p: Object in w.people:
+		if p.id in [me.id, foe.id] or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or w.rng.randf() < slips(p):
+			continue
+		var dmg := int(minf(harm * w.rng.randf_range(0.5, 1.0) / habits.known.tough(p.id), 60.0))
+		if dmg < 1:
+			continue
+		var fatal: bool = p.injury + dmg >= 95.0
+		var hurt: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, ev], {"dmg": dmg, "tool": "", "power": _known(me).id, "over": f.over, "beat": f.beat})
+		w.events[hurt].seen = w.events[ev].seen.duplicate()
+		p.injury = minf(90.0, p.injury + dmg)
+		p.hurt_ev = hurt
+		f.bystanders.append(p.id)
+		w.events[ev].d.struck.people.append(p.id)
+		f.last = hurt
+		if fatal:
+			f.last = w.death.die(p, me, hurt, f.over, "")
+			f.heart[me.id] -= 0.5
+		else:
+			w.brawl._blame(p, me, hurt, 0.35 + 0.6 * p.temper)
+
+
+func _heard(ev: int, at: Vector2i, loud: int) -> void:
+	for id: int in w.who_hears(at, loud) + w.who_sees(at):
+		if id not in w.events[ev].seen:
+			w.events[ev].seen.append(id)
+
+
+# --- speed ---
+
+## Crosses the ground in a moment, and lands as many blows in a second as their speed allows.
+func _rush(f: Dictionary, me: Object, foe: Object) -> Dictionary:
+	var k := _known(me)
+	if not k.does.has("speed") or f.held >= 0 or f.floor == me.id or f.over == "arrest" and me.id == f.a:
+		return {}
+	var from: Vector2i = me.pos
+	if not w.brawl._near(me, foe):
+		var way: Array = w.map.path(me.pos, foe.pos)
+		var tiles: int = 2 + extra_tiles(me)
+		if way.is_empty():
+			return {}
+		w.brawl._walk(f, me, foe.pos, tiles, true)
+		f.speed = minf(top_speed(me), w.TILE_METRES * float(way.size()))
+		if not w.brawl._near(me, foe):
+			return {"effect": "speed", "hit": false, "ev": -1} if k.strength >= 15 else {}
+	elif w.rng.randf() > 0.35 + 0.6 * w.brawl.quick(me):
+		return {}
+	var blows: float = 1.0 + 3.0 * w.brawl.quick(me)
+	var landed := -1
+	for i in int(blows) + int(w.rng.randf() < fposmod(blows, 1.0)):
+		if not f.on or not w.brawl._near(me, foe):
+			break
+		f.n += 1
+		var odds: float = clampf(0.55 + 0.6 * (w.brawl.skill(me) - w.brawl.skill(foe)) + 0.3 * w.brawl.quick(me), 0.12, 0.95) * (1.0 - slips(foe))
+		var more := {"known": k.id, "power": ["speed"], "flurry": i, "look": KnownPowers.look(k.id, k.strength, "speed", from, [[me.pos.x, me.pos.y]])}
+		if w.rng.randf() < odds:
+			landed = w.brawl._wound(f, me, foe, "strike", w.brawl._punch(me, ""), "", "", more)
+		else:
+			w.brawl._blow(f, me, foe, "strike", false, "", 0, true, "", "", more)
+		w.events[f.last].causes.append(k.ev)
+		f.speed = 0.0  # the run went into the first one
+		from = me.pos
+		w.brawl._enough(f, me, foe)
+	if f.on and w.rng.randf() < 0.4:
+		w.brawl._break_off(f, me, foe)
+	return {"effect": "speed", "hit": landed >= 0, "ev": f.last}
+
+
+func _look(k: Dictionary, use: Dictionary, did: Array, from: Vector2i, at: Vector2i) -> Dictionary:
+	var out := KnownPowers.look(k.id, k.strength, did[0], from, [[at.x, at.y]])
+	out.use = EffectWorld.catalog()[k.id].uses.find(use)
+	out.did = did.map(func(e: String) -> Dictionary: return {"effect": e, "from": [from.x, from.y], "to": [[at.x, at.y]]})
+	return out
+
+
+## For the city's story: a blow whose move is "power".
+static func tell(e: Dictionary, name: String, other: String) -> String:
+	var what := KnownPowers.name_of(e.d.known).to_lower()
+	if not e.d.hit:
+		return "%s uses %s on %s and misses." % [name, what, other]
+	if e.d.get("metres", 0.0) >= 2.0:
+		return "%s hits %s with %s and throws them %d meters." % [name, other, what, roundi(e.d.metres)]
+	return "%s hits %s with %s." % [name, other, what]
