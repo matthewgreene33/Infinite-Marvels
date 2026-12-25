@@ -16,7 +16,7 @@ const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}}
+		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -198,6 +198,8 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	if ev.kind == "fight_move" or ev.kind == "blow" and "fly" in ev.d.get("power", []):
+		return Flying.tell(ev, name, other)
 	if ev.kind == "smashed" or ev.kind == "blow" and ev.d.move == "power":
 		return FightPowers.tell(ev, name, other, place)
 	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:

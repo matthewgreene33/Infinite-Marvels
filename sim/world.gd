@@ -560,6 +560,7 @@ func snapshot() -> Dictionary:
 		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
+		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]
 	var al := []
 	for q in plans:
 		if q.step == "act" and q.crime_ev >= 0:

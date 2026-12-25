@@ -54,6 +54,8 @@ func close() -> void:
 func step() -> void:
 	known.run()
 	known.burn()
+	if not powers.state.up.is_empty():
+		fight.flying.come_down()
 	var every := LIVE if w.crime.live or w.police.chasing else QUIET
 	if w.tick % every == 0:
 		powers.tick()
@@ -69,7 +71,7 @@ func step() -> void:
 		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
-	if not powers.state.burning.is_empty():
+	if not powers.state.burning.is_empty() or not powers.state.up.is_empty():
 		due = w.tick + 1
 
 
@@ -176,8 +178,11 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 	_take_role(who, decision.choice, ev)
 
 
-## Gives someone a power from above, at any strength. The city logs it as exactly that. Returns the event.
+## Gives someone a power from above, at any strength. The city logs it as exactly that. Returns the event,
+## or -1 if this power could do nothing here at this strength. known.uses_of() says what would work.
 func gift(who: int, id: String, strength: int, choice := "protect") -> int:
+	if known.uses_of(id, strength).is_empty():
+		return -1
 	var ev: int = w.event("gift", [who], w.map.place_of(w.people[who].pos), [], {"known": id, "strength": strength,
 			"uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
 	known.give(who, id, strength, "gift", ev)
