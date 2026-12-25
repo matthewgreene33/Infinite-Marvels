@@ -232,7 +232,7 @@ func fight_tick() -> Array:
 
 
 func _in_ring(e: Dictionary) -> bool:
-	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up"]
+	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and e.d.has("car")
 
 
 ## Puts an event in the caption now, because the viewer is looking at it.
@@ -268,6 +268,7 @@ func _stop_fight() -> void:
 
 
 func _reset_lens() -> void:
+	city.watch_cars(false)
 	ring = null
 	Mesher.material().set_shader_parameter("clear_to", 0.0)
 	cam.fov = 40

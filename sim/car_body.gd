@@ -25,7 +25,7 @@ var at: Vector3
 var speed: Vector3
 var turn: Quaternion
 var spin: Vector3
-var bends: Array = []                 # [x, y, z on the body, dx, dy, dz of the push, metres deep]
+var bends: Array = []                 # [x, y, z on the body, dx, dy, dz of the push, metres deep, step it happened]
 var path: Array = []                  # [x, y, z, qx, qy, qz, qw]
 var block := Callable()               # (point, last point, speed) -> {} or {normal, takes}: takes is what it costs to go through, in kg m/s, or -1 if it holds
 var touch := Callable()               # (this) after every step
@@ -37,10 +37,16 @@ var _inertia := Vector3(KG / 12.0 * (1.5 * 1.5 + 1.8 * 1.8), KG / 12.0 * (4.2 * 
 func fly() -> float:
 	var still := 0
 	_note()
+	var stood := at
+	var turned := turn
 	while steps < LONGEST and still < 24:
 		_step()
 		steps += 1
 		if steps % LOG == 0: _note()
+		if steps % 60 == 0:           # leaning on something, it may tremble for ever
+			if at.distance_to(stood) < 0.12 and turn.angle_to(turned) < 0.12: break
+			stood = at
+			turned = turn
 		still = still + 1 if speed.length() < 0.25 and spin.length() < 0.35 and _touching() else 0
 	_settle()
 	_note()
@@ -128,7 +134,7 @@ func _dent(i: int, n: Vector3, hard: float) -> void:
 		if Vector3(b[0], b[1], b[2]).distance_to(p) < 0.5:
 			b[6] = snappedf(minf(b[6] + deep * 0.5, DEEPEST), 0.01)
 			return
-	bends.append([p.x, p.y, p.z, snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.01), snappedf(deep, 0.01)])
+	bends.append([p.x, p.y, p.z, snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.01), snappedf(deep, 0.01), steps])
 
 
 ## Rocks the last little bit onto the side it is lying on.

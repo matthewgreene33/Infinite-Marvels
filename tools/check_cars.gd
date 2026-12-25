@@ -1,52 +1,66 @@
 extends SceneTree
-## Plays the city in the view and checks that every car stands, drives, breaks and is mended on screen as in the simulation.
-## godot --headless --path . -s tools/check_cars.gd -- <first seed> <count> <days>
+## Sets two people with powers down beside parked cars, lets them fight, and checks every car that gets thrown.
+## godot --headless --path . -s tools/check_cars.gd -- <from seed> <to seed> <power> <strength> <power> <strength> [tell]
 
-func _init() -> void: _go.call_deferred()
+const World := preload("res://sim/world.gd")
 
-func _go() -> void:
+func _init() -> void:
 	var a := OS.get_cmdline_user_args()
-	var main: Node3D = load("res://view/main.tscn").instantiate()
-	root.add_child(main)
-	main.set_process(false)
-	main.city.set_process(false)
+	var n := {"fights": 0, "thrown": 0, "hit": 0, "others hit": 0, "walls": 0, "cars hit": 0, "wrecked": 0, "deaths": 0, "slowest ms": 0}
 	var bad := 0
-	var seen := {"driving": 0, "broken": 0, "parked": 0, "mended": 0}
-	for s in range(int(a[0]), int(a[0]) + int(a[1])):
-		main.open(s)
-		main._set_auto(false)
-		var w = main.live.w
-		var was := {}
-		while w.tick < int(a[2]) * w.DAY:
-			var on_road: bool = w.cars.any(func(c): return c.driver >= 0)
-			var before := {}
-			for c in w.cars: before[c.id] = c.driver >= 0
-			if on_road: main.live.step_watched()
-			else:
+	for s in range(int(a[0]), int(a[1]) + 1):
+		var w = World.new()
+		w.start(s)
+		while w.hour() < 12.0: w.step()
+		for k in 5:
+			var c: Dictionary = w.cars[w.rng.randi_range(0, w.cars.size() - 1)]
+			if c.spot < 0 or c.driver >= 0: continue
+			var at: Vector2i = w.map.spots[c.spot].kerb
+			var able: Array = w.people.filter(func(p): return p.status == "free" and p.injury < 5.0 and p.role not in ["officer", "detective"] and p.plan < 0 and p.persona < 0 and p.age >= 18 and not p.act.has("car"))
+			var one = able[w.rng.randi_range(0, able.size() - 1)]
+			var two = able[w.rng.randi_range(0, able.size() - 1)]
+			if one == two: continue
+			w.habits.gift(one.id, a[2], int(a[3]))
+			w.habits.gift(two.id, a[4], int(a[5]))
+			for p in [one, two]: w.stop(p)
+			one.pos = at
+			for d in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 5), Vector2i(0, -5)]:
+				if w.map.inside(at + d) and w.map.walkable(at + d) and w.map.place_of(at + d) < 0 and w.map.between(at, at + d).x == 0: two.pos = at + d
+			var from: int = w.events.size()
+			w.brawl.start(one, two, [0], "grudge")
+			w.wake = 0
+			n.fights += 1
+			var copy = null
+			while w.fights[-1].on:
+				if copy == null and w.fights[-1].beat >= 5:
+					copy = World.new()
+					copy.load_state(w.save_state())
+				var t := Time.get_ticks_msec()
 				w.step()
-				main.live._way.clear()
-				if w.tick % 60 != 0 and not w.cars.any(func(c): return c.driver >= 0): continue
-			var q: Dictionary = main.live.snapshot()
-			main.city.tick_seconds = 1.0
-			main.city.apply_snapshot(q, on_road)
-			for i in 11: main.city._process(0.1)
-			for c in q.cars:
-				var node: Car = main.city._cars[c.id]
-				var off := Vector2(node.position.x, node.position.z).distance_to(Vector2(c.pos[0], c.pos[1]))
-				var wrong := ""
-				if off > 0.3: wrong = "is %.1f m from where it should be" % off
-				if (node._smoke.size() > 0) != (c.state == "broken"): wrong = "smokes or not, against the simulation"
-				if c.driver >= 0:
-					seen.driving += 1
-					var t: int = w.map.tile(Vector2i(int(c.pos[0] / 2), int(c.pos[1] / 2)))
-					if not t in [5, 6]: wrong = "drives off the road, over tile kind %d" % t
-					if main.city._people.has(c.driver) and main.city._people[c.driver].visible: wrong = "shows its driver walking"
-				elif c.state == "broken": seen.broken += 1
-				else: seen.parked += 1
-				if was.get(c.id, "fine") != "fine" and c.state == "fine": seen.mended += 1
-				was[c.id] = c.state
-				if wrong != "":
+				n["slowest ms"] = maxi(n["slowest ms"], Time.get_ticks_msec() - t)
+			if copy:
+				while copy.tick < w.tick: copy.step()
+				if hash(copy.save_state()) != hash(w.save_state()):
 					bad += 1
-					if bad < 8: print("seed %d day %d car %d %s" % [s, w.day() + 1, c.id, wrong])
-	print("%s, %d wrong" % [seen, bad])
+					print("seed %d: a save made in the middle played out differently" % s)
+				copy.close()
+			var story = load("res://sim/story.gd").new(w)
+			for e in w.events.slice(from):
+				if a.size() > 6 and e.kind in ["blow", "car_thrown", "car_lands", "smashed", "fight", "bystander", "death"]: print("   ", story.line(e))
+				if e.kind == "car_lands": n["hit" if e.who[0] in [one.id, two.id] else "others hit"] += 1
+				if e.kind == "death": n.deaths += 1
+				if e.kind != "car_thrown": continue
+				var last: Array = e.d.path[-1]
+				var far := Vector2(last[0] - e.d.path[0][0], last[2] - e.d.path[0][2]).length()
+				n.thrown += 1
+				n.walls += e.d.broke.size()
+				n["cars hit"] += e.d.cars.size()
+				n.wrecked += int(e.d.state == "wrecked")
+				if a.size() > 6: print("    %.1f m/s, %.1f m, %.1f s, ends on its %s, %d bends, %s" % [e.d.speed, far, e.d.seconds, e.d.lies, e.d.bends.size(), e.d.state])
+				if is_nan(last[0]) or last[1] < 0.1 or last[1] > 6.0 or far > 90.0 or e.d.seconds >= 9.9:
+					bad += 1
+					print("seed %d: that car did something no car does: %s after %.1f m and %.1f s" % [s, last, far, e.d.seconds])
+		w.close()
+	print(n)
+	print("%d wrong" % bad)
 	quit(1 if bad else 0)

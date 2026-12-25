@@ -16,6 +16,7 @@ const Walls := preload("res://sim/walls.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
 const Crowd := preload("res://sim/crowd.gd")
+const Thrown := preload("res://sim/thrown_cars.gd")
 const Claims := preload("res://sim/claims.gd")
 const Setup := preload("res://sim/setup.gd")
 
@@ -65,6 +66,7 @@ var walls: Walls
 var things: Things
 var goods
 var crowd
+var thrown
 var court
 var powers: CityPowers
 var habits: PowerHabits
@@ -83,6 +85,7 @@ func _init() -> void:
 	things = Things.new(self)
 	goods = Goods.new(self)
 	crowd = Crowd.new(self)
+	thrown = Thrown.new(self)
 	court = Claims.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
@@ -572,6 +575,6 @@ func snapshot() -> Dictionary:
 		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
 	var cs := []
 	for c in cars:
-		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "pos": _metres(c.pos),
+		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
 	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}
