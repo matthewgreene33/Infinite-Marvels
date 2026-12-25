@@ -16,6 +16,14 @@ const SOUNDS := {
 	"takeoff": ["sine", 70, 240, 0.8, 0.8, 0], "thump": ["sine", 90, 28, 0.65, 0.9, 0], "slam": ["sine", 100, 24, 0.7, 1.2, 0],
 	"fire_jet": ["sine", 160, 90, 0.95, 1.4, 9], "fire_stream": ["sine", 120, 190, 0.95, 9.0, 40], "burning": ["sine", 200, 150, 0.95, 2.5, 7],
 	"ice_jet": ["sine", 2400, 1700, 0.9, 1.1, 0], "ice_rise": ["square", 2100, 900, 0.5, 0.6, 22], "arc": ["saw", 170, 110, 0.55, 0.35, 45], "crackle": ["saw", 240, 160, 0.6, 0.3, 50],
+	"water_jet": ["sine", 300, 180, 0.95, 1.2, 12], "water_hit": ["sine", 500, 160, 0.95, 0.7, 0], "eye_beam": ["saw", 520, 430, 0.15, 0.9, 30],
+	"light_beam": ["sine", 900, 1300, 0.05, 0.7, 6], "life_charge": ["sine", 110, 520, 0.2, 0.55, 14], "life_bolt": ["saw", 420, 60, 0.4, 1.0, 0], "life_hit": ["sine", 120, 34, 0.6, 0.7, 0],
+	"boom": ["sine", 80, 24, 0.8, 1.5, 0], "glass_hit": ["square", 3100, 2300, 0.55, 0.5, 37], "cut_hit": ["sine", 2600, 600, 0.6, 0.2, 0], "card_hit": ["sine", 170, 45, 0.6, 0.45, 0],
+	"card_glow": ["saw", 700, 1100, 0.2, 0.35, 25], "scream": ["saw", 880, 640, 0.35, 1.1, 34],
+	"odd_fire_jet": ["sine", 220, 90, 0.9, 1.4, 6], "odd_burning": ["sine", 260, 150, 0.9, 2.5, 5], "plasma_beam": ["saw", 340, 150, 0.35, 0.6, 29], "ray_beam": ["square", 900, 900, 0.75, 0.9, 17],
+	"steam_jet": ["sine", 2200, 1500, 1.0, 1.1, 0], "mud_jet": ["sine", 130, 80, 0.8, 1.0, 9], "mud_hit": ["sine", 150, 60, 0.7, 0.4, 0], "lava_jet": ["sine", 70, 45, 0.8, 1.2, 6],
+	"wind_jet": ["sine", 500, 1000, 1.0, 0.9, 3], "gold_hit": ["sine", 2300, 2100, 0.1, 0.6, 14], "paper_hit": ["sine", 2600, 1800, 1.0, 0.25, 19], "steel_hit": ["square", 1700, 1500, 0.25, 0.3, 0],
+	"muzzle": ["sine", 200, 50, 0.8, 0.25, 0], "sparkle_hit": ["sine", 700, 200, 0.85, 1.4, 26],
 	"lift_motes": ["sine", 95, 210, 0.05, 1.9, 6], "vanish": ["sine", 300, 1300, 0.3, 0.25, 0], "appear": ["sine", 1200, 170, 0.35, 0.35, 0]}
 
 var _live: Array = []        # [player, seconds shown, follows this or null]
@@ -77,6 +85,7 @@ func between(effect: String, from: Vector3, to: Vector3, strength: float) -> Nod
 
 func tick(dt: float) -> void:
 	_fade_ghosts(dt)
+	_move_things(dt)
 	for l in _live:
 		l[1] += dt
 		if l[2].is_valid(): l[0].global_position = l[2].call()
@@ -93,6 +102,131 @@ func resize(p: Node3D, strength: float) -> void: p.basis = p.basis.orthonormaliz
 func stop(p: Node3D) -> void:
 	_live = _live.filter(func(l): return l[0] != p)
 	p.queue_free()
+
+
+# --- things that fly ---
+
+var _things: Array = []      # [node, from, to, seconds, gone, spin, size before, size after]
+
+## Sends a solid thing across, such as a card or a piece of glass. It is gone when it arrives.
+func fling(what: Node3D, from: Vector3, to: Vector3, seconds: float, spin := Vector3.ZERO, before := 1.0, after := 1.0) -> void:
+	add_child(what)
+	what.global_position = from
+	if from.distance_to(to) > 0.01: what.basis = Basis.looking_at(to - from, Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT)
+	_things.append([what, from, to, seconds, 0.0, spin, before, after, what.basis, randf() if spin.length() > 4.0 else 0.0])      # no two turn in step
+	what.scale = Vector3.ONE * maxf(before, 0.001)
+
+
+## The light a flying thing leaves behind it: a ribbon from where it left to where it is now, gone soon after it lands.
+func trail(from: Vector3, to: Vector3, seconds: float, wide: float, colour: Color, clear := 0.7) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = ImmediateMesh.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true
+	add_child(mi)
+	_trails.append([mi, from, to, seconds, 0.0, wide, Color(colour, clear)])
+
+
+func _draw_trails(dt: float) -> void:
+	for t in _trails:
+		t[4] += dt
+		var mesh: ImmediateMesh = t[0].mesh
+		mesh.clear_surfaces()
+		var head := minf(t[4] / t[3], 1.0)
+		var tail := clampf((t[4] - t[3] * 0.55) / t[3], 0.0, 1.0)
+		if tail >= head: continue
+		var eye := get_viewport().get_camera_3d()
+		var side: Vector3 = (t[2] - t[1]).cross((eye.global_position if eye else t[1] + Vector3.UP) - t[1]).normalized() * t[5] * 0.5
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for k in 9:
+			var u := k / 8.0
+			mesh.surface_set_color(Color(t[6], t[6].a * u * u))
+			mesh.surface_add_vertex(t[1].lerp(t[2], lerpf(tail, head, u)) + side * u)
+			mesh.surface_set_color(Color(t[6], t[6].a * u * u))
+			mesh.surface_add_vertex(t[1].lerp(t[2], lerpf(tail, head, u)) - side * u)
+		mesh.surface_end()
+	for t in _trails:
+		if t[4] >= t[3] * 1.55: t[0].queue_free()
+	_trails = _trails.filter(func(t): return t[4] < t[3] * 1.55)
+
+
+var _trails: Array = []      # [node, from, to, seconds, gone, width, colour]
+var _held: Array = []        # [node, hand, who, pitch, pitch wanted, seconds the swing takes, gone]
+
+## Keeps a thing in somebody's hand, raised over the shoulder. It grows out of the hand.
+func hold(what: Node3D, hand: Callable, who: Fighter) -> void: _held.append([what, hand, who, -0.7, -0.7, 0.2, 0.0, what.scale.x])
+
+
+## Brings a held thing down in front of its owner, then lets it fade.
+func swing(what: Node3D, seconds: float, _to: Vector3) -> void:
+	for h in _held:
+		if h[0] == what:
+			h[4] = 1.75
+			h[5] = seconds
+			h[6] = 10.0
+
+
+func _carry_held(dt: float) -> void:
+	for h in _held:
+		h[6] += dt
+		h[3] = move_toward(h[3], h[4], 2.45 / h[5] * dt)
+		var left := clampf((10.75 - h[6]) / 0.2, 0.0, 1.0) if h[6] >= 10.0 else 1.0
+		var grown := smoothstep(0.0, 0.3, h[6])
+		h[0].global_transform = Transform3D(Basis(Vector3.UP, h[2].heading) * Basis(Vector3.RIGHT, h[3]) * Basis.from_scale(Vector3.ONE * maxf(h[7] * grown * left, 0.001)), h[1].call())
+		if left <= 0.0: h[0].queue_free()
+	_held = _held.filter(func(h): return h[6] < 10.75)
+
+
+func _move_things(dt: float) -> void:
+	_carry_held(dt)
+	_draw_trails(dt)
+	for t in _things:
+		t[4] += dt
+		var u := minf(t[4] / t[3], 1.0)
+		t[0].visible = u > 0.0
+		t[0].global_position = t[1].lerp(t[2], u)
+		t[0].basis = t[8] * Basis.from_euler(t[5] * (t[4] + t[9])) * Basis.from_scale(Vector3.ONE * maxf(lerpf(t[6], t[7], u), 0.001))
+		if u >= 1.0: t[0].queue_free()
+	_things = _things.filter(func(t): return t[4] < t[3])
+
+
+## One mesh in one colour. Light that is solid glows and lets the street show through.
+static func solid(mesh: Mesh, colour: Color, glow := 0.0, clear := 1.0) -> MeshInstance3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(colour, clear)
+	if clear < 1.0: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.25
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = colour
+		m.emission_energy_multiplier = glow
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if clear < 1.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
+
+
+## A blade of air: a crescent that is thick in the middle and sharp at both ends, facing the way it flies.
+static func crescent(wide: float, tilt: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 14:
+		var q: Array = []
+		for k in [i, i + 1]:
+			var a := lerpf(-1.25, 1.25, k / 14.0)
+			var out := Vector3(sin(a), 0, -cos(a) + 0.3).rotated(Vector3.BACK, tilt) * wide
+			var into := Vector3(sin(a) * 0.96, 0, -cos(a) * (1.0 - 0.45 * cos(a * 1.25)) + 0.3).rotated(Vector3.BACK, tilt) * wide
+			q.append_array([out, into])
+		for k in [0, 1, 2, 2, 1, 3]: st.add_vertex(Vector3(q[k].x, q[k].y - q[k].z * 0.9, q[k].z))      # leans back, so its face shows from behind too
+	return solid(st.commit(), Color("#e8ffff"), 1.6, 0.85)
 
 
 # --- bodies ---
@@ -113,7 +247,7 @@ func plain(body: Node3D) -> void:
 
 
 ## A fading print of the body where it was a moment ago, in one mesh.
-func ghost(body: Node3D, colour: Color, seconds: float, thick := 0.5) -> void:
+func ghost(body: Node3D, colour: Color, seconds: float, thick := 0.5, off := Vector3.ZERO) -> void:
 	var st := SurfaceTool.new()
 	for c: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		if c.mesh and c.mesh.get_surface_count() > 0: st.append_from(c.mesh, 0, c.global_transform)
@@ -126,6 +260,7 @@ func ghost(body: Node3D, colour: Color, seconds: float, thick := 0.5) -> void:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.top_level = true
+	mi.position = off
 	mi.visible = false
 	add_child(mi)
 	_ghosts.append([mi, m, 0.0, seconds, thick])

@@ -1,0 +1,193 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "sparkle_hit",
+ "space": "3d",
+ "duration": 2.2,
+ "palette": {
+  "core": "#fff4ff",
+  "primary": "#ff62d8",
+  "secondary": "#b01fd0",
+  "accent": "#ffe45c",
+  "dark": "#2a0430",
+  "smoke": "#b9b2c4"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "burst_0",
+   "type": "burst",
+   "role": "sparks",
+   "start": 0.0,
+   "life": 0.05,
+   "count": 44,
+   "radial": 1,
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.05,
+    0,
+    0
+   ],
+   "position": [
+    -0.5,
+    0.0,
+    0.4
+   ],
+   "speed": [
+    4,
+    7
+   ],
+   "drag": 3,
+   "gravity": -3,
+   "lifetime": [
+    0.6,
+    1.1
+   ],
+   "size": [
+    0.05,
+    0.1
+   ],
+   "stretch": 0.04,
+   "shape": "spark",
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.25,
+     "#ff4f8b"
+    ],
+    [
+     1,
+     "#ff4f8b"
+    ]
+   ],
+   "emission": 3.2,
+   "backing": 0.9,
+   "keep_hue": true
+  },
+  {
+   "id": "burst_1",
+   "type": "burst",
+   "role": "sparks",
+   "start": 0.12,
+   "life": 0.05,
+   "count": 44,
+   "radial": 1,
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.05,
+    0,
+    0
+   ],
+   "position": [
+    0.0,
+    0.35,
+    0.0
+   ],
+   "speed": [
+    4,
+    7
+   ],
+   "drag": 3,
+   "gravity": -3,
+   "lifetime": [
+    0.6,
+    1.1
+   ],
+   "size": [
+    0.05,
+    0.1
+   ],
+   "stretch": 0.04,
+   "shape": "spark",
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.25,
+     "#ffd93d"
+    ],
+    [
+     1,
+     "#ffd93d"
+    ]
+   ],
+   "emission": 3.2,
+   "backing": 0.9,
+   "keep_hue": true
+  },
+  {
+   "id": "burst_2",
+   "type": "burst",
+   "role": "sparks",
+   "start": 0.24,
+   "life": 0.05,
+   "count": 44,
+   "radial": 1,
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.05,
+    0,
+    0
+   ],
+   "position": [
+    0.5,
+    0.0,
+    -0.4
+   ],
+   "speed": [
+    4,
+    7
+   ],
+   "drag": 3,
+   "gravity": -3,
+   "lifetime": [
+    0.6,
+    1.1
+   ],
+   "size": [
+    0.05,
+    0.1
+   ],
+   "stretch": 0.04,
+   "shape": "spark",
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.25,
+     "#2fb7ff"
+    ],
+    [
+     1,
+     "#2fb7ff"
+    ]
+   ],
+   "emission": 3.2,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}

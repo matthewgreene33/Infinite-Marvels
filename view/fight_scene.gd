@@ -899,7 +899,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_show = PowerShow.new()
 		add_child(_show)
 	# In the recorded move it is the left palm that points at the target.
-	var shot := PowerShot.of(look.power, look.strength, _show, func() -> Vector3: return me.pts[Fighter.HA_L])
+	var shot := PowerShot.of(look.power, look.strength, _show, me)
 	if shot: shot.charge()
 	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	await _wait(0.42)
