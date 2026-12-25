@@ -125,7 +125,7 @@ func line(e: Dictionary) -> String:
 		"brake": return "%s brakes for %s." % [a, b + ", who is lying in the road" if d.lying else "the fight in the road"] if d.how == "wait" else "%s turns the car round and gets away from the fight." % a
 		"car_thrown":
 			var whose: String = "their own car" if e.who[2] == e.who[0] else "%s's own car" % b if e.who[2] == e.who[1] else "%s's car" % n(e.who[2])
-			return "%s picks up %s and throws it at %s.%s" % [a, whose, b, "" if d.hit else " It misses."]
+			return ("%s lifts %s without touching it and throws it at %s.%s" if d.has("mind") else "%s picks up %s and throws it at %s.%s") % [a, whose, b, "" if d.hit else " It misses."]
 		"car_lands": return "The car hits %s at %d miles an hour." % [a, roundi(d.speed * 2.237)]
 		"car_hit": return "%s cannot stop in time, and the car hits %s." % [a, b]
 		"death": return _killed(e, d)

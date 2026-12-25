@@ -75,6 +75,7 @@ var _drift := {}             # how fast each part of the camera is moving
 var _show: PowerShow         # the redone power effects, on the clock of the fight
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
 var _holds := {}             # id -> [PowerHold, whether they cannot get out of it any more]
+var _sizes := {}             # id -> PowerSize of somebody who is not their usual size, or who has to bend down to them
 var _guards := {}            # id -> PowerGuard that is up
 var _rates := {}             # id -> [how fast time goes for them, until this moment of _clock]
 var _worn := {}              # id -> what a power really made of their body in this fight: stone, claws, flames
@@ -262,11 +263,57 @@ func _animate(dt: float) -> void:
 			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-6.0 * dt))
 		g.advance(dt * (_rates[id][0] if _rates.has(id) and _clock < _rates[id][1] else 1.0))
 		_shoved(g)
+	_draw_sizes(dt)
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
-		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
+		tag.global_position = _head_of(id) + Vector3.UP * (0.55 * maxf(_sizes[id].now if _sizes.has(id) else 1.0, 1.0))
 		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
+
+
+## People who are huge or tiny are drawn again at their real size, and whoever hits really gets a hand to the other.
+func _draw_sizes(dt: float) -> void:
+	if _sizes.is_empty(): return
+	for id in [f.a, f.b]:
+		if not _sizes.has(id) and cast.has(id): _sizes[id] = PowerSize.of(cast[id])
+	for id in _sizes:
+		var g: Fighter = cast[id]
+		var z: PowerSize = _sizes[id]
+		var foe: Fighter = cast.get(_other(id))
+		var share := 0.0
+		if foe and not g.ragdoll and _sizes.has(foe.id):
+			var fz: PowerSize = _sizes[foe.id]
+			var hand := Fighter.HA_L
+			var near := INF
+			for h in [Fighter.HA_L, Fighter.HA_R]:
+				for i in [Fighter.HEAD, Fighter.CHEST, Fighter.PELVIS, Fighter.EL_L, Fighter.EL_R]:
+					var far := g.pts[h].distance_to(foe.pts[i])
+					if far < near:
+						near = far
+						hand = h
+			share = smoothstep(0.75, 0.3, near)
+			var to := fz.pivot() + (foe.middle() - fz.pivot()) * fz.now if fz.now < 0.7 else g.pts[hand]
+			z.reach_for(to, hand, share if absf(z.now - 1.0) > 0.05 or fz.now < 0.7 else 0.0)
+		else: z.reach_for(Vector3.ZERO, Fighter.HA_L, 0.0)
+		z.tick(dt)
+
+
+func _head_of(id: int) -> Vector3:
+	return _sizes[id].point(Fighter.HEAD) if _sizes.has(id) else cast[id].pts[Fighter.HEAD]
+
+
+## How much larger than usual the largest of them is.
+func _larger() -> float:
+	var most := 1.0
+	for id in _sizes: most = maxf(most, _sizes[id].now)
+	return most - 1.0
+
+
+## The camera comes closer when one of them is tiny, but never so close that the other leaves the picture.
+func _nearer() -> float:
+	var least := 1.0
+	for id in _sizes: least = minf(least, _sizes[id].now)
+	return 0.62 + 0.38 * least
 
 
 ## A car pushes whoever is in its way along in front of it or aside.
@@ -1108,6 +1155,11 @@ func _guard_up(e: Dictionary, g: Fighter) -> void:
 		while t < 0.6:
 			t += await _ticked
 			skin.set_shader_parameter("gone", 0.9 * smoothstep(0.0, 0.6, t))
+	elif e.d.effect in ["grow_self", "shrink_self"]:
+		if not _sizes.has(g.id): _sizes[g.id] = PowerSize.of(g)
+		_sizes[g.id].to(PowerSize.huge(e.d.strength) if e.d.effect == "grow_self" else PowerSize.tiny(e.d.strength), 1.1)
+		_noise.play("deep" if e.d.effect == "grow_self" else "swish", -4.0, 0.7)
+		await _wait(1.2)
 	else:
 		if e.d.effect in ["shield_self", "reflect"] and not _guards.has(g.id):
 			var up := PowerGuard.on(e.d.known, e.d.strength, _show, g)
@@ -1756,12 +1808,22 @@ func _throw_car(e: Dictionary) -> void:
 	_solid.erase(car)            # they have their hands on it, and it goes over their head
 	_run_to(me.id, by, walk)
 	_chase = car
-	_beside_throw(by, foe.middle())
+	_beside_throw(stood if d.has("mind") else by, foe.middle())
 	await _wait(walk)
-	me.heading = atan2(stood.x - by.x, stood.z - by.z)
+	if stood.distance_to(by) > 0.3: me.heading = atan2(stood.x - by.x, stood.z - by.z)
 	main.say(e.id)
-	# Down to it, hands under the sill.
-	me.pose({"drop": 0.42, "lean": 0.7, "stance": 0.5, "l": Vector3(0.3, -0.55, 0.5), "r": Vector3(-0.3, -0.55, 0.5)}, 12.0)
+	var mind: Dictionary = d.get("mind", {})
+	var skin: ShaderMaterial
+	if mind.is_empty():
+		# Down to it, hands under the sill.
+		me.pose({"drop": 0.42, "lean": 0.7, "stance": 0.5, "l": Vector3(0.3, -0.55, 0.5), "r": Vector3(-0.3, -0.55, 0.5)}, 12.0)
+	else:
+		if _show == null:
+			_show = PowerShow.new()
+			add_child(_show)
+		me.pose(PowerPoses.REACH_OUT, 8.0)
+		skin = _show.skin(car)
+		_show.play("lift_motes", car.position, mind.strength)
 	await _wait(0.45)
 	_noise.play("clang", -6.0, 0.5)
 	var from_at: Vector3 = car.transform * BentCar.BODY
@@ -1772,16 +1834,19 @@ func _throw_car(e: Dictionary) -> void:
 	var line := foe.root - me.root
 	var facing := atan2(line.x, line.z)
 	var was := me.heading
-	me.pose({"drop": 0.12, "lean": -0.05, "stance": 0.5, "l": Vector3(0.42, 0.95, 0.05), "r": Vector3(-0.42, 0.95, 0.05)}, 7.0)
+	if mind.is_empty(): me.pose({"drop": 0.12, "lean": -0.05, "stance": 0.5, "l": Vector3(0.42, 0.95, 0.05), "r": Vector3(-0.42, 0.95, 0.05)}, 7.0)
+	else: me.pose(PowerPoses.RAISE, 4.0)
 	var t := 0.0
 	while t < 0.95:
 		t += await _ticked
+		if skin: skin.set_shader_parameter("held", minf(t * 3.0, 1.0) * (0.55 + 0.1 * sin(t * 14.0)))
 		var u := smoothstep(0.0, 1.0, minf(t / 0.95, 1.0))
 		me.heading = lerp_angle(was, facing, u)
 		# Up first, then over their head.
 		car.place(Vector3(lerpf(from_at.x, up_at.x, u * u), lerpf(from_at.y, up_at.y, sin(u * PI / 2)), lerpf(from_at.z, up_at.z, u * u)), from_turn.slerp(up_turn, u))
 	await _wait(0.3)
-	me.pose({"drop": 0.2, "lean": 0.55, "stance": 0.6, "l": Vector3(0.25, 0.35, 0.8), "r": Vector3(-0.25, 0.35, 0.8)}, 26.0)
+	me.pose({"drop": 0.2, "lean": 0.55, "stance": 0.6, "l": Vector3(0.25, 0.35, 0.8), "r": Vector3(-0.25, 0.35, 0.8)} if mind.is_empty() else PowerPoses.FLING, 26.0)
+	if skin: _show.plain(car)
 	_noise.play("swish", 2.0, 0.4)
 	if d.foe[0] != d.foe[1] and foe.ragdoll: foe.rise()     # they saw it coming
 	if not foe.ragdoll:
@@ -2042,7 +2107,7 @@ func _film(dt: float) -> void:
 	var a: Vector3 = cast[f.a].middle()
 	var b: Vector3 = cast[f.b].middle()
 	var mid := (a + b) * 0.5
-	mid.y = -0.15
+	mid.y = -0.15 + 0.75 * _larger()
 	if _follow >= 0: mid = cast[_follow].middle() * Vector3(1, 0, 1)
 	if _chase: mid = (_chase.position * 0.5 + cast[_other(_lead)].middle() * 0.5) * Vector3(1, 0, 1)
 	_pull = move_toward(_pull, 7.0 if _follow >= 0 else 3.0, 12.0 * dt)
@@ -2055,7 +2120,7 @@ func _film(dt: float) -> void:
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else _reach_for_throw() if _chase else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
+	cam.zoom_to(_ease("reach", cam.reach, 17.0 * clampf(_sizes[_follow].now if _sizes.has(_follow) else 1.0, 0.45, 2.4) if _follow >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
@@ -2067,7 +2132,7 @@ func _film(dt: float) -> void:
 ## People with powers fight across a street, so the camera stands farther back for them.
 func _reach_for_two() -> float:
 	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
-	return clampf(7.4 + apart, 8.4, 14.0 if apart < 9.0 else 34.0)
+	return clampf(7.4 + apart, 8.4, 14.0 if apart < 9.0 else 34.0) * (_nearer() if apart < 6.0 else 1.0) + 2.9 * _larger()
 
 
 ## Far apart, the camera stands behind the one who shoots and looks past them at the other.
