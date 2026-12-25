@@ -294,7 +294,7 @@ func _flat(at: Vector2i, front: int, level: int, side: int, well: int, address: 
 	tiles[door.x + door.y * W] = DOOR
 	var safe := Vector2i(rng.randi_range(r.position.x + 1, r.end.x - 2), back)
 	lots.append({"id": id, "kind": "home", "district": lots[well].district, "rect": r, "door": door, "front": door + Vector2i(1 if side == 0 else -1, 0),
-		"address": "%s, flat %d%s" % [address, level + 1, "AB"[side]], "safe": safe, "counter": safe, "tower": well, "level": level})
+		"address": "%s, flat %d%s" % [address, level + 1, "AB"[side]], "safe": safe, "counter": safe, "tower": well, "level": level, "facing": 2 if front == 1 else 0})
 
 
 ## Adds the upper floors once every building on the ground has its place.
@@ -370,14 +370,24 @@ var _roofs := {}
 
 func roof(place: int) -> Dictionary:
 	place = lots[place].get("tower", place)      # a flat is under its building's roof
-	if not _roofs.has(place): _roofs[place] = Roofs.make(lots[place].kind, place, _metres(lots[place].rect), 2 if lots[place].front.y > lots[place].door.y else 0)
+	if not _roofs.has(place): _roofs[place] = Roofs.make(lots[place].kind, place, _metres(whole(place)), facing(place), lots[place].get("floors", 1))
 	return _roofs[place]
 
+## The ground the whole building covers. A flat and its stairwell share one.
+func whole(place: int) -> Rect2i:
+	var l: Dictionary = lots[lots[place].get("tower", place)]
+	return l.get("whole", l.rect)
+
+## Which way the front of a building looks: 2 is south, 0 is north.
+func facing(place: int) -> int:
+	var l: Dictionary = lots[place]
+	return l.get("facing", 2 if l.front.y > l.door.y else 0)
+
 ## Metres above the ground of the roof at this point, or -1 when it is not over that building.
-func roof_height(place: int, x: float, y: float) -> float: return Roofs.height(roof(place), _metres(lots[place].rect), x, y)
+func roof_height(place: int, x: float, y: float) -> float: return Roofs.height(roof(place), _metres(whole(place)), x, y)
 
 ## Can somebody stand on the roof here?
-func roof_free(place: int, x: float, y: float) -> bool: return Roofs.standable(roof(place), _metres(lots[place].rect), x, y)
+func roof_free(place: int, x: float, y: float) -> bool: return Roofs.standable(roof(place), _metres(whole(place)), x, y)
 
 func _metres(r: Rect2i) -> Array: return [r.position.x * 2.0, r.position.y * 2.0, r.size.x * 2.0, r.size.y * 2.0]
 
@@ -748,6 +758,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 
 
 func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
+	if l.kind == "flats" or l.has("tower"): return _tower_out(l, places, out, M)
 	var r: Rect2i = l.rect
 	var south: bool = l.front.y > l.door.y
 	var shop: bool = l.kind != "home"
@@ -781,6 +792,45 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		for x in range(r.position.x, r.end.x):
 			if tile(Vector2i(x, y)) == DOOR and Vector2i(x, y) != l.door:
 				out.doors.append({"a": l.id * 2, "b": l.id * 2 + 1, "floor": 0, "kind": "door", "pos": [(x + 0.5) * M, (y + 0.5) * M]})
+
+
+## An apartment building. The stairwell's entry stands for the whole of it and is the one that is drawn.
+## Flats have `floors` 0 and name the building in `tower`. Everything is given at its real spot over the ground, with its floor.
+func _tower_out(l: Dictionary, places: Array, out: Dictionary, M: float) -> void:
+	var n: int = l.get("level", 0)
+	var r := Rect2i(ground(l.rect.position), l.rect.size)
+	var south: bool = l.facing == 2
+	var points := {}
+	for spot in [["front", l.front], ["door", l.door], ["counter", l.counter], ["safe", l.safe]]:
+		points[spot[0]] = out.nodes.size()
+		var c := ground(spot[1])
+		out.nodes.append({"id": out.nodes.size(), "kind": spot[0], "pos": [(c.x + 0.5) * M, (c.y + 0.5) * M], "floor": n, "place": place_of(spot[1]), "room": room_of(spot[1])})
+	var it := {"id": l.id, "kind": l.kind, "group": "home", "style": "flats", "district": l.district, "theme": out.districts[l.district].theme,
+		"name": places[l.id].name if l.id < places.size() else l.address, "address": l.address, "rect": _metres(r), "floors": 0, "facing": l.facing,
+		"door_node": points.front, "points": points, "windows": [], "rooms": [l.id * 2], "level": n}
+	out.places.append(it)
+	if l.has("tower"):
+		var gc := ground(l.door)
+		it.tower = l.tower
+		it.door_x = ((gc.x + 0.5) - (r.position.x + r.size.x / 2.0)) * M * (1 if south else -1)
+		out.rooms.append({"id": l.id * 2, "place": l.id, "kind": "home", "floor": n, "rect": _metres(r), "node": points.counter})
+		out.doors.append({"a": l.id * 2, "b": l.tower * 2, "floor": n, "kind": "door", "pos": [(r.end.x if gc.x == r.end.x - 1 else r.position.x) * M, (gc.y + 0.5) * M]})
+		return
+	var all: Rect2i = l.whole
+	it.floors = l.floors
+	it.rect = _metres(all)
+	it.roof = roof(l.id)
+	it.door_x = ((l.door.x + 0.5) - (all.position.x + all.size.x / 2.0)) * M * (1 if south else -1)
+	out.doors.append({"a": l.id * 2, "b": -1, "floor": 0, "kind": "door", "pos": [(l.door.x + 0.5) * M, (r.end.y if south else r.position.y) * M]})
+	var t: Dictionary = towers.filter(func(q): return q.place == l.id)[0]
+	for f in t.floors:
+		out.rooms.append({"id": l.id * 2, "place": l.id, "kind": "stairs", "floor": f, "rect": _metres(r), "node": points.counter})
+		for x in FLATS_W:
+			for side in [0, 2]:      # the front and the back
+				var off := Vector2i(x, DEPTH - 1 if (side == 0) == south else 0)
+				var c := on_floor(t, f, off)
+				if tile(c) != WINDOW: continue
+				it.windows.append({"side": side, "floor": f, "bay": x if (side == 0) == south else FLATS_W - 1 - x, "width": 1.3, "room": room_of(c), "pos": [(all.position.x + x + 0.5) * M, (all.position.y + off.y + 0.5) * M]})
 
 
 ## Wide gaps between buildings become little gardens. People may still cut across them.

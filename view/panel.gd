@@ -212,9 +212,22 @@ func show_person(id: int) -> void:
 	go_to.emit(-1, id)
 
 
+## An apartment building: every flat, from the top down, and who lives there. Choosing one opens its floor.
+func _show_flats(id: int) -> void:
+	var w := live.w
+	_start("Apartments at " + w.places[id].address)
+	var flats: Array = w.map.lots.filter(func(l): return l.get("tower", -1) == id)
+	flats.sort_custom(func(a, b): return [-a.level, a.id] < [-b.level, b.id])
+	for l in flats:
+		var home: Array = w.people.filter(func(p): return p.status != "dead" and p.home == l.id)
+		_row("%s: %s" % [live.story.cap(l.address.get_slice(", ", 1)), live.story.names(home.map(func(p): return p.id)) if not home.is_empty() else "empty"], TINT.other, show_place.bind(l.id))
+	go_to.emit(id, -1)
+
+
 func show_place(id: int) -> void:
 	var w := live.w
 	var l = w.places[id]
+	if l.kind == "flats": return _show_flats(id)
 	_start(_place_name(id))
 	if l.kind != "home":
 		_note("%s. %s now. %s in the till." % [l.address, "Open" if w.is_open(id) else "Closed", live.story.money(l.cash)], INK)

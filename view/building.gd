@@ -23,6 +23,8 @@ var hit := Vector3.ZERO     # centre of the blast
 var reach := 0.0
 var windows := {}
 var skin := 1.0
+var panes := {}               # room -> its window glass, for buildings where every flat has its own light
+var cut := -1                 # only this many floors, with the one above taken off
 var holes := {}               # broken wall panels: Vector2i(side, bay) on the ground floor
 
 
@@ -35,6 +37,19 @@ static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: in
 	for t in broken: b._break(Vector2i(t[0], t[1]))
 	b._run()
 	return b.g
+
+
+## The same for a building of flats: the glass comes apart from the rest, by room.
+static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1) -> Building:
+	var b := Building.new()
+	b.p = place
+	b.pal = theme
+	b.state = damage
+	b.cut = only
+	b.rng.seed = hash([map_seed, int(place.id), "look"])
+	for q in place.windows: b.panes[int(q.room)] = Mesher.new()
+	b._run()
+	return b
 
 
 static func frame(place: Dictionary) -> Transform3D:
@@ -88,14 +103,14 @@ func _run() -> void:
 			roof = Color("#4a5566"); trim = wall.lightened(0.35)
 	skin = _skin()
 	for q in p.windows:
-		windows[Vector3i(int(q.side), int(q.floor), int(q.bay))] = float(q.width)
+		windows[Vector3i(int(q.side), int(q.floor), int(q.bay))] = [float(q.width), int(q.room)]
 	var side: float = p.roof.flip
 	hit = Vector3(side * w * 0.42, h * rng.randf_range(0.72, 0.95), d * rng.randf_range(0.2, 0.45))
 	reach = clampf(maxf(w, h) * 0.42, 3.4, 6.5)
 	match state:
 		RUBBLE: _rubble()
 		REBUILDING: _rebuilding()
-		_: _standing(int(p.floors))
+		_: _standing(int(p.floors) if cut < 0 else cut)
 
 
 ## What the walls are made of.
@@ -114,12 +129,14 @@ func _burn(col: Color, at: Vector3) -> Color:
 # --- walls and floors ---
 
 func _standing(levels: int) -> void:
+	if cut == 0: return     # the ground floor is being looked into
 	g.box(Vector3(0, 0.1, 0), Vector3(w + 0.2, 0.3, d + 0.2), Palettes.CONCRETE)
 	for f in levels:
 		for side in 4: _wall_row(f, side)
 		if f > 0: _slab(f * FH, wall.lightened(0.15))
 	if state == DAMAGED: _spill()
 	_front_door()
+	if cut >= 0: return
 	_roof()
 	_extras()
 
@@ -151,14 +168,16 @@ func _wall_row(f: int, side: int) -> void:
 		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col, skin)
 		var key := Vector3i(side, f, i)
 		if windows.has(key):
-			var ww: float = windows[key]
+			var ww: float = windows[key][0]
+			var glass: Mesher = panes.get(windows[key][1], g)
+			glass.xf = g.xf
 			var big: bool = f == 0 and side == 0 and p.group in ["shop", "bar"]
 			var wh := 2.0 if big else 1.5
 			if big: ww = bw - 0.3
 			var y := Vector3(0, -0.1 if big else 0.1, 0)
 			var smashed := state == DAMAGED and where.distance_to(hit) < reach * 1.8
 			g.box(at + y, Vector3(ww + 0.24, wh + 0.24, 0.1), _burn(trim, where))
-			g.box(at + y + Vector3(0, 0, 0.03), Vector3(ww, wh, 0.1), Palettes.DARK if smashed else Palettes.GLASS,
+			glass.box(at + y + Vector3(0, 0, 0.03), Vector3(ww, wh, 0.1), Palettes.DARK if smashed else Palettes.GLASS,
 				Mesher.PLAIN if smashed else Mesher.WINDOW, 0.05 if big else rng.randf_range(0.01, 1.0))
 			if not big and p.style in ["house", "flats", "bank"]:
 				g.box(at + Vector3(0, -wh / 2 - 0.06, 0.12), Vector3(ww + 0.4, 0.12, 0.3), _burn(trim, where))
@@ -311,13 +330,8 @@ func _extras() -> void:
 			for s in [-1.0, 1.0]: g.box(Vector3(dx + s * 1.05, 1.4, z + 1.15), Vector3(0.14, 2.7, 0.14), trim)
 		"flats":
 			_roof_junk()
-			if rng.randf() < 0.6: _water_tank()
-			if state == INTACT:
-				for f in range(1, int(p.floors)):  # balconies
-					var x := -w / 2 + w / Geo.bays(w) * 0.5
-					for s in [-1.0, 1.0]:
-						g.box(Vector3(s * x, f * FH + 0.12, z + 0.5), Vector3(2.0, 0.14, 1.0), Palettes.CONCRETE, Mesher.PLAIN, 0.0, true)
-						g.box(Vector3(s * x, f * FH + 0.6, z + 0.96), Vector3(2.0, 0.75, 0.07), roof)
+			_water_tank()
+			g.box(Vector3(float(p.door_x), 2.75, z + 0.6), Vector3(3.0, 0.18, 1.5), roof, Mesher.PLAIN, 0.0, true)   # a porch
 		"police":
 			for s in [-1.0, 1.0]:
 				g.box(Vector3(s * 1.7, 3.0, z + 0.3), Vector3(0.5, 0.5, 0.5), Color("#4fa3ff"), Mesher.GLOW)

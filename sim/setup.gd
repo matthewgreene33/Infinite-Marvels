@@ -60,6 +60,9 @@ func fill(w) -> bool:
 			for what in w.things.HOME_LIFE: l.wear[what] = rng.randi_range(0, w.things.HOME_LIFE[what] - 48)
 			homes.append(l.id)
 		else:
+			if l.kind == "flats":
+				l.name = "the stairs at " + lot.address
+				continue
 			if not SHOPS.has(l.kind):          # no real work is done here yet, so nobody works here and it stays shut
 				l.name = "the empty " + EMPTY.get(l.kind, l.kind)
 				continue

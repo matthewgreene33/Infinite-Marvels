@@ -16,7 +16,7 @@ class Ears extends Logger:
 		errors.append("%s:%d %s %s" % [_file, _line, code, rationale])
 
 
-var opt := {"from": 1, "to": 100, "days": 30, "out": "", "replay": 5, "above": 0, "size": "small"}
+var opt := {"from": 1, "to": 100, "days": 30, "out": "", "replay": 5, "above": 0, "size": "small", "tall": 0}
 
 
 func _initialize() -> void:
@@ -44,7 +44,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 	ears.errors.clear()
 	var w = World.new()
 	var bad := []
-	if not w.start(s, opt.size):
+	if not w.start(s, opt.size, opt.tall == 1):
 		return {"seed": s, "problems": ["the block could not be generated"]}
 	var total: int = w.money_in_world()
 	var t0 := Time.get_ticks_usec()
@@ -89,7 +89,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 	var ending := hash(w.save_state())
 	if s % opt.replay == 0:
 		var b = World.new()
-		b.start(s, opt.size)
+		b.start(s, opt.size, opt.tall == 1)
 		_run(b, s, opt.days)
 		if hash(b.save_state()) != ending: bad.append("the same seed played out differently")
 		b.close()

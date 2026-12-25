@@ -108,8 +108,10 @@ func close() -> void:
 
 
 ## `size` is small (30 people), medium or large.
-func start(s: int, size := "small") -> bool:
+## `tall` adds apartment buildings with real upper floors to the bigger sizes.
+func start(s: int, size := "small", tall := false) -> bool:
 	map.size = size
+	map.tall = tall
 	seed_used = s
 	rng.seed = s
 	return Setup.new().fill(self)
@@ -504,7 +506,8 @@ static func _fields(o: Object) -> Dictionary:
 
 func save_state() -> PackedByteArray:
 	var s := {"rng_seed": rng.seed, "rng_state": rng.state, "people": [], "places": [],
-		"map": {"tiles": map.tiles, "place_at": map.place_at, "room_at": map.room_at, "lots": map.lots, "attempts": map.attempts, "spots": map.spots, "size": map.size, "COLS": map.COLS, "ROWS": map.ROWS, "W": map.W, "H": map.H, "districts": map.districts, "city_name": map.city_name}}
+		"map": {"tiles": map.tiles, "place_at": map.place_at, "room_at": map.room_at, "lots": map.lots, "attempts": map.attempts, "spots": map.spots, "size": map.size, "COLS": map.COLS, "ROWS": map.ROWS, "W": map.W, "H": map.H, "districts": map.districts, "city_name": map.city_name,
+			"tall": map.tall, "deep": map.deep, "towers": map.towers, "patches": map.patches, "patch_at": map.patch_at}}
 	for k in PLAIN:
 		s[k] = get(k)
 	for p in people:
@@ -544,6 +547,7 @@ func to_im_map() -> Dictionary:
 
 
 func _metres(c: Vector2i) -> Array:
+	c = map.ground(c)
 	return [(c.x + 0.5) * TILE_METRES, (c.y + 0.5) * TILE_METRES]
 
 
@@ -557,7 +561,7 @@ func snapshot() -> Dictionary:
 	for p in people:
 		if p.status == "dead" and p.buried >= 0:
 			continue
-		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
+		ps.append({"id": p.id, "pos": _metres(p.pos), "level": map.level(p.pos),
 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
 		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]

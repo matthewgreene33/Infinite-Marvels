@@ -8,19 +8,20 @@ const STEP := 0.02           # the building stands this much lower than people's
 const DECK := Geo.FLOOR_H + 0.1 - STEP       # the floor of a flat roof
 const RIM := Geo.FLOOR_H + 0.65 - STEP       # the top of the low wall round it, 0.27 m thick
 const EAVES := 0.45          # how far a pitched roof sticks out
-const VENTS := {"police": 2, "bar": 1, "clinic": 2, "diner": 2, "newspaper": 2, "hospital": 1, "school": 1, "garage": 1, "grocery": 2, "hardware": 2}
+const VENTS := {"police": 2, "bar": 1, "clinic": 2, "diner": 2, "newspaper": 2, "hospital": 1, "school": 1, "garage": 1, "grocery": 2, "hardware": 2, "flats": 2}
 
 
 ## {shape, deck, rim, peak, ridge, flip, vents, blocks}
 ## shape: "flat" can be stood on anywhere outside the blocks. "pitched" is a house, "glass" a greenhouse, "saw" a factory.
 ## peak: the highest point of the roof itself. ridge: "x" or "y", the way the top line of a pitched or glass roof runs.
 ## blocks: [{what, rect: [x, y, wide, deep], high}], things nobody can stand in. `high` is their top.
-static func make(kind: String, id: int, rect: Array, facing: int) -> Dictionary:
+static func make(kind: String, id: int, rect: Array, facing: int, floors := 1) -> Dictionary:
 	var w: float = rect[2]
 	var d: float = rect[3]
 	var flip := 1.0 if hash([id, rect, "side"]) % 2 == 0 else -1.0     # which side the damaged corner is on. The rest stands on the other
-	var h := Geo.FLOOR_H - STEP
-	var out := {"shape": {"home": "pitched", "greenhouse": "glass", "factory": "saw"}.get(kind, "flat"), "deck": DECK, "rim": RIM, "peak": DECK,
+	var more := (floors - 1) * Geo.FLOOR_H
+	var h := Geo.FLOOR_H - STEP + more
+	var out := {"shape": {"home": "pitched", "greenhouse": "glass", "factory": "saw"}.get(kind, "flat"), "deck": DECK + more, "rim": RIM + more, "peak": DECK + more,
 		"ridge": "x", "turned": facing == 0, "flip": flip, "vents": [], "blocks": []}
 	var put := func(what: String, x: float, z: float, wide: float, deep: float, high: float) -> void:
 		var way := 1.0 if facing == 2 else -1.0
@@ -57,6 +58,7 @@ static func make(kind: String, id: int, rect: Array, facing: int) -> Dictionary:
 			put.call("tower", 0.0, d / 2 - 1.7, 3.6, 3.6, 6.5)
 			put.call("mast", -w * 0.42 + 0.85, d / 2 - 0.6, 2.0, 0.3, 4.8)     # and its flag
 		"cityhall": put.call("dome", 0.0, -0.8, 8.0, 8.0, 9.0)
+		"flats": put.call("tank", -flip * w * 0.28, -d * 0.25, 2.6, 2.6, 4.1)
 		"garage": put.call("sign", -flip * (w / 2 - 1.6), d / 2 - 0.7, 3.0, 0.9, 3.7)
 		"office":
 			match id % 4:
