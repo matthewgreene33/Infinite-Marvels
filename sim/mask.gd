@@ -110,8 +110,8 @@ func _unmask(p) -> void:
 	p.hidden = false
 	if p.injury < 12.0:
 		return
-	for q in w.people:         # someone at home may be awake to see them limp in
-		if q.id != p.id and q.home == p.home and q.status == "free" and w.map.place_of(q.pos) == p.home and (not w.asleep(q) or w.rng.randf() < 0.35):
+	for q in w.people:         # someone at home who is awake sees them limp in
+		if q.id != p.id and q.home == p.home and q.status == "free" and w.map.place_of(q.pos) == p.home and not w.asleep(q):
 			suspect(q, p, w.personas[p.persona], p.hurt_ev if p.hurt_ev >= 0 else w.personas[p.persona].ev, "home")
 
 

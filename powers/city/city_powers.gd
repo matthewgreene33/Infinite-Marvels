@@ -9,11 +9,13 @@ extends RefCounted
 const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
 ## Every event kind this module logs. The city's story text calls tell() for these.
-const KINDS := ["power", "awakened", "crate", "crate_collected", "lab_accident", "took_vial", "sold_vial", "took_serum", "teamed_up", "answers_call"]
+const KINDS := ["power", "awakened", "teamed_up",
+		"bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
+		"turned", "acts_wrong", "came_to", "power_grew"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"secrets": {}, "traces": {}, "teams": [], "lab": {"next": -1, "crates": [], "vials": []}}
+		"traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": []}
 
 
 func _init(city: CityLink) -> void:
@@ -143,11 +145,11 @@ func use(power_id: int, user: int, aim: Dictionary, causes: Array = []) -> int:
 	if p.cost == "hurts_user" and "hurt_ev" in u:
 		u.hurt_ev = ev
 	state.traces[user] = {"text": facts.trace, "ev": ev, "until": link.now() + int(PowerParts.data().starter.trace_minutes) * TICKS_PER_MINUTE}
-	if not flaw.is_empty():
-		for other: int in link.seen_by(ev):
-			learn_secret(other, user, flaw.kind, ev)
 	if not changes.is_empty():
-		p.practice += 1
+		if p.rank >= int(PowerParts.data().starter.max_rank):
+			p.practice += 1  # the city cannot check what a higher rank needs yet
+		elif PowerGenerator.practise(link.world.rng, p, 1):
+			link.log_event("power_grew", [user], place, [ev], {"power": power_id, "rank": p.rank}, 0.0, 0.0)
 	return ev
 
 
@@ -166,19 +168,6 @@ func tick() -> void:
 			state.heat[person] = maxf(0.0, state.heat[person] - 0.01)
 
 
-## A flaw is a secret. People learn it only from an event: watching it fail, or being told by someone who knows.
-func learn_secret(who: int, about: int, flaw: String, event_id: int) -> void:
-	var known: Array = state.secrets.get(who, [])
-	if not known.any(func(k: Dictionary) -> bool: return k.about == about and k.flaw == flaw):
-		known.append({"about": about, "flaw": flaw, "ev": event_id})
-	state.secrets[who] = known
-
-
-## Flaws this person knows about someone: [{about, flaw, ev}]. ev is how they found out.
-func secrets_about(who: int, about: int) -> Array:
-	return state.secrets.get(who, []).filter(func(k: Dictionary) -> bool: return k.about == about)
-
-
 ## What anyone can see on a person for a day after they used a power: {text, ev}, or {} if nothing.
 ## A clue to who is behind a mask.
 func trace_on(person: int) -> Dictionary:
@@ -192,24 +181,16 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:
+		return HeroGear.tell(ev, name, other, place)
+	if ev.kind in SideTurns.KINDS:
+		return SideTurns.tell(ev, name, other)
 	match ev.kind:
-		"crate":
-			return "A sealed lab crate from out of town arrives at %s while %s is working." % [place, name]
-		"crate_collected":
-			return "Nobody opened the lab crate at %s. What is inside no longer works." % place
-		"lab_accident":
-			return "The lab's crate breaks open at %s. %s %s it in." % [place, _list(ev.who), "breathes" if ev.who.size() == 1 and link.world.people[ev.who[0]].pro != 2 else "breathe"]
-		"took_vial":
-			return "%s finds the lab's crate at %s and pockets a vial." % [name, place]
-		"sold_vial":
-			return "%s sells %s the vial for $%d." % [name, other, ev.d.amt]
-		"took_serum":
-			return "%s swallows what is in the vial." % name
+		"power_grew":
+			return "%s's power is stronger than it was." % name
 		"teamed_up":
-			return "%s and %s %s. %s" % [name, other, "were both there when the crate broke" if ev.d.shared else "know about each other now",
+			return "%s and %s %s. %s" % [name, other, "were both there for the accident" if ev.d.shared else "know about each other now",
 					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]
-		"answers_call":
-			return "%s drops everything and runs to help %s at %s." % [name, other, link.world.places[ev.d.target].name]
 	if ev.kind == "awakened":
 		var who: Object = link.world.people[ev.who[0]]
 		var can: String = PowerParts.data().short[ev.d.verb + "." + ev.d.target].replace("%s", _his(who))
@@ -278,7 +259,22 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 				return {}
 			var before: float = o.injury
 			o.injury = maxf(0.0, o.injury - strength * 60.0)
-			return {"person": o.id, "injury": o.injury - before, "says": "closes %s wounds" % (_his(u) + " own" if o.id == u.id else _first(o) + "'s")}
+			return {"person": o.id, "injury": o.injury - before, "says": "%s %s wounds" % ["closes" if o.injury <= 0.0 else "eases", _his(u) + " own" if o.id == u.id else _first(o) + "'s"]}
+		"control.people":
+			var o: Object = link.world.people[t.id]
+			if state.turns.holds.has(o.id) or strength <= (o.nerve + o.sharp) * 0.35:
+				return {}
+			var role: Dictionary = state.roles.get(o.id, {})
+			var hold := {"by": u.id, "ev": -1, "until": link.now() + int(PowerParts.data().turns.hold_days[p.rank]) * 1440 * TICKS_PER_MINUTE, "injury": o.injury,
+					"was": {"honesty": o.honesty, "greed": o.greed}, "choice": role.get("choice", ""), "signs": [], "asked": {}}
+			state.turns.holds[o.id] = hold
+			o.honesty = 0.05
+			o.greed = 0.9
+			o.rel[u.id] = maxf(o.rel.get(u.id, 0.0), 80.0)
+			u.rel[o.id] = maxf(u.rel.get(o.id, 0.0), 80.0)
+			if not role.is_empty():
+				role.choice = "profit"
+			return {"person": o.id, "held": true, "says": "takes hold of %s's mind" % _first(o)}
 		"copy.people":
 			var o: Object = link.world.people[t.id]
 			for key: String in ["height", "build", "coat"]:
@@ -361,8 +357,8 @@ func _targets(p: Dictionary, u: Object, aim: Dictionary) -> Array:
 
 func _people_for(p: Dictionary, u: Object, aim: Dictionary, reach: int) -> Array:
 	var max_targets := int(PowerParts.rank_info(p.rank).max_targets) if p.shape == "aura" else 1
-	if p.verb == "copy" and p.target == "people":
-		max_targets = 1  # a face can only be worn one at a time
+	if p.verb in ["copy", "control"] and p.target == "people":
+		max_targets = 1  # one face to wear, one mind to hold
 	var found: Array = link.world.people.filter(func(o: Object) -> bool:
 		if o.id == u.id or o.status == "dead" or o.id in aim.get("spare", []) or (p.shape != "aura" and o.id != aim.get("person", -1)):
 			return false

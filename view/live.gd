@@ -80,6 +80,16 @@ func snapshot() -> Dictionary:
 	s.lit = {}
 	for q in s.people:
 		if q.room >= 0 and q.status == "free" and not q.act in ["sleep", "dead", "down"]: s.lit[q.room / 2] = true
+	# A parked car fills both tiles of its spot. While driving it is wherever it has got to.
+	for c in s.get("cars", []):
+		if c.driver >= 0 or c.spot < 0: continue
+		var at: Dictionary = w.map.spots[c.spot]
+		c.pos = [(at.tile.x + at.tile2.x + 1) * w.TILE_METRES / 2.0, (at.tile.y + at.tile2.y + 1) * w.TILE_METRES / 2.0]
+	s.stock = {}
+	for it in w.items:
+		if it.holder < 0 and it.place >= 0 and it.owner[0] == "l" and it.owner[1] == it.place:
+			if not s.stock.has(it.place): s.stock[it.place] = []
+			s.stock[it.place].append(it.kind)
 	s.tape = []
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)

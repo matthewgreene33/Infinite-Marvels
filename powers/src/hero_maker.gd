@@ -3,10 +3,13 @@ extends RefCounted
 ## Makes whole heroes and villains: what they are, what they can do, what stops them, and a name.
 ## All randomness comes from the generator passed in. The same seed always makes the same person.
 
-const SIDES := {"protect": "hero", "revenge": "vigilante", "profit": "villain", "rule": "villain"}
+## Revenge can go either way: an honest person goes after the guilty, anyone else goes too far.
+const SIDES := {"protect": ["hero"], "revenge": ["hero", "villain"], "profit": ["villain"], "rule": ["villain"]}
+## Each side has two levels. Nobody starts at the second one.
+const LEVELS := {"hero": ["vigilante", "hero"], "villain": ["crook", "villain"]}
 
 
-## fixed can pin: kind, set, tier, side.
+## fixed can pin: kind, set, tier, side. "seen" lists catalog powers to leave out if there are others. Powers come from the catalog, unless a set or "classic" is asked for.
 static func make(rng: RandomNumberGenerator, fixed: Dictionary = {}, used: Array = []) -> Dictionary:
 	var d := HeroWorld.data()
 	var kind: String = fixed.get("kind", PowerParts.pick(rng, d.kinds.keys()))
@@ -17,17 +20,23 @@ static func make(rng: RandomNumberGenerator, fixed: Dictionary = {}, used: Array
 		person.job = PowerParts.pick(rng, rule.jobs)
 	var choice := _choose(person, push)
 	if fixed.has("side"):
-		var fits: Array = SIDES.keys().filter(func(c: String) -> bool: return SIDES[c] == fixed.side)
+		var fits: Array = SIDES.keys().filter(func(c: String) -> bool: return fixed.side in SIDES[c])
 		choice = PowerParts.pick(rng, fits)
-	var side: String = SIDES[choice]
+	var side: String = SIDES[choice][0]
+	if choice == "revenge":
+		side = fixed.get("side", "hero" if person.honesty >= 0.5 else "villain")
 	var tier: int = fixed.get("tier", _tier(rng, rule.tiers))
 	var h := {"kind": kind, "person": person, "push": push, "choice": choice, "side": side, "tier": tier, "set": "",
-			"powers": [], "skills": [], "gear": [], "flaws": [], "cash": rng.randi_range(int(rule.money[0]), int(rule.money[1]))}
-	h.why = str(PowerParts.pick(rng, d.vigilante if side == "vigilante" else rule[side]))
+			"powers": [], "ladder": [], "skills": [], "gear": [], "flaws": [], "cash": rng.randi_range(int(rule.money[0]), int(rule.money[1]))}
+	h.why = str(PowerParts.pick(rng, d.revenge if choice == "revenge" and side == "hero" else rule[side]))
+	h.merge(_standing(rng, side, tier))
 	if rule.powers[1] > 0:
-		_add_powers(rng, h, rule, fixed)
+		if fixed.has("set") or fixed.get("classic", false) or EffectWorld.catalog().is_empty():
+			_add_powers(rng, h, rule, fixed)
+		else:
+			_add_ladder(rng, h, rule, fixed.get("seen", []))
 	for id: String in _some(rng, rule.skills_from, rule.skills):
-		h.skills.append({"id": id, "tier": tier})
+		h.skills.append({"id": id, "tier": _around(rng, tier)})
 	_add_gear(rng, h, rule)
 	_add_flaws(rng, h)
 	h.look = _look(rng, h, rule)
@@ -40,17 +49,17 @@ static func problems(h: Dictionary) -> Array[String]:
 	var d := HeroWorld.data()
 	var rule: Dictionary = d.kinds[h.kind]
 	var out: Array[String] = []
-	if h.powers.is_empty() and h.gear.is_empty() and h.skills.is_empty():
+	if h.powers.is_empty() and h.ladder.is_empty() and h.gear.is_empty() and h.skills.is_empty():
 		out.append("can do nothing special")
-	if rule.powers[1] == 0 and not h.powers.is_empty():
+	if rule.powers[1] == 0 and not (h.powers + h.ladder).is_empty():
 		out.append("%s must not have powers" % h.kind)
-	if h.powers.size() > 4:
+	if (h.powers + h.ladder).size() > 4:
 		out.append("too many powers")
-	if rule.powers[1] > 0 and h.powers.is_empty():
+	if rule.powers[1] > 0 and (h.powers + h.ladder).is_empty():
 		out.append("%s needs a power" % h.kind)
-	if not h.powers.is_empty() and h.flaws.size() < int(PowerParts.rank_info(h.tier).flaws):
+	if not (h.powers + h.ladder).is_empty() and h.flaws.size() < int(PowerParts.rank_info(h.tier).flaws):
 		out.append("not enough weaknesses")
-	var ids: Array = (h.powers + h.gear + h.skills).map(func(a: Dictionary) -> String: return a.id)
+	var ids: Array = _all(h).map(func(a: Dictionary) -> String: return a.id)
 	for id: String in ids:
 		if ids.count(id) > 1:
 			out.append("%s twice" % id)
@@ -64,7 +73,7 @@ static func problems(h: Dictionary) -> Array[String]:
 ## Puts a hero into a test world. Their gear is already paid for.
 static func place(world: HeroWorld, h: Dictionary, at: int) -> int:
 	var id := world.add_person(h.alias, at, {"powers": h.powers.duplicate(true), "skills": h.skills.duplicate(true),
-			"flaws": h.flaws.duplicate(true), "cash": h.cash, "nerve": 0.8, "sharp": 0.7})
+			"flaws": h.flaws.duplicate(true), "ladder": h.ladder.duplicate(true), "cash": h.cash, "nerve": 0.8, "sharp": 0.7})
 	for g: Dictionary in h.gear:
 		world.buy(id, g.id, g.tier, true)
 	return id
@@ -78,6 +87,24 @@ static func _choose(person: Dictionary, push: String) -> String:
 		if scores[choice] > scores[best]:
 			best = choice
 	return best
+
+
+## How established someone is. Level comes only from deeds and from how many people know and believe in
+## them (or fear them), never from how strong they are. Stronger people have usually been at it longer.
+static func _standing(rng: RandomNumberGenerator, side: String, tier: int) -> Dictionary:
+	var deeds := rng.randi_range(0, 9) + rng.randi_range(0, 8) * tier
+	var known := clampi(roundi(deeds * rng.randf_range(1.5, 4.5)), 0, 95)
+	return {"deeds": deeds, "known": known, "level": level_of(side, deeds, known)}
+
+
+static func level_of(side: String, deeds: int, known: int) -> String:
+	var needs: Dictionary = HeroWorld.data().level_needs
+	return LEVELS[side][1 if deeds >= int(needs.deeds) and known >= int(needs.known) else 0]
+
+
+## Nobody is equally good at everything: a second gift is often one level weaker.
+static func _around(rng: RandomNumberGenerator, tier: int) -> int:
+	return maxi(1, tier - int(rng.randf() < 0.45))
 
 
 static func _tier(rng: RandomNumberGenerator, weights: Array) -> int:
@@ -96,7 +123,41 @@ static func _add_powers(rng: RandomNumberGenerator, h: Dictionary, rule: Diction
 		var room := maxi(0, mini(4, int(rule.powers[1]) + 1) - ids.size())
 		ids.append_array(_some(rng, theme.maybe, [mini(1, room), room]))
 	for id: String in ids:
-		h.powers.append({"id": id, "tier": h.tier})
+		h.powers.append({"id": id, "tier": h.tier if h.powers.is_empty() else _around(rng, h.tier)})
+
+
+## One to four powers from the catalog. Half the time they follow a known theme, otherwise they come from one group.
+## Well-known powers come up more often. Only powers that already do something in the test world are given out.
+static func _add_ladder(rng: RandomNumberGenerator, h: Dictionary, rule: Dictionary, seen: Array) -> void:
+	var d := HeroWorld.data()
+	var all := EffectWorld.catalog()
+	var ids: Array = []
+	if rng.randf() < 0.5 and rule.sets != ["*"]:
+		h.set = PowerParts.pick(rng, rule.sets)
+		var wanted: Array = d.sets[h.set].must + _some(rng, d.sets[h.set].maybe, [0, 1])
+		for classic: String in wanted:
+			ids.append_array(all.keys().filter(func(id: String) -> bool: return all[id].classic == classic))
+	else:
+		var weights := {}
+		for id: String in all:
+			if all[id].group not in rule.get("not_groups", []) and EffectWorld.works(id, 0):
+				weights[id] = [0.0, 6.0, 3.0, 1.0][all[id].fame] * (0.01 if id in seen else 1.0)
+		ids.append(PowerParts.pick_weighted(rng, weights))
+		var group: String = all[ids[0]].group
+		for i in rng.randi_range(int(rule.powers[0]), int(rule.powers[1])) - 1:
+			var close := {}
+			for id: String in weights:
+				if id not in ids:
+					close[id] = weights[id] * (4 if all[id].group == group else 1)
+			ids.append(PowerParts.pick_weighted(rng, close))
+	for id: String in ids.slice(0, 4):
+		h.ladder.append({"id": id, "strength": strength_in(rng, h.tier if h.ladder.is_empty() else _around(rng, h.tier))})
+
+
+## Somewhere from 1 to 100, inside the band of a tier.
+static func strength_in(rng: RandomNumberGenerator, tier: int) -> int:
+	var bands := [[5, 25], [26, 50], [51, 75], [76, 100]]
+	return rng.randi_range(bands[tier - 1][0], bands[tier - 1][1])
 
 
 ## People who build or buy their gear start with the best thing they can pay for. Others were issued it.
@@ -116,9 +177,10 @@ static func _add_gear(rng: RandomNumberGenerator, h: Dictionary, rule: Dictionar
 
 
 static func _add_flaws(rng: RandomNumberGenerator, h: Dictionary) -> void:
-	if h.powers.is_empty():
+	if (h.powers + h.ladder).is_empty():
 		return
 	var ids: Array = h.powers.map(func(a: Dictionary) -> String: return a.id)
+	ids.append_array(h.ladder.map(func(a: Dictionary) -> String: return EffectWorld.catalog()[a.id].classic))
 	var metal := ids.has("magnet") or ids.has("claws")
 	var likes_dark := ids.any(func(id: String) -> bool: return id in ["shadow", "invisible", "senses", "see_through", "weather"])
 	for attempt in 100:
@@ -136,13 +198,15 @@ static func _look(rng: RandomNumberGenerator, h: Dictionary, rule: Dictionary) -
 	return {"color": main, "second": PowerParts.pick(rng, colors.filter(func(c: String) -> bool: return c != main)),
 			"head": PowerParts.pick(rng, rule.heads), "body": PowerParts.pick(rng, rule.body),
 			"cape": rng.randf() < (0.55 if rule.body != ["metal"] and h.kind != "armor" else 0.0),
-			"icon": HeroWorld.ability(_all(h)[0].id).icon, "build": rng.randf()}
+			"icon": _icon(_all(h)[0]), "build": rng.randf()}
 
 
 static func _alias(rng: RandomNumberGenerator, h: Dictionary, rule: Dictionary, used: Array) -> String:
 	var words: Array = []
 	for a: Dictionary in _all(h):
-		words.append_array(HeroWorld.ability(a.id).words)
+		words.append_array(_words(a.id))
+	if words.is_empty():
+		words = HeroWorld.data().spare_words
 	for attempt in 80:
 		var word: String = PowerParts.pick(rng, words)
 		var name := "The " + word if rng.randf() < 0.3 else "%s %s" % [PowerParts.pick(rng, rule.fronts), word]
@@ -152,7 +216,24 @@ static func _alias(rng: RandomNumberGenerator, h: Dictionary, rule: Dictionary, 
 
 
 static func _all(h: Dictionary) -> Array:
-	return h.powers + h.gear + h.skills
+	return h.powers + h.ladder + h.gear + h.skills
+
+
+static func _icon(a: Dictionary) -> String:
+	if not a.has("strength"):
+		return HeroWorld.ability(a.id).icon
+	var power: Dictionary = EffectWorld.catalog()[a.id]
+	return HeroWorld.data().classics[power.classic].icon if power.classic != "" else HeroWorld.data().group_icons.get(power.group, "star")
+
+
+## Words a name can be made from. A catalog power lends the names of its own uses, if they sound like one.
+static func _words(id: String) -> Array:
+	if not EffectWorld.catalog().has(id):
+		return HeroWorld.ability(id).words
+	var power: Dictionary = EffectWorld.catalog()[id]
+	if power.classic != "":
+		return HeroWorld.data().classics[power.classic].words
+	return power.uses.map(func(u: Dictionary) -> String: return u.name).filter(func(n: String) -> bool: return n in HeroWorld.data().name_words)
 
 
 static func _some(rng: RandomNumberGenerator, from: Array, count: Array) -> Array:

@@ -70,6 +70,35 @@ func storm() -> void: _sky("storm", 19.0)
 func fog() -> void: _sky("fog", 9.0)
 func heat() -> void: _sky("heat", 14.0)
 
+## Runs on until some car is in this state, then looks at it.
+func _find_car(is_it: Callable) -> Dictionary:
+	_until(8.0)
+	var w = main.live.w
+	for i in 60 * w.DAY:
+		main.live._step_watched()
+		for c in w.cars:
+			if not is_it.call(c) or w.hour() < 7.0 or w.hour() > 19.0: continue
+			main.city.apply_snapshot(main.live.snapshot(), false)
+			main.city._process(0.05)
+			var at: Vector3 = main.city._cars[c.id].position
+			main.cam.look(at, 30, main.city._cars[c.id].rotation.y + 0.9, 0.62)
+			main.tick_view(0.0)
+			return c
+	return {}
+
+func broken_car() -> void:
+	var c := _find_car(func(c): return c.state == "broken" and c.driver < 0)
+	if not c.is_empty(): main.panel.show_person(c.owner)
+	main.cam._fly_to = Vector3.INF
+func driving() -> void: _find_car(func(c): return c.driver >= 0 and c.way.size() > 5)
+func shop() -> void:
+	_until(12.0)
+	for p in main.city.map.places:
+		if p.kind != "hardware": continue
+		main.city.open_places([int(p.id)])
+		main.panel.show_place(int(p.id))
+		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 30, PI if int(p.facing) == 0 else 0.0, 0.95)
+
 func small_hours() -> void: _until(3.0)
 func street() -> void:
 	_until(16.0)

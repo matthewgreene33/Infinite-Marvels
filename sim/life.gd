@@ -5,10 +5,8 @@ const MIN := 12
 const HOUR := 720
 const DAY := 17280
 
-const BILLS := [["a burst boiler", 380, 720], ["dental surgery", 220, 480], ["a brother's bail", 400, 900], ["a dead car", 350, 800],
-	["a parent's funeral", 600, 1100], ["back taxes", 300, 950], ["a flooded kitchen", 250, 600], ["a sick child in the family", 350, 900]]
+const TAX := 75
 const FLOAT := {"bank": 9000, "bar": 1300, "police": 0, "grocery": 1500, "diner": 1050, "clinic": 1200, "pawnshop": 2600, "hardware": 1100}
-const TRADE := {"bar": [230, 460], "grocery": [230, 480], "diner": [230, 480], "clinic": [220, 420], "pawnshop": [120, 420], "hardware": [130, 330]}
 
 var w
 
@@ -81,24 +79,38 @@ func decide(p) -> void:
 	if p.energy < 8.0:
 		_sleep(p)
 		return
+	if w.death.decide(p):
+		return
 	if shift_at(p, w.tick + 10 * MIN):
 		_work(p)
 		return
 	var night: bool = w.hour() >= 23.0 or w.hour() < 6.0
-	if p.energy < 34.0 or (night and p.energy < 75.0):
+	var out: int = _night_out(p)
+	if out > 0 and w.hour() >= 18.5 and p.energy < 70.0 and out - w.tick > HOUR:      # a few hours now, to be sharp later
+		w.go(p, "sleep", w.places[p.home].safe, out - w.tick)
+		return
+	if p.energy < 16.0 or (out < 0 and bed_left(p) > 0.3 and p.energy < 93.0):
 		_sleep(p)
 		return
 	if p.hunger > 55.0:
 		_eat(p)
 		return
-	if not night and w.hour() >= 7.0 and (_money(p) or _score_to_settle(p)):
+	if not night and w.hour() >= 7.0 and (w.things.chores(p) or _money(p) or _score_to_settle(p)):
 		return
-	if w.places[p.home].pantry < 3 and p.cash >= 40:
+	if w.places[p.home].pantry < 3 and p.cash >= 60 and w.places[p.home].broken.get("what", "") != "pipes":
 		var g: int = w.first_of("grocery")
 		if w.is_open(g) and not w.above.dreads(p, g) and w.hour() < 20.5:
 			w.go(p, "shop", w.map.floor_tile(g, false, w.rng), 15 * MIN)
 			return
-	var bar: int = w.first_of("bar")
+	# Money to spare gets spent: something for the house, bought over a counter.
+	var spare: int = p.cash + p.saved - 600
+	if spare > 150 and p.cash > 200 and p.dirty == 0 and p.fun < 75.0 and w.day() >= p.treat_day:
+		var store: int = w.nearest("hardware" if w.rng.randf() < 0.5 else "pawnshop", p.pos)
+		if w.is_open(store) and w.places[store].close - w.hour() > 0.5 and p.job != store:
+			p.treat_day = w.day() + w.rng.randi_range(2, 5)
+			w.go(p, "browse", w.map.floor_tile(store, false, w.rng), 15 * MIN, {"spend": mini(p.cash - 80, spare * w.rng.randi_range(15, 35) / 100)})
+			return
+	var bar: int = w.nearest("bar", p.pos)
 	if p.fun < 55.0 and p.cash > 45 and w.sky.kind != "storm" and not w.above.dreads(p, bar) and w.is_open(bar) and until_shift(p) > 3 * HOUR and p.job != bar and w.hour() > 16.5:
 		w.go(p, "drink", w.map.floor_tile(bar, false, w.rng), w.rng.randi_range(40, 110) * MIN)
 	elif p.fun < 45.0 and not night and w.sky.kind not in ["rain", "storm"]:
@@ -115,8 +127,33 @@ func _work(p) -> void:
 	w.go(p, "work", w.places[p.job].counter if w.rng.randf() < 0.5 and not back else w.map.floor_tile(p.job, back, w.rng), clampi(20 * MIN, 1, maxi(1, left)))
 
 
+## The hour this person usually gets up. Work decides it.
+func wakes_at(p) -> float:
+	if p.job < 0: return 7.0 + p.id % 4 * 0.5
+	if p.shift.x <= 9: return p.shift.x - 1.0
+	if p.shift.y >= 25: return fmod(p.shift.y + 9.5, 24.0)
+	return 7.5 + p.id % 3 * 0.5
+
+
+## Hours of their usual eight in bed still ahead, or 0 when it is not their bedtime.
+func bed_left(p) -> float:
+	return maxf(0.0, 8.0 - fposmod(w.hour() - wakes_at(p) + 8.0, 24.0))
+
+
+## The tick someone means to be up and about tonight, or -1: a mask to put on, or a job to do.
+func _night_out(p) -> int:
+	var midnight_in := int(fposmod(-w.hour(), 24.0) * HOUR)
+	if p.plan >= 0:
+		var go: int = w.plans[p.plan].go_at
+		if go > w.tick and go - w.tick < 10 * HOUR and w.plans[p.plan].step == "wait": return go - HOUR
+	if p.persona >= 0 and w.personas[p.persona].active and (w.hour() >= 18.5 or w.hour() < 3.0) and p.injury <= 22.0 and w.sky.kind != "storm" and p.energy >= 20.0:
+		if w.hour() >= 18.5 and w.personas[p.persona].last_night < w.day(): return w.tick + midnight_in - 20 * MIN
+	return -1
+
+
 func _sleep(p) -> void:
-	var need := int((100.0 - p.energy) / 12.0 * HOUR)
+	var left := bed_left(p)
+	var need: int = int(left * HOUR) + w.rng.randi_range(0, 25) * MIN if left > 0.3 else 2 * HOUR
 	var gap := until_shift(p) - HOUR
 	# Do not roll out of bed on time for work half dead.
 	if gap < need and p.energy >= 8.0:
@@ -159,7 +196,7 @@ func finish(p, a: Dictionary) -> void:
 				p.hunger = maxf(0.0, p.hunger - 45.0)   # scraps
 		"dine":
 			if here >= 0 and not w.staff_in(here).is_empty():
-				w.pay(["p", p.id], ["l", here], 14)
+				w.pay(["p", p.id], ["l", here], 22)
 				p.hunger = 5.0
 				p.fun = minf(100.0, p.fun + 10.0)
 				_eye_till(p, here)
@@ -168,14 +205,14 @@ func finish(p, a: Dictionary) -> void:
 				w.go(p, "home", w.map.floor_tile(p.home, false, w.rng), 10 * MIN)
 		"shop":
 			if not w.staff_in(here).is_empty():
-				var paid: int = w.pay(["p", p.id], ["l", here], 40)
-				w.places[p.home].pantry += paid / 4
+				var paid: int = w.pay(["p", p.id], ["l", here], 60)
+				w.places[p.home].pantry += paid / 6
 				_eye_till(p, here)
 			else:
 				w.go(p, "home", w.map.floor_tile(p.home, false, w.rng), HOUR)
 		"drink":
 			if not w.staff_in(here).is_empty():
-				w.pay(["p", p.id], ["l", here], w.rng.randi_range(8, 20))
+				w.pay(["p", p.id], ["l", here], w.rng.randi_range(15, 35))
 				p.fun = minf(100.0, p.fun + 45.0)
 				_company(p, here)
 				_eye_till(p, here)
@@ -191,6 +228,15 @@ func finish(p, a: Dictionary) -> void:
 			_asked(p, a)
 		"bank_loan":
 			_bank_loan(p, a, here)
+		"browse":
+			var it: Dictionary = {} if here < 0 or w.staff_in(here).is_empty() or a.spend < 20 else w.off_shelf(here, w.Setup.GOODS[w.places[here].kind])
+			if not it.is_empty():
+				it.paid = w.pay(["p", p.id], ["l", here], a.spend)
+				it.owner = ["p", p.id]
+				w.give(it, -1, p.home)
+				p.fun = minf(100.0, p.fun + 30.0)
+		"savings":
+			_savings(p, a, here)
 		"pawn":
 			_pawn(p, a, here)
 		"collect":
@@ -278,9 +324,15 @@ func settle_debt(p, d: Dictionary) -> void:
 	var stolen: int = mini(p.dirty, d.amt)     # stolen money goes first
 	p.dirty -= stolen
 	w.pay(["p", p.id], d.to, d.amt)
+	_property_tax(d, d.amt)
 	d.open = false
 	if not d.why.is_empty() or stolen > 0:
 		w.event("debt_paid", [p.id] + ([d.to[1]] if d.to[0] == "p" else []), -1, d.why + [p.windfall if stolen > 0 else -1], {"amt": d.amt, "kind": d.kind, "label": d.label, "stolen": stolen})
+
+
+## The bank owns the homes and pays the city most of the rent as property tax. That is what pays the police and the clinic.
+func _property_tax(d: Dictionary, amt: int) -> void:
+	if d.kind == "rent": w.pay(d.to, ["c", 0], amt * TAX / 100)
 
 
 ## Rent is not news until someone cannot pay it.
@@ -296,7 +348,7 @@ func _money(p) -> bool:
 		return true
 	var debts := open_debts(p)
 	if debts.is_empty():
-		return false
+		return p.cash > 900 and p.dirty == 0 and p.role != "pawnbroker" and w.day() > p.bank_day and _to_bank(p, p.cash - 500)
 	w.crime.fetch_stash(p)
 	for d in debts:
 		if p.cash >= d.amt + 10 and (d.due <= w.day() + 2 or p.dirty > 0):
@@ -306,6 +358,8 @@ func _money(p) -> bool:
 				w.go(p, "repay", w.look_for(p, w.people[d.to[1]]), MIN, {"debt": d.id})
 				return true
 	var short := shortfall(p)
+	if short > 0 and p.saved > 0 and w.day() > p.bank_day and _to_bank(p, -mini(p.saved, short + 60)):
+		return true
 	if short <= 0 or p.errand_day == w.day() or p.role == "pawnbroker":
 		return false
 	var d: Dictionary = {}
@@ -352,6 +406,28 @@ func _money(p) -> bool:
 	return false
 
 
+## Savings: money over in both directions, at a real counter. The vault can only pay out what is in it.
+func _to_bank(p, amt: int) -> bool:
+	var bank: int = w.nearest("bank", p.pos)
+	if not w.is_open(bank) or w.hour() > 16.6 or w.staff_in(bank).is_empty():
+		return false
+	p.bank_day = w.day()
+	w.go(p, "savings", w.map.floor_tile(bank, false, w.rng), 8 * MIN, {"amt": amt})
+	return true
+
+
+func _savings(p, a: Dictionary, bank: int) -> void:
+	if w.staff_in(bank).is_empty():
+		return
+	if a.amt > 0:
+		p.saved += w.pay(["p", p.id], ["l", bank], a.amt)
+		return
+	var got: int = w.pay(["l", bank], ["p", p.id], -a.amt)
+	p.saved -= got
+	if got < -a.amt:
+		w.event("vault_short", [p.id, w.staff_in(bank)[0]], bank, [w.places[bank].loss_ev], {"amt": got, "want": -a.amt})
+
+
 func _asked(p, a: Dictionary) -> void:
 	var q = w.people[a.who]
 	var d: Dictionary = w.debts[a.debt]
@@ -376,7 +452,7 @@ func _asked(p, a: Dictionary) -> void:
 
 
 func _bank_loan(p, a: Dictionary, bank: int) -> void:
-	var staff: Array = w.staff_in(bank)
+	var staff: Array = w.staff_in(bank).filter(func(id): return w.people[id].role != "bank guard")
 	var d: Dictionary = w.debts[a.debt]
 	if staff.is_empty():
 		return
@@ -388,6 +464,7 @@ func _bank_loan(p, a: Dictionary, bank: int) -> void:
 	if p.job < 0: no = "no job"
 	elif p.record > 0: no = "a police record"
 	elif owes: no = "a loan still unpaid"
+	elif p.bad_debt >= 0: no = "a debt never paid"
 	elif a.amt > p.wage * 4: no = "too small a wage"
 	elif w.places[bank].cash < a.amt: no = "an empty vault"
 	if no == "":
@@ -395,7 +472,7 @@ func _bank_loan(p, a: Dictionary, bank: int) -> void:
 		var ev: int = w.event("bank_loan", [p.id, staff[0]], bank, [d.ev], {"amt": a.amt})
 		owe(p, "bank", ["l", bank], int(a.amt * 1.08), 14, [ev])
 	else:
-		var ev: int = w.event("bank_refused", [p.id, staff[0]], bank, [d.ev, p.lost_job_ev if p.job < 0 else -1, w.places[bank].loss_ev if no == "an empty vault" else -1], {"amt": a.amt, "reason": no})
+		var ev: int = w.event("bank_refused", [p.id, staff[0]], bank, [d.ev, p.lost_job_ev if p.job < 0 else -1, w.places[bank].loss_ev if no == "an empty vault" else -1, p.bad_debt if no == "a debt never paid" else -1], {"amt": a.amt, "reason": no})
 		d.why.append(ev)
 		p.bank_no_day = w.day()
 		p.grudges.append({"who": -1, "place": bank, "ev": ev, "heat": 0.4 + 0.5 * p.temper, "done": false})
@@ -537,8 +614,10 @@ func _treated(p, clinic: int) -> void:
 	if staff.is_empty():
 		p.injury = maxf(0.0, p.injury - 5.0)
 		return
+	if p.injury < 5.0:            # healed some other way before their turn came
+		return
 	var bill := int(p.injury * 5.0 + 40)
-	var paid: int = w.pay(["p", p.id], ["l", clinic], mini(bill, maxi(0, p.cash - 40)))
+	var paid: int = w.pay(["p", p.id], ["l", clinic], bill if p.cash >= bill else maxi(0, p.cash - 40))
 	p.injury = maxf(0.0, p.injury - 45.0)
 	var ev: int = w.event("treated", [p.id, staff[0]], clinic, [p.hurt_ev], {"amt": bill, "paid": paid})
 	if p.persona >= 0 and p.hurt_ev >= 0 and w.events[p.hurt_ev].d.get("over", "") in ["stop", "visit"] and w.people[staff[0]].sharp > 0.4:
@@ -551,39 +630,31 @@ func _treated(p, clinic: int) -> void:
 
 func midnight() -> void:
 	var today: int = w.day()
-	for l in w.places:
-		if TRADE.has(l.kind):
-			w.pay(["o", 0], ["l", l.id], w.rng.randi_range(TRADE[l.kind][0], TRADE[l.kind][1]))
 	for p in w.people:
 		if p.job >= 0 and p.worked > 2 * HOUR:
 			_payday(p)
 		p.worked = 0
-	for l in w.places:
-		if l.kind != "home":
-			if l.cash > FLOAT[l.kind]:
-				w.pay(["l", l.id], ["o", 0], l.cash - FLOAT[l.kind])
-			elif l.kind == "bank":
-				w.pay(["o", 0], ["l", l.id], mini(1500, FLOAT.bank - l.cash))
+	for l in w.places:                 # what a shop earns above its float is its owner's profit
+		if l.kind not in FLOAT or l.cash <= FLOAT[l.kind]:
+			continue
+		if l.kind == "clinic": w.pay(["l", l.id], ["c", 0], l.cash - FLOAT.clinic)
+		elif l.owner >= 0 and w.people[l.owner].status == "free": w.pay(["l", l.id], ["p", l.owner], l.cash - FLOAT[l.kind])
 	for p in w.people:
 		if p.status == "jailed" and p.release_day <= today:
 			w.police.release(p, "served")
 		if today % 7 == 1 and p.status == "free":
-			var rent := owe(p, "rent", ["o", 0], 190 if p.job >= 0 else 95, 2, [], "rent")
+			var rent := owe(p, "rent", ["l", w.nearest("bank", w.places[p.home].front)], 190 if p.job >= 0 else 95, 2, [], "rent")
 			for q in w.people:         # one of two gone means both halves
-				if q.home == p.home and q.id != p.id and (q.status == "jailed" or q.status == "dead" and not q.replaced):
+				if q.home == p.home and q.id != p.id and (q.status == "jailed" or q.status == "dead"):
 					rent.amt += 95
 					rent.extra_ev = q.arrest_ev if q.status == "jailed" else q.died_ev
 		if p.job < 0 and p.status == "free":
-			w.pay(["o", 0], ["p", p.id], 26)    # benefits
-		if p.role != "pawnbroker" and p.status == "free" and today >= 1 and w.rng.randf() < 0.011:
-			var b: Array = BILLS[w.rng.randi_range(0, BILLS.size() - 1)]
-			var amt: int = snappedi(w.rng.randi_range(b[1], b[2]), 10)
-			var ev: int = w.event("bill", [p.id], -1, [], {"label": b[0], "amt": amt, "cash": p.cash})
-			owe(p, "bill", ["o", 0], amt, 4, [ev], b[0])
+			w.pay(["c", 0], ["p", p.id], 26)    # benefits
 	_overdue(today)
 	_hire()
 	w.death.midnight()
 	w.above.midnight()
+	w.things.midnight()
 	w.police.midnight()
 	w.mask.midnight()
 	w.talk.midnight()
@@ -591,13 +662,27 @@ func midnight() -> void:
 
 func _payday(p) -> void:
 	var l = w.places[p.job]
-	var from := ["o", 0] if l.kind in ["police", "bank"] else ["l", l.id]
-	var got: int = w.pay(from, ["p", p.id], p.wage)
-	if got == p.wage:
+	var from := ["c", 0] if l.kind in ["police", "clinic"] else ["l", l.id]
+	# A shop with a thin till pays what it can, not what it promised.
+	var due: int = p.wage if from[0] == "c" else mini(p.wage, l.cash / maxi(1, w.people.reduce(func(n, q): return n + int(q.job == l.id and q.worked > 2 * HOUR), 0)))
+	var thin: bool = mini(due, w.balance(from)) * 2 < p.wage
+	if p.late_ev >= 0:              # hours missed are hours not paid
+		var full: float = (p.shift.y - p.shift.x) * HOUR
+		var hours := int(p.wage * clampf(p.worked / full + 0.08, 0.0, 1.0))
+		var docked: bool = hours < p.wage and hours <= due
+		due = mini(due, hours)
+		if docked:
+			w.event("docked", [p.id], l.id, [p.late_ev], {"amt": due, "wage": p.wage})
+		p.late_ev = -1
+	var got: int = w.pay(from, ["p", p.id], due)
+	if from[0] != "c": w.pay(from, ["c", 0], got / 10)            # payroll tax
+	_garnish(p, l, got)
+	if not thin:
 		l.missed_pay = 0
 		return
 	l.missed_pay += 1
-	if l.missed_pay == 1 or l.missed_pay == 4:
+	if (l.missed_pay == 1 and w.day() >= l.short_day) or l.missed_pay == 4:
+		l.short_day = w.day() + 10            # once people know, it is not news every payday
 		var ev: int = w.event("short_pay", [p.id], l.id, [l.loss_ev], {"amt": got, "wage": p.wage})
 		if l.missed_pay >= 4 and p.id != l.owner:
 			lose_job(p, "laid_off", [ev])
@@ -618,6 +703,24 @@ func lose_job(p, kind: String, causes: Array) -> void:
 		d.tried.erase("bank")
 
 
+## A creditor who has waited five days is paid out of the debtor's wages before they see them.
+func _garnish(p, l, wage: int) -> void:
+	for d in open_debts(p):
+		if d.missed < 5 or d.to[0] != "l":
+			continue
+		var got: int = w.pay(["p", p.id], d.to, mini(d.amt, wage / 3))
+		if got <= 0: return
+		_property_tax(d, got)
+		d.amt -= got
+		if not d.has("wages_ev"):
+			d.wages_ev = w.event("garnished", [p.id], l.id, [d.ev], {"amt": got, "kind": d.kind, "label": d.label, "to": d.to[1]})
+			d.why.append(d.wages_ev)
+		if d.amt <= 0:
+			d.open = false
+			w.event("debt_paid", [p.id], l.id, [d.wages_ev], {"amt": got, "kind": d.kind, "label": d.label, "wages": true})
+		return
+
+
 func _overdue(today: int) -> void:
 	for d in w.debts:
 		if not d.open or d.due >= today:
@@ -628,7 +731,8 @@ func _overdue(today: int) -> void:
 		d.missed += 1
 		_trouble(p, d)
 		if d.missed == 1 and d.kind != "shark":
-			var ev: int = w.event("overdue", [p.id] + ([d.to[1]] if d.to[0] == "p" else []), -1, d.why.duplicate(), {"amt": d.amt, "kind": d.kind, "label": d.label})
+			var ev: int = p.behind[1] if today < p.behind[0] + 4 else w.event("overdue", [p.id] + ([d.to[1]] if d.to[0] == "p" else []), -1, d.why.duplicate(), {"amt": d.amt, "kind": d.kind, "label": d.label})
+			if today >= p.behind[0] + 4: p.behind = [today, ev]      # one missed payment after another is one piece of news
 			d.why.append(ev)
 			d.ev = ev
 			d.tried = []
@@ -637,7 +741,9 @@ func _overdue(today: int) -> void:
 				q.rel[p.id] = q.rel.get(p.id, 0.0) - 25.0
 		elif d.missed > 12:
 			d.open = false
-			w.event("written_off", [p.id], -1, [d.ev], {"amt": d.amt, "kind": d.kind, "label": d.label})
+			if w.things.repossess(p, d):
+				continue
+			p.bad_debt = w.event("written_off", [p.id], -1, [d.ev], {"amt": d.amt, "kind": d.kind, "label": d.label})
 
 
 func _hire() -> void:
@@ -659,7 +765,7 @@ func _hire() -> void:
 		if not pool.is_empty():
 			var p = pool[w.rng.randi_range(0, pool.size() - 1)]
 			w.Setup.take_job(w, p, i)
-			w.event("hired", [p.id], l.id, [w.slots[i].get("ev", -1), p.lost_job_ev, p.came_ev], {"role": p.role, "record": p.record, "after": w.slots[i].get("after", -1)})
+			w.event("hired", [p.id], l.id, [w.slots[i].get("ev", -1), p.lost_job_ev], {"role": p.role, "record": p.record, "after": w.slots[i].get("after", -1)})
 			w.slots[i].erase("after")
 			if l.owner >= 0 and w.people[l.owner].status == "dead" and (p.role.ends_with("owner") or p.role in ["pawnbroker", "grocer"]):
 				l.owner = p.id

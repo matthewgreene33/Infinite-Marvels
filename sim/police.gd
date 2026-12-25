@@ -98,7 +98,7 @@ func heard_rumor(_o, b: Dictionary) -> void:
 func owned_up(p, c: Dictionary, why := -1) -> void:
 	var o = null
 	for x in on_duty():
-		if w.map.place_of(x.pos) == desk() or o == null:
+		if w.map.place_of(x.pos) == desk():
 			o = x
 	if o == null or p.status != "free":
 		c.erase("weighed_%d" % p.id)
@@ -303,6 +303,7 @@ func _drop_task(c: Dictionary, k: String, who: int) -> void:
 func _arrive(o, c: Dictionary, why: int) -> void:
 	var plan: Dictionary = w.plans[c.crime]
 	c.arrived = true
+	for id in plan.get("killed", []): w.people[id].found = true
 	if plan.step == "act" and o.pos != w.places[c.place].safe and not _spot(o):
 		w.go(o, "respond", w.places[c.place].safe, 1, {"case": c.id, "ev": why}, 4)
 		return
@@ -322,6 +323,9 @@ func _arrive(o, c: Dictionary, why: int) -> void:
 			c.tool = it.id
 			w.give(it, -1, desk(), w.event("found_tool", [o.id], c.place, [plan.get("left_tool", ev), ev], {"item": it.kind}))
 			c.tool_ev = it.history[-1]
+	if plan.get("shots", 0) > 0 and not c.has("tool") and plan.tool >= 0:
+		c.tool = plan.tool
+		c.tool_ev = w.event("found_casing", [o.id], c.place, [plan.get("fight_ev", ev), ev], {"shots": plan.shots})
 	for it in w.items:
 		if it.kind == "bag of cash" and it.id == plan.bag and it.place == c.place and it.cash > 0:
 			_recover(it, c.place, ev)
@@ -448,7 +452,7 @@ func _ask_shop(o, c: Dictionary, seller) -> void:
 	var it: Dictionary = w.items[c.tool]
 	var buyer: int = w.events[it.sold].who[0]
 	var tells: bool = seller.honesty > 0.3
-	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "tells": tells})
+	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "tells": tells, "casing": it.place != desk()})
 	c.last_ev = ev
 	if tells:
 		c.done.erase(buyer)
@@ -469,14 +473,16 @@ func _question(o, c: Dictionary, q) -> void:
 	for p in w.people:
 		if p.id == q.id or p.id in plan.crew or p.status == "dead":
 			continue
+		if p.status != "free" or w.asleep(p):
+			continue
 		if not did and at >= 0 and w.was_at(p, t) == at:
 			friend = p.id
 			break
-		if did and p.home == q.home and p.status == "free" and w.was_at(p, t) == p.home and p.loyalty > 0.62 and p.rel.get(q.id, 0.0) > 55.0 and p.honesty < 0.6:
+		if did and p.home == q.home and w.was_at(p, t) == p.home and p.loyalty > 0.62 and p.rel.get(q.id, 0.0) > 55.0 and p.honesty < 0.6:
 			friend = p.id
 			break
 	if friend >= 0 and why.basis != "named":
-		w.event("alibi", [friend, q.id, o.id], at if not did else q.home, [ask], {"lie": did})
+		w.event("alibi", [friend, q.id, o.id], at if not did else q.home, [ask], {"lie": did, "phone": not w.reached(o, w.people[friend])})
 		return
 	# A name is enough to look through the home. A description alone usually is not.
 	var bag: Dictionary = {}
@@ -579,8 +585,11 @@ func midnight() -> void:
 		p.status = "jailed"
 		p.record += 1
 		var hurt := 0
+		var since: int = w.tick
+		for c in w.cases:
+			if p.arrest_ev in c.get("arrest_evs", []): since = mini(since, w.events[w.plans[c.crime].crime_ev].t)
 		for e in w.events:
-			if e.kind == "fight" and e.who[0] == p.id and e.d.over in ["robbery", "arrest"] and e.d.winner == p.id:
+			if e.t >= since and e.kind == "fight" and e.who[0] == p.id and e.d.over in ["robbery", "arrest"] and e.d.winner == p.id:
 				hurt += 1
 		var killed := false
 		for c in w.cases:

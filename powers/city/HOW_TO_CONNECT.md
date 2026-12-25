@@ -40,15 +40,14 @@ If a later stage changes a field listed here, change `sim_link.gd` or `power_hab
    _ when e.kind in CityPowers.KINDS: return w.powers.tell(e.id)
    ```
 
-4. Run `--import` once so Godot learns the class names, then run `check.gd`. Add `"crate"`
-   to `FIRST` there. Every other power event names what caused it.
+4. Run `--import` once so Godot learns the class names, then run `check.gd`. Every power
+   event names what caused it, so `FIRST` there needs nothing from here.
 
 `powers.state` has int keys, so save it with `var_to_bytes` as the city already does, not as JSON.
 
 ## What each file does
 
 - `city_powers.gd`: gives powers, uses them, ends borrowed effects, tells the story line.
-- `lab_crates.gd`: accidents and serums.
 - `power_teams.gd`: teams.
 - `power_habits.gd`: decides who wakes a power and when they use it. It reads only events, plans, cases and beliefs.
 - `sim_link.gd`: the only file that knows how `world.gd` works.
@@ -79,28 +78,16 @@ which kind of power they get.
 
 ## Accidents and serums
 
-`lab_crates.gd` makes these from things the city already has. Tune them under `lab` in `data/parts.json`.
-
-1. Every 5 to 14 days a lab crate from out of town arrives at a shop that is open and staffed. The `crate` event is a first cause, so
-   it belongs in `FIRST` in `check.gd`.
-2. A fight, a robbery or a power used there can break it open. Everyone in the building breathes it in. Each has
-   a 60% chance to change, and the rest get sick enough to need the clinic.
-3. A greedy thief may pocket a vial instead. They swallow it, or sell it to someone with a grudge or a debt.
-4. If nobody touches the crate, the lab empties it after 7 to 13 days.
-
-These powers come on top of the one in 1,000. Police never change. To set one off from somewhere else, such as a
-lab, log an event and call `habits.expose(people_ids, "lab_accident", event_id)`, or `"serum"`.
-
-New item kinds: `lab crate`, `broken crate`, `opened crate`, `empty crate`, `vial`, `empty vial`.
-Money for a vial moves through `world.pay`.
+Nothing in the city causes one, because there is no lab, sender or carrier yet. When something real does, log the
+event and call `habits.expose(people_ids, "lab_accident", event_id)`, or `"serum"`. Police never change, and these
+powers come on top of the one in 1,000.
 
 ## Teams
 
 `power_teams.gd` joins two people with powers when they meet, want the same thing, and know about each other. They
 know if they were in the same accident, or if one saw the other use a power.
 
-- Heroes tell each other every name they have for a robbery, and run to help when a teammate sees one. The
-  action is called `backup`.
+- Heroes tell each other every name they have for a robbery.
 - Crooks trust each other enough that the city's own planning picks them as partners.
 
 `powers.state.teams` is `[{side, members, ev}]`.
@@ -111,7 +98,6 @@ A person with `status == "dead"` is skipped as a user and as a target. This modu
 
 ## Ready to use, but nothing reads them yet
 
-- `powers.secrets_about(who, about)`: flaws this person has learned, and the event that taught them.
 - `event.d.harmed`: people hurt besides the target.
 
 These are for rivals, unmasking and blamed heroes in `tropes/STORY_ENGINES.md`.
@@ -120,3 +106,31 @@ These are for rivals, unmasking and blamed heroes in `tropes/STORY_ENGINES.md`.
 
 `event.d.fx` is `{color, effect, shape, verb, rank, from: [x, y], to: [[x, y], ...]}`, in tiles.
 `add_child(PowerFx.from_event(event.d.fx))` draws it and removes itself after 1.6 seconds.
+
+## Gear for people without powers
+
+`city/hero_gear.gd`, reached as `world.habits.gear`. A masked vigilante, or a robber who got away, buys one piece at a time from a staffed shop. The foam gun and magnet glove are bought as parts and built at home. Every piece is an ordinary item with `charge` and `wear`, so whoever holds it can use it.
+
+`sim/brawl.gd` needs four calls:
+
+```gdscript
+if not w.habits.gear.fight_move(f, me, foe).is_empty(): return   # before an ordinary move; may end the fight
+dmg = w.habits.gear.soften(foe, dmg, tool, f)                    # before a wound is added
+w.habits.gear.mark(f, foe, ev)                                   # when that blow has its event
+w.habits.gear.after_fight(f, ev)                                 # after the "fight" event
+```
+
+It uses `_blow`, `_end`, `f.held`, `f.heart`, `f.hurt`, `f.tool`, `f.last` and `f.n` from the fight.
+
+`sim/story.gd`: a `blow` whose move is `gadget` is told by `w.powers.tell(e.id)`, and `suspects_mask` gains the reason `gear` (the seller recognizes what they sold).
+
+Prices and odds are in `data/parts.json` under `gear`.
+
+## Changing sides
+
+`city/side_turns.gd`, reached as `world.habits.turns`. It needs no new calls: it reads the event log.
+
+- **A change of heart.** Grief, jail, a false accusation, betrayal, a lost job and beatings add up on a hero. Healing, a friend's help, a killing they regret and grief add up on a villain. It takes two different kinds within 40 days. The `turned` event is caused by every one of them.
+- **Mind control.** The power `control.people` borrows the victim's honesty and greed, so the city's own recruiting finds a willing partner. Time, a hard knock, the controller's arrest or death, or three signs noticed by people who love them (`acts_wrong`) end it with `came_to`. The victim gets themselves back, holds a grudge, and can name the controller to the police.
+
+Numbers are in `data/parts.json` under `turns`. New event kinds: `turned`, `acts_wrong`, `came_to`, `power_grew`, and the gear kinds in `HeroGear.KINDS`.

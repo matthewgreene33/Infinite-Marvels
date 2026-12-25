@@ -57,10 +57,10 @@ func _cars(m: Map, im: Dictionary, city: CityView, cam: GodCamera, folder: Strin
 			var way: Array = trips[i][0]
 			var q: Dictionary = m.spots[trips[i][1]]
 			if i % 4 == 0 or way.is_empty():
-				cars.append({"id": i, "owner": i, "driver": -1, "broken": i % 8 == 0, "heading": q.heading, "pos": [q.tile.x + q.tile2.x + 1.0, q.tile.y + q.tile2.y + 1.0]})
+				cars.append({"id": i, "owner": i, "driver": -1, "state": "broken" if i % 8 == 0 else "fine", "color": "red", "heading": q.heading, "pos": [q.tile.x + q.tile2.x + 1.0, q.tile.y + q.tile2.y + 1.0]})
 				continue
 			var at := func(k: int): return [way[mini(k, way.size() - 1)].x * 2 + 1.0, way[mini(k, way.size() - 1)].y * 2 + 1.0]
-			cars.append({"id": i, "owner": i, "driver": 1000 + i, "broken": false, "heading": 1, "pos": at.call(t * 6), "way": range(maxi(t * 6 - 5, 0), t * 6 + 1).map(at)})
+			cars.append({"id": i, "owner": i, "driver": 1000 + i, "state": "fine", "color": "blue", "heading": 1, "pos": at.call(t * 6), "way": range(maxi(t * 6 - 5, 0), t * 6 + 1).map(at)})
 		city.apply_snapshot({"minute_of_day": 1000, "cars": cars}, t > 0)
 		for i in 5: city._process(0.1)
 		if t == 7:

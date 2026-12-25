@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["bill", "cards", "eyed_till", "rent_short", "short_pay", "crate", "weather", "dream"]
+const FIRST := ["broke_down", "burst", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream"]
 
 
 class Ears extends Logger:
@@ -79,7 +79,7 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if story.line(e) == "": bad.append("no words for " + e.kind)
 		if e.kind in ["interviewed", "questioned", "arrest"] and e.who[0] == e.who[1]: bad.append("does it to themselves: " + story.line(e))
 		if e.causes.is_empty() and e.kind not in FIRST: bad.append("no reason given for: " + story.line(e))
-		if e.kind not in ["debt_paid", "blow", "breakage", "weather", "dream"] and e.kind != "treated":
+		if e.kind not in ["debt_paid", "blow", "weather", "dream"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
 			said[key] = said.get(key, 0) + 1
@@ -102,7 +102,10 @@ func check(s: int, ears: Ears) -> Dictionary:
 		bad.append("error: " + e)
 	var out := {"seed": s, "problems": bad, "seconds": secs, "slowest_ms": slowest / 1000.0, "slow_ticks": slow_ticks, "events": w.events.size(), "kinds": kinds,
 		"save_kb": w.save_state().size() / 1024, "map_tries": w.map.attempts, "crimes": [], "free_cash": 0, "last_start": 0}
-	for p in w.people: out.free_cash += p.cash
+	for p in w.people: out.free_cash += p.cash + p.saved
+	out.town = 0
+	out.city = w.city
+	out.trips = w.cars.reduce(func(t, c): return t + c.trips, 0)
 	for plan in w.plans:
 		out.crimes.append({"mode": plan.mode, "target": w.places[plan.target].kind, "motive": plan.motive, "step": plan.step, "end": w.events[plan.end_ev].kind if plan.end_ev >= 0 else "", "why": w.events[plan.end_ev].d.get("why", "") if plan.end_ev >= 0 else "", "loot": plan.get("loot", 0), "crew": plan.crew.size(), "day": w.events[plan.ev].t / w.DAY})
 	out.masks = w.personas.size()
@@ -142,12 +145,13 @@ func _look_over(w, bad: Array) -> void:
 		if not w.map.walkable(p.pos): bad.append("%s is inside a wall" % p.name)
 		if p.status == "free":
 			if w.tick - p.last_done > 14 * w.HOUR: bad.append("%s stuck doing '%s' since tick %d" % [p.name, p.act.get("k", "nothing"), p.last_done])
-			if p.low_since >= 0 and w.tick - p.low_since > 4 * w.HOUR: bad.append("%s exhausted for hours, doing '%s'" % [p.name, p.act.get("k", "")])
+			if p.low_since >= 0 and w.tick - p.low_since > 4 * w.HOUR and not w.asleep(p): bad.append("%s exhausted for hours, doing '%s'" % [p.name, p.act.get("k", "")])
 			if p.hunger >= 100.0 and p.act.get("k", "") != "sleep": bad.append("%s starving, doing '%s'" % [p.name, p.act.get("k", "")])
 			if p.hidden and p.plan < 0 and p.persona < 0: bad.append("%s still masked with no plan" % p.name)
 			if p.plan >= 0 and w.plans[p.plan].step in ["done", "dropped"]: bad.append("%s holds a finished plan" % p.name)
 		elif w.map.place_of(p.pos) != w.police.desk() and p.status == "jailed": bad.append("%s jailed outside the station" % p.name)
 		if p.status == "jailed" and p.release_day < w.day(): bad.append("%s never released" % p.name)
+		if p.car >= 0 and w.cars[p.car].driver == p.id and not p.act.has("car"): bad.append("%s is driving and does not know it" % p.name)
 		if p.cash < 0: bad.append("%s has negative cash" % p.name)
 
 

@@ -9,11 +9,13 @@ const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front"
 	"firehouse front": "#9a9a98", "school front": "#d9b878", "factory front": "#8f8d88", "factory back": "#7f7d78", "office front": "#a4aebc", "cityhall front": "#d8ccae", "garage front": "#85888c"}
 
 var g := Mesher.new()
+var stock := []          # the things really for sale here, by kind
 var rng := RandomNumberGenerator.new()
 
 
-static func make(m: Dictionary, p: Dictionary, wall: Color) -> Mesher:
+static func make(m: Dictionary, p: Dictionary, wall: Color, stock := []) -> Mesher:
 	var it := Interior.new()
+	it.stock = stock.duplicate()
 	it.rng.seed = hash([int(m.seed), int(p.id), "inside"])
 	for r in m.rooms:
 		if int(r.place) == int(p.id) and int(r.get("floor", 0)) == 0: it._room(m, p, r, wall)
@@ -182,4 +184,10 @@ func _desk(at: Vector3) -> void:
 
 func _shelf(at: Vector3, length: float) -> void:
 	g.box(at + Vector3(0, 0.6, 0), Vector3(0.4, 1.2, length), Color("#8a5f3f"))
-	for y in [0.45, 0.85]: g.box(at + Vector3(0, y, 0), Vector3(0.46, 0.05, length - 0.1), Color("#c98a55"))   # bare boards
+	for y in [0.45, 0.85]: g.box(at + Vector3(0, y, 0), Vector3(0.46, 0.05, length - 0.1), Color("#c98a55"))
+	var n := int(length / 0.5)
+	for i in n:   # one box for each thing on the shelf, coloured by what it is
+		if stock.is_empty(): return
+		var kind: String = stock.pop_front()
+		var tall := 0.2 + (hash(kind) % 4) * 0.07
+		g.box(at + Vector3(0, 1.2 + tall / 2, (i + 0.5) * length / n - length / 2), Vector3(0.3, tall, 0.34), Color(Palettes.AWNINGS[hash(kind) % 5]))

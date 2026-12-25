@@ -18,6 +18,10 @@ const SHOPS := {
 	"clinic": [[8, 20], 800, false, [["doctor", 8, 17, [6], 170], ["nurse", 11, 20, [2], 110]]],
 	"pawnshop": [[10, 20], 2200, true, [["pawnbroker", 11, 20, [6], 130], ["pawnshop clerk", 10, 17, [3], 75]]],
 	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]]}
+const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
+## What stands on the shelves on the first day. Nothing restocks them: a thing sold is gone from the shop.
+const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5},
+	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4}}
 const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Union Street Bank"], "bar": ["the Rusty Anchor", "the Low Lamp", "Finnegan's"],
 	"police": ["the police station"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
 	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"]}
@@ -41,6 +45,7 @@ func fill(w) -> bool:
 		if l.kind == "home":
 			l.name = lot.address
 			l.pantry = rng.randi_range(4, 12)
+			for what in w.things.HOME_LIFE: l.wear[what] = rng.randi_range(0, w.things.HOME_LIFE[what] - 48)
 			homes.append(l.id)
 		else:
 			var s: Array = SHOPS[l.kind]
@@ -109,42 +114,17 @@ func fill(w) -> bool:
 				a.rel[b.id] = warm
 				b.rel[a.id] = warm + rng.randf_range(-8, 8)
 	for h in homes:
-		w.new_item("kitchen knife", ["o", 0], -1, h)
+		w.new_item("kitchen knife", ["l", h], -1, h)
 	for p in w.people:
 		if rng.randf() < 0.45:
 			w.new_item(_pick(KEEPSAKES, rng), ["p", p.id], p.id, -1)
-	w.outside = 1000000 - w.money_in_world()
+	w.things.hand_out_cars()
+	for l in w.places:
+		for k in SHELF.get(l.kind, {}):
+			for i in SHELF[l.kind][k]:
+				w.new_item(k, ["l", l.id], -1, l.id)
+	w.city = 300 * w.people.size()
 	return true
-
-
-## Someone new takes an empty bed. Null if the block has run out of names.
-static func newcomer(w, home: int):
-	var rng: RandomNumberGenerator = w.rng
-	var used := {}
-	for q in w.people:
-		used[q.name.split(" ")[0]] = true
-	var free := []
-	for g in 3:
-		for n in NAMES[g]:
-			if not used.has(n): free.append([n, g])
-	if free.is_empty():
-		return null
-	var pick: Array = free[rng.randi_range(0, free.size() - 1)]
-	var p = w.Person.new()
-	p.id = w.people.size()
-	p.pro = pick[1]
-	p.name = pick[0] + " " + _pick(LAST, rng)
-	p.home = home
-	p.began = "new to the block"
-	p.pos = w.places[home].safe
-	p.trail = [[w.tick, home]]
-	p.settled = w.tick
-	p.last_done = w.tick
-	p.next = w.tick + 1
-	_nature(p, rng)
-	w.people.append(p)
-	w.pay(["o", 0], ["p", p.id], rng.randi_range(120, 600))
-	return p
 
 
 static func _nature(p, rng: RandomNumberGenerator) -> void:
