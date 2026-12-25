@@ -13,12 +13,16 @@ const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"told_of_mask", "called_hero", "hero_no_more",
 		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
-		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out"]
+		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "strong_again", "uses_power",
+		"way_clear", "lent_over", "faded", "came_down",
+		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "set_down"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
 		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {},
-		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}}
+		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}, "weak": {},
+		"zones": [], "climbing": {}, "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {},
+		"ill": {}, "immune": {}, "carried": {}, "cursed": {}, "banished": {}, "folded": {}, "adapted": {}, "taught": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -200,11 +204,17 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	if ev.kind in ["uses_power", "way_clear", "lent_over", "faded"]:
+		return LifeTricks.tell(ev, name, other, link.world.places[ev.d.target].name if ev.d.has("target") else "")
+	if ev.kind in DeepTricks.KINDS:
+		return DeepTricks.tell(ev, name, other, place, "")
+	if ev.kind == "came_down":
+		return Flying.tell(ev, name, other)
 	if ev.kind in FightTricks.KINDS or ev.kind == "fight_move" and ev.d.what in FightTricks.MOVES:
 		return FightTricks.tell(ev, name, other)
 	if ev.kind == "fight_move" or ev.kind == "blow" and "fly" in ev.d.get("power", []):
 		return Flying.tell(ev, name, other)
-	if ev.kind == "smashed" or ev.kind == "blow" and ev.d.move == "power":
+	if ev.kind == "smashed" or ev.kind == "blow" and ev.d.move in ["power", "strike"]:
 		return FightPowers.tell(ev, name, other, place)
 	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:
 		return HeroGear.tell(ev, name, other, place)
@@ -216,7 +226,10 @@ func tell(event_id: int) -> String:
 		"gift":
 			return "From above, %s is given %s." % [name, KnownPowers.words(ev.d)]
 		"fire_out":
-			return "%s rolls until the flames on %s clothes are out%s." % [name, _his(link.world.people[ev.who[0]]), ", and the rain helps" if ev.d.rain else ""]
+			var how: String = "%s drops and rolls until" % name if ev.d.get("rolled", false) else "At last"
+			if ev.d.get("quenched", false):
+				return "Somebody's power puts out the flames on %s's clothes." % name
+			return "%s the flames on %s clothes are out%s." % [how, _his(link.world.people[ev.who[0]]) if ev.d.get("rolled", false) else name + "'s", ", and the rain helps" if ev.d.rain else ""]
 		"healed_fast":
 			return "%s's wounds have closed far too fast. That is %s." % [name, KnownPowers.name_of(ev.d.known)]
 		"power_grew" when ev.d.has("known"):
@@ -310,7 +323,7 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 			if pl.forced:
 				return {}
 			pl.forced = true
-			return {"place": pl.id, "says": "breaks the lock at %s" % pl.name}
+			return {"place": pl.id, "says": {"tunnel": "digs a way into %s", "change_thing": "turns the lock at %s into sand"}.get(p.get("effect", ""), "breaks the lock at %s") % pl.name}
 		"break.electricity":
 			var pl: Object = link.world.places[t.id]
 			if not pl.alarm:
@@ -360,7 +373,11 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 				return {}
 			var was: String = link.world.sky.kind
 			link.world.sky = {"kind": kind, "until": link.now() + roundi((30.0 + 0.6 * p.strength) * TICKS_PER_MINUTE), "ev": -1, "sent": true}
-			return {"sky": kind, "was": was, "says": "brings fog down over the block" if kind == "fog" else "makes it rain over the block"}
+			if kind == "storm":
+				for pl: Object in link.world.places:  # the lightning takes the power out
+					if pl.alarm and _gap(u.pos, pl.front) <= strength * KnownPowers.TILES_PER_STREET:
+						_borrow("places", pl.id, "alarm", false, 30.0 + 0.6 * p.strength)
+			return {"sky": kind, "was": was, "says": {"fog": "brings fog down over the block", "rain": "makes it rain over the block", "storm": "calls a storm down on the block"}[kind]}
 		"copy.people":
 			var o: Object = link.world.people[t.id]
 			for key: String in ["height", "build", "coat"]:
@@ -565,6 +582,9 @@ func _thing(list: String, id: int) -> Object:
 
 
 func _gap(a: Vector2i, b: Vector2i) -> int:
+	var map: Variant = link.world.get("map")
+	if map is Object and map.has_method("apart"):  # a city with upper floors
+		return ceili(map.apart(a, b))
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
@@ -581,6 +601,12 @@ func _fx(p: Dictionary, start: Vector2i, u: Object, targets: Array) -> Dictionar
 		ends.append([at.x, at.y])
 	return {"color": PowerParts.data().hex[p.look.color], "effect": p.look.effect, "shape": p.shape, "verb": "change" if p.verb in ["lull", "calm", "cloud"] else p.verb,
 			"rank": p.rank, "from": [start.x, start.y], "to": ends}
+
+
+## How far, the way people there say it.
+static func feet(metres: float) -> String:
+	var far := roundi(metres * 3.281)
+	return "%d feet" % far if far < 2000 else "%.1f miles" % (far / 5280.0)
 
 
 static func _time(minutes: float) -> String:

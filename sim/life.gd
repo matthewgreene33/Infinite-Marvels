@@ -676,6 +676,7 @@ func after_grudge(p, q, ev: int) -> void:
 
 
 func _treated(p, clinic: int) -> void:
+	w.habits.deep.treats(p, clinic)
 	var staff: Array = w.staff_in(clinic)
 	if staff.is_empty():
 		p.injury = maxf(0.0, p.injury - 5.0)

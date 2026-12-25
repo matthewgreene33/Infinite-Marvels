@@ -37,6 +37,7 @@ func notice(e: Dictionary) -> void:
 		for change: Dictionary in e.d.changes:
 			if change.has("held"):
 				_state().holds[change.person].ev = e.id
+				habits.deep.leaves_body(w.people[e.who[0]], w.people[change.person], e.id)
 			elif e.d.verb == "heal" and e.who[0] != change.person:
 				_feel(change.person, "healed", e.id)
 		if not e.d.harmed.is_empty():

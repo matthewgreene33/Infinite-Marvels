@@ -29,7 +29,7 @@ func _init(world) -> void:
 # ---- what a life teaches
 
 func skill(p) -> float:
-	var s: float = 0.3 + 0.2 * p.sharp + 0.03 * mini(p.scraps, 6)
+	var s: float = 0.3 + 0.2 * p.sharp + 0.03 * mini(p.scraps, 6) + w.habits.deep.skill(p)
 	if p.role in ["officer", "bank guard"]: s += 0.28
 	elif p.role in ["detective", "bartender", "bar owner"]: s += 0.14
 	elif p.record > 0: s += 0.12

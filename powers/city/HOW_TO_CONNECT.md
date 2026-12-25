@@ -237,6 +237,7 @@ gift() now returns -1 and does nothing if the power could do nothing here at tha
 ## Tricks in fights (25 December, batch 1)
 `city/fight_tricks.gd` carries out 38 more effects. It needs the lines in `city/tricks_patch.diff` (world.gd, crime.gd, death.gd, story.gd, made
 against street-fight ac16d9b). Without them these powers stay switched off.
+(Since 25 December 09:35 the patch is made against the shared city in /mnt/project-files/city-sim, with visitors and upper floors.)
 - A blow with move `power` gets `did_to`: the effects that took hold. "grip" costs them a second or two, "hold" ends the fight as `held`,
   "kept_out" means something guarded them. `sent` is metres for teleport_other, `taken` a thing knocked away, `lost` the power taken, `broke` what shook loose, `ran` who fled.
 - A blow that meets a guard gets `stopped` {effect: harm} and `stopped_by`. `back` is harm that came back at the one who struck.
@@ -247,3 +248,41 @@ against street-fight ac16d9b). Without them these powers stay switched off.
 - New ends of a fight: `held` and `sent_away`. A poisoning can kill: over is "poison".
 - Reach: KnownPowers.from_afar(id). Everybody else has to be at arm's length.
 - Tests: powers/tests/check_tricks.gd -- FIRST LAST [tell] [EFFECT ...]. PROGRESS.md lists what works and what comes next.
+
+## Powers in everyday life (25 December, batch 2)
+`city/life_tricks.gd`, reached as `world.habits.life`. The same `city/tricks_patch.diff` holds its lines (made against street-fight ac16d9b).
+- One event kind, `uses_power`: who = [user, others...], d {known, effect, strength, look, ...}. It always has a cause. `powers.tell(id)` gives the line.
+- Senses only find what is really going on. A name only comes from who really did it, and becomes an ordinary belief, so tips, police and grudges work as usual.
+- `look_into` is a new thing somebody does: they walk to where a crime happened. `habits.life.finish()` ends it.
+- "called" has two new values for how: `power` and `foresaw`.
+- `powers.state`: zones [{kind: dark, light or silent, at, r (tiles), until, ev}], barriers [{kind, tiles [{at, was}], until, ev}], hasted, lent, made, expects.
+  A barrier is real: its tiles are SOLID until the "way_clear" event, and everybody has to walk round.
+- `death.die()` first asks `habits.life.cheats_death()`. If a power will not have it, they lie "down" and asleep with stuck.kind "death" until they get up.
+- Coming down from a height takes time now: "came_down" {how: flies or climbs}, and `climb_down` is what somebody on a roof is doing.
+- Burning people in a fight lose three seconds to rolling. "fire_out" has `rolled` and `quenched`.
+- Tests: powers/tests/check_moments.gd -- FIRST LAST, and powers/tests/check_life.gd -- FIRST LAST [tell] [EFFECT ...].
+
+## Moving, changing and copying (25 December, batch 3)
+- Made and tested against the shared city of 25 December 09:35, on one floor and tall. Visitors never wake a power.
+- fight_move notes: `leaps_off` and `climbs_off` {from, to, metres}: gone over the roofs, and the fight ends as `fled`.
+- guard_up also has wall, helper, double and read_power. A helper strikes by itself: a blow with power ["helper"].
+- New `did_to`: copy_power, anger, age_other, shrink_other, change_thing, move_thing, animals.
+- uses_power in the city: leap, climb, flood, storm, machine, tunnel. `climbing` and a flood zone slow people through `habits.life.pace()`.
+
+## The rarest powers (25 December, batch 4). Every use of all 392 powers now has something real behind it
+`city/deep_tricks.gd`, reached as `world.habits.deep`. `city/tricks_patch.diff` now also touches brawl.gd (skill), crowd.gd (a driver who
+swerves), life.gd (the clinic treats poison and fever) and above.gd (a new sky, `snow`, and dreams that somebody sent).
+- New event kinds, all told by `powers.tell(id)`: well_again {clinic, amt, paid}, caught_it, luck_turns, mishap, came_back, set_down {there}.
+  poison_out and well_again say `clinic` only after a real "treat" visit, with staff and a bill.
+- New `did_to` in fights: sickness, curse, tempt, slick, banish, swap_power, peace. New harm: judge, pay_in_blood {paid}. `held` names what
+  took hold. `everyone` lists the others a blow reached.
+- `powers.state`: ill, immune, cursed, banished, folded, carried, adapted, taught. New zones: slick, peace. stuck.kind can be empty or carried.
+- Somebody banished has status "away", like people out of town, and comes back where they were.
+- change_past gives a theft back: the money returns to the till, the case closes with end "undone", and only the user still has a belief about it.
+- Burning people stop and roll: `habits.life.pace()` is 0 for them. fire_out says `rolled` only if they did.
+- Lines give distances in feet.
+- Tests: check_moments.gd (each rare power set up on purpose), check_every.gd -- 0 391 (each power once, in a fight and a day of
+  life), check_many.gd -- FIRST LAST DAYS (a third of the city has a strong power).
+- `tools/build/finish_catalog.py` holds the effects for the 181 uses that had none. Run it again if the catalog is rebuilt.
+- Two patches for sim/: `tricks_patch.diff` for the shared city of 25 December 09:35, and `tricks_patch_fun_fights.diff` for branch fun-fights
+  at 0e559d9, which already had batch 1. Bodies stop at trees and lamp posts where the city has them (`world.posts`).
