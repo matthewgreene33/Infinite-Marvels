@@ -27,14 +27,16 @@ var panes := {}               # room -> its window glass, for buildings where ev
 var cut := -1                 # only this many floors, with the one above taken off
 var done := 0.0               # of clearing the rubble, or of building it up again
 var waiting := 0              # loads of bricks
+var found := 0                # things dug out that nobody has fetched yet
 var holes := {}               # broken wall panels: Vector3i(side, floor, bay)
 
 
-## `site` belongs to a building that has come down: how much of the work is done, 0 to 1, and how many loads of bricks lie there.
-static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := [], site := [0.0, 0]) -> Mesher:
+## `site` belongs to a building that has come down: how much of the work is done, 0 to 1, how many loads of bricks lie there, and how many things.
+static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := [], site := [0.0, 0, 0]) -> Mesher:
 	var b := Building.new()
 	b.done = site[0]
 	b.waiting = site[1]
+	b.found = site[2]
 	b.p = place
 	b.pal = theme
 	b.state = damage
@@ -45,10 +47,11 @@ static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: in
 
 
 ## The same for a building of flats: the glass comes apart from the rest, by room.
-static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1, broken := [], site := [0.0, 0]) -> Building:
+static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1, broken := [], site := [0.0, 0, 0]) -> Building:
 	var b := Building.new()
 	b.done = site[0]
 	b.waiting = site[1]
+	b.found = site[2]
 	b.p = place
 	b.pal = theme
 	b.state = damage
@@ -659,6 +662,9 @@ func _rebuilding() -> void:
 				for q in parts:
 					if q[1] - q[0] > 0.05: g.box(Vector3((q[0] + q[1]) / 2, whole * FH + tall / 2, -T / 2), Vector3(q[1] - q[0], tall, T), wall, Mesher.BRICK)
 			g.xf = keep
+	for k in mini(found, 24):      # laid out along the front, on the other side of the door
+		var at := Vector3(clampf(p.get("door_x", 0.0) - 1.9, -w / 2 + 1.0, w / 2) - (k % 6) * 0.62, 0.35 + (k / 12) * 0.42, d / 2 - 0.9 - (k / 6 % 2) * 0.6)
+		g.box(at, Vector3(0.44, 0.38, 0.4), [Color("#b98a55"), Color("#7f8fa6"), Color("#a86a5a")][k % 3])
 	for k in waiting:
 		var x: float = clampf(p.get("door_x", 0.0) + 2.6, 0.0, w / 2 - 1.2)
 		g.box(Vector3(x + (k % 2) * 1.05, 0.4 + (k / 2 % 3) * 0.62, d / 2 - 1.0 - (k / 6) * 1.0), Vector3(0.95, 0.6, 0.8), wall.darkened(0.08 * (k % 3)), Mesher.BRICK)

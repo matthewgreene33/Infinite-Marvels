@@ -359,7 +359,6 @@ func _start(plan: Dictionary) -> void:
 		var q = w.people[id]
 		q.plan = -1
 		plan.crew.erase(id)
-		w.event("no_show", [plan.leader, id], plan.target, [plan.ev], {})
 		lead.rel[id] = lead.rel.get(id, 0.0) - 30.0
 	if plan.mode == "holdup" and not w.is_open(plan.target):
 		_drop(plan, "closed")
@@ -369,6 +368,7 @@ func _start(plan: Dictionary) -> void:
 			_drop(plan, "no tool")
 			return
 		plan.tool = w.held(lead.id, ["pistol", "kitchen knife", "crowbar"]).get("id", -1)
+	for id in missing: w.event("no_show", [plan.leader, id], plan.target, [plan.ev], {})      # only now is it sure that they go ahead
 	plan.step = "act"
 	plan.phase = "enter"
 	plan.until = w.tick + 5 * MIN

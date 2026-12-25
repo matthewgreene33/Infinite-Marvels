@@ -54,6 +54,7 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s tools/check_thrown_cars.gd -- 1 3 strength 80 strength 80
     godot --headless --path . -s tools/check_wrecks.gd -- 3 6 12
     godot --headless --path . -s tools/check_ruins.gd -- 1 home 40 --tall    # a building falls, is cleared and stands again
+    godot --headless --path . -s tools/check_ruins.gd -- 6 bar 14 --tall --scarce
     godot --headless --path . -s tools/check_collapse.gd -- 1 2 3
     godot --headless --path . -s tools/check_press.gd -- 1 4    # the newspaper: desks, press, bundles and copies
     godot --headless --path . -s tools/check_holes.gd -- 1 medium
@@ -66,6 +67,11 @@ How many people and cars are really out in the streets, hour by hour:
 Is every story line true, and does every dollar have an account? This one must pass before anything goes in, see `tools/truth/README.md`:
 
     godot --headless --path . -s tools/truth/check_truth.gd -- --from 1 --to 25 --days 30
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 701 --to 703 --days 12 --gifts 1
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 711 --to 712 --days 8 --gifts 2
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 721 --to 722 --days 12 --gifts 3
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 731 --to 732 --days 17 --gifts 4
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 741 --to 741 --days 7 --size medium --tall 1
 
 `--above 1` sends dreams every night and changes the weather at random.
 

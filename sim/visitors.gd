@@ -18,7 +18,7 @@ func _init(world) -> void:
 
 
 func meet() -> void:
-	w.visitors = {"cash": PURSE * w.people.size(), "people": [], "trips": {}, "out": {}, "dead": [], "lot": maxi(3, w.people.size() / 10), "bricks": maxi(20, w.people.size() / 4), "size": w.people.size() * 6 / 5}
+	w.visitors = {"cash": PURSE * w.people.size(), "people": [], "trips": {}, "out": {}, "dead": [], "lot": maxi(3, w.people.size() / 10), "bricks": maxi(20, w.people.size() / 4), "sheets": 60 * w.people.size(), "size": w.people.size() * 6 / 5}
 	for i in w.visitors.size: _new_one()          # everyone who will ever come exists from the first day, with what they own
 
 
@@ -155,7 +155,7 @@ func decide(p) -> bool:
 	if not trip.is_empty():
 		if trip.ev < 0:
 			trip.ev = w.event("visit", [p.id], -1, [], {"town": w.outside.town, "for": trip.stops.duplicate()})
-		if not trip.scared and w.fights.slice(-6).any(func(f): return f.get("crowd", {}).get(p.id, ["", 0.0])[0] in ["run", "hide"] or p.id in f.bystanders or p.id in [f.a, f.b]):
+		if not trip.scared and w.fights.slice(-6).any(func(f): return f.start > trip.ev and (f.get("crowd", {}).get(p.id, ["", 0.0])[0] in ["run", "hide"] or p.id in f.bystanders or p.id in [f.a, f.b])):
 			trip.scared = true
 			trip.stops.clear()
 	if p.injury >= 30.0:
@@ -225,7 +225,7 @@ func finish(p, a: Dictionary) -> bool:
 # ---- the other way round
 
 ## A day off, a car that runs and money to spare: a day out in the next town.
-func day_out(p, errand := false) -> bool:
+func day_out(p, errand := false, what := "bricks") -> bool:
 	if p.cash < 350 and not errand or p.dirty > 0 or (not errand and p.fun > 75.0 and not w.wrecks.can_buy(p)) or p.injury > 10.0 or p.plan >= 0 or p.persona >= 0 or not p.load.is_empty(): return false
 	if w.hour() < 9.0 or w.hour() > 13.0 or w.sky.kind == "storm" or w.life.until_shift(p) < 8 * HOUR + HOUR / 2 or (not errand and w.day() < p.out_day and not w.wrecks.can_buy(p)) or p.role in ["officer", "detective"]: return false
 	var c: Dictionary = w.cars[p.car] if p.car >= 0 else {}
@@ -237,6 +237,7 @@ func day_out(p, errand := false) -> bool:
 		return true
 	p.out_day = w.day() + w.rng.randi_range(3, 7)
 	w.visitors.out[p.id] = {"spot": c.spot, "ev": -1, "errand": errand}
+	if errand: w.visitors.out[p.id]["for"] = what
 	w.go(p, "day_out", w.map.spots[c.spot].kerb, 1)
 	return true
 
@@ -273,7 +274,12 @@ func gone(p) -> void:
 	var spent: int = 0 if errand else w.pay(["p", p.id], ["t", 0], clampi(p.cash * w.rng.randi_range(30, 60) / 100, 60, 900))
 	w.visitors.out[p.id].ev = w.event("day_out", [p.id], -1, [], {"town": w.outside.town, "spent": spent, "on_foot": w.visitors.out[p.id].spot < 0, "errand": errand})
 	w.visitors.out[p.id].spent = spent
-	if w.visitors.out[p.id].spot >= 0:
+	var what: String = w.visitors.out[p.id].get("for", "")
+	if errand: w.events[w.visitors.out[p.id].ev].d["for"] = what
+	if what == "paper":
+		var reams: Dictionary = w.paper.shop_over_there(p)
+		if not reams.is_empty(): w.visitors.out[p.id].reams = reams.merged({"ev": w.visitors.out[p.id].ev})
+	if w.visitors.out[p.id].spot >= 0 and what != "paper":
 		var load: Dictionary = w.ruins.shop_over_there(p)
 		if not load.is_empty(): w.visitors.out[p.id].bricks = load
 	w.soon.append([w.tick + w.rng.randi_range(4, 7) * HOUR, "back", p.id, ""])
@@ -285,9 +291,11 @@ func back(id: int) -> void:
 	if p.status != "away": return
 	var on_foot: bool = w.visitors.out[id].spot < 0 and not w.visitors.out[id].has("drove")
 	var load: Dictionary = w.visitors.out[id].get("bricks", {})
+	var reams: Dictionary = w.visitors.out[id].get("reams", {})
 	w.visitors.out.erase(id)
 	p.status = "free"
 	if not load.is_empty(): p.bricks = load
+	if not reams.is_empty(): p.reams = reams
 	p.pos = w.map.gate().enter
 	p.settled = w.tick
 	p.last_done = w.tick

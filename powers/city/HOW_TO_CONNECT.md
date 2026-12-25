@@ -297,3 +297,5 @@ swerves), life.gd (the clinic treats poison and fever) and above.gd (a new sky, 
 - A power's sleep now holds until its minutes are over (state.stuck, kind "sleep"). Noise does not end it.
 - A car carried by `move_car` has state "lifted", spot -1 and "from" until the street is clear, then it parks again.
 - Copy the folder without `project.godot`.
+- 25 December 19:30: only deep_tricks.gd and tests/check_moments.gd changed (`can_catch`: nobody is said to fall ill while immune).
+  flying.gd is GitHub's newer version. Branch fun-fights at 06ff817 already has every line of both patches.

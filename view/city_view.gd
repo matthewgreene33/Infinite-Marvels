@@ -113,8 +113,8 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		set_damage(shell, damage.get(shell, 0))
 	for id in _houses.keys():
 		var want: int = now.get(id, 0)
-		var site: Array = s.get("sites", {}).get(id, [0.0, 0])
-		if (want != damage.get(id, 0) or site != _sites.get(id, [0.0, 0])) and id not in held:
+		var site: Array = s.get("sites", {}).get(id, [0.0, 0, 0])
+		if (want != damage.get(id, 0) or site != _sites.get(id, [0.0, 0, 0])) and id not in held:
 			_sites[id] = site
 			set_damage(id, want)
 	for id in _shaking: if id not in s.get("groaning", []) and _houses.has(id): _houses[id].position = Vector3.ZERO
@@ -590,7 +590,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		node.add_child(lamp)
 		_lamps[id] = lamp
 		return
-	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, []), _sites.get(id, [0.0, 0])).instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
+	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, []), _sites.get(id, [0.0, 0, 0])).instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
 	if state < 2 and not _holes.get(id, []).is_empty():
 		_inside(p, node)      # what a broken wall lets you see
 		var lamp := OmniLight3D.new()
@@ -641,7 +641,7 @@ func _draw_tower(p: Dictionary, state: int, node: Node3D) -> void:
 	_shown[id] = level
 	var broken: Array = _holes.get(id, []).duplicate()
 	for n in _flats[id]: broken.append_array(_holes.get(n, []))
-	var b := Building.tower(p, _look(p), int(map.seed), state, level if open else -1, broken, _sites.get(id, [0.0, 0]))
+	var b := Building.tower(p, _look(p), int(map.seed), state, level if open else -1, broken, _sites.get(id, [0.0, 0, 0]))
 	if not b.g.v.is_empty(): b.g.instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
 	for room in b.panes:
 		if b.panes[room].v.is_empty(): continue

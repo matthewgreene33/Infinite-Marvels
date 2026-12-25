@@ -37,3 +37,8 @@ It exits 1 if anything is wrong. About 3 seconds a city. For 100 cities, run fou
 - `--size medium` or `--size large`: bigger cities. They are slow, so use fewer and `--days 7`.
 - `--gifts 1`: hands out powers from above and starts fights six times a day. This is how rare lines get read: smashed walls, repairs, claims for damage, police and passers-by.
 - It needs a city whose `start()` takes a size. It fails if any city could not be started, so a check that cannot load is never a pass.
+- `--gifts 2`: any power there is, with fights out in the street beside parked cars. This is how thrown cars, flying and every power trick get read.
+- `--gifts 3`: powers for people who help and for crooks, with nobody made to fight. This is how powers used in ordinary days and robberies get read.
+- `--only carry,awaken`: with `--gifts 2` or `3`, hands out only powers that can do these things, so the rare ones get read.
+- `--gifts 4`: brings a home down every eight days, by turns at 3 at night and at noon, so that collapses, digging out and rebuilding get read. With `--tall 1` an apartment building falls first.
+- `--tall 1`: apartment buildings with upper floors, for medium and large cities.
