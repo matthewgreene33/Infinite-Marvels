@@ -183,7 +183,7 @@ func _used_power(id: int, was: Dictionary) -> void:
 			for b in x.beliefs:
 				if b.crime >= 0 and b.has("recalled") and b.get("of", -1) >= 0 and b.source == "saw" and _scene(plans[b.crime]) == d.target and b.ev in e.causes:
 					var y: Person = people[b.of]
-					if b.has("real") and (d.details.any(func(key): return b.looks.get(key, "") != b.real[key]) or "every detail" in story.line(e) and b.looks != b.real): bad = "a detail is not what they saw"
+					if b.has("real") and (d.get("of", b.of) == b.of and d.details.any(func(key): return b.looks.get(key, "") != b.real[key]) or "every detail" in story.line(e) and b.looks != b.real): bad = "a detail is not what they saw"
 					elif b.has("real"): pass
 					elif d.details.any(func(key): return b.looks.get(key, "") != {"height": y.height, "build": y.build, "coat": b.looks.get("coat", "")}[key]): bad = "a detail is wrong"
 					elif "every detail" in story.line(e) and (b.looks.get("height", "") != y.height or b.looks.get("build", "") != y.build): bad = "'every detail right', and one is still wrong or missing"
