@@ -936,9 +936,9 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
-		if not e.d.hit: end = _wide_of(me, foe, end)
+		if not e.d.hit: end = _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
 		shot.fire(end)
-		if not e.d.hit: touches.append(["beam", _air(foe, me.pts[Fighter.HA_L], end), false])
+		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
 		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
 	else:
@@ -973,8 +973,11 @@ func _step_aside(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
 	_busy[foe.id] = true
 	if absf(off) >= 1.15: return end
 	if not foe.ragdoll and foe.id != _pinned:
-		for s in [way, -way]:
-			var to: Vector3 = foe.root + side * (s * 1.15 - off)
+		# Right up against the one who shoots, they back off as well, or the hand is already in their chest.
+		var back := line.normalized() * maxf(1.4 - (foe.root - me.root).dot(line.normalized()), 0.0)
+		for q in [[way, back], [-way, back], [way, Vector3.ZERO], [-way, Vector3.ZERO]]:
+			var s: float = q[0]
+			var to: Vector3 = foe.root + side * (s * 1.15 - off) + q[1]
 			if _floor_at(to, foe.root).distance_to(to) > 0.12: continue
 			_run_to(foe.id, to, 0.3, true)
 			foe.pose({"drop": 0.3, "lean": 0.1, "side": 0.3 * s, "stance": 0.5, "l": Vector3(0.3, 0.2, 0.2), "r": Vector3(-0.3, 0.2, 0.2)}, 22.0)
@@ -985,8 +988,16 @@ func _step_aside(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
 
 
 ## The last look before it leaves the hand: if it would still touch them, it goes wider until it does not.
-func _wide_of(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
+func _wide_of(me: Fighter, foe: Fighter, end: Vector3, fixed := false) -> Vector3:
 	var hand: Vector3 = me.pts[Fighter.HA_L]
+	# Passing in front of them looks the same as going through them, so it is also kept clear of them on screen:
+	# over their head or to one side, whichever is the smallest change. What it breaks stays where it was.
+	var across := (end - hand).cross(Vector3.UP).normalized()
+	var reach := hand.distance_to(end)
+	for i in 23:        # up to 66 degrees, three at a time
+		for way in [Vector3.ZERO] if i == 0 else ([across, -across] if fixed else [Vector3.UP, across, -across]):
+			var to: Vector3 = end + way * reach * tan(deg_to_rad(3.0 * i))
+			if _air(foe, hand, to) >= 0.15 and _seen_apart(foe, hand, to): return to
 	if _air(foe, hand, end) >= 0.05: return end
 	var side := (end - hand).cross(Vector3.UP).normalized()
 	if side == Vector3.ZERO: side = me.ahead().cross(Vector3.UP)
@@ -995,6 +1006,24 @@ func _wide_of(me: Fighter, foe: Fighter, end: Vector3) -> Vector3:
 			var to: Vector3 = end + side * s * 0.25 * i
 			if _air(foe, hand, to) >= 0.05: return to
 	return end
+
+
+## Whether a viewer sees a gap between a body and a straight shot.
+func _seen_apart(g: Fighter, from: Vector3, to: Vector3) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return true
+	var line := PackedVector2Array()
+	for i in 25:
+		var p := from.lerp(to, i / 24.0)
+		if not cam.is_position_behind(p): line.append(cam.unproject_position(p))
+	var up := cam.global_basis.y
+	for p in g.pts:
+		if cam.is_position_behind(p): continue
+		var at := cam.unproject_position(p)
+		var need := at.distance_to(cam.unproject_position(p + up * (0.2 + BEAM)))
+		for i in range(1, line.size()):
+			if Geometry2D.get_closest_point_to_segment(at, line[i - 1], line[i]).distance_to(at) < need: return false
+	return true
 
 
 ## Air between a body and a straight shot.
