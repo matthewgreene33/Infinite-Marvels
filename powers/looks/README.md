@@ -9,10 +9,10 @@ A look is two things combined, both listed in `looks.json`:
 
 ## The redone looks
 
-Ten powers are redone so far: energy blasts, metal skin, super speed, fire, ice, lightning, flight, super strength, moving things by thought and teleporting. They replace the pieces described further down, which the other powers still use. The body acts, the effect has its own shape, and the one it hits reacts. No icons or rings.
+41 powers have redone shots, listed in `KINDS` in `power_shot.gd`. Metal skin, super speed, flight, super strength, moving things by thought and teleporting are redone too. They replace the pieces described further down, which the other powers still use. The body acts, the effect has its own shape, and the one it hits reacts. No icons or rings.
 
 - `power_show.gd` plays effects from `vfx/` on the caller's clock: `play`, `between`, `skin`, `ghost`, and `tick(dt)` each frame. Each point of strength makes an effect 1.7% bigger.
-- `power_shot.gd` is one shot in a fight: `charge()`, `fire(to)`, wait `seconds()`, `land(at, way, who)`. `PowerShot.of()` gives null for a power that isn't redone.
+- `power_shot.gd` is one shot in a fight: `PowerShot.of(power, strength, show, fighter)`, then `charge()`, `fire(to)`, wait `seconds()`, `land(at, way, who)`. `PowerShot.of()` gives null for a power that isn't redone.
 - `power_poses.gd` holds the poses for `Fighter.pose()`. `body_skin.gdshader` turns a body to metal, frost or soot.
 - `slam` cracks the road, so play it only when something really broke. `thump` is for a heavy landing.
 - The effects need `addons/maneki_vfx` (MIT, keep its LICENSE). Change them in `tools/make_vfx.py`.

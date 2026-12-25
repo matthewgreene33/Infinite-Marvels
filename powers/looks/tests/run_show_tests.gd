@@ -45,5 +45,33 @@ func _go() -> void:
 			_check(not is_instance_valid(p), name + " is gone")
 	var bolt := show.between("force_bolt", Vector3(1, 1, 1), Vector3(6, 1, 1), 30)
 	_check(bolt.core._point_sources["to"].at == Vector3(6, 1, 1), "a bolt ends where it is told to")
+	if part == 0: _shots(show)
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(mini(_failed, 1))
+
+
+## Every power with a shot is in the catalog, its shot plays at any strength, on a person and on a wall, and leaves nothing behind.
+func _shots(show: PowerShow) -> void:
+	var seen := {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}
+	var who := Fighter.new()
+	root.add_child(who)
+	who.setup(0, seen, Vector3.ZERO, 0.0)
+	var foe := Fighter.new()
+	root.add_child(foe)
+	foe.setup(1, seen, Vector3(0, 0, 5), PI)
+	for power in PowerShot.KINDS:
+		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
+		var look: Dictionary = PowerShot.LOOKS[PowerShot.KINDS[power]]
+		for key in ["charge", "beam", "jet", "hit", "muzzle"]:
+			if look.has(key): _check(FileAccess.file_exists(PowerShow.FOLDER % look[key]), "%s has %s" % [power, look[key]])
+		for s in [1.0, 100.0]:
+			for hit in [foe, null]:
+				var shot := PowerShot.of(power, s, show, who)
+				shot.charge()
+				show.tick(0.3)
+				shot.fire(foe.middle())
+				show.tick(shot.seconds())
+				shot.land(foe.middle(), Vector3.BACK, hit)
+				for i in 40: show.tick(0.25)
+				_check(show._live.is_empty() and show._things.is_empty() and show._trails.is_empty() and show._held.is_empty(), "%s at %d leaves nothing behind" % [power, s])
+	_check(PowerShot.of("sleep", 50.0, show, who) == null, "a power with no shot has none")

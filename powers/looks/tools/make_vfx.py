@@ -172,4 +172,110 @@ back[0].update(speed=[2, 5], radial=1, drag=5, emit_size=[0.15, 0.8, 0.15], life
 del back[0]["attract"], back[0]["attract_to"]
 back[1].update(start=0, size={"curve": [[0, [0.2, 3.2]], [0.4, [1.7, 2.8]], [1, [0.2, 0.8]]]})
 save("appear", 0.7, JUMP, back)
+
+# --- water ---
+WATER = {"core": "#f4fdff", "primary": "#58c3ee", "secondary": "#1c7fc4", "accent": "#c4efff", "dark": "#0b3b63"}
+gush = {"id": "gush", "type": "burst", "role": "core", "life": 0.95, "rate": 150, "direction": [1, 0.1, 0], "spread": 0.045, "speed": [11, 13], "drag": 0.7, "gravity": -3.5,
+        "lifetime": [0.38, 0.5], "size": [0.75, 1.1], "size_over_life": [[0, 0.3], [0.4, 0.8], [1, 1.5]], "alpha_over_life": [[0, 0.95], [0.75, 0.9], [1, 0]], "shape": "smoke",
+        "blend": "mix", "color": [[0, "$accent"], [0.35, "$primary"], [1, "$secondary"]], "emission": 1.0}
+foam = {**gush, "id": "foam", "rate": 70, "size": [0.3, 0.5], "spread": 0.07, "color": [[0, "$core"], [1, "$accent"]], "alpha_over_life": [[0, 0.9], [0.7, 0.7], [1, 0]]}
+drops = {"id": "drops", "type": "burst", "role": "sparks", "life": 0.95, "rate": 170, "direction": [1, 0.15, 0], "spread": 0.1, "speed": [9, 13], "gravity": -9.8, "ground": -1.0, "on_ground": "die",
+         "lifetime": [0.5, 0.9], "size": [0.03, 0.07], "stretch": 0.03, "orient": "velocity", "shape": "dot", "blend": "mix", "color": [[0, "$core"], [1, "$primary"]], "emission": 1.2}
+save("water_jet", 1.8, WATER, [gush, foam, drops])
+save("water_hit", 1.6, WATER, [{**drops, "id": "crown", "life": 0.6, "rate": 260, "direction": [0.5, 0.8, 0], "spread": 0.5, "speed": [3, 8], "drag": 0.6},
+     {**foam, "id": "splash", "life": 0.55, "rate": 60, "direction": [0.4, 0.5, 0], "spread": 0.6, "speed": [1.5, 4], "drag": 3, "size": [0.6, 1.1], "lifetime": [0.35, 0.6]}])
+
+# --- beams: thin and steady from the eyes, broad and clean for light, full and gold for life energy, violet for plasma ---
+def beam(name, colours, widths, seconds=0.85):
+    ls = take("energy/laser_3d", "beam_outer", "beam_glow", "beam_core", "impact_light", "impact_flare", "contact_sparks", "spark_stream", "smoke", shift=0.3)
+    for l in ls:
+        if l["type"] == "beam":
+            w = widths[l["id"]]
+            l["life"] = seconds
+            l["width"] = {"curve": [[0, 0], [0.04, w * 1.5], [0.14, w], [0.5, w * 0.92], [0.85, w], [1, 0]], "ease": "out"}
+        elif l["id"] == "smoke":
+            l["life"] = seconds
+    save(name, seconds + 0.6, {**colours, "smoke": "#8c8580"}, ls, points=HAND)
+EYES = {"core": "#fff3e0", "primary": "#ff3a1c", "secondary": "#d00f0a", "accent": "#ffb08a", "dark": "#2a0402"}
+SUN = {"core": "#ffffff", "primary": "#ffe26a", "secondary": "#ffb21f", "accent": "#fff6c8", "dark": "#3a2600"}
+beam("eye_beam", EYES, {"beam_outer": 0.34, "beam_glow": 0.17, "beam_core": 0.06})
+beam("light_beam", SUN, {"beam_outer": 1.0, "beam_glow": 0.6, "beam_core": 0.3}, 0.6)
+LIFE = {"core": "#ffffff", "primary": "#4fb4ff", "secondary": "#1f5cff", "accent": "#d2f0ff", "dark": "#04123a"}
+def coloured(name, was, colours):
+    d = json.load(open(OUT + was + ".vfx.json"))
+    d["name"] = name
+    d["palette"].update(colours)
+    return d
+for name, was in [("life_charge", "force_charge"), ("life_bolt", "force_bolt"), ("life_hit", "force_hit")]:
+    d = coloured(name, was, LIFE)
+    for l in d["layers"]:
+        if was == "force_bolt" and l["type"] == "beam":          # a wave of it: half again as thick, and it lasts
+            l["life"] = 1.0
+            grow = {"core": 0.95, "sheath": 1.0}.get(l["id"], 1.3)
+            for key in l["width"]["curve"]: key[1] = round(key[1] * grow, 3)
+        if was == "force_charge" and l["id"] == "charge":
+            for key in l["size"]["curve"]: key[1] = round(key[1] * 1.7, 3)
+    if was == "force_bolt": d["duration"] = 1.05
+    json.dump(d, open(OUT + name + ".vfx.json", "w"), indent=1)
+
+# --- an explosion. No cracks: those only when the ground really broke ---
+boom = take("combat/explosion_3d", "light", "scorch", "smoke", "core", "fireball", "shock_bend", "sparks", "embers", "dust", shift=0.045)
+save("boom", 3.0, {**json.load(open(SRC + "combat/explosion_3d.vfx.json"))["palette"]}, boom)
+
+# --- glass, a cut, a card ---
+GLASS = {"core": "#ffffff", "primary": "#bdf0f2", "secondary": "#6fc3cf", "accent": "#e6ffff", "dark": "#0d3a40"}
+splinters = {"id": "splinters", "type": "burst", "role": "debris", "life": 0.1, "count": 34, "direction": [-0.4, 0.6, 0], "spread": 0.8, "speed": [2, 6], "gravity": -9.8, "ground": -1.0, "on_ground": "bounce",
+             "bounce": 0.25, "friction": 0.5, "lifetime": [0.9, 1.5], "size": [0.09, 0.22], "shape": "diamond", "orient": "tumble", "spin": [300, 900], "blend": "mix", "color": [[0, "$core"], [1, "$primary"]], "emission": 1.3}
+save("glass_hit", 1.7, GLASS, [splinters])
+AIR = {"core": "#ffffff", "primary": "#d6f3f2", "secondary": "#8fc9cf", "accent": "#ffffff", "dark": "#112233"}
+save("cut_hit", 0.6, AIR, [{"id": "line", "type": "sprite", "role": "core", "life": 0.26, "size": {"curve": [[0, [0.5, 0.7]], [0.3, [3.4, 0.5]], [1, [4.2, 0.04]]], "ease": "out"}, "rotation": [0, 0, 32],
+     "material": {"nodes": [{"id": "g", "op": "shape", "shape": "glow", "radius": 1, "thickness": 0.9}], "color": "$core", "alpha": "g", "emission": 3}},
+     {**sparks, "id": "bits", "life": 0.1, "rate": 220, "direction": [0.6, 0.4, 0], "spread": 0.4, "color": [[0, "$core"], [1, "$secondary"]]}])
+CARD = {"core": "#fff4ff", "primary": "#ff62d8", "secondary": "#b01fd0", "accent": "#ffc4f4", "dark": "#2a0430"}
+json.dump(coloured("card_hit", "force_hit", CARD), open(OUT + "card_hit.vfx.json", "w"), indent=1)
+save("card_glow", 0.9, CARD, [{**sparks, "id": "trail", "life": 0.6, "rate": 120, "direction": [-1, 0, 0], "spread": 0.2, "speed": [0.5, 2], "drag": 2, "lifetime": [0.2, 0.4], "gravity": 0}])
+
+# --- a scream: the air itself bends, and dust is swept along the road ---
+bends = []
+for i in range(9):          # pushes of air, each wider and further along than the last
+    d = take("impact_3d", "shock_bend")[0]
+    x = 0.5 + 0.5 * i
+    d.update(id="bend_%d" % i, start=round(0.02 + x / 21, 3), life=0.24, position=[x, 0, 0], size={"curve": [[0, 0.5 + 0.35 * x], [1, 0.8 + 0.6 * x]], "ease": "out"})
+    bends.append(d)
+save("scream", 1.3, EARTH, bends + [dust("swept", count=44, size=(0.5, 1.0), speed=(9, 17), color="#d8d0c2", position=[0.6, -1.2, 0], direction=[1, 0.06, 0], spread=0.16, radial=0, drag=1.6, emit_size=[0.25, 0, 0])])
+
+# --- the same shapes in other matter: a stream, a splash or a blast is told apart by its colours, weight and speed ---
+def recoloured(name, was, colours, **by_id):
+    d = coloured(name, was, colours)
+    change(d["layers"], **by_id)
+    json.dump(d, open(OUT + name + ".vfx.json", "w"), indent=1)
+ODD_FIRE = {"core": "#f4ffd8", "primary": "#4df07c", "secondary": "#6a2bd0", "accent": "#c8ff8a", "dark": "#12042a"}
+odd = [[0, "#eaffb0"], [0.2, "$accent"], [0.5, "$primary"], [0.85, "$secondary"], [1, "#1e1038"]]
+recoloured("odd_fire_jet", "fire_jet", ODD_FIRE, jet={"color": odd}, root={"color": [[0, "#f4ffd8"], [1, "$accent"]]})
+recoloured("odd_burning", "burning", ODD_FIRE)
+PLASMA = {"core": "#ffffff", "primary": "#e25cff", "secondary": "#7a2bff", "accent": "#ffc9ff", "dark": "#18043a"}
+beam("plasma_beam", PLASMA, {"beam_outer": 0.9, "beam_glow": 0.42, "beam_core": 0.14}, 0.5)
+RAYS = {"core": "#fbffd8", "primary": "#a6ff1f", "secondary": "#3f9e1f", "accent": "#e6ff9a", "dark": "#0c2404"}
+beam("ray_beam", RAYS, {"beam_outer": 1.2, "beam_glow": 0.3, "beam_core": 0.05}, 0.9)
+def matter(name, colours, over=None, foamy=None, dripping=None):
+    ls = [{**gush, **(over or {})}]
+    if foamy is not False: ls.append({**foam, **(foamy or {})})
+    if dripping is not False: ls.append({**drops, **(dripping or {})})
+    save(name, 1.8, colours, ls)
+STEAM = {"core": "#ffffff", "primary": "#eef3f5", "secondary": "#cfd9de", "accent": "#ffffff", "dark": "#7d8a92"}
+matter("steam_jet", STEAM, {"gravity": 2.5, "size": [1.0, 1.5], "size_over_life": [[0, 0.18], [1, 1.7]], "alpha_over_life": [[0, 0.75], [0.6, 0.5], [1, 0]]}, {"gravity": 2.5}, False)
+MUD = {"core": "#a9825a", "primary": "#7b5636", "secondary": "#54391f", "accent": "#94704a", "dark": "#2b1c0e"}
+matter("mud_jet", MUD, {"alpha_over_life": [[0, 1], [0.8, 1], [1, 0]], "gravity": -5, "color": [[0, "$primary"], [1, "$secondary"]]}, {"color": [[0, "$accent"], [1, "$primary"]]}, {"color": [[0, "$primary"], [1, "$secondary"]], "size": [0.05, 0.12]})
+recoloured("mud_hit", "water_hit", MUD, crown={"color": [[0, "$primary"], [1, "$secondary"]], "size": [0.05, 0.13]}, splash={"color": [[0, "$accent"], [1, "$secondary"]]})
+LAVA = {"core": "#fff2b0", "primary": "#ff7a1a", "secondary": "#c22a0c", "accent": "#ffc24a", "dark": "#2a0a06"}
+matter("lava_jet", LAVA, {"alpha_over_life": [[0, 1], [0.85, 1], [1, 0]], "gravity": -6, "size": [0.55, 0.85], "color": [[0, "$core"], [0.3, "$accent"], [0.6, "$primary"], [1, "$secondary"]], "emission": 2.0},
+       False, {"color": [[0, "$accent"], [0.6, "$primary"], [1, "#4a1a10"]], "size": [0.05, 0.12], "emission": 2.4})
+save("wind_jet", 1.3, EARTH, bends[::2] + [dust("swept", count=60, size=(0.5, 1.1), speed=(10, 18), color="#dcd6ca", position=[0.4, -1.0, 0], direction=[1, 0.12, 0], spread=0.2, radial=0, drag=1.3, emit_size=[0.4, 0, 0])])
+# what small hard things do when they land, by colour: gold, bullets, blades, playing cards
+for name, light, dark in [("gold_hit", "#fff2a8", "#e0a020"), ("paper_hit", "#ffffff", "#d8ccaa"), ("steel_hit", "#ffffff", "#93a3b2")]:
+    save(name, 1.7, {**GLASS, "core": light, "primary": dark}, [{**splinters, "count": 18}])
+save("muzzle", 0.5, FIRE, take("combat/muzzle_flash_3d", *[l["id"] for l in json.load(open(SRC + "combat/muzzle_flash_3d.vfx.json"))["layers"]]))
+save("sparkle_hit", 2.2, {**CARD, "accent": "#ffe45c", "smoke": "#b9b2c4"}, [{"id": "burst_%d" % i, "type": "burst", "role": "sparks", "start": 0.12 * i, "life": 0.05, "count": 44, "radial": 1, "emit_shape": "sphere", "emit_size": [0.05, 0, 0],
+     "position": [0.5 * (i - 1), 0.35 * (i % 2), 0.4 * (1 - i)], "speed": [4, 7], "drag": 3, "gravity": -3, "lifetime": [0.6, 1.1], "size": [0.05, 0.1], "stretch": 0.04, "shape": "spark", "color": [[0, "$core"], [0.25, c], [1, c]], "emission": 3.2}
+     for i, c in enumerate(["#ff4f8b", "#ffd93d", "#2fb7ff"])])
 print(len(os.listdir(OUT)), "effects")
