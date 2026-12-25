@@ -110,8 +110,8 @@ func roll(p, tiles: int) -> void:
 				w.event("drives_again", [p.id], w.map.place_of(p.path[-1]), [c.back, c.ev], {"days": w.day() - w.events[c.ev].t / DAY})
 				c.back = -1
 		var room: int = w.crowd.road_ahead(p, c, left - p.act.lane[1])
+		if not p.act.has("car"): return      # they stopped for something and got out of it
 		c.speed = mini(w.beat.SLOW if c.has("station") else DRIVE_SPEED, mini(room, p.path.size() - p.act.lane[1]))
-		if not p.act.has("car"): return
 		for i in c.speed:
 			var n: Vector2i = p.path.pop_front()
 			var d: Vector2i = n - p.pos

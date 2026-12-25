@@ -25,6 +25,12 @@ func at(place: int) -> String:
 	return w.places[place].name if place >= 0 else "the street"
 
 
+func _news(d: Dictionary) -> String:
+	var where: String = " at " + at(d.at) if d.at >= 0 else ""
+	return {"collapse": "the building that came down" + where, "rebuilt": "the building that stands again" + where, "holdup": "the robbery" + where, "loot": "the robbery" + where, "found_body": "the body that was found" + where, "death": "a death" + where,
+		"car_thrown": "the car that was thrown", "outside_came": "the help from out of town", "lab_accident": "the accident" + where, "arrest": "an arrest", "sold_out": "the empty shelves" + where, "laid_off": "jobs that went" + where, "hired": "somebody new" + where, "crop_lost": "the lost crops" + where, "vault_short": "the bank that could not pay out", "short_pay": "thin wages" + where, "fight": "a fight" + where}[d.of]
+
+
 func _building(place: int) -> String:
 	var l = w.places[w.map.lots[place].get("tower", place)]
 	return l.address if l.kind in ["home", "flats"] else l.name
@@ -129,6 +135,15 @@ func line(e: Dictionary) -> String:
 		"site_cleared": return "The last of the rubble of %s is gone. %s%s" % [_building(e.place), "%d things that people owned come out of it, %d of them broken." % [d.found, d.broken] if d.found > 0 else "Nothing anybody owned was left in it.", " The city keeps %s that nobody can account for." % money(d.cash) if d.cash > 0 else ""]
 		"rebuilt": return "%s puts in the last bricks, and %s stands again, %d days after it fell. It cost the bank %s." % [a, _building(e.place), d.days, money(d.cost)]
 		"moves_back": return "%s moves back to %s." % [a, at(e.place)]
+		"press_hears": return "%s asks %s what has happened, and hears of %s." % [a, b + " at the police station" if w.people[e.who[1]].role in ["officer", "detective"] else b,"one thing" if d.n == 1 else "%d things" % d.n]
+		"police_notice": return "%s at the police station gives %s a notice to print: who saw the crime at %s? The city pays %s." % [a, b, at(d.at), money(d.amt)]
+		"answers_notice": return "%s reads in the newspaper that the police want witnesses for the crime at %s, and decides to tell them what they saw." % [a, at(d.at)]
+		"tells_press": return "%s asks %s about %s. %s" % [b, a, _news(d), {"names": "It was %s, says %s." % [n(e.who[-1]), a], "silent": "%s will not say what they know." % a, "saw": "%s saw it, but cannot say who did it." % a, "was there": "%s was there." % a}[d.how]]
+		"writes_up": return "%s writes a story about %s%s" % [a, _news(d), "." if e.who.size() < 2 else ", and it names %s." % b]
+		"prints": return "%s prints %d copies of %s, with %s in it." % [a, d.n, pl, "only a notice" if d.stories == 0 else "one story" if d.stories == 1 else "%d stories" % d.stories]
+		"papers_come": return "%s takes %d copies of the newspaper from %s to sell, for %s." % [b, d.n, a, money(d.amt)]
+		"takes_ad": return "%s pays %s for an advertisement in the next newspaper." % [a, money(d.amt)]
+		"named_in_paper": return "%s reads their own name in the newspaper, in the story about %s. %s" % [a, _news(d), "It is true." if d.right else "They had nothing to do with it."]
 		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
