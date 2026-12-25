@@ -16,7 +16,7 @@ const KIND := {
 	money = ["bill", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
 	talk = ["rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
-	power = ["power", "awakened", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger"],
+	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger"],
 	above = ["weather", "dream", "stays_away"],
 	hurt = ["fight", "fight_start", "blow", "bystander", "smashed", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
 const DOING := {get_supplies = "buying what it takes to mend the damage", mend = "mending the damage", sleep = "asleep", work = "at work", eat = "eating at home", dine = "eating out", drink = "having a drink", shop = "buying groceries", stroll = "out for a walk", home = "at home", rest = "resting",
@@ -172,9 +172,7 @@ func show_person(id: int) -> void:
 	if p.persona >= 0:
 		var x: Dictionary = w.personas[p.persona]
 		_row("Secretly %s%s" % [x.name if x.name != "" else "a masked vigilante, still without a name", "" if x.active else ", retired"], TINT.mask, show_event.bind(x.ev))
-	for k in w.powers.powers_of(id):
-		var power: Dictionary = w.powers.state.powers[k]
-		_row("Can %s" % live.can(id, power), TINT.power, show_event.bind(power.from_event))
+	for g in live.gifts(id): _row(g[0], TINT.power, show_event.bind(g[1]))
 	if p.status != "dead": _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
 	if not p.load.is_empty():
 		var what: String = "%d meals" % p.load.food if p.load.food > 0 else ", ".join(p.load.things.map(func(i): return w.items[i].kind))
@@ -332,7 +330,9 @@ func show_stories() -> void:
 	for x in w.personas:
 		_row("%s\nIn the mask since day %d" % [live.story.cap(x.name) if x.name != "" else "A masked vigilante with no name yet", x.since + 1], TINT.mask, show_event.bind(x.ev))
 	for e in w.events:
-		if e.kind == "awakened": _row("%s can %s\nSince day %d" % [live.story.n(e.who[0]), live.can(e.who[0], e.d), e.t / w.DAY + 1], TINT.power, show_event.bind(e.id))
+		if e.kind in ["awakened", "gift"]:
+			var what: String = "has " + KnownPowers.words(e.d) if e.d.has("known") else "can " + live.can(e.who[0], e.d)
+			_row("%s %s\nSince day %d" % [live.story.n(e.who[0]), what, e.t / w.DAY + 1], TINT.power, show_event.bind(e.id))
 	for q in plans:
 		var done: bool = q.step in ["done", "dropped"]
 		_row("%s\nDay %d%s" % [live.story.title(q) if done else live.story.n(q.leader) + " is planning something", w.events[q.ev].t / w.DAY + 1, "" if done else ", still going"], TINT.crime if q.step != "dropped" else TINT.other, show_story.bind(q))
