@@ -1,32 +1,111 @@
---- a/sim/police.gd	2026-12-25 14:34:06.610074817 +0000
-+++ b/sim/police.gd	2026-12-25 14:34:06.625378823 +0000
-@@ -47,7 +47,7 @@
- 	if plan.crime_ev < 0:
- 		return            # a noise, but nothing had happened yet
- 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
--	if how in ["saw", "victim", "witness", "power"]:
-+	if how in ["saw", "victim", "witness", "power", "mind"]:
- 		_statement(p, case_for(plan, ev), ev)
- 	dispatch(plan, ev)
- 
---- a/sim/story.gd	2026-12-25 14:34:06.610153251 +0000
-+++ b/sim/story.gd	2026-12-25 14:34:06.625455143 +0000
-@@ -191,6 +191,7 @@
+--- a/sim/crime.gd	2026-12-25 15:07:59.639641412 +0000
++++ b/sim/crime.gd	2026-12-25 15:07:59.654902375 +0000
+@@ -666,6 +666,7 @@
+ 			var far: float = w.map.apart(p.pos, r.pos)
+ 			var slip: float = 0.05 + far * 0.015 + 0.12 * (1.0 - p.sharp)
+ 			b = {"ev": plan.crime_ev, "crime": plan.id, "of": r.id, "who": -1, "sure": 0.0, "source": "saw", "near": int(far),
++				"real": {"height": r.height, "build": r.build, "coat": w.coat_of(r)},
+ 				"looks": {"height": _misread(r.height, ["short", "average", "tall"], slip), "build": _misread(r.build, ["slim", "medium", "heavy"], slip), "coat": _misread(w.coat_of(r), w.Setup.COATS, slip)}}
+ 			# Fright and distance leave gaps.
+ 			for k in ["height", "build", "coat"]:
+@@ -679,17 +680,19 @@
+ 				b.sure = 0.95
+ 				b.rec_ev = r.died_ev
+ 				continue
+-			var knows: float = p.rel.get(r.id, 0.0)
++			var f = w.habits.life.face_of(r)      # somebody else, if they took that shape
++			var knows: float = p.rel.get(f.id, 0.0)
+ 			var tell: float = 0.0 if absf(knows) < 15.0 else absf(knows) / 260.0 + 0.2 * p.sharp - far * 0.012
+-			if p.home == r.home: tell += 0.25
++			if p.home == f.home: tell += 0.25
+ 			if not r.hidden: tell += 0.5
++			if f == p: tell = 0.0
+ 			if w.rng.randf() < tell:
+-				b.who = r.id
++				b.who = f.id
+ 				b.sure = clampf(0.45 + tell, 0.0, 0.95)
+-				var ev: int = w.event("recognised", [id, r.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden})
++				var ev: int = w.event("recognised", [id, f.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden, "right": f == r})
+ 				b.rec_ev = ev
+-				w.death.learned(p, r.id, plan.id, ev)
+-				p.rel[r.id] = p.rel.get(r.id, 0.0) - 20.0
++				w.death.learned(p, f.id, plan.id, ev)
++				p.rel[f.id] = p.rel.get(f.id, 0.0) - 20.0
+ 		# Bystanders at a safe distance phone it in.
+ 		var at: int = w.map.place_of(p.pos)
+ 		if (at != plan.target or plan.mode == "killing") and plan.calls < 2 and not b.has("called") and p.role not in ["officer", "detective"] and p.act.get("k", "") not in ["call", "fight"] and p.status == "free":
+--- a/sim/story.gd	2026-12-25 15:07:59.640386994 +0000
++++ b/sim/story.gd	2026-12-25 15:07:59.655975530 +0000
+@@ -193,6 +193,7 @@
+ 		"panicked": return "%s loses %s nerve and runs with nothing." % [a, his(i)]
+ 		"interrupted": return "%s comes through the door, and they run." % n(e.who[-1]) if e.who.size() > 2 else "%s comes into view, and %s runs." % [n(e.who[-1]), a]
+ 		"got_home": return "%s gets home and hides the bag. It holds %s." % [a, money(d.amt)]
++		"recognised" when not d.get("right", true): return "%s is sure it was %s. It was somebody who looked like %s." % [a, b, him(e.who[1])]
  		"recognised": return "%s sees who it is: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"] if not d.masked else "%s knows who is under the mask: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"]
  		"put_together": return "%s tells %s about %s. %s remembers what %s asked %s to do." % [n(e.who[2]), a, at(d.target), a, b, him(i)]
  		"discovered": return "%s opens up %s and finds the lock broken." % [a, pl]
-+		"called" when d.how == "mind": return "%s speaks straight into the minds at the police station. No phone rings." % a
- 		"called": return "%s calls the police%s." % [a, {"saw": ", having seen it from outside", "witness": ", having seen it happen", "victim": "", "found": "", "noise": " about a noise", "shot": " about a gunshot", "alarm bell": " about the bell", "power": ". They know, because of their power", "foresaw": " at once. They knew it was coming"}[d.how]]
- 		"arrived":
- 			return "%s gets there %s." % [a, ("%s after the call. %s %s not gone anywhere" % [_mins(d.minutes), names(d.down), "has" if d.down.size() == 1 else "have"] if not d.down.is_empty() else "while it is still going on" if not d.late else ("%s after the call, too late" % _mins(d.minutes)))]
---- a/view/panel.gd	2026-12-25 14:34:06.611324149 +0000
-+++ b/view/panel.gd	2026-12-25 14:34:06.627869893 +0000
+--- a/sim/world.gd	2026-12-25 15:07:59.640563401 +0000
++++ b/sim/world.gd	2026-12-25 15:07:59.656120956 +0000
+@@ -618,7 +618,7 @@
+ 			continue
+ 		ps.append({"id": p.id, "pos": _metres(p.pos), "level": map.level(p.pos),
+ 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
+-			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
++			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": habits.life.seen_as(p, {"height": p.height, "build": p.build, "coat": coat_of(p)})})
+ 		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]
+ 	var al := []
+ 	for q in plans:
+--- a/view/figure.gd	2026-12-25 15:07:59.641258340 +0000
++++ b/view/figure.gd	2026-12-25 15:07:59.658028226 +0000
+@@ -51,16 +51,18 @@
+ 
+ ## Everything about how someone looks that follows from who they are. Fighter dresses its double with this too.
+ static func colours(person: int, q: Dictionary) -> Dictionary:
+-	var hero: bool = q.get("persona", -1) >= 0 or q.get("role", "") == "hero"
+-	var cop: bool = q.get("role", "") == "officer" and not hero
++	var role: String = q.look.get("role", q.get("role", ""))
++	person = q.look.get("as", person)     # somebody in another's shape
++	var hero: bool = q.get("persona", -1) >= 0 or role == "hero"
++	var cop: bool = role == "officer" and not hero
+ 	return {
+-		hero = hero, cop = cop, guard = q.get("role", "") == "guard" and not hero,
++		hero = hero, cop = cop, guard = role == "guard" and not hero,
+ 		skin = Color(SKIN[hash([person, 3]) % 5]),
+ 		coat = Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(q.look.coat, "#8b909c")),
+ 		legs = Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
+ 		hair = Color(HAIR[hash([person, 5]) % 5]),
+ 		long_hair = hash([person, 6]) % 2 == 0,
+-		medic = q.get("role", "") in ["doctor", "nurse"],
++		medic = role in ["doctor", "nurse"],
+ 		tall = {"short": 0.9, "tall": 1.12}.get(q.look.height, 1.0),
+ 		wide = {"slim": 0.86, "heavy": 1.22}.get(q.look.build, 1.0),
+ 	}
+@@ -68,7 +70,7 @@
+ 
+ ## What they wear. Called again when that changes, such as when a vigilante puts on the mask.
+ func _dress(q: Dictionary) -> void:
+-	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", "")]
++	_wearing = [q.look.coat, q.get("persona", -1), q.get("hidden", false), q.get("role", ""), q.look.get("as", -1)]
+ 	for old in _body.get_children():
+ 		_body.remove_child(old)
+ 		old.queue_free()
+@@ -159,7 +161,7 @@
+ 	seen = q
+ 	_act = q.act
+ 	aloft = q.get("aloft", false)
+-	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", "")]: _dress(q)
++	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.look.get("as", -1)]: _dress(q)
+ 	_carry(q.get("carry", ""))
+ 	if visible: owed = 0.0
+ 	elif owed > 0.0:   # catch up before setting off again
+--- a/view/panel.gd	2026-12-25 15:07:59.641593410 +0000
++++ b/view/panel.gd	2026-12-25 15:07:59.658351202 +0000
 @@ -28,7 +28,7 @@
  	"call": "calling the police", "take_knife": "picking up a knife", "interview": "asking a witness what they saw", "question": "questioning a suspect", "ask_shop": "asking around at the shop", "chase": "chasing someone",
  	"share": "taking a partner their cut", "lurk": "keeping out of sight", "gather": "meeting the others before a robbery", "backup": "on the way to help",
  	"load": "loading up", "haul": "carrying a delivery", "hand_in": "handing in something worn out",
--	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "climb_down": "climbing down", "look_into": "looking into a crime",
-+	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "lift": "going to pick up someone who is hurt", "warn": "phoning the police about something they know", "run_to": "running to someone who is dying", "climb_down": "climbing down", "look_into": "looking into a crime",
+-	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "lift": "going to pick up someone who is hurt", "warn": "phoning the police about something they know", "run_to": "running to someone who is dying", "climb_down": "climbing down", "look_into": "looking into a crime",
++	"sit_out": "sitting outside", "break": "on a break outside", "drop_in": "calling on someone they like", "fetch_battery": "buying a battery for the police car", "fit_battery": "fitting a battery to the police car", "carry_to": "carrying someone to the clinic", "lift": "going to pick up someone who is hurt", "go_to_them": "going to someone who needs their power", "warn": "phoning the police about something they know", "run_to": "running to someone who is dying", "climb_down": "climbing down", "look_into": "looking into a crime",
  	"drive": "driving", "browse": "looking around the shop", "savings": "seeing to their savings at the bank", "buy_part": "buying a spare part", "fix": "repairing something", "stuck": "stuck with a broken car",
  	"mourn": "at a wake", "look_in": "checking on someone nobody has seen", "buy_gear": "buying gear", "tinker": "working on their gear", "holdup": "robbing the place",
  	"fight": "in a fight", "down": "on the ground, hurt",

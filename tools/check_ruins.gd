@@ -12,6 +12,7 @@ func _go() -> void:
 	main.city.set_process(false)
 	main.open(int(a[0]), "medium")
 	main._set_auto(false)
+	main.city.tick_seconds = 1.0      # everybody has arrived after a second
 	var w = main.live.w
 	var city = main.city
 	while w.hour() < 12.0: w.step()
@@ -30,7 +31,9 @@ func _go() -> void:
 	var last := -1
 	var shots := 0
 	var seen := {}
-	var night := 0
+	var looked := 0
+	var most := 0
+	var spots := {}
 	while w.tick < end:
 		w.step()
 		if w.tick % 60 and w.groaning.is_empty() or w.tick % 6: continue
@@ -49,8 +52,25 @@ func _go() -> void:
 		var share: int = 0 if want == 0 else int(city._sites.get(l.id, [0.0, 0])[0] * 3.0)
 		for p in w.people:
 			if p.act.get("k", "") in ["clear", "build"] and p.path.is_empty(): seen[p.act.k] = seen.get(p.act.k, 0) + 1
-		if w.hour() > 18.0 or w.hour() < 7.0: night += 1
 		var busy: Array = w.people.filter(func(p): return p.act.get("k", "") in ["clear", "build"] and p.path.is_empty())
+		if not busy.is_empty() and w.tick % 60 == 0:      # everybody at work can be seen, once, where they really stand
+			for i in 12: city._process(0.1)
+			for p in busy:
+				var f: Figure = city.figure_of(p.id)
+				var real := Vector2((p.pos.x + 0.5) * 2.0, (p.pos.y + 0.5) * 2.0)
+				var wrong := ""
+				if f == null: wrong = "is not drawn"
+				elif not f.is_visible_in_tree() or f.doubled: wrong = "is hidden"
+				elif Vector2(f.position.x, f.position.z).distance_to(real) > 1.1: wrong = "is drawn %.1f m from where they are" % Vector2(f.position.x, f.position.z).distance_to(real)
+				elif absf(f.position.y) > 0.6: wrong = "is %.1f m up" % f.position.y
+				elif busy.any(func(o): return o != p and o.pos == p.pos): wrong = "shares a spot with another"
+				elif city.map.places.any(func(q): return int(q.id) != l.id and Geo.rect(q.rect).has_point(real)): wrong = "is inside another building"
+				spots[p.pos] = true
+				looked += 1
+				if wrong != "":
+					bad += 1
+					if bad < 12: print("  %s %s, doing %s" % [p.name, wrong, p.act.k])
+			most = maxi(most, busy.size())
 		if want * 10 + share != last and (want == 0 or last < 0 or not busy.is_empty()):
 			last = want * 10 + share
 			print("day %d, %02d:00  state %d  %s  at work: %d" % [w.tick / w.DAY, int(w.hour()), want, city._sites.get(l.id), busy.size()])
@@ -62,5 +82,5 @@ func _go() -> void:
 				root.get_texture().get_image().save_png("%s/ruin%d.png" % [a[3], shots])
 				shots += 1
 			if want == 0 and w.events.any(func(e): return e.kind == "rebuilt"): break
-	print("%d wrong. Seen at work: %s" % [bad, seen])
+	print("%d wrong. Seen at work: %s. Looked for them %d times, up to %d at once, on %d spots" % [bad, seen, looked, most, spots.size()])
 	quit(1 if bad else 0)

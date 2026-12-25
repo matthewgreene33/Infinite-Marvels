@@ -21,7 +21,7 @@ var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
 		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {},
 		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}, "weak": {},
-		"zones": [], "climbing": {}, "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {},
+		"zones": [], "shapes": {}, "climbing": {}, "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {},
 		"ill": {}, "immune": {}, "felt": {}, "carried": {}, "cursed": {}, "banished": {}, "folded": {}, "adapted": {}, "taught": {}}
 
 
@@ -382,6 +382,7 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 			var o: Object = link.world.people[t.id]
 			for key: String in ["height", "build", "coat"]:
 				_borrow("people", u.id, key, link.coat_of(o) if key == "coat" else o.get(key), minutes)
+			state.shapes[u.id] = {"as": o.id, "until": link.now() + maxi(1, roundi(minutes * TICKS_PER_MINUTE))}  # face, skin and hair too
 			return {"person": u.id, "looks_like": o.id, "says": "takes on the look of %s for %s" % [_first(o), _time(minutes)]}
 	return _apply_to_memory(p, u, t, strength, aim)
 
@@ -595,7 +596,7 @@ func _fx(p: Dictionary, start: Vector2i, u: Object, targets: Array) -> Dictionar
 		var at: Vector2i = u.pos
 		match t.kind:
 			"person", "memory":
-				at = link.world.people[t.id].pos
+				at = link.world.people[t.id].pos if p.verb != "copy" or t.kind == "memory" else u.pos  # a new shape shows on the one who changes
 			"place":
 				at = link.world.places[t.id].front
 		ends.append([at.x, at.y])

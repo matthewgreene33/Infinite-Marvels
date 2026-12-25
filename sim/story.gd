@@ -212,6 +212,7 @@ func line(e: Dictionary) -> String:
 		"panicked": return "%s loses %s nerve and runs with nothing." % [a, his(i)]
 		"interrupted": return "%s comes through the door, and they run." % n(e.who[-1]) if e.who.size() > 2 else "%s comes into view, and %s runs." % [n(e.who[-1]), a]
 		"got_home": return "%s gets home and hides the bag. It holds %s." % [a, money(d.amt)]
+		"recognised" when not d.get("right", true): return "%s is sure it was %s. It was somebody who looked like %s." % [a, b, him(e.who[1])]
 		"recognised": return "%s sees who it is: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"] if not d.masked else "%s knows who is under the mask: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"]
 		"put_together": return "%s tells %s about %s. %s remembers what %s asked %s to do." % [n(e.who[2]), a, at(d.target), a, b, him(i)]
 		"discovered": return "%s opens up %s and finds the lock broken." % [a, pl]

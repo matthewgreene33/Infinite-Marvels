@@ -85,6 +85,8 @@ func fell_asleep(person: Object, ticks: int, event_id: int) -> void:
 		# Asleep on the floor: the robbery is over like for anyone who goes down, but they see and hear nothing.
 		person.act = {"k": "down", "dur": 1, "asleep": true}
 	person.next = world.tick + ticks
+	# A power's sleep goes on for as long as it was said to. Noise does not end it.
+	world.powers.state.stuck[person.id] = {"kind": "sleep", "until": world.tick + ticks, "by": world.events[event_id].who[0], "ev": event_id, "hard": 1000.0}
 
 
 ## Whether this city treats someone lying asleep where they fell as asleep. Without that, robbers cannot be put to

@@ -23,7 +23,7 @@ func _initialize() -> void:
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
-	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready", "groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt", "threat", "shark_loan"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
@@ -67,7 +67,8 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
-			if opt.gifts > 0 and i % (w.DAY / 6) == w.DAY / 12: _gift(w, s)
+			if opt.gifts in [1, 2, 3] and i % (w.DAY / 6) == w.DAY / 12: _gift(w, s)
+			if opt.gifts == 4 and i == (w.DAY / 2 if d / 8 % 2 == 1 else w.DAY / 8) and d % 8 == 1: _knock_down(w, d / 8)
 			if i == 0: t.meals += absi(w.meals_missing())
 			if i % 180 == 0: w.sample_acts()
 	w.look_back()
@@ -179,6 +180,7 @@ func _staged(w, r: RandomNumberGenerator) -> void:
 	var a = able.pop_at(r.randi_range(0, able.size() - 1))
 	var b = able.pop_at(r.randi_range(0, able.size() - 1))
 	var ids: Array = EffectWorld.catalog().keys()
+	if opt.only != "": ids = ids.filter(func(id): return w.habits.known.uses_of(id, 95).any(func(u): return Array(opt.only.split(",")).any(func(k): return k in u.calls)))
 	var why := []
 	for p in [a, b]:
 		if not w.powers.state.known.has(p.id):
@@ -208,3 +210,20 @@ func _everyday(w, r: RandomNumberGenerator) -> void:
 		var fits: Array = seen.filter(func(id): return w.habits.known.uses_of(id, strong).any(func(u): return want in u.calls))
 		if fits.is_empty(): fits = seen
 		w.habits.gift(p.id, fits[r.randi_range(0, fits.size() - 1)], strong, ["profit", "rule"][r.randi_range(0, 1)] if p.plan >= 0 else ["protect", "protect", "revenge", "profit"][r.randi_range(0, 3)])
+
+
+## With --gifts 4: somebody breaks the outer walls of a home until it comes down, on day 2 and every eight days after that, by turns at 3 at night and at noon.
+func _knock_down(w, nth: int) -> void:
+	var homes: Array = w.map.lots.filter(func(x): return x.kind == ("flats" if int(opt.tall) > 0 and nth == 0 else "home") and not x.has("tower") and not w.collapse.is_down(x.id))
+	var l: Dictionary = homes[nth % homes.size()]
+	var by = w.people.filter(func(p): return p.status == "free" and p.plan < 0 and not p.visitor and p.home != l.id and w.map.place_of(p.pos) < 0 and not p.act.has("car"))
+	if by.is_empty(): return
+	by = by[0]
+	var start: int = w.event("fight_start", [by.id, by.id], -1, [], {"over": "grudge", "tool": ""})
+	var blow: int = w.event("bystander", [by.id, by.id], -1, [start], {"dmg": 0, "tool": "", "over": "grudge", "beat": 0})
+	var r: Rect2i = w.collapse.floors(l.id)[0]
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			var c := Vector2i(x, y)
+			if w.groaning.any(func(g): return g.place == l.id) or w.map.tile(c) != w.map.WALL: continue
+			if x == r.position.x or x == r.end.x - 1 or y == r.position.y or y == r.end.y - 1: w.walls.told(w.walls.smash("wall", w.map.place_of(c), c), [by.id, by.id], blow, 0)

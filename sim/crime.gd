@@ -666,6 +666,7 @@ func _glimpse(plan: Dictionary, r) -> void:
 			var far: float = w.map.apart(p.pos, r.pos)
 			var slip: float = 0.05 + far * 0.015 + 0.12 * (1.0 - p.sharp)
 			b = {"ev": plan.crime_ev, "crime": plan.id, "of": r.id, "who": -1, "sure": 0.0, "source": "saw", "near": int(far),
+				"real": {"height": r.height, "build": r.build, "coat": w.coat_of(r)},
 				"looks": {"height": _misread(r.height, ["short", "average", "tall"], slip), "build": _misread(r.build, ["slim", "medium", "heavy"], slip), "coat": _misread(w.coat_of(r), w.Setup.COATS, slip)}}
 			# Fright and distance leave gaps.
 			for k in ["height", "build", "coat"]:
@@ -679,17 +680,19 @@ func _glimpse(plan: Dictionary, r) -> void:
 				b.sure = 0.95
 				b.rec_ev = r.died_ev
 				continue
-			var knows: float = p.rel.get(r.id, 0.0)
+			var f = w.habits.life.face_of(r)      # somebody else, if they took that shape
+			var knows: float = p.rel.get(f.id, 0.0)
 			var tell: float = 0.0 if absf(knows) < 15.0 else absf(knows) / 260.0 + 0.2 * p.sharp - far * 0.012
-			if p.home == r.home: tell += 0.25
+			if p.home == f.home: tell += 0.25
 			if not r.hidden: tell += 0.5
+			if f == p: tell = 0.0
 			if w.rng.randf() < tell:
-				b.who = r.id
+				b.who = f.id
 				b.sure = clampf(0.45 + tell, 0.0, 0.95)
-				var ev: int = w.event("recognised", [id, r.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden})
+				var ev: int = w.event("recognised", [id, f.id], w.map.place_of(p.pos), [plan.crime_ev], {"sure": b.sure, "masked": r.hidden, "right": f == r})
 				b.rec_ev = ev
-				w.death.learned(p, r.id, plan.id, ev)
-				p.rel[r.id] = p.rel.get(r.id, 0.0) - 20.0
+				w.death.learned(p, f.id, plan.id, ev)
+				p.rel[f.id] = p.rel.get(f.id, 0.0) - 20.0
 		# Bystanders at a safe distance phone it in.
 		var at: int = w.map.place_of(p.pos)
 		if (at != plan.target or plan.mode == "killing") and plan.calls < 2 and not b.has("called") and p.role not in ["officer", "detective"] and p.act.get("k", "") not in ["call", "fight"] and p.status == "free":

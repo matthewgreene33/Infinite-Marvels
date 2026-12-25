@@ -248,6 +248,14 @@ func finish(p: Object, a: Dictionary) -> bool:
 		return true
 	if a.k == "run_to":
 		return true
+	if a.k == "go_to_them":
+		var mine: Dictionary = _state("known").get(p.id, {})
+		if not mine.is_empty():
+			habits.deep._give(p, mine)
+			_share(p, mine)
+			if mine.does.has("carry"):
+				habits.deep._pick_up(p, mine)
+		return true
 	if a.k == "lift":
 		if _state("known").has(p.id):
 			habits.deep._pick_up(p, _state("known")[p.id])
@@ -502,7 +510,7 @@ func _share(p: Object, k: Dictionary) -> void:
 			_state("lent")[o.id] = {"until": w.tick + 12 * w.HOUR, "ev": ev, "more": more}
 			known.set_strength(o.id, theirs.strength + more)
 			return
-		for effect: String in ["lend_power", "give_power"]:
+		for effect: String in ["give_power", "lend_power"]:  # for hours if they can, otherwise for minutes
 			if _has(k, effect) and theirs.is_empty() and not _state("roles").has(o.id) and _rested(k, effect, 72.0) and o.honesty > 0.3 \
 					and p.beliefs.any(func(b: Dictionary) -> bool: return b.crime >= 0 and w.day() - w.events[b.ev].t / w.DAY <= 5):  # there has to be a reason
 				var minutes: float = _value(k, effect) * (60.0 if effect == "give_power" else 1.0)
@@ -589,6 +597,18 @@ func cheats_death(p: Object, why: int) -> bool:
 
 
 # --- what the rest of the city asks ---
+
+## Whose face this person shows: their own, or that of whoever they have taken the shape of.
+func face_of(p: Object) -> Object:
+	var shape: Dictionary = _state("shapes").get(p.id, {})
+	return p if shape.is_empty() or shape.until <= w.tick else w.people[shape.as]
+
+
+## How somebody looks to the 3D view. Colours that follow from who they are follow from whose face it is.
+func seen_as(p: Object, look: Dictionary) -> Dictionary:
+	var face := face_of(p)
+	return look if face == p else look.merged({"as": face.id, "role": face.role})
+
 
 ## How far this person sees in the dark, in tiles. Nine is ordinary.
 func night_eyes(p: Object, at: Vector2i) -> int:
