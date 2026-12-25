@@ -164,7 +164,7 @@ func decide(p) -> bool:
 			p.shut[clinic] = w.tick + 12 * HOUR
 			w.go(p, "treat", w.map.floor_tile(clinic, false, w.rng), 45 * MIN)
 			return true
-	if trip.has("own") and not trip.asked and p.injury < 60.0:
+	if trip.has("own") and not trip.asked and not w.collapse.is_down(w.nearest("clinic", p.pos)) and p.injury < 60.0:
 		trip.asked = true
 		w.go(p, "fetch_dead", w.map.floor_tile(w.nearest("clinic", p.pos), false, w.rng), 30 * MIN)
 		return true

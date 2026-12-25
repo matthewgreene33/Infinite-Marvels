@@ -12,6 +12,8 @@ func _init() -> void:
 	var totals := {"runs": 0, "woke": 0, "runs_used": 0, "uses": 0, "protect": 0, "revenge": 0, "profit": 0, "rule": 0, "carry_on": 0, "teamed_up": 0, "turned": 0, "acts_wrong": 0, "came_to": 0, "power_grew": 0}
 	for number in range(first, last + 1):
 		_one_city(number, totals)
+	_common(first, last)
+	PowerParts.data().awaken.merge({"start_share": 0.0, "at_least": 0, "people_per_power": 1000000}, true)  # only the powers this test hands out
 	_known_powers(first)
 	_a_robber_asleep(first, last)
 	PowerParts.data().awaken.known_share = 0.0  # the rest is about the invented mixes
@@ -60,7 +62,7 @@ func _one_city(number: int, totals: Dictionary) -> void:
 				_check(not altered.has(key), "seed %d: %s altered twice in a day" % [number, key])
 				altered[key] = true
 	var by_themselves: Array = w.powers.state.held.keys()
-	_check(by_themselves.size() <= 1, "seed %d has too many powers" % number)
+	_check(w.habits._living_holders() <= w.habits._room_for(PowerParts.data().awaken) + 1, "seed %d has too many powers" % number)  # one of those who left room may have died
 	for item: Dictionary in w.items:
 		_check((item.holder >= 0) != (item.place >= 0), "seed %d: %s is in two places or none" % [number, item.kind])
 	totals.runs += 1
@@ -90,6 +92,7 @@ func _shared_accident(number: int) -> void:
 
 
 func _after_a_death(number: int) -> void:
+	PowerParts.data().awaken.at_least = 1
 	var w := _city(number)
 	var people: Array = w.people.filter(func(p: Object) -> bool: return p.role not in ["officer", "detective"])
 	var cause: int = w.event("bill", [people[0].id], -1, [], {})
@@ -386,3 +389,17 @@ func _a_robber_asleep(first: int, last: int) -> void:
 		w.close()
 	print("     %d robbers put to sleep in the act" % tried)
 
+
+
+## Every city starts with a few: somebody who helps, somebody who takes, and somebody who just lives with it.
+func _common(first: int, last: int) -> void:
+	for number in range(first, last + 1):
+		var w := _city(number)
+		w.run_days(1)
+		var had: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "has_power")
+		_check(had.size() >= 2 and had[0].t < w.HOUR, "seed %d starts with %d powers" % [number, had.size()])
+		var wants: Array = had.map(func(e: Dictionary) -> String: return e.d.choice)
+		_check("protect" in wants and ("profit" in wants or "rule" in wants), "seed %d has no hero or no villain: %s" % [number, wants])
+		for e: Dictionary in had:
+			_check(w.powers.state.known.has(e.who[0]) and w.powers.tell(e.id).contains("for years"), "seed %d: a power that is not there" % number)
+		w.close()

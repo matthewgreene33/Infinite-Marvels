@@ -5,6 +5,7 @@ extends RefCounted
 ## needs, like crime.due. It looks more often while a crime is under way.
 
 const NEVER := 1 << 60
+const FIRST_DAY := 17280
 const LIVE := 6  # ticks between looks during a crime
 const QUIET := 60  # and the rest of the time
 const MAX_PER_CAUSE := 3  # uses one person makes over one event
@@ -62,6 +63,8 @@ func close() -> void:
 
 
 func step() -> void:
+	if w.tick <= FIRST_DAY and not powers.state.get("begun", false):
+		_begin()
 	known.run()
 	known.burn()
 	if fight.tricks.busy():
@@ -93,6 +96,56 @@ func step() -> void:
 
 
 # --- who gets a power ---
+
+## Some people have had a power for years when the city starts: one who helps, one who takes, one who just lives with
+## it, and in a bigger city more of whoever comes. The rest of the room is for powers that wake later.
+func _begin() -> void:
+	powers.state.begun = true
+	var rules: Dictionary = PowerParts.data().awaken
+	var free: Array = w.people.filter(func(p: Object) -> bool:
+		return p.status == "free" and not p.get("visitor") and p.age >= 18 and p.role not in ["officer", "detective"] and not powers.state.roles.has(p.id))
+	if float(rules.start_share) <= 0.0:
+		return
+	for i in mini(free.size(), maxi(int(rules.at_least), roundi(_room_for(rules) * float(rules.start_share)))):
+		var best: Object = null
+		var decision := {}
+		var most := -INF
+		var wanted: Array = [["protect"], ["profit", "rule"], ["carry_on"]][i if i < 3 else int(PowerParts.pick_weighted(w.rng, {"0": 4.0, "1": 3.0, "2": 4.0}))]
+		for n in mini(free.size(), 12):  # of a dozen people, the one it fits best
+			var p: Object = free[w.rng.randi_range(0, free.size() - 1)]
+			var made := OriginMaker.choose(p, "always")
+			var score: float = wanted.map(func(c: String) -> float: return made.scores[c]).max()
+			if score > most:
+				most = score
+				best = p
+				decision = {"choice": wanted.reduce(func(a: String, b: String) -> String: return a if made.scores[a] >= made.scores[b] else b), "scores": made.scores}
+		free.erase(best)
+		var strength: int = w.rng.randi_range(int(rules.start_strength[0]), int(rules.start_strength[1]))
+		var id := known.pick(decision.choice if decision.choice != "carry_on" else "protect", strength)
+		if id == "":
+			continue
+		var ev: int = w.event("has_power", [best.id], w.map.place_of(best.pos), [], {"choice": decision.choice, "scores": decision.scores, "known": id, "strength": strength,
+				"uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
+		known.give(best.id, id, strength, "mutation", ev)
+		_take_role(best.id, decision.choice, ev)
+		_mask(best, decision.choice, ev)
+
+
+## Whoever wants to help with a power, and has the nerve, goes out at night with a covered face. It is the same mask, the
+## same patrols and the same mistakes as anybody else's. A coat nobody else wears keeps two masks from being mixed up.
+func _mask(p: Object, choice: String, ev: int) -> void:
+	if choice != "protect" or p.persona >= 0 or p.nerve < 0.4 or p.age > 70 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0:
+		return
+	var coats: Array = w.mask.NAMES.keys().filter(func(c: String) -> bool:
+		return c != p.coat and not w.personas.any(func(x: Dictionary) -> bool: return x.coat == c))
+	if coats.is_empty():
+		return
+	var coat: String = coats[w.rng.randi_range(0, coats.size() - 1)]
+	w.events[ev].d.coat = coat
+	p.persona = w.personas.size()
+	w.personas.append({"id": p.persona, "wearer": p.id, "name": "", "coat": coat, "active": true, "since": w.day(), "nights": 0, "last_night": w.day() - 1,
+			"deeds": [], "wrongs": [], "visited": [], "carry": -1, "ev": ev})
+
 
 func _look_for_pushes() -> void:
 	var rules: Dictionary = PowerParts.data().awaken
@@ -135,14 +188,12 @@ func _maybe_wake(who: int, push: String, cause: int) -> void:
 	# Holding a power makes it harder to go back to normal life. The power itself takes the shape
 	# of what they wanted at that moment.
 	var decision := OriginMaker.choose(p, push, float(rules.holding_power_pulls))
-	if decision.choice == "carry_on":
-		return  # powers this rare go to someone who will do something with them
 	_wake(who, push, decision, "mutation", cause)
 
 
 ## Call this when an accident or a serum reaches people, with the event that did it. Each of them may
 ## change, so one accident can make several people with powers: a team, or a team and its enemy.
-## It ignores the one-in-a-thousand limit, because that limit is for powers that wake by themselves.
+## It ignores the limit in people_per_power, because that limit is for powers that wake by themselves.
 ## Returns the ids of those who changed. source is "lab_accident" or "serum".
 func expose(who: Array, source: String, cause: int, chance := 0.5) -> Array:
 	var changed: Array = []
@@ -168,10 +219,10 @@ func _living_holders() -> int:
 		return w.people[id].status != "dead" and (powers.state.known.get(id, {}).get("source", "") == "mutation" or powers.powers_of(id).any(func(i: int) -> bool: return powers.state.powers[i].source == "mutation"))).size()
 
 
-## About one person in a thousand. A town too small for that can still have one.
+## About one person in twenty. Even a small town has room for a couple.
 func _room_for(rules: Dictionary) -> int:
 	var living: int = w.people.filter(func(p: Object) -> bool: return p.status != "dead").size()
-	return maxi(1, roundi(living / float(rules.people_per_power)))
+	return maxi(int(rules.at_least), roundi(living / float(rules.people_per_power)))
 
 
 func _wake(who: int, push: String, decision: Dictionary, source: String, cause: int) -> void:
@@ -193,6 +244,7 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 		powers.state.strong[who] = w.rng.randi_range(int(range_of[0]), int(range_of[1]))
 		w.event("stronger", [who], w.map.place_of(p.pos), [ev], {"strength": powers.state.strong[who]})
 	_take_role(who, decision.choice, ev)
+	_mask(w.people[who], decision.choice, ev)
 
 
 ## Gives someone a power from above, at any strength. The city logs it as exactly that. Returns the event,
@@ -218,6 +270,7 @@ func _wake_known(who: int, push: String, decision: Dictionary, source: String, c
 			"known": id, "strength": strength, "uses": known.uses_of(id, strength).map(func(u: Dictionary) -> String: return u.name)})
 	known.give(who, id, strength, source, ev)
 	_take_role(who, decision.choice, ev)
+	_mask(w.people[who], decision.choice, ev)
 	return true
 
 

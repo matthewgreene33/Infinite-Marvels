@@ -12,6 +12,7 @@ var _failed := 0
 
 
 func _init() -> void:
+	PowerParts.data().awaken.merge({"start_share": 0.0, "at_least": 0, "people_per_power": 1000000}, true)  # only the powers this test hands out
 	var a := OS.get_cmdline_user_args()
 	var ears := Ears.new()
 	OS.add_logger(ears)

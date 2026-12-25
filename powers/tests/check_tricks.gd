@@ -10,6 +10,7 @@ var _seen := {}
 
 
 func _init() -> void:
+	PowerParts.data().awaken.merge({"start_share": 0.0, "at_least": 0, "people_per_power": 1000000}, true)  # only the powers this test hands out
 	var a := OS.get_cmdline_user_args()
 	var only: Array = Array(a.slice(2)).filter(func(x: String) -> bool: return x != "tell")
 	var fights := 0

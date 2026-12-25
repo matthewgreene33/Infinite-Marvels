@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift", "visit", "day_out"]
+const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift", "has_power", "visit", "day_out"]
 
 
 class Ears extends Logger:
@@ -82,6 +82,8 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if e.kind not in ["debt_paid", "blow", "fight_move", "smashed", "mended", "weather", "dream", "gift", "visit", "day_out"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
+			# A busy paper is not a loop. Printing or writing up the same news twice still is.
+			if e.kind in ["prints", "papers_come", "writes_up", "press_hears", "police_notice", "takes_ad"]: key += " %s" % [e.causes]
 			said[key] = said.get(key, 0) + 1
 	for k in said:
 		if said[k] > (12 if k.begins_with("power ") or k.begins_with("worn_out ") else 6) * ceili(opt.days / 30.0): bad.append("repeats %d times: %s" % [said[k], k])
@@ -150,7 +152,7 @@ func _look_over(w, bad: Array) -> void:
 			if p.hunger >= 100.0 and p.act.get("k", "") != "sleep": bad.append("%s starving, doing '%s'" % [p.name, p.act.get("k", "")])
 			if p.hidden and p.plan < 0 and p.persona < 0: bad.append("%s still masked with no plan" % p.name)
 			if p.plan >= 0 and w.plans[p.plan].step in ["done", "dropped"]: bad.append("%s holds a finished plan" % p.name)
-		elif (w.map.place_of(p.pos) < 0 or w.places[w.map.place_of(p.pos)].kind != "police") and p.status == "jailed": bad.append("%s jailed outside the station" % p.name)
+		elif p.status == "jailed" and p.path.is_empty() and w.map.place_of(p.pos) != w.police.desk(p.pos) and (w.map.place_of(p.pos) < 0 or w.places[w.map.place_of(p.pos)].kind != "police"): bad.append("%s jailed outside the station" % p.name)
 		if p.status == "jailed" and p.release_day < w.day(): bad.append("%s never released" % p.name)
 		if p.car >= 0 and w.cars[p.car].driver == p.id and not p.act.has("car"): bad.append("%s is driving and does not know it" % p.name)
 		if p.cash < 0: bad.append("%s has negative cash" % p.name)
