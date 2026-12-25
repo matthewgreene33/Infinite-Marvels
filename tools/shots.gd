@@ -14,7 +14,7 @@ func _go() -> void:
 	main.set_process(false)    # after _ready, which turns it back on
 	main.open(int(args[1]))
 	main.cam.set_process(false)
-	for s in args.slice(2):
+	for s in args.slice(2, args.find("--size") if "--size" in args else args.size()):
 		await call(s)
 		await _snap(args[0], s)
 	quit()
@@ -122,6 +122,69 @@ func outside() -> void:
 	_until(14.0)
 	for p in main.city.map.places:
 		if p.kind == "greenhouse": main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 55, (PI if int(p.facing) == 0 else 0.0) + 0.4, 0.55)
+## Staged, to look at everybody's moves side by side.
+## The busiest corner found in seed 1, medium.
+func rush() -> void:
+	_until(8.2)
+	while main.live.w.hour() < 8.235: main.live.step_watched()
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	for k in 3: main.city._process(0.05)
+	main.cam.look(Vector3(118, 0, 130), 45, 0.5, 0.6)
+	main.cam._fly_to = Vector3.INF
+
+## Four views from near the street, to judge the look by.
+func _near(kind: String, reach: float, turn: float, tilt: float) -> void:
+	main.panel.hide()
+	main.city.open_places([])
+	for p in main.city.map.places:
+		if p.kind != kind: continue
+		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + (0.0 if int(p.facing) == 0 else p.rect[3])), reach, (PI if int(p.facing) == 0 else 0.0) + turn, tilt)
+		main.cam._fly_to = Vector3.INF
+		return
+
+func near_home() -> void:
+	_until(9.0)
+	_near("home", 34, 0.5, 0.3)
+func near_diner() -> void:
+	_until(9.2)
+	_near("diner", 34, -0.5, 0.3)
+func near_bank() -> void:
+	_until(17.0)
+	_near("bank", 36, 0.6, 0.35)
+func near_night() -> void:
+	_until(20.5)
+	_near("bar", 40, -0.4, 0.35)
+
+func cities() -> void: main.panel.show_cities()
+
+func poses() -> void:
+	_until(14.0)
+	var s: Dictionary = main.live.snapshot()
+	var acts := ["home", "stroll", "flee", "ask", "mend", "load", "haul", "holdup", "fight", "lurk", "down", "stroll"]
+	for i in s.people.size():
+		var q: Dictionary = s.people[i]
+		if i >= acts.size():
+			q.room = 0
+			continue
+		q.act = acts[i]
+		q.room = -1
+		q.hidden = acts[i] == "holdup"
+		if acts[i] == "haul": q.carry = "food"
+		q.pos = [90.0 + (i % 6) * 2.4, main.city.map.size[1] - 16.0 + (i / 6) * 3.2]
+		q.erase("way")
+	main.city.apply_snapshot(s, false)
+	for q in s.people.slice(0, acts.size()):
+		if q.act in ["stroll", "flee", "haul"]: q.way = [[q.pos[0], q.pos[1]], [q.pos[0], q.pos[1] + 0.8]]
+		main.city._people[q.id].rotation.y = 0.0
+	main.city.tick_seconds = 1.0
+	main.city.apply_snapshot(s, true)
+	main.cam.look(Vector3(96, 0, main.city.map.size[1] - 14.0), 13, 0.2, 0.55)
+	main.cam._fly_to = Vector3.INF
+	main.city._people_scale = 1.0
+	for i in 25: main.city._process(0.025)
+	main.caption.text = "Staged picture"
+	main.caption_left = 30.0
+
 ## Staged, to look at how a car shows that it has stopped and been knocked about.
 func knocked() -> void:
 	_until(14.0)

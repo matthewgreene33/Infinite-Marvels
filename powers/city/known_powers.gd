@@ -13,8 +13,9 @@ const DOES := {
 	"sleep": ["lull", "people"], "calm": ["calm", "people"], "fog": ["cloud", "sky"], "rain": ["cloud", "sky"],
 	"regenerate": ["", ""], "no_sleep": ["", ""], "strength": ["", ""], "tough": ["", ""], "speed": ["", ""], "dodge": ["", ""],
 	"blast": ["", ""], "shock": ["", ""], "throw": ["", ""],
+	"ignite": ["", ""],
 }
-const NEEDS_FIGHTS := ["strength", "tough", "speed", "dodge", "blast", "shock", "throw"]  # only the new fights use these
+const NEEDS_FIGHTS := ["strength", "tough", "speed", "dodge", "blast", "shock", "throw", "ignite"]  # only the new fights use these
 const SUITS := {
 	"protect": ["heal", "read_mind", "calm", "sleep", "wound", "disarm", "pull_metal", "strength", "tough", "speed", "blast", "shock"],
 	"revenge": ["wound", "regenerate", "strength", "tough", "speed", "blast", "shock"],
@@ -24,6 +25,8 @@ const SUITS := {
 const FROM_AFAR := ["fighting", "elements", "mind", "magic", "things"]  # groups whose harm crosses a room
 const TILES_PER_STREET := 20.0
 const HOUR := 720.0
+const RUN := 4.0  # metres a second, for anybody
+const RUNNING := ["flee", "chase", "respond"]
 
 var powers: CityPowers
 var w: Object
@@ -140,6 +143,51 @@ func practise(person: int, ev: int) -> void:
 	var added := _unlock(person)
 	if not added.is_empty():
 		w.event("power_grew", [person], w.map.place_of(w.people[person].pos), [ev], {"known": k.id, "strength": k.strength, "uses": added})
+
+
+## Metres a second flat out, from 5 at strength 1 to 537 at 100. Super speed comes on top of an ordinary run.
+static func run_speed(strength: float) -> float:
+	return RUN + EffectWorld.value_at("speed", strength) * TILES_PER_STREET * 2.0 / 60.0
+
+
+## How hard a shot shoves, in kg m/s. A fist gets its push from the strength scale. A shot weighs nothing, so it starts
+## from nothing: at 30 it knocks someone back about 4 metres, at 50 about 30, and at 100 it pushes as hard as strength 100.
+## Flames shove far less than what bursts.
+static func shot_push(effect: String, strength: float) -> float:
+	return 5180.0 * pow(strength / 100.0, 2.2) * {"throw": 1.0, "blast": 0.8, "ignite": 0.12}.get(effect, 0.0)
+
+
+## Somebody's clothes catch fire. It keeps burning them until it is out, whatever the fight does.
+func set_alight(person: int, by: int, ev: int, strength: float) -> void:
+	var on: Dictionary = powers.state.burning.get_or_add(person, {"by": by, "ev": ev, "since": w.tick, "dmg": 0, "hot": 0.0})
+	on.hot = maxf(on.hot, EffectWorld.value_at("ignite", strength))
+
+
+## One tick of burning. They drop and roll, and rain helps.
+func burn() -> void:
+	for person: int in powers.state.burning.keys():
+		var on: Dictionary = powers.state.burning[person]
+		var p: Object = w.people[person]
+		if p.status != "dead":
+			var dmg := maxi(1, int((2.0 + 10.0 * on.hot) * w.rng.randf_range(0.6, 1.2) / tough(person)))
+			on.dmg += dmg
+			if p.injury + dmg >= 95.0:
+				w.death.die(p, w.people[on.by], on.ev, "fire", "")
+			p.injury = minf(90.0, p.injury + dmg)
+			p.hurt_ev = on.ev
+		var wet: bool = w.sky.kind in ["rain", "storm"] and w.map.place_of(p.pos) < 0
+		if p.status == "dead" or w.rng.randf() < 0.4 + 0.3 * p.sharp + (0.25 if wet else 0.0):
+			powers.state.burning.erase(person)
+			if p.status != "dead":
+				w.event("fire_out", [person, on.by], w.map.place_of(p.pos), [on.ev], {"dmg": on.dmg, "ticks": w.tick - on.since + 1, "rain": wet})
+
+
+## Called on every tick the city does not skip: whoever runs, runs as fast as they can. A tick is 5 seconds.
+func run() -> void:
+	for person: int in powers.state.fast:
+		var p: Object = w.people[person]
+		if p.act.get("k", "") in RUNNING and not p.path.is_empty() and p.status == "free":
+			p.act.speed = maxi(p.act.get("speed", 0), int(run_speed(powers.state.fast[person]) * 5.0 / w.TILE_METRES))
 
 
 ## Effects that never stop: healing fast and hardly tiring.

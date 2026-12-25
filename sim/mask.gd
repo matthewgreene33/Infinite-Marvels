@@ -78,7 +78,7 @@ func decide(p) -> bool:
 		if not hit.is_empty() and w.rng.randf() < 0.6:
 			spot = w.places[hit[w.rng.randi_range(0, hit.size() - 1)]].front
 		elif w.rng.randf() < 0.7:
-			spot = w.places[w.first_of(["bar", "grocery", "diner", "hardware", "pawnshop"][w.rng.randi_range(0, 4)])].front
+			spot = w.places[w.nearest(["bar", "grocery", "diner", "hardware", "pawnshop"][w.rng.randi_range(0, 4)], p.pos)].front
 		w.go(p, "prowl", spot, w.rng.randi_range(8, 16) * MIN)
 		return true
 	var tonight: int = w.day() if h > 12.0 else w.day() - 1

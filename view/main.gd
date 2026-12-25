@@ -63,8 +63,9 @@ func _arg(key: String, otherwise: String) -> String:
 	return a[i + 1] if i >= 0 and i + 1 < a.size() else otherwise
 
 
-func open(s: int) -> void:
-	live.start(s)
+func open(s: int, size := "") -> void:
+	if size == "": size = live.w.map.size if live.w else _arg("--size", "small")
+	live.start(s, size)
 	live.run_to(live.w.HOUR * 7)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
@@ -129,6 +130,7 @@ func _tell() -> void:
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())
 			continue
 		if e.d.has("fx") and live.speed <= 12.0: city.show_power(e.d.fx)
+		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
 		if e.kind == "fight_move": continue
 		if e.kind == "blow":
 			if ring and ring.f.start in e.causes: continue   # the scene shows it and says it when it lands
@@ -476,7 +478,10 @@ func _build_ui() -> void:
 	_button("From above", func():
 		_set_auto(false)
 		panel.show_above(), Color("#3f6f9c"))
-	_button("New city", func(): open(live.w.seed_used + 1))
+	_button("New city", func():
+		_set_auto(false)
+		panel.show_cities())
+	panel.open_city = func(size: String): open(live.w.seed_used + 1, size)
 	root.add_child(panel)
 	panel.hide()
 	var fit := func() -> void:

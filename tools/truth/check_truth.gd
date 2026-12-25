@@ -16,7 +16,7 @@ func _initialize() -> void:
 		var k := args[i].trim_prefix("--")
 		opt[k] = args[i + 1] if k == "out" else int(args[i + 1])
 	var Watched: GDScript = load((get_script() as Script).resource_path.get_base_dir().path_join(HERE))
-	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "city_low": 1 << 40}
+	var t := {"seeds": 0, "lines": 0, "false_lines": 0, "wrong": {}, "example": {}, "said": {}, "nowhere": {}, "flows": {}, "away": {}, "books": [], "acts": {}, "kinds_that_lead_nowhere": {}, "crimes": 0, "crimes_from_empty_bills": 0, "bill_lines": 0, "loose": {}, "unstocked": {}, "made": {}, "meals": 0, "city_low": 1 << 40}
 	for s in range(opt.from, opt.to + 1):
 		_one(Watched, s, t)
 	_panel(t)
@@ -34,7 +34,13 @@ func _initialize() -> void:
 		print("  $%d  %s" % [t.nowhere[k], k])
 	for k in t.unstocked:
 		bad += 1
-		print("  %d sales at the %s, $%d, for food or drink that was never on a shelf" % [t.unstocked[k][0], k, t.unstocked[k][1]])
+		print("  %d sales at the %s ($%d) of food or drink that never left a shelf" % [t.unstocked[k][0], k, t.unstocked[k][1]])
+	for k in t.made:
+		bad += 1
+		print("  %d of '%s' appeared out of nothing after the first day" % [t.made[k], k])
+	if t.meals != 0:
+		bad += 1
+		print("  %d meals appeared or vanished" % t.meals)
 	if t.city_low < 1 << 40: print("  (the city budget's lowest point in any city: $%d)" % t.city_low)
 	for b in t.books:
 		bad += 1
@@ -54,6 +60,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
+			if i == 0: t.meals += absi(w.meals_missing())
 			if i % 180 == 0: w.sample_acts()
 	w.look_back()
 	t.seeds += 1
@@ -97,6 +104,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	for k in w.far: t.away[k] = t.away.get(k, 0) + w.far[k][1]
 	t.acts.merge(w.acts)
 	t.city_low = mini(t.city_low, w.city_low)
+	for k in w.made: t.made[k] = t.made.get(k, 0) + w.made[k]
 	for k in w.unstocked:
 		if not t.unstocked.has(k): t.unstocked[k] = [0, 0]
 		for i in 2: t.unstocked[k][i] += w.unstocked[k][i]

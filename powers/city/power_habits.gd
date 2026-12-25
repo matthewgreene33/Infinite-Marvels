@@ -52,6 +52,8 @@ func close() -> void:
 
 
 func step() -> void:
+	known.run()
+	known.burn()
 	var every := LIVE if w.crime.live or w.police.chasing else QUIET
 	if w.tick % every == 0:
 		powers.tick()
@@ -67,6 +69,8 @@ func step() -> void:
 		names.step()
 	var waiting: bool = not powers.state.held.is_empty() or w.personas.any(func(x: Dictionary) -> bool: return x.active) or w.events.size() > powers.state.read_to
 	due = (w.tick / every + 1) * every if waiting else NEVER
+	if not powers.state.burning.is_empty():
+		due = w.tick + 1
 
 
 # --- who gets a power ---

@@ -76,4 +76,5 @@ var bad_debt := -1            # the event of a debt they never paid; banks remem
 var treat_day := 0            # when they will next feel like buying something
 var bank_day := -1           # the last day they went to pay in or take out
 var saved := 0               # what the bank owes them
+var shut := {}               # shop -> until when they will not try it again, because nobody served them
 var scraps := 0              # fights they have been in; experience counts

@@ -64,7 +64,7 @@ func _to_the_police(p, by, ev: int, over: String) -> void:
 		plan.killed.append(p.id)
 		w.crime._glimpse(plan, by)
 		return
-	if by.role in ["officer", "detective"] or over == "robbery" and p.plan >= 0 or over == "visit" and p.persona >= 0:
+	if over == "accident" or by.role in ["officer", "detective"] or over == "robbery" and p.plan >= 0 or over == "visit" and p.persona >= 0:
 		return
 	plan = w.crime.open_killing(by, p, ev)
 	w.crime._glimpse(plan, by)

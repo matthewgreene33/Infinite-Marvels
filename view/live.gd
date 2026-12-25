@@ -15,10 +15,10 @@ var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
 
 
-func start(s: int) -> bool:
+func start(s: int, size := "small") -> bool:
 	if w: w.close()
 	w = World.new()
-	if not w.start(s): return false
+	if not w.start(s, size): return false
 	story = Story.new(w)
 	_left = 0.0
 	shown_broken.clear()
@@ -157,6 +157,19 @@ func next_crime(days := 25) -> int:
 
 
 ## What a power lets this person do, such as "pull metal through the air".
+## Everything somebody can do by a power, as [words, the event it came from].
+func gifts(id: int) -> Array:
+	var out := []
+	if w.powers.state.known.has(id):   # one from the catalog, with the uses they have found so far
+		var k: Dictionary = w.powers.state.known[id]
+		var uses: Array = w.habits.known.uses_of(k.id, k.strength).map(func(u): return u.name)
+		out.append(["Has " + KnownPowers.words({"known": k.id, "strength": k.strength, "uses": uses}), k.ev])
+	for i in w.powers.powers_of(id):
+		var power: Dictionary = w.powers.state.powers[i]
+		if not power.has("known"): out.append(["Can " + can(id, power), power.from_event])
+	return out
+
+
 func can(id: int, power: Dictionary) -> String:
 	return PowerParts.data().short[power.verb + "." + power.target].replace("%s", ["her", "his", "their"][w.people[id].pro])
 
@@ -165,6 +178,7 @@ func can(id: int, power: Dictionary) -> String:
 func first_glow(e: Dictionary) -> Dictionary:
 	var at: Vector2i = w.people[e.who[0]].pos
 	var fx := {color = "#4fe0d0", effect = "", shape = "aura", verb = "", rank = 1, from = [at.x, at.y], to = []}
+	if e.d.has("known"): return fx
 	for power in w.powers.state.powers:
 		if power.from_event == e.id:
 			fx.color = PowerParts.data().hex[power.look.color]

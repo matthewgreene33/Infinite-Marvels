@@ -59,7 +59,6 @@ var arms_free := true       # false while a blow is using the arms, so a run doe
 static var _moves: Dictionary = {}
 var _parts: Array = []       # [node, a, b, kind]
 var _tool_node: MeshInstance3D
-var _cape: Array = []
 
 
 func setup(person: int, q: Dictionary, at: Vector3, facing: float) -> void:
@@ -78,18 +77,31 @@ func setup(person: int, q: Dictionary, at: Vector3, facing: float) -> void:
 
 
 func _dress(q: Dictionary, c: Dictionary) -> void:
+	_parts = shapes(q, c)
+	for p in _parts:
+		var g: Mesher = p[0]
+		p[0] = g.instance(self, "Part")
+
+
+## The pieces a body is made of: [Mesher, from point, to point, kind]. Figure builds everybody in the street from these too.
+static func shapes(q: Dictionary, c: Dictionary) -> Array:
+	var out := []
+	var wide: float = c.wide
+	var part := func(a: int, b: int, kind: String) -> Mesher:
+		var g := Mesher.new()
+		out.append([g, a, b, kind])
+		return g
 	var skin: Color = c.skin
 	var coat: Color = c.coat
-	var body := _part(PELVIS, CHEST, "torso")
+	var body: Mesher = part.call(PELVIS, CHEST, "torso")
 	body.box(Vector3(0, 0.04, 0), Vector3(0.54 * wide, 0.42, 0.32 * wide), coat, 1.0, 0.0, true)
 	body.box(Vector3(0, -0.24, 0), Vector3(0.46 * wide, 0.2, 0.29 * wide), coat.darkened(0.1), 1.0, 0.0, true)
 	if c.cop: body.box(Vector3(-0.13, 0.1, 0.17 * wide), Vector3(0.1, 0.12, 0.04), Palettes.GOLD)
 	if c.medic: body.box(Vector3(0, -0.1, 0), Vector3(0.6 * wide, 0.62, 0.38 * wide), Color("#f4f6f8"), 1.0, 0.0, true)
 	if c.hero:
 		body.box(Vector3(0, 0.06, 0.17 * wide), Vector3(0.24, 0.24, 0.05), Palettes.GOLD, Mesher.GLOW)
-		for i in 3: _cape.append(_part(CHEST, PELVIS, "cape%d" % i))
-		for i in 3: _cape[i].box(Vector3(0, -0.2, 0), Vector3(0.62 + i * 0.16, 0.44, 0.04), coat.lightened(0.12).darkened(0.08 * i), 1.0, 0.0, true)
-	var head := _part(CHEST, HEAD, "head")
+		for i in 3: part.call(CHEST, PELVIS, "cape%d" % i).box(Vector3(0, -0.2, 0), Vector3(0.62 + i * 0.16, 0.44, 0.04), coat.lightened(0.12).darkened(0.08 * i), 1.0, 0.0, true)
+	var head: Mesher = part.call(CHEST, HEAD, "head")
 	if q.hidden:
 		head.box(Vector3(0, 0.02, 0), Vector3(0.44, 0.48, 0.44), coat.darkened(0.25) if c.hero else Color("#18181d"), 1.0, 0.0, true)
 		head.box(Vector3(0, 0.05, 0.21), Vector3(0.32, 0.1, 0.05), Color("#f4f0e6"))
@@ -103,21 +115,13 @@ func _dress(q: Dictionary, c: Dictionary) -> void:
 			head.box(Vector3(0, 0.21, -0.02), Vector3(0.41, 0.15, 0.42), c.hair)
 			if c.long_hair: head.box(Vector3(0, -0.02, -0.2), Vector3(0.41, 0.46, 0.1), c.hair, 1.0, 0.0, true)
 	for i in 2:
-		_part(SH_L + i, EL_L + i, "").box(Vector3.ZERO, Vector3(0.17, ARM + 0.08, 0.19), coat.darkened(0.12), 1.0, 0.0, true)
-		_part(EL_L + i, HA_L + i, "").box(Vector3.ZERO, Vector3(0.15, ARM + 0.02, 0.16), coat.darkened(0.16), 1.0, 0.0, true)
-		_part(EL_L + i, HA_L + i, "hand").box(Vector3.ZERO, Vector3(0.17, 0.17, 0.18), skin, 1.0, 0.0, true)
-		_part(HIP_L + i, KN_L + i, "").box(Vector3.ZERO, Vector3(0.22, LEG + 0.08, 0.25), c.legs, 1.0, 0.0, true)
-		_part(KN_L + i, FT_L + i, "").box(Vector3.ZERO, Vector3(0.18, LEG + 0.02, 0.21), c.legs.darkened(0.1), 1.0, 0.0, true)
-		_part(KN_L + i, FT_L + i, "foot").box(Vector3(0, 0.0, 0.07), Vector3(0.22, 0.13, 0.36), Palettes.DARK, 1.0, 0.0, true)
-	for p in _parts:
-		var g: Mesher = p[0]
-		p[0] = g.instance(self, "Part")
-
-
-func _part(a: int, b: int, kind: String) -> Mesher:
-	var g := Mesher.new()
-	_parts.append([g, a, b, kind])
-	return g
+		part.call(SH_L + i, EL_L + i, "").box(Vector3.ZERO, Vector3(0.17, ARM + 0.08, 0.19), coat.darkened(0.12), 1.0, 0.0, true)
+		part.call(EL_L + i, HA_L + i, "").box(Vector3.ZERO, Vector3(0.15, ARM + 0.02, 0.16), coat.darkened(0.16), 1.0, 0.0, true)
+		part.call(EL_L + i, HA_L + i, "hand").box(Vector3.ZERO, Vector3(0.17, 0.17, 0.18), skin, 1.0, 0.0, true)
+		part.call(HIP_L + i, KN_L + i, "").box(Vector3.ZERO, Vector3(0.22, LEG + 0.08, 0.25), c.legs, 1.0, 0.0, true)
+		part.call(KN_L + i, FT_L + i, "").box(Vector3.ZERO, Vector3(0.18, LEG + 0.02, 0.21), c.legs.darkened(0.1), 1.0, 0.0, true)
+		part.call(KN_L + i, FT_L + i, "foot").box(Vector3(0, 0.0, 0.07), Vector3(0.22, 0.13, 0.36), Palettes.DARK, 1.0, 0.0, true)
+	return out
 
 
 ## Puts a weapon in their right hand, or takes it away with "".
@@ -236,8 +240,14 @@ func _lay_over(other: PackedVector3Array, legs: float, arms: float) -> void:
 		for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
 
 
-## One moment of a recorded move, on a body with these arms and legs.
 func _frame(m: Dictionary, u: float) -> PackedVector3Array:
+	var p := frame(m, u, tall, wide)
+	for i in 15: p[i] = root + to_world(p[i])
+	return p
+
+
+## One moment of a recorded move, on a body with these arms and legs, standing at zero and facing +z.
+static func frame(m: Dictionary, u: float, tall: float, wide: float) -> PackedVector3Array:
 	var last: int = m.frames.size() - 1
 	var at := u * last
 	var a: Array = m.frames[int(at)]
@@ -259,7 +269,7 @@ func _frame(m: Dictionary, u: float) -> PackedVector3Array:
 		p[KN_L + i] = p[HIP_L + i] + way.call(11 + i * 2).normalized() * LEG
 		p[FT_L + i] = p[KN_L + i] + way.call(12 + i * 2).normalized() * LEG
 	var sunk := maxf(0.08 - minf(p[FT_L].y, p[FT_R].y), 0.0)      # no foot goes into the ground
-	for i in 15: p[i] = root + to_world(Vector3(p[i].x, (p[i].y + sunk) * tall, p[i].z))
+	for i in 15: p[i].y = (p[i].y + sunk) * tall
 	return p
 
 
@@ -389,6 +399,8 @@ func follow(target: Vector3, dt: float) -> void:
 	var from := _mid
 	var pull := ((vel - _mid_vel) / dt).limit_length(220.0)
 	var low := target.y < root.y + 0.4
+	var lying := (pts[PELVIS] - pts[CHEST]) * Vector3(1, 0, 1)
+	lying = lying.normalized() if lying.length() > 0.05 else ahead()
 	for k in n:
 		var next := from.lerp(target, float(k + 1) / n)
 		var shift := next - _mid
@@ -399,6 +411,9 @@ func follow(target: Vector3, dt: float) -> void:
 			_vel[i] = (_vel[i] * (0.86 if low and vel.length() < 1.0 else 0.992)).limit_length(15.0)
 			old[i] += shift
 			pts[i] = old[i] + _vel[i] * h
+		if low:                        # nobody comes to rest with their legs in the air
+			for i in [KN_L, KN_R, FT_L, FT_R]:
+				if pts[i].y > root.y + 0.4: pts[i] += (lying * 1.6 + Vector3.DOWN) * h
 		for it in 6:
 			for i in STICKS.size(): _fix(STICKS[i][0], STICKS[i][1], _len[i], false)
 			for a in APART: _fix(a[0], a[1], a[2], true)
@@ -431,26 +446,28 @@ func rise() -> void:
 # --- drawing ---
 
 func draw(_dt := 0.0) -> void:
-	var side := pts[SH_L] - pts[SH_R]
-	var up := (pts[CHEST] - pts[PELVIS]).normalized()
-	for p in _parts:
-		var a: Vector3 = pts[p[1]]
-		var b: Vector3 = pts[p[2]]
-		var node: Node3D = p[0]
-		match p[3]:
-			"torso": node.global_transform = Transform3D(_basis(up, side), a.lerp(b, 0.62) + up * 0.08)
-			"head": node.global_transform = Transform3D(_basis(b - a, side), b)
-			"hand": node.global_transform = Transform3D(_basis(a - b, side), b)
-			"foot": node.global_transform = Transform3D(_basis(a - b, side), b)
-			"cape0", "cape1", "cape2":
-				var i := int(p[3].right(1))
-				var hang := (-up).lerp(Vector3.DOWN, 0.5 + i * 0.2).normalized()
-				var back := _basis(up, side).z * -1.0
-				var at := a + back * (0.2 + i * 0.09) + hang * (0.0 + i * 0.4)
-				if at.y < root.y + 0.45: at.y = root.y + 0.45
-				node.global_transform = Transform3D(_basis(-hang + back * -0.2, side), at)
-			_: node.global_transform = Transform3D(_basis(a - b, side), (a + b) * 0.5)
+	for p in _parts: p[0].global_transform = seat(pts, p[1], p[2], p[3], root.y)
 	if _tool_node: _draw_tool()
+
+
+## Where one piece of the body goes for these 15 points.
+static func seat(at: PackedVector3Array, from: int, to: int, kind: String, ground := 0.0) -> Transform3D:
+	var side := at[SH_L] - at[SH_R]
+	var up := (at[CHEST] - at[PELVIS]).normalized()
+	var a := at[from]
+	var b := at[to]
+	match kind:
+		"torso": return Transform3D(_basis(up, side), a.lerp(b, 0.62) + up * 0.08)
+		"head": return Transform3D(_basis(b - a, side), b)
+		"hand", "foot": return Transform3D(_basis(a - b, side), b)
+		"cape0", "cape1", "cape2":
+			var i := int(kind.right(1))
+			var hang := (-up).lerp(Vector3.DOWN, 0.5 + i * 0.2).normalized()
+			var back := _basis(up, side).z * -1.0
+			var spot := a + back * (0.2 + i * 0.09) + hang * (0.0 + i * 0.4)
+			spot.y = maxf(spot.y, ground + 0.45)
+			return Transform3D(_basis(-hang + back * -0.2, side), spot)
+	return Transform3D(_basis(a - b, side), (a + b) * 0.5)
 
 
 func _draw_tool() -> void:

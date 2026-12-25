@@ -8,7 +8,7 @@ const HOUR := 720
 const DAY := 17280
 const PAINT := ["red", "white", "blue", "silver", "green", "black"]
 const DRIVES := ["work", "shop", "dine", "home", "eat", "sleep", "treat", "bank_loan", "savings", "browse", "pawn", "buy_part", "drink", "rest"]
-const DRIVE_SPEED := 8
+const DRIVE_SPEED := 12             # tiles a tick, about 17 km/h: the blocks are short and the streets narrow
 const CAR_LIFE := 26000              # tiles a car battery lasts
 const HOME_LIFE := {"boiler": 9600, "pipes": 9600}     # hours of use before it gives out
 const PARTS := {"car": [480, "the car", "car battery"], "boiler": [420, "the boiler", "boiler valve"], "pipes": [300, "the burst pipe", "copper pipe"]}
@@ -28,7 +28,7 @@ func hand_out_cars() -> void:
 			if spot < 0: return
 			p.car = w.cars.size()
 			w.cars.append({"id": p.car, "owner": p.id, "driver": -1, "spot": spot, "pos": w.map.spots[spot].tile, "heading": w.map.spots[spot].heading, "way": [],
-				"state": "fine", "color": PAINT[w.rng.randi_range(0, PAINT.size() - 1)], "ev": -1, "bill": -1, "part": false, "back": -1, "trips": 0, "wear": w.rng.randi_range(0, CAR_LIFE - 1000)})
+				"state": "fine", "color": PAINT[w.rng.randi_range(0, PAINT.size() - 1)], "ev": -1, "bill": -1, "part": false, "back": -1, "trips": 0, "speed": 0, "stopped": false, "waited": 0, "turned": false, "around": [], "dents": 0, "wear": w.rng.randi_range(0, CAR_LIFE - 1000)})
 
 
 func _used() -> Dictionary:
@@ -96,10 +96,17 @@ func roll(p, tiles: int) -> void:
 			c.driver = p.id
 			c.spot = -1
 			c.trips += 1
+			c.speed = 0
+			c.waited = 0
+			c.turned = false
+			c.around = []
 			if c.back >= 0:
 				w.event("drives_again", [p.id], w.map.place_of(p.path[-1]), [c.back, c.ev], {"days": w.day() - w.events[c.ev].t / DAY})
 				c.back = -1
-		for i in mini(DRIVE_SPEED, left - p.act.lane[1]):
+		var room: int = w.crowd.road_ahead(p, c, left - p.act.lane[1])
+		c.speed = mini(DRIVE_SPEED, mini(room, p.path.size() - p.act.lane[1]))
+		if not p.act.has("car"): return
+		for i in c.speed:
 			var n: Vector2i = p.path.pop_front()
 			var d: Vector2i = n - p.pos
 			if absi(d.x) + absi(d.y) == 1:
@@ -117,6 +124,8 @@ func roll(p, tiles: int) -> void:
 
 func _park(c: Dictionary, spot: int) -> void:
 	c.driver = -1
+	c.stopped = false
+	c.speed = 0
 	c.spot = spot
 	c.pos = w.map.spots[spot].tile
 	c.heading = w.map.spots[spot].heading

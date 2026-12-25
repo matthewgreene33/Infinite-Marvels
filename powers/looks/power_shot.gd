@@ -48,16 +48,18 @@ var strength: float
 var show: PowerShow
 var hand: Callable            # where the shot leaves the hand, in the world, right now
 var body: Fighter             # whose shot it is
+var bursts := false           # this shot is a blast too, so it goes off where it lands
 var _hammer: Node3D
 
 
-static func of(power: String, how_strong: float, on: PowerShow, who: Fighter, from := Callable()) -> PowerShot:
+static func of(power: String, how_strong: float, on: PowerShow, who: Fighter, from := Callable(), effects := []) -> PowerShot:
 	if not KINDS.has(power): return null
 	var s := PowerShot.new()
 	s.kind = KINDS[power]
 	s.strength = how_strong
 	s.show = on
 	s.body = who
+	s.bursts = "blast" in effects
 	s.hand = from if from.is_valid() else func() -> Vector3: return who.pts[Fighter.HA_L]
 	return s
 
@@ -159,9 +161,12 @@ func _jet(effect: String, from: Vector3, to: Vector3) -> void:
 
 
 ## It arrived. `who` is the Fighter it hit, or null if it met a wall, a window or the road.
-func land(at: Vector3, way: Vector3, who: Fighter = null) -> void:
+## Flames stay on somebody only if their clothes really caught fire (`alight`).
+func land(at: Vector3, way: Vector3, who: Fighter = null, alight := true) -> void:
 	var look: Dictionary = LOOKS[kind]
-	if look.has("hit") and (who or not look.get("stays", false)):
+	if bursts and kind in ["fire", "eyes", "lava", "plasma", "cards", "gun", "rocket"]:
+		show.play("boom", Vector3(at.x, who.root.y if who else maxf(at.y - 1.0, 0.0), at.z) - way * 0.4, strength)
+	if look.has("hit") and (who and alight or not look.get("stays", false)):
 		var spot := at
 		if kind == "boom": spot = Vector3(at.x, who.root.y if who else maxf(at.y - 1.0, 0.0), at.z) - way * 0.4
 		elif kind in ["force", "life", "card"]: spot = at - way * 0.15

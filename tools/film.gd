@@ -21,7 +21,7 @@ func _go() -> void:
 	root.add_child(main)
 	main.set_process(false)    # after _ready, which turns it back on
 	main.cam.set_process(false)
-	main.open(int(args[0]))
+	main.open(int(args[0]), args[10] if args.size() > 10 else "small")
 	await call(args[1])
 	quit()
 
@@ -75,7 +75,7 @@ func fight() -> void:
 	await _roll(0.4)
 
 ## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
-## powers <day> <hour> <x> <y> <power> <strength> <power> <strength>
+## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large]
 func powers() -> void:
 	var a := OS.get_cmdline_user_args()
 	var w = main.live.w
@@ -94,6 +94,7 @@ func powers() -> void:
 		able[i].pos = spot + Vector2i(5 * i, 0)
 		able[i].energy = 90.0
 	w.brawl.start(able[0], able[1], [gift], "grudge")
+	w.wake = 0
 	main.city.apply_snapshot(main.live.snapshot(), false)
 	main._set_auto(true)
 	main.story_time = w.events.size() - 1

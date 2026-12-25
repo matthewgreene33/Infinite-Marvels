@@ -15,6 +15,8 @@ const Above := preload("res://sim/above.gd")
 const Walls := preload("res://sim/walls.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
+const Crowd := preload("res://sim/crowd.gd")
+const Claims := preload("res://sim/claims.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -43,6 +45,7 @@ var cars: Array = []         # {id, owner, driver, spot, pos, heading, state, ..
 var wakes: Array = []        # {dead, kin, place, at, asked, ev}: people gathering for someone
 var slots: Array = []        # {place, role, shift, off, wage}
 var smashed: Array = []       # walls and furniture smashed and not yet mended, see walls.gd
+var claims: Array = []        # bills for what was smashed, see claims.gd
 var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
 var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
@@ -61,6 +64,8 @@ var above: Above
 var walls: Walls
 var things: Things
 var goods
+var crowd
+var court
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -77,6 +82,8 @@ func _init() -> void:
 	walls = Walls.new(self)
 	things = Things.new(self)
 	goods = Goods.new(self)
+	crowd = Crowd.new(self)
+	court = Claims.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -94,11 +101,15 @@ func close() -> void:
 	above.w = null
 	things.w = null
 	goods.w = null
+	crowd.w = null
+	court.w = null
 	powers.link.world = null
 	habits.close()
 
 
-func start(s: int) -> bool:
+## `size` is small (30 people), medium or large.
+func start(s: int, size := "small") -> bool:
+	map.size = size
 	seed_used = s
 	rng.seed = s
 	return Setup.new().fill(self)
@@ -122,6 +133,7 @@ func step() -> void:
 	police.step()
 	mask.step()
 	brawl.step()
+	crowd.step()
 	habits.step()
 	wake = tick + 1
 	if not crime.live and not police.chasing and not mask.busy and not brawl.any():
@@ -155,7 +167,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (crowd.finish(p, a) or court.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -230,7 +242,7 @@ func settle(p: Person) -> void:
 		p.energy = minf(100.0, p.energy + things.rest(p) * h)
 		p.hunger = minf(100.0, p.hunger + 2.5 * h)
 		if p.status != "free":
-			var cells: Place = places[police.desk()]
+			var cells: Place = places[police.desk(p.pos)]
 			if p.hunger >= 60.0 and cells.food > 0:       # the city buys the meals
 				cells.food -= 1
 				goods.eat(1)
@@ -478,7 +490,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "claims", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -559,6 +571,6 @@ func snapshot() -> Dictionary:
 		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
 	var cs := []
 	for c in cars:
-		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "pos": _metres(c.pos),
+		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
 	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}

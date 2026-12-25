@@ -120,21 +120,21 @@ func carry(p) -> bool:
 	var l = w.places[p.job]
 	if l.kind != "greenhouse" or shift_left(p) < HOUR:
 		return false
-	if p.role != "driver" and w.people.any(func(q): return q.job == l.id and q.role == "driver" and q.status == "free" and w.life.shift_at(q, w.tick)):
+	if p.role != "carrier" and w.people.any(func(q): return q.job == l.id and q.role == "carrier" and q.status == "free" and w.life.shift_at(q, w.tick)):
 		return false
 	var best := -1
 	var need := 0.65
 	for x in w.places:
-		if WANT.has(x.kind) and l.food >= 10 and float(x.food) / WANT[x.kind] < need and _somebody(x) and (x.kind == "police" or x.cash >= 10 * FOOD_PRICE):
+		if WANT.has(x.kind) and w.nearest("greenhouse", x.front) == l.id and l.food >= 10 and float(x.food) / WANT[x.kind] < need and _somebody(x) and (x.kind == "police" or x.cash >= 10 * FOOD_PRICE):
 			best = x.id
 			need = float(x.food) / WANT[x.kind]
 	if best >= 0:
 		_fetch(p, l.id, best)
 		return true
 	for x in w.places:           # then things: mended ones out, worn ones in
-		if x.kind == "workshop" and _somebody(x):
+		if x.kind == "workshop" and w.nearest("greenhouse", x.front) == l.id and _somebody(x):
 			for shop in w.places:
-				if shop.kind in ["hardware", "pawnshop"] and _somebody(shop):
+				if shop.kind in ["hardware", "pawnshop"] and w.nearest("workshop", shop.front) == x.id and _somebody(shop):
 					if not _pieces(x, shop).is_empty():
 						_fetch(p, x.id, shop.id)
 						return true
@@ -278,5 +278,5 @@ func bare(p, place: int) -> void:
 	var l = w.places[place]
 	if w.day() < l.bare_day: return
 	l.bare_day = w.day() + 4
-	var house: int = w.first_of("greenhouse")
+	var house: int = w.nearest("greenhouse", l.front)
 	w.event("sold_out", [p.id], place, [_gap(w.places[house]) if house >= 0 else -1], {})
