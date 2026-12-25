@@ -14,7 +14,7 @@ const BEATS := 5             # in one tick
 const TIRED_OUT := 110       # beats
 const HOLDS := ["headlock", "bear hug", "waist lock", "arm lock"]
 const Push := preload("res://sim/push.gd")
-const Things := preload("res://sim/things.gd")
+const Things := preload("res://sim/loose_things.gd")
 const Furniture := preload("res://sim/furniture.gd")
 const Walls := preload("res://sim/walls.gd")
 
