@@ -185,12 +185,12 @@ func decide(p) -> bool:
 	return false
 
 
-## A place to kneel at the edge of the heap that no other digger has.
+## A place to kneel at the edge of the heap, or of the walls going up, that nobody else has.
 func _beside(at: Vector2i, it: Dictionary) -> Vector2i:
 	var heap: Rect2i = w.map.whole(it.place)
 	var taken := {}
 	for q in w.people:
-		if q.act.get("k", "") == "dig" and q.act.at == it.ev: taken[q.path[-1] if not q.path.is_empty() else q.pos] = true
+		if q.act.get("k", "") in ["dig", "clear", "build"] and q.act.at == it.ev: taken[q.path[-1] if not q.path.is_empty() else q.pos] = true
 	var best := at
 	var least := INF
 	for x in range(-3, 4):
