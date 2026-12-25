@@ -714,7 +714,7 @@ func _treated(p, clinic: int) -> void:
 func midnight() -> void:
 	var today: int = w.day()
 	for l in w.places:
-		if l.owner >= 0: _owner_pays_in(l)
+		if l.owner >= 0 and not w.collapse.is_down(l.id): _owner_pays_in(l)
 	for p in w.people:
 		if p.job >= 0 and p.worked > 2 * HOUR:
 			_payday(p)
@@ -744,6 +744,7 @@ func midnight() -> void:
 			w.pay(["c", 0], ["p", p.id], 26)    # benefits
 	_overdue(today)
 	_hire()
+	w.ruins.midnight()
 	w.aid.midnight()
 	w.guests.midnight()
 	w.death.midnight()
@@ -875,7 +876,7 @@ func _hire() -> void:
 		if filled.has(i) or skilled and not w.slots[i].has("after") or w.rng.randf() > 0.3:
 			continue
 		var l = w.places[w.slots[i].place]
-		if l.cash < 400:
+		if l.cash < 400 or w.collapse.is_down(l.id):
 			continue
 		var pool := []
 		for p in w.people:

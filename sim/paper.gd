@@ -2,7 +2,7 @@ extends RefCounted
 ## The newspaper. It prints what its reporters saw or were told, and nothing else, so it can be wrong.
 ##   a reporter hears of something, from their own eyes or from an officer at the station -> asks the people who were there -> writes it up
 ##   -> the printer runs the press on the paper there is -> the seller takes copies to the shops -> people buy one and read it
-## w.press: {leads, stories, editions, sheets}.
+## w.press: {leads, stories, editions}. The paper beside each press is on the place itself: sheets.
 ##   lead    {ev, paper, by, from (who told them, or -1), told (event), asked [], said [[who, names or -1]], step open / written / dropped, day}
 ##   story   {ev, paper, by, names (or -1), n (how many told them), wrote (event), out (edition or -1)}
 ##   edition {paper, stories [], ads [places], n, sold, printed (event), day}
@@ -29,11 +29,12 @@ func _init(world) -> void:
 	w = world
 
 
-static func empty() -> Dictionary: return {"leads": [], "stories": [], "editions": [], "sheets": 0}
+static func empty() -> Dictionary: return {"leads": [], "stories": [], "editions": []}
 
 
 func open_up() -> void:
-	w.press.sheets = SHEETS * w.places.filter(func(l): return l.kind == "newspaper").size()
+	for l in w.places:
+		if l.kind == "newspaper": l.sheets = SHEETS
 
 
 ## During a shift. True if they went to do something other than wait at a desk.
@@ -242,7 +243,7 @@ func _write(p, l: Dictionary) -> void:
 
 func _press(p) -> bool:
 	if w.goods.shift_left(p) < HOUR or p.role == "printer" and w.hour() < 17.0: return false
-	if w.press.sheets < RUN[0] or not w.press.stories.any(func(s): return s.paper == p.job and s.out < 0) and w.places[p.job].notices.is_empty(): return false
+	if w.places[p.job].sheets < RUN[0] or not w.press.stories.any(func(s): return s.paper == p.job and s.out < 0) and w.places[p.job].notices.is_empty(): return false
 	var at: Vector2i = w.brawl.Furniture.at_press(w, p.job)
 	if at.x < 0: return false         # no press, no paper
 	w.go(p, "print", at, HOUR)
@@ -261,8 +262,8 @@ func _print(p, here: int) -> void:
 	if in_it.is_empty() and notices.is_empty(): return
 	w.places[here].notices = []
 	var orders: int = _shops(p).reduce(func(t, s): return t + _order(s), 0)
-	var n: int = mini(clampi(orders + 10, RUN[0], RUN[1]), w.press.sheets)
-	w.press.sheets -= n
+	var n: int = mini(clampi(orders + 10, RUN[0], RUN[1]), w.places[here].sheets)
+	w.places[here].sheets -= n
 	var ads: Array = w.places[here].ads
 	w.places[here].ads = []
 	var ev: int = w.event("prints", [p.id], here, in_it.map(func(i): return w.press.stories[i].wrote) + notices.map(func(i): return w.plans[i].crime_ev), {"n": n, "stories": in_it.size(), "ads": ads.size(), "notices": notices.size()})

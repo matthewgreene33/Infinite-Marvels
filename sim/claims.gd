@@ -66,19 +66,22 @@ func fell(it: Dictionary) -> void:
 	var saw := {}
 	for c in w.claims:
 		if c.place in it.places and c.step != "closed" and not c.has("car"):
-			c.bank = it.bank
+			if it.boss >= 0: c.boss = it.boss
+			else: c.bank = it.bank
 			if c.did == it.by: saw.merge(c.saw)
 			if c.amt <= 0: c.step = "closed"
 	var v = w.people[it.by]
 	var evs: Array = w.events[it.ev].causes.filter(func(e): return w.events[e].kind == "smashed")
 	if evs.is_empty(): return
 	var start: int = w.events[w.events[evs[0]].causes[0]].causes[0]
-	var c := {"id": w.claims.size(), "bank": it.bank, "fell": it.ev, "fight": start, "place": it.place, "did": v.id, "hidden": v.hidden, "mask": v.persona if v.hidden and v.plan < 0 else -1, "plan": v.plan, "saw": saw, "evs": evs, "amt": 0,
+	var c := {"id": w.claims.size(), "fell": it.ev, "fight": start, "place": it.place, "did": v.id, "hidden": v.hidden, "mask": v.persona if v.hidden and v.plan < 0 else -1, "plan": v.plan, "saw": saw, "evs": evs, "amt": 0,
 		"payer": [], "by": -1, "who": -1, "told": [], "step": "open", "day": w.day(), "began": w.day(), "tries": 0, "ev": it.ev,
 		"duty": v.role in ["officer", "detective"] and w.events[start].d.over not in ["grudge", "debt"] and (v.visitor or w.life.shift_at(v, w.tick))}
 	for e in evs:
 		for id in w.events[e].seen:
 			if id != v.id and not saw.has(id): saw[id] = not v.hidden and _knows(w.people[id], v)
+	if it.boss >= 0: c.boss = it.boss
+	else: c.bank = it.bank
 	w.claims.append(c)
 
 
@@ -87,7 +90,7 @@ func built(it: Dictionary, _p, ev: int) -> void:
 	for c in w.claims:
 		if c.get("fell", -1) != it.ev: continue
 		c.amt = it.cost
-		c.payer = ["l", it.bank]
+		c.payer = ["l", it.bank] if it.boss < 0 else ["p", it.boss]
 		c.day = w.day()
 		c.began = w.day()
 		c.ev = ev
@@ -97,6 +100,7 @@ func built(it: Dictionary, _p, ev: int) -> void:
 func _may(p, c: Dictionary) -> bool:
 	if c.has("car"): return p.id == c.by
 	if c.has("bank"): return p.job == c.bank
+	if c.has("boss"): return p.id == c.boss
 	return p.home == c.place or p.job == c.place or p.visitor and p.id == c.by
 
 

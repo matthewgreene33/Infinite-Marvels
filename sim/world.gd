@@ -541,7 +541,7 @@ func is_open(place: int) -> bool:
 func nearest(kind: String, at: Vector2i) -> int:
 	var best := -1
 	for l in places:
-		if l.kind == kind and (best < 0 or map.apart(l.front, at) < map.apart(places[best].front, at)):
+		if l.kind == kind and (best < 0 or map.apart(l.front, at) + (0.0 if fallen.is_empty() or not collapse.is_down(l.id) else 1e6) < map.apart(places[best].front, at) + (0.0 if fallen.is_empty() or not collapse.is_down(best) else 1e6)):
 			best = l.id
 	return best
 
