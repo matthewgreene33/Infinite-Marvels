@@ -18,7 +18,7 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"turned", "acts_wrong", "came_to", "power_grew", "bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 	"broke_down", "burst", "fixed", "drives_again", "docked", "repossessed", "garnished", "vault_short", "found_casing", "wake",
 	"crop_lost", "sold_out", "worn_out", "food_relief", "told_of_mask", "called_hero", "hero_no_more", "stronger", "healed_fast",
-	"fight_move", "smashed", "got_supplies", "mended", "gift", "has_power",
+	"fight_move", "smashed", "got_supplies", "mended", "gift", "has_power", "second_power", "power_surge",
 	"react", "fight_call", "fight_law", "brake", "car_hit",
 	"asks_damage", "demand", "judgment", "city_covers", "claim_dropped",
 	"visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out",
@@ -94,6 +94,7 @@ var paper_paid := []         # [tick, newspaper, amount] paid to the next town
 var cell_was := {}           # prisoner -> [status, days left, in which station]
 var loose := {}              # who got away from a fallen station -> days they still had
 var led := []                # [tick, event, person] each time somebody is taken to a cell, or runs
+var coats := []              # [tick, event] each time a power comes with a mask
 var had_job := {}            # person -> [place, role] a tick ago
 var lay_at := {}             # thing -> where it lay a tick ago
 var lent := {}               # shop -> what the bank paid to build it up again
@@ -122,7 +123,7 @@ func _trick(id: int) -> void:
 			"blind": ok = st.blind.has(x.id)
 			"deafen": ok = st.deaf.has(x.id)
 			"block_power": ok = st.away.has(x.id)
-			"take_power": ok = st.away.has(x.id) and st.known.get(e.who[0], {}).get("id", "") == e.d.lost
+			"take_power": ok = st.away.has(x.id) and _one(st.known.get(e.who[0], {}), e.d.lost).get("id", "") == e.d.lost
 			"quake": ok = events.slice(id).any(func(q): return q.kind == "smashed" and q.causes[0] == id)
 			"teleport_other": ok = e.d.sent > 0
 			"sickness": ok = st.ill.has(x.id)
@@ -191,7 +192,7 @@ func _used_power(id: int, was: Dictionary) -> void:
 					elif d.details.any(func(key): return b.looks.get(key, "") != {"height": y.height, "build": y.build, "coat": b.looks.get("coat", "")}[key]): bad = "a detail is wrong"
 					elif "every detail" in story.line(e) and (b.looks.get("height", "") != y.height or b.looks.get("build", "") != y.build): bad = "'every detail right', and one is still wrong or missing"
 		"random_power":
-			if st.known.get(x.id, {}).get("id", "") != d.got: bad = "does not have it"
+			if _one(st.known.get(x.id, {}), d.got).get("id", "") != d.got: bad = "does not have it"
 			elif "wakes up" in story.line(e) and events[id].t - woke_at.get(x.id, -NEVER) > 2 * HOUR: bad = "'wakes up' with it, hours after getting up"
 		"link": if d.who < 0 or not [x, o].all(func(q): return q.beliefs.any(func(b): return b.who == d.who)): bad = "they do not both know a name"
 		"rumor":
@@ -213,7 +214,7 @@ func _used_power(id: int, was: Dictionary) -> void:
 		"sense_hurt": if o.status != "dead": bad = "nobody died"
 		"take_wounds": if o.injury >= was.injury or x.injury <= was.mine: bad = "no wounds went over"
 		"teach": if st.taught.get(o.id, 0.0) <= 0.0: bad = "learned nothing"
-		"awaken": if st.known.get(o.id, {}).get("id", "") != d.got: bad = "has no such power"
+		"awaken": if _one(st.known.get(o.id, {}), d.got).get("id", "") != d.got: bad = "has no such power"
 		"tempt": if o.honesty >= was.honesty: bad = "is as honest as before"
 		"carry": if not st.carried.has(o.id): bad = "carries nobody"
 		"curse", "sickness":
@@ -452,8 +453,12 @@ func step() -> void:
 			if b.d.get("move", "") != "clash" or "goes through" in story.line(e): note("smashed: 'breaks from the force of it', and nothing met there", r[1])
 		elif not b.d.hit and b.d.move not in ["block", "clash"]: note("smashed: says a person went through it, but it was a shot that missed them", r[1])
 	smashes = smashes.filter(func(r): return tick < r[0])
-	for r in gifts: if tick >= r[2] and get("powers").state.known.get(r[0], {}).get("id", "") != r[1] and not get("powers").state.away.has(r[0]): note("gift: they do not have the power", r[3])
+	for r in gifts: if tick >= r[2] and _one(get("powers").state.known.get(r[0], {}), r[1]).get("id", "") != r[1] and not get("powers").state.away.has(r[0]): note("gift: they do not have the power", r[3])
+	for r in gifts: if tick >= r[2] and r.size() > 4 and not get("powers").state.away.has(r[0]) and _one(get("powers").state.known.get(r[0], {}), r[1]).get("strength", 0) < r[4]: note(events[r[3]].kind + ": not as strong as it says", r[3])
+	if tick % HOUR == 0: for x in get("powers").state.known: if get("powers").state.known[x].get("more", []).size() > 3: note("powers: more than four at once", events.size() - 1)
 	gifts = gifts.filter(func(r): return tick < r[2])
+	for r in coats: if tick >= r[0] and not personas.any(func(q): return q.wearer == events[r[1]].who[0] and q.coat == events[r[1]].d.coat): note(events[r[1]].kind + ": 'has a mask', and there is none", r[1])
+	coats = coats.filter(func(r): return tick < r[0])
 	for r in bought: if tick >= r[2] and not items.any(func(x): return x.kind == r[1] and r[3] in x.history): note("bought_gear: never got it", r[3])
 	bought = bought.filter(func(r): return tick < r[2])
 	for r in trips.duplicate():
@@ -481,6 +486,7 @@ func near(a: int, b: int) -> bool:
 
 func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 	var id := super(kind, who, place, causes, d)
+	if d.has("coat") and kind in ["has_power", "awakened"]: coats.append([tick + 1, id])
 	if story == null: return id
 	var e: Dictionary = events[id]
 	said[kind] = said.get(kind, 0) + 1
@@ -602,7 +608,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"blow":
 			if d.move in ["smash", "hurl"] and d.get("broke", false) and taken.has(who[0]): used_up[taken[who[0]][0]] = id
 			if d.move == "power":
-				if people[who[0]].get("id") not in get("powers").state.known: note("blow: uses a power they do not have", id)
+				if _one(get("powers").state.known.get(who[0], {}), d.get("known", "")).get("id", "") != d.get("known", ""): note("blow: uses a power they do not have", id)
 				if d.hit and d.dmg <= 0 and d.get("metres", 0.0) <= 0.0 and not get("powers").state.burning.has(who[1]): duds.append([tick + 1, id])
 			if d.move == "flee" and d.hit and "runs" in story.line(e): runners.append([who[0], who[1], tick, id, [people[who[0]].pos.x, people[who[0]].pos.y]])
 		"sold_out":
@@ -617,6 +623,9 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if people[who[0]].injury > 0.0 or d.from < 20: note("healed_fast: still hurt, or was hardly hurt", id)
 		"awakened":
 			if d.get("known", "") != "" and d.uses.is_empty(): note("awakened: a power that can do nothing here", id)
+			for m in d.get("more", []):
+				if m.uses.is_empty(): note("awakened: one more power that can do nothing here", id)
+				gifts.append([who[0], m.known, tick + 1, id])
 		"power_grew":
 			if d.has("known") and d.uses.is_empty(): note("power_grew: learned nothing", id)
 		"called_hero":
@@ -630,7 +639,13 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if c.is_empty(): note(kind + ": there is no such claim", id)
 			else:
 				var cost := 0
-				for x in events: if x.kind == "got_supplies" and c.evs.has(x.causes[0]): cost += x.d.amt
+				var asked := id               # what was paid after they had asked for the money is not in it
+				for x in events: if x.kind == "demand" and x.causes[1] == c.evs[0] and x.d.get("fell", false) == c.has("fell"): asked = mini(asked, x.id)
+				var purses := {}
+				for x in events: if x.kind == "got_supplies" and x.id < asked and c.evs.has(x.causes[0]):
+					cost += x.d.amt
+					purses[x.d.payer] = true
+				if purses.size() > 1 and kind in ["demand", "judgment", "city_covers"] and not c.has("car") and not c.has("fell"): note(kind + ": two purses paid for the repair, and one gets it all back", id)
 				if c.has("car"):        # what the owner is really out of pocket: the repair, or the car less its scrap
 					cost = 0
 					for x in events: if x.id < id and x.kind in ["car_mended", "car_scrapped"] and x.d.car == c.car and x.t >= events[c.evs[0]].t and cost == 0: cost = x.d.amt if x.kind == "car_mended" else 900 - x.d.got
@@ -1023,6 +1038,20 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if people[who[0]].visitor: note("has_power: somebody who is not from here", id)
 			if tick > 720: note("has_power: 'for years', and the city is already running", id)
 			gifts.append([who[0], d.known, tick + 1, id])
+			for m in d.get("more", []):
+				if m.uses.is_empty(): note("has_power: one more power that can do nothing here", id)
+				gifts.append([who[0], m.known, tick + 1, id])
+		"second_power":
+			if d.uses.is_empty(): note("second_power: can do nothing here", id)
+			for h in d.had: if _one(get("powers").state.known.get(who[0], {}), h).get("id", "") != h: note("second_power: 'beside' one they do not have", id)
+			if d.source == "power_shock" and (events[causes[0]].kind not in ["blow", "bystander"] or events[causes[0]].d.get("dmg", 0) <= 0 or who[0] not in events[causes[0]].who): note("second_power: 'that hit' never hurt them", id)
+			if people[who[0]].status == "dead": note("second_power: they are dead", id)
+			gifts.append([who[0], d.known, tick + 1, id, d.strength])
+		"power_surge":
+			if d.strength <= d.from: note("power_surge: no stronger than before", id)
+			if d.source == "power_shock" and (events[causes[0]].kind not in ["blow", "bystander"] or events[causes[0]].d.get("dmg", 0) <= 0 or who[0] not in events[causes[0]].who): note("power_surge: 'that hit' never hurt them", id)
+			if people[who[0]].status == "dead": note("power_surge: they are dead", id)
+			gifts.append([who[0], d.known, tick + 1, id, d.strength])
 		"gift":
 			if d.uses.is_empty(): note("gift: a power that can do nothing here", id)
 			gifts.append([who[0], d.known, tick + 1, id])
@@ -1257,3 +1286,9 @@ func collapse_down(place: int) -> bool: return get("collapse") != null and not g
 ## Does this purse belong to whoever the line says is paying for that building?
 func _pays_for(from: Array, building: int, text: String) -> bool:
 	return from[0] == "c" if "The city pa" in text else from[0] == "l" and places[from[1]].kind == "bank" and (map.lots[building].kind != "bank" or from[1] == building)
+
+
+## One of somebody's powers by its id, or their main one. Written out here, so that the check also reads versions in which everybody has just one.
+func _one(k: Dictionary, id: String) -> Dictionary:
+	for other in k.get("more", []): if other.id == id: return other
+	return k

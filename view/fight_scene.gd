@@ -1672,7 +1672,7 @@ func _guard_up(e: Dictionary, g: Fighter) -> void:
 func _guard_holds(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	var stopped: Dictionary = e.d.get("stopped", {})
 	if stopped.is_empty(): return
-	var known: Dictionary = main.live.w.powers.state.known.get(foe.id, {})
+	var known: Dictionary = KnownPowers.one(main.live.w.powers.state.known.get(foe.id, {}), e.d.get("stopped_by", ""))
 	if known.is_empty() or known.id != e.d.get("stopped_by", ""): return
 	if stopped.has("wall") and not stopped.has("shield_self") and _guards.has(foe.id): _guards[foe.id].hit(me.middle(), clampf(stopped.wall / 12.0, 0.5, 1.5))
 	if stopped.has("shield_self"):
@@ -1970,7 +1970,7 @@ func _powers_show(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		else: _show.play("blow", g.middle(), d.strength, me.root - foe.root)
 	var habits = main.live.w.habits
 	if e.d.move != "power" and "known" in habits:
-		var known: Dictionary = habits.powers.state.known.get(me.id, {})
+		var known: Dictionary = KnownPowers.by(habits.powers.state.known.get(me.id, {}), "strength")
 		if not known.is_empty() and known.does.has("strength"): _wear({"power": known.id, "strength": known.strength}, me)
 
 
@@ -2334,7 +2334,7 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 		await _wait(0.22)
 		_busy.erase(g.id)
 		_show.play("takeoff", g.root, e.d.strength)
-		var known: Dictionary = main.live.w.powers.state.known.get(g.id, {})
+		var known: Dictionary = KnownPowers.by(main.live.w.powers.state.known.get(g.id, {}), "fly")
 		if not known.is_empty(): _wear({"power": known.id, "strength": known.strength}, g)      # wings, or a body that flies
 		_noise.play("swish", 1.0, 0.5)
 	elif e.d.what in ["fly_off", "land"]: main.say(e.id)

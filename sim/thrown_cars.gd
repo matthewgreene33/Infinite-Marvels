@@ -57,7 +57,9 @@ func use(f: Dictionary, me, foe) -> bool:
 ## The power that lets them throw a car without touching it, or {}. It has to be one that already throws people from afar.
 func by_mind(me) -> Dictionary:
 	var k: Dictionary = w.powers.state.get("known", {}).get(me.id, {})
-	return k if k.get("id", "") in MINDS and k.does.has("throw") else {}
+	for one: Dictionary in KnownPowers.each(k):
+		if one.id in MINDS and k.does.has("throw"): return one
+	return {}
 
 
 ## The best a throw can reach before it starts to slide.

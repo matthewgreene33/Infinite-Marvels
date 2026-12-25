@@ -29,7 +29,7 @@ func _known(p: Object) -> Dictionary:
 
 func _value(p: Object, effect: String) -> float:
 	var k := _known(p)
-	return EffectWorld.value_at(effect, k.strength) if not k.is_empty() and k.does.has(effect) else 0.0
+	return EffectWorld.value_at(effect, KnownPowers.by(k, effect).strength) if not k.is_empty() and k.does.has(effect) else 0.0
 
 
 # --- what the fights ask ---
@@ -37,13 +37,13 @@ func _value(p: Object, effect: String) -> float:
 ## Metres a second at a full run. Super speed comes on top of what anybody can do.
 func top_speed(p: Object) -> float:
 	var k := _known(p)
-	return KnownPowers.run_speed(k.strength) if not k.is_empty() and k.does.has("speed") else KnownPowers.RUN
+	return KnownPowers.run_speed(KnownPowers.by(k, "speed").strength) if not k.is_empty() and k.does.has("speed") else KnownPowers.RUN
 
 
 ## The speed they dare to hit someone at, from 5 to 57 metres a second. Their own body takes the same knock, so they
 ## brake at the last moment.
 func hits_at(p: Object) -> float:
-	return braked(_known(p).strength) if _value(p, "speed") > 0.0 else KnownPowers.RUN + 4.0
+	return braked(KnownPowers.by(_known(p), "speed").strength) if _value(p, "speed") > 0.0 else KnownPowers.RUN + 4.0
 
 
 static func braked(strength: float) -> float:
@@ -121,7 +121,22 @@ func _shots(me: Object) -> Array:
 	if k.is_empty():
 		return []
 	var active := _active(k)
-	return habits.known.uses_of(k.id, k.strength).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active))
+	var out: Array = []
+	for part: Dictionary in KnownPowers.each(k):
+		out.append_array(_shots_of(part, active))
+	return out
+
+
+func _shots_of(part: Dictionary, active: Array) -> Array:
+	return habits.known.uses_of(part.id, part.strength).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active))
+
+
+## What this one power of theirs could do to somebody that far off.
+func _can_shoot(f: Dictionary, me: Object, foe: Object, k: Dictionary, active: Array, far: float) -> Array:
+	var uses := _shots_of(k, active).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active and tricks.useful(f, me, foe, e)))
+	if far > (8.0 + k.strength * 0.25 if KnownPowers.from_afar(k.id) else 1.5):  # stopping time needs no aim and no reach
+		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls or "stretch" in u.calls and far <= _value(me, "stretch") * KnownPowers.TILES_PER_STREET)
+	return uses
 
 
 func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
@@ -129,14 +144,19 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if k.is_empty():
 		return {}
 	var active := _active(k)
-	var uses := _shots(me).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active and tricks.useful(f, me, foe, e)))
+	var far: float = habits.life._far(me.pos, foe.pos)
+	var able: Array = KnownPowers.each(k).map(func(part: Dictionary) -> Array: return [part, _can_shoot(f, me, foe, part, active, far)])
+	if able.size() > 1:  # any of their powers that is of use from here
+		able = able.filter(func(x: Array) -> bool: return not x[1].is_empty())
+		if able.is_empty():
+			return {}
+	var with: Array = able[0] if able.size() == 1 else able[w.rng.randi_range(0, able.size() - 1)]
+	k = with[0]
+	var uses: Array = with[1]
 	var ready: Dictionary = f.get_or_add("ready", {})
 	if uses.is_empty() or f.beat < ready.get(me.id, 0) or me.energy < REST:
 		return {}
-	var far: float = habits.life._far(me.pos, foe.pos)
-	if far > (8.0 + k.strength * 0.25 if KnownPowers.from_afar(k.id) else 1.5):  # stopping time needs no aim and no reach
-		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls or "stretch" in u.calls and far <= _value(me, "stretch") * KnownPowers.TILES_PER_STREET)
-	if uses.is_empty() or not flying.sees(me, foe):
+	if not flying.sees(me, foe):
 		return {}
 	if w.rng.randf() > (0.75 if far > 1.5 else 0.45):
 		return {}
@@ -270,7 +290,7 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 			if gone.has("out"):
 				dmg = int(minf(dmg + flying.fall_harm(gone.fell) / habits.known.tough(p.id), 90.0))
 				fatal = p.injury + dmg >= 95.0
-		var hurt: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, ev], {"dmg": dmg, "tool": "", "power": _known(me).id, "over": f.over, "beat": f.beat})
+		var hurt: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, ev], {"dmg": dmg, "tool": "", "power": w.events[ev].d.get("known", _known(me).id), "over": f.over, "beat": f.beat})
 		w.events[hurt].seen = w.events[ev].seen.duplicate()
 		if not gone.is_empty():
 			w.events[hurt].d.merge({"metres": gone.metres, "from": [from.x, from.y], "stop": gone.stop, "down": force.down})
@@ -302,6 +322,7 @@ func _rush(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var k := _known(me)
 	if not k.does.has("speed") or f.held >= 0 or f.floor == me.id or f.over == "arrest" and me.id == f.a:
 		return {}
+	k = KnownPowers.by(k, "speed")
 	var from: Vector2i = me.pos
 	if not w.brawl._near(me, foe):
 		var way: Array = w.map.path(me.pos, foe.pos)

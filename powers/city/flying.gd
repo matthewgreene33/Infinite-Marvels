@@ -105,7 +105,7 @@ func move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var tired: bool = me.energy < REST
 	if high <= 0.0 and (tired or f.floor == me.id or w.map.place_of(me.pos) >= 0):
 		return {}
-	var k: Dictionary = habits.powers.state.known[me.id]
+	var k: Dictionary = KnownPowers.by(habits.powers.state.known[me.id], "fly")
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 8.0)
 	if f.run != foe.id and (f.run == me.id or f.heart[me.id] <= 0.3 or high > 0.0 and f.hurt[me.id] >= 30.0 + 25.0 * me.nerve):
 		return _escape(f, me, foe, k)
@@ -210,7 +210,7 @@ func _escape(f: Dictionary, me: Object, foe: Object, k: Dictionary) -> Dictionar
 		var to := Vector2i((Vector2(me.pos) + away.rotated(turn) * minf(tiles, 14.0)).round())
 		if w.map.inside(to) and _glide(me, to, tiles) > 0:
 			break
-	if Vector2(me.pos - foe.pos).length() >= 9.0 and not (can(foe) and foe.energy > REST and speed(habits.powers.state.known[foe.id].strength) > speed(k.strength)):
+	if Vector2(me.pos - foe.pos).length() >= 9.0 and not (can(foe) and foe.energy > REST and speed(KnownPowers.by(habits.powers.state.known[foe.id], "fly").strength) > speed(k.strength)):
 		w.brawl._end(f, foe.id, "fled")
 	return _did()
 
@@ -295,7 +295,7 @@ func _together(f: Dictionary, me: Object, foe: Object, height: float) -> void:
 
 ## Higher until it is enough, then lets go. The other one may get loose first, which is no better for them.
 func _carry_on(f: Dictionary, me: Object, foe: Object, lifted: Dictionary) -> Dictionary:
-	var k: Dictionary = habits.powers.state.known[me.id]
+	var k: Dictionary = KnownPowers.by(habits.powers.state.known[me.id], "fly")
 	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 12.0)
 	f.wait[foe.id] = 2  # hanging on is all they can do
 	var loose: bool = w.rng.randf() < clampf(0.12 + 0.03 * (w.brawl.strength(foe) - w.brawl.strength(me)), 0.05, 0.6)
@@ -434,7 +434,7 @@ func come_down() -> void:
 		if w.brawl.busy(p) or p.act.get("k", "") == "down" or p.status == "dead":
 			continue
 		if can(p):
-			habits.powers.state.up[id] -= speed(habits.powers.state.known[id].strength) * 5.0
+			habits.powers.state.up[id] -= speed(KnownPowers.by(habits.powers.state.known[id], "fly").strength) * 5.0
 			p.path = []
 			if habits.powers.state.up[id] <= 0.0:
 				_reach_street(p, "flies")
