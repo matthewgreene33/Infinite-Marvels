@@ -292,10 +292,10 @@ func set_time(minute: float) -> void:
 	sky = sky.lightened(weather.flash * 0.35)
 	_env.background_color = sky
 	_env.fog_light_color = sky
-	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#c79ab8"), low * 0.7)
+	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#a3a2d0"), low * 0.7)
 	_env.ambient_light_energy = lerpf(0.46, 0.58, day)
-	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffa35c"), low)
-	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.35
+	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffc08a"), low * 0.9)
+	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.25
 	_sun.light_energy *= 1.0 - air.gloom * 0.62 - air.haze * 0.15
 	_sun.light_color = _sun.light_color.lerp(Color("#ffd48a"), air.warm * day * 0.6).lerp(Color("#c3d0e6"), air.gloom * 0.7)
 	_sun.shadow_opacity = 1.0 - air.gloom * 0.45 - air.haze * 0.3
