@@ -35,7 +35,7 @@ func _room(m: Dictionary, p: Dictionary, r: Dictionary, wall: Color) -> void:
 	var box := Geo.rect(r.rect)
 	var c := box.get_center()
 	g.xf = Transform3D.IDENTITY
-	g.box(Vector3(c.x, 0.17, c.y), Vector3(box.size.x, 0.18, box.size.y), Color(FLOORS.get("%s %s" % [p.kind, r.kind], "#aaa195")))
+	g.box(Vector3(c.x, 0.17, c.y), Vector3(box.size.x, 0.18, box.size.y), Color(FLOORS.get("%s %s" % [p.kind, r.kind], "#aaa195")), Mesher.BOARDS if p.kind in ["home", "bar", "pawnshop", "hardware", "school", "newspaper", "cityhall"] and r.kind != "back" else Mesher.PAVING if p.kind != "greenhouse" else Mesher.GRAIN)
 	if p.kind == "diner" and r.kind == "front":   # a checkered floor
 		for i in int(box.size.x / 2):
 			for j in int(box.size.y / 2):

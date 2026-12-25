@@ -132,6 +132,29 @@ func rush() -> void:
 	main.cam.look(Vector3(118, 0, 130), 45, 0.5, 0.6)
 	main.cam._fly_to = Vector3.INF
 
+## Four views from near the street, to judge the look by.
+func _near(kind: String, reach: float, turn: float, tilt: float) -> void:
+	main.panel.hide()
+	main.city.open_places([])
+	for p in main.city.map.places:
+		if p.kind != kind: continue
+		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + (0.0 if int(p.facing) == 0 else p.rect[3])), reach, (PI if int(p.facing) == 0 else 0.0) + turn, tilt)
+		main.cam._fly_to = Vector3.INF
+		return
+
+func near_home() -> void:
+	_until(9.0)
+	_near("home", 34, 0.5, 0.3)
+func near_diner() -> void:
+	_until(9.2)
+	_near("diner", 34, -0.5, 0.3)
+func near_bank() -> void:
+	_until(17.0)
+	_near("bank", 36, 0.6, 0.35)
+func near_night() -> void:
+	_until(20.5)
+	_near("bar", 40, -0.4, 0.35)
+
 func cities() -> void: main.panel.show_cities()
 
 func poses() -> void:

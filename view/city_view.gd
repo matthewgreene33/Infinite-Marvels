@@ -325,12 +325,12 @@ func _draw_beyond() -> void:
 	var g := Mesher.new()
 	var grass := Color(pal.ground).lerp(Color(pal.sky), 0.18)
 	var south := land if not map.water.is_empty() else land + 900
-	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass)
+	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass, Mesher.GRAIN)
 	if not map.water.is_empty(): g.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))
 	var edge := maxf(w, land) / 2
 	var gate: float = map.get("gate", -1.0)   # the road out of the city, for whoever comes from outside
 	if gate >= 0.0:
-		g.box(Vector3(gate, -0.11, -300), Vector3(8, 0.1, 600), Palettes.ROAD)
+		g.box(Vector3(gate, -0.11, -300), Vector3(8, 0.1, 600), Palettes.ROAD, Mesher.GRAIN)
 		for i in 70: g.box(Vector3(gate, -0.05, -5 - i * 6.0), Vector3(0.18, 0.02, 2.2), Color("#e9e0c0"))
 	for i in 46:   # hills and trees
 		var luck := float(hash([map.seed, i]) % 1000) / 1000.0
@@ -359,7 +359,7 @@ func _draw_ground() -> void:
 	var w: float = map.size[0]
 	var depth: float = map.size[1]
 	var land: float = map.water[1] if not map.water.is_empty() else depth
-	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD)
+	g.box(Vector3(w / 2, -0.03, land / 2), Vector3(w, 0.06, land), Palettes.ROAD, Mesher.GRAIN)
 	if land < depth:
 		g.box(Vector3(w / 2, -0.8, land - 0.4), Vector3(w, 1.5, 1.0), Palettes.CONCRETE)
 		for i in 40:  # little waves
@@ -369,17 +369,17 @@ func _draw_ground() -> void:
 	for b in map.blocks:
 		var r := Geo.rect(b.rect)
 		var c := r.get_center()
-		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY)
+		g.box(Vector3(c.x, 0.07, c.y), Vector3(r.size.x, 0.16, r.size.y), Palettes.WALKWAY, Mesher.PAVING)
 		var inner := r.grow(-Geo.WALK)
-		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY)
+		g.box(Vector3(c.x, 0.1, c.y), Vector3(inner.size.x, 0.12, inner.size.y), Color(_look_at(c).ground) if b.kind == "park" else Palettes.ALLEY, Mesher.GRAIN)
 	for y in map.get("yards", []):
 		var r := Geo.rect(y.rect)
 		var c := r.get_center()
-		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground))
+		g.box(Vector3(c.x, 0.13, c.y), Vector3(r.size.x, 0.12, r.size.y), Color(_look_at(c).ground), Mesher.GRAIN)
 	for p in map.places:
 		if p.style == "house":
 			var r := Geo.rect(p.rect)
-			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground))
+			g.box(Vector3(r.get_center().x, 0.12, r.get_center().y), Vector3(r.size.x + 1.8, 0.12, r.size.y), Color(_look(p).ground), Mesher.GRAIN)
 	# Crossings and park paths are drawn from the tiles people really walk on.
 	var t: Dictionary = map.tiles
 	for y in int(t.h):
@@ -398,7 +398,7 @@ func _draw_ground() -> void:
 				var path: bool = t.data[x + y * int(t.w)] in [0, 8] and x < int(r.end.x / 2) - 1
 				if path and from < 0: from = x
 				if not path and from >= 0:
-					g.box(Vector3(from + x, 0.13, y * 2 + 1), Vector3((x - from) * 2, 0.13, 2.02), Color("#ddd2b8"))
+					g.box(Vector3(from + x, 0.13, y * 2 + 1), Vector3((x - from) * 2, 0.13, 2.02), Color("#ddd2b8"), Mesher.PAVING)
 					from = -1
 	for road in map.roads:  # lane dashes, left out where roads meet
 		var r := Geo.rect(road.rect)
@@ -552,7 +552,7 @@ func _sign(p: Dictionary, node: Node3D) -> void:
 	var at := Vector3(0, 3.65, d / 2 + 0.22)
 	if p.style in ["bank", "cityhall"]: at = Vector3(0, p.floors * Geo.FLOOR_H + 0.36, d / 2 + 1.12)
 	elif p.style == "police": at.y = 4.2
-	elif p.floors == 1: at.y = 2.85
+	elif p.floors == 1: at.y = Geo.FLOOR_H + 1.0   # stands on the edge of the roof, clear of the awning
 	if not p.style in ["bank", "cityhall"]:
 		var board := Mesher.new()
 		var back: Color = {police = Palettes.POLICE, bar = Color("#2c1c2a"), clinic = Color("#ffffff"), hospital = Color("#ffffff"), firehouse = Color("#7f221c"), garage = Palettes.DARK, lab = Color("#1f5f6a")}.get(p.style, Color("#3a4250"))

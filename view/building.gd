@@ -22,6 +22,7 @@ var trim: Color
 var hit := Vector3.ZERO     # centre of the blast
 var reach := 0.0
 var windows := {}
+var skin := 1.0
 var holes := {}               # broken wall panels: Vector2i(side, bay) on the ground floor
 
 
@@ -85,6 +86,7 @@ func _run() -> void:
 		"office":
 			wall = _pick(["#7f9db5", "#5f7f9c", "#a9b8c4", "#8a93b0", "#c7b8a4"])
 			roof = Color("#4a5566"); trim = wall.lightened(0.35)
+	skin = _skin()
 	for q in p.windows:
 		windows[Vector3i(int(q.side), int(q.floor), int(q.bay))] = float(q.width)
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
@@ -94,6 +96,12 @@ func _run() -> void:
 		RUBBLE: _rubble()
 		REBUILDING: _rebuilding()
 		_: _standing(int(p.floors))
+
+
+## What the walls are made of.
+func _skin() -> float:
+	if p.group == "home": return [Mesher.BRICK, Mesher.BOARDS][int(p.id) % 2]
+	return Mesher.BRICK if p.style in ["bar", "pawnshop", "hardware", "workshop", "firehouse", "school", "factory", "newspaper"] else Mesher.PLAIN
 
 
 func _pick(a: Array) -> Color: return Color(a[rng.randi_range(0, a.size() - 1)])
@@ -140,7 +148,7 @@ func _wall_row(f: int, side: int) -> void:
 			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
 			continue
 		var col := _burn(wall if f > 0 or p.group == "home" else wall.darkened(0.08), where)
-		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col)
+		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col, skin)
 		var key := Vector3i(side, f, i)
 		if windows.has(key):
 			var ww: float = windows[key]
@@ -162,7 +170,7 @@ func _wall_row(f: int, side: int) -> void:
 
 func _slab(y: float, col: Color) -> void:
 	if state != DAMAGED:
-		g.box(Vector3(0, y, 0), Vector3(w - T * 2, 0.2, d - T * 2), col)
+		g.box(Vector3(0, y, 0), Vector3(w - T * 2, 0.2, d - T * 2), col, Mesher.GRAIN)
 		return
 	var nx := maxi(2, roundi(w / 1.6))
 	var nz := maxi(2, roundi(d / 1.6))
@@ -254,7 +262,7 @@ func _gable() -> void:
 			var a := Vector3(x0, 0, 0)
 			var b := Vector3(x1, 0, 0)
 			var col := _burn(roof.lightened(0.03 * (i % 2)), mid)
-			g.quad(eave + a + up, eave + b + up, top + b + up, top + a + up, col, Vector3(0, 1, s))
+			g.quad(eave + a + up, eave + b + up, top + b + up, top + a + up, col, Vector3(0, 1, s), Mesher.TILES)
 			g.quad(eave + a, eave + b, top + b, top + a, col.darkened(0.3), Vector3(0, -1, -s))
 			g.quad(eave + a, eave + b, eave + b + up, eave + a + up, trim, Vector3(0, 0, s))
 			for e in [[a, -1.0], [b, 1.0]]:
@@ -263,7 +271,7 @@ func _gable() -> void:
 		var x: float = s * (w / 2)
 		if _gone(Vector3(x, h + rise * 0.4, 0), 0.9): continue
 		for k in [0.0, T]:
-			g.tri(Vector3(x - s * k, h - 0.1, -d / 2), Vector3(x - s * k, h - 0.1, d / 2), Vector3(x - s * k, h + rise, 0), wall, Mesher.PLAIN, 0.0, Vector3(s if k == 0.0 else -s, 0, 0))
+			g.tri(Vector3(x - s * k, h - 0.1, -d / 2), Vector3(x - s * k, h - 0.1, d / 2), Vector3(x - s * k, h + rise, 0), wall, skin, 0.0, Vector3(s if k == 0.0 else -s, 0, 0))
 
 
 func _pediment() -> void:
@@ -298,7 +306,7 @@ func _extras() -> void:
 		"house":
 			var cx := -signf(hit.x) * w * 0.28
 			var dx: float = p.get("door_x", 0.0)
-			g.box(Vector3(cx, h + w * 0.2, -d * 0.12), Vector3(0.8, w * 0.42, 0.8), Color("#9a5a48"))
+			g.box(Vector3(cx, h + w * 0.2, -d * 0.12), Vector3(0.8, w * 0.42, 0.8), Color("#9a5a48"), Mesher.BRICK)
 			g.box(Vector3(dx, 2.75, z + 0.6), Vector3(2.4, 0.16, 1.4), roof, Mesher.PLAIN, 0.0, true)
 			for s in [-1.0, 1.0]: g.box(Vector3(dx + s * 1.05, 1.4, z + 1.15), Vector3(0.14, 2.7, 0.14), trim)
 		"flats":
@@ -337,7 +345,7 @@ func _extras() -> void:
 			g.box(Vector3(-signf(hit.x) * w * 0.36, h + 1.3, d / 2 - 0.4), Vector3(0.12, 2.4, 0.12), Palettes.STEEL)
 		"diner":
 			_awning(Color("#d9544d"))
-			for q in [0, 1]: g.box(Vector3(0, FH * (1 + q) * 0.98 - 0.1, z + 0.12), Vector3(w, 0.14, 0.14), Color(["#ff6a5a", "#59e0d0"][q]), Mesher.GLOW)
+			for q in [0, 1]: g.box(Vector3(0, h + 0.05 + q * 0.5, z + 0.12), Vector3(w, 0.12, 0.14), Color(["#ff6a5a", "#59e0d0"][q]), Mesher.GLOW)
 			_roof_junk(2)
 		"lab":
 			if not _gone(Vector3(0, h, 0), 0.8):   # an observatory with its slit open
