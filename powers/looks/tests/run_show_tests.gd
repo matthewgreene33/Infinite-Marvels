@@ -47,6 +47,7 @@ func _go() -> void:
 	_check(bolt.core._point_sources["to"].at == Vector3(6, 1, 1), "a bolt ends where it is told to")
 	if part == 0: _shots(show)
 	if part == 1: _bodies(show)
+	if part == 0: _holds(show)
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(mini(_failed, 1))
 
@@ -78,13 +79,42 @@ func _shots(show: PowerShow) -> void:
 	_check(PowerShot.of("sleep", 50.0, show, who) == null, "a power with no shot has none")
 
 
+## Every hold closes around them, is thicker with every point and leaves nothing behind.
+func _holds(show: PowerShow) -> void:
+	var seen := {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}
+	var who := Fighter.new()
+	var foe := Fighter.new()
+	for f in [who, foe]: root.add_child(f)
+	who.setup(0, seen, Vector3.ZERO, 0.0)
+	foe.setup(1, seen, Vector3(0, 0, 3), PI)
+	var before := [foe._parts.size(), foe.get_child_count()]
+	for power in PowerHold.KINDS:
+		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
+		_check(EffectWorld.catalog()[power].uses.any(func(u): return u.calls.any(func(c): return c in ["bind", "petrify", "paralyze", "heavy_other"])), power + " really holds people")
+		var last := 0.0
+		for s in [1.0, 50.0, 51.0, 100.0]:
+			var hold := PowerHold.on(power, s, show, who, foe)
+			_check(hold.size() > last, "%s is bigger at %d" % [power, s])
+			last = hold.size()
+			for i in 20:
+				foe.draw()
+				hold.tick(0.05)
+			_check(hold.grown == 1.0, power + " has closed")
+			for m in hold._strand: _check(m.global_position.is_finite() and m.global_position.length() < 6.0, power + " reaches from one to the other")
+			hold.off()
+			for c in foe.get_children():
+				if c.is_queued_for_deletion(): c.free()
+			_check(foe._parts.size() == before[0] and foe.get_child_count() == before[1], power + " lets go")
+	for s in range(1, 100): _check(PowerSize.huge(s + 1) > PowerSize.huge(s) and PowerSize.tiny(s + 1) < PowerSize.tiny(s), "size changes with every point, at %d" % s)
+
+
 ## Every changed body grows out, gets bigger with every point, moves with the limbs and comes off again.
 func _bodies(show: PowerShow) -> void:
 	var who := Fighter.new()
 	root.add_child(who)
 	who.setup(0, {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}, Vector3.ZERO, 0.0)
 	var before := who._parts.size()
-	for power in PowerBody.KINDS:
+	for power in PowerBody.KINDS.keys() + Beasts.KINDS.keys():
 		_check(EffectWorld.catalog().has(power), power + " is in the catalog")
 		var last := 0.0
 		for s in [1.0, 50.0, 51.0, 100.0]:
