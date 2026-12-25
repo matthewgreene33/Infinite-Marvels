@@ -78,15 +78,16 @@ func over_ground(t: Array) -> Array:
 	return [under.x, under.y, w.map.level(c)]
 
 
-## How much of the clearing or the building is done, 0 to 1 in steps you can see, and the loads of bricks waiting to be laid.
+## How much of the clearing or the building is done, 0 to 1 in steps you can see, the loads of bricks waiting to be laid,
+## and how many things that people owned were dug out and not fetched yet.
 func site(it: Dictionary) -> Array:
-	if it.signed < 0: return [0.0, 0]
+	if it.signed < 0: return [0.0, 0, 0]
 	var walls: float = it.was.filter(func(t): return t[2] == w.map.WALL).size() * w.ruins.BUILD
 	if it.state == "heap":
 		var all: float = it.was.filter(func(t): return t[2] not in [w.map.WALL, w.map.WINDOW]).size() * w.ruins.CLEAR
-		return [snappedf(clampf(1.0 - it.left / all, 0.0, 1.0), 0.05), 0]
+		return [snappedf(clampf(1.0 - it.left / all, 0.0, 1.0), 0.05), 0, 0]
 	var share: float = float(it.got) / it.need - it.left / walls
-	return [snappedf(clampf(share, 0.0, 1.0), 0.05), ceili(it.left / walls * it.need)]
+	return [snappedf(clampf(share, 0.0, 1.0), 0.05), ceili(it.left / walls * it.need), w.items.filter(func(x): return x.owner[0] == "p" and w.ruins._lies(x, it, x.owner[1])).size()]
 
 
 func snapshot() -> Dictionary:
@@ -110,6 +111,8 @@ func snapshot() -> Dictionary:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
+		if w.items.any(func(x): return x.holder == p.id and x.has("dug")): q.carry = "things"
+		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
 		if not p.bundle.is_empty() and p.bundle.n > 0: q.carry = "papers"
 		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
 		if p.act.get("k", "") == "write_up" and p.path.is_empty():
@@ -140,7 +143,7 @@ func snapshot() -> Dictionary:
 		var has := {}
 		if l.food > 0: has.food = ceili(l.food / 10.0)
 		if l.papers.get("n", 0) > 0: has.papers = l.papers.n
-		if l.kind == "newspaper" and w.press.sheets > 0: has.sheets = w.press.sheets / w.places.filter(func(o): return o.kind == "newspaper").size()
+		if l.sheets > 0: has.sheets = l.sheets
 		if not l.beds.is_empty(): has.beds = l.beds.map(func(b): return b[0])
 		if not has.is_empty(): s.goods[l.id] = has
 	for it in w.items:

@@ -684,7 +684,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"prints":
 			if map.place_of(people[who[0]].pos) != place or people[who[0]].job != place: note("prints: not at the press", id)
 			if causes.filter(func(x): return events[x].kind == "writes_up").size() != d.stories: note("prints: stories nobody wrote", id)
-			if get("press").sheets < 0 or d.n <= 0: note("prints: on paper that is not there", id)
+			if places.any(func(l): return l.get("sheets") < 0) or d.n <= 0: note("prints: on paper that is not there", id)
 		"answers_notice", "named_in_paper":
 			var x: Person = people[who[0]]
 			var ed: Dictionary = {}
@@ -1011,10 +1011,10 @@ func _press_did(e: Dictionary) -> Array:
 func _press_after() -> void:
 	if get("press") == null: return
 	var press: Dictionary = get("press")
-	if first_sheets < 0: first_sheets = press.sheets
+	if first_sheets < 0: first_sheets = _sheets()
 	if tick % HOUR == 0 and not press.editions.is_empty():
 		var last: int = press.editions[-1].printed
-		if first_sheets - press.sheets != press.editions.reduce(func(t, q): return t + q.n, 0): note("prints: more or fewer copies than sheets used", last)
+		if first_sheets - _sheets() != press.editions.reduce(func(t, q): return t + q.n, 0): note("prints: more or fewer copies than sheets used", last)
 		for i in press.editions.size():
 			var left := 0
 			for l in places: if l.get("papers").get("ed", -1) == i: left += l.get("papers").n
@@ -1129,3 +1129,6 @@ func _back(id: int) -> Array:
 		out.append(x)
 		stack.append_array(events[x].causes)
 	return out
+
+
+func _sheets() -> int: return places.reduce(func(t, l): return t + l.get("sheets"), 0)

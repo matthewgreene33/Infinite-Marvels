@@ -205,6 +205,10 @@ func _carry(what: String) -> void:
 		g.box(Vector3(0, 1.08, 0.42), Vector3(0.48, 0.32, 0.05), Color("#7a5a44"), 1.0, 0.0, true)      # the string round them
 		_crate = g.instance(self, "Crate")
 		return
+	if what == "bricks":
+		for i in 6: g.box(Vector3((i % 2) * 0.3 - 0.15, 0.98 + (i / 2) * 0.13, 0.46), Vector3(0.28, 0.12, 0.3), Color("#b8604a").darkened(0.08 * (i % 3)), 1.0, 0.0, true)
+		_crate = g.instance(self, "Crate")
+		return
 	g.box(Vector3(0, 1.12, 0.48), Vector3(0.7, 0.46, 0.5), Color("#b98a55"), 1.0, 0.0, true)
 	g.box(Vector3(0, 1.38, 0.48), Vector3(0.56, 0.1, 0.38), Color("#7fbf5a") if what == "food" else Color("#5b62b5"))
 	_crate = g.instance(self, "Crate")
@@ -246,7 +250,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk", "ask_station", "ask_shop_news", "ask_news"]
 const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
-const LIFTS := ["load", "hand_in"]
+const LIFTS := ["load", "hand_in", "fetch_things"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
 	"hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
 const FASTEST := 2.4         # rounds a second. When time runs fast the feet would be a blur, so there they slide instead
