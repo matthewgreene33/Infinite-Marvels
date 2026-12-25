@@ -51,6 +51,7 @@ func _go() -> void:
 	if part == 2: _guards(show)
 	if part == 2: _places()
 	if part == 2: await _helpers(show)
+	if part == 0: await _touches(show)
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(mini(_failed, 1))
 
@@ -223,3 +224,34 @@ func _helpers(show: PowerShow) -> void:
 		_check(off.length() > 1.0, "a copy stands beside them")
 		for i in 15: _check(c.body.pts[i].is_equal_approx(who.pts[i] + off), "a copy moves as they do")
 		c.off()
+
+
+## Every power that throws nothing is in the catalog, has a stance, gets thicker with every point, and is over in time, whether it got through or not.
+func _touches(show: PowerShow) -> void:
+	var q := {"persona": -1, "role": "", "hidden": false, "look": {"coat": "red", "height": "tall", "build": "slim"}}
+	var who := Fighter.new()
+	var foe := Fighter.new()
+	for f in [who, foe]: root.add_child(f)
+	who.setup(0, q, Vector3.ZERO, 0.0)
+	foe.setup(1, q, Vector3(0, 0, 6), PI)
+	for i in 40: show.tick(0.25)
+	await process_frame
+	var things := func() -> int: return show.get_children().filter(func(c: Node) -> bool: return c is not AudioStreamPlayer3D).size()
+	var before: int = things.call()
+	for power in PowerTouch.LOOKS:
+		_check(EffectWorld.catalog().has(power) and not PowerShot.KINDS.has(power), power + " is in the catalog and throws nothing")
+		_check(PowerTouch.STANCES.has(PowerTouch.LOOKS[power].stance), power + " has a stance")
+		var last := 0.0
+		for s in [1.0, 50.0, 51.0, 100.0]:
+			for hits in [true, false]:
+				var t := PowerTouch.of(power, s, show, who, foe)
+				if hits: _check(t.size() > last, "%s is bigger at %d" % [power, s])
+				last = t.size()
+				t.go(hits, Vector3(2, 1, 6))
+				if hits: t.landed([PowerTouch.TAKEN.keys()[int(s) % PowerTouch.TAKEN.size()]])
+				for i in 40:
+					t.tick(0.05)
+					show.tick(0.05)
+				_check(t.over, power + " is over")
+				await process_frame
+				_check(things.call() == before, power + " leaves nothing behind")

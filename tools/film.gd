@@ -125,7 +125,7 @@ func _set_down() -> void:
 
 
 ## What a power does to a piece of the street, set off here by hand and kept by the simulation.
-## zone <kind> <power> <strength> <x> <y> [hour] [turn]: slick, flood, darkness, light, peace, wall, plants, snow, carry, possess, sickness
+## zone <kind> <power> <strength> <x> <y> [hour] [turn]: slick, flood, darkness, light, peace, wall, plants, snow, carry, possess, sickness, heal, give_power, copy
 func zone() -> void:
 	var a := OS.get_cmdline_user_args()
 	var w = main.live.w
@@ -144,7 +144,7 @@ func zone() -> void:
 	var ev: int = w.habits.gift(one.id, a[3], int(a[4]))
 	var k: Dictionary = w.powers.state.known[one.id]
 	main.city.apply_snapshot(main.live.snapshot(), false)
-	main.cam.look(Vector3((at.x + 1.5) * 2.0, 0.6, at.y * 2.0), 22.0 if a[2] not in ["carry", "possess", "sickness"] else 11.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
+	main.cam.look(Vector3((at.x + 1.5) * 2.0, 0.6, at.y * 2.0), 22.0 if a[2] not in ["carry", "possess", "sickness", "heal", "give_power", "copy"] else 11.0, float(a[8]) if a.size() > 8 else 1.35, 0.35)
 	await _roll(1.0)
 	main.story_time = w.events.size()
 	match a[2]:
@@ -155,6 +155,10 @@ func zone() -> void:
 			two.hurt_ev = ev
 			one.act = {"k": "rest"}
 			w.habits.deep._pick_up(one, k)
+		"heal", "give_power":
+			two.injury = 40.0
+			w.habits.life._used(one, k, a[2], [two.id], [ev], {})
+		"copy": main.city.show_power({"verb": "copy", "color": "#c77dff"}, 1.6, one.id)
 		"possess": w.habits.deep.leaves_body(one, two, ev)
 		"sickness":
 			w.habits.life._used(one, k, "sickness", [two.id], [ev], {})

@@ -70,6 +70,42 @@ func flow(from: Vector3, to: Vector3, share: float, dt: float) -> void:
 		_mote(i, from.lerp(to, u * u * (3.0 - 2.0 * u)) + (side * cos(a) + Vector3.UP * sin(a)) * out + Vector3.UP * 0.25 * sin(u * PI), share * (0.5 + 0.7 * r[3]) * sin(minf(u * 6.0, 1.0) * PI * 0.5) * minf((1.0 - u) * 7.0, 1.0), Vector3(a, a * 1.7, 0))
 
 
+## Settles over a spot from above, slowly, as wide as `r`, and goes no lower than `ground`.
+func fall(at: Vector3, r: float, ground: float, share: float, dt: float) -> void:
+	clock += dt
+	for i in many:
+		var q: Array = _seeds[i]
+		var u := fposmod(q[0] + clock * (0.55 + 0.35 * q[1]), 1.0)
+		var a: float = q[2] * TAU + clock * 1.6
+		var to := at + Vector3(cos(a) * r * q[3], -u * 1.9, sin(a) * r * q[3])
+		to.y = maxf(to.y, ground + 0.03)
+		_mote(i, to, share * (0.6 + 0.7 * q[1]) * minf(u * 6.0, 1.0) * minf((1.0 - u) * 4.0, 1.0), Vector3(a, clock * 2.0 + q[0] * 6.0, a * 0.5))
+
+
+## Closes around a body from the ground up, turns with it, and falls off again. `on` and `gone` go from 0 to 1.
+func wrap(foot: Vector3, high: float, on: float, gone: float, dt: float) -> void:
+	clock += dt
+	for i in many:
+		var q: Array = _seeds[i]
+		var u := (i + 0.5) / many
+		var here := clampf((on * 1.4 - u) * 5.0, 0.0, 1.0)
+		var a := i * 2.4 + clock * 5.0
+		var wide: float = 0.3 * (1.0 if u < 0.8 else 0.75) + 0.9 * (1.0 - here) + gone * (0.5 + q[1])
+		var at := foot + Vector3(cos(a) * wide, u * high * (1.0 - gone * gone), sin(a) * wide)
+		_mote(i, at, here * (1.0 - gone) * (0.8 + 0.5 * q[0]), Vector3(0, -a, 0))
+
+
+## A cloud that rolls over and closes around them. `far` is how much of the way it has come, `r` how wide it is there.
+func billow(from: Vector3, to: Vector3, far: float, r: float, share: float, dt: float) -> void:
+	clock += dt
+	for i in many:
+		var q: Array = _seeds[i]
+		var u := clampf(far * (1.5 - 0.5 * q[0]), 0.0, 1.0)
+		var wide := r * lerpf(0.15, 1.0, u)
+		var a: float = q[2] * TAU + clock * (0.8 + q[1])
+		_mote(i, from.lerp(to, u) + Vector3(cos(a) * wide * q[3], (q[1] - 0.45) * 1.3 * wide + 0.08 * sin(clock * 3.0 + a), sin(a) * wide * q[3]), share * lerpf(0.35, 1.0, u) * (0.6 + 0.6 * q[0]), Vector3(a, a * 0.6, 0))
+
+
 ## Leaves the body all over. how: "rise", "fall", "fly", "drip" or "buzz".
 func shed(who: Fighter, how: String, share: float, dt: float) -> void:
 	clock += dt

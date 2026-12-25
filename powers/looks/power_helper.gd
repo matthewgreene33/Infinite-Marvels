@@ -5,9 +5,9 @@ extends RefCounted
 
 ## What a helper is made of. body is a look from PowerBody, coat its cloth, big how large it is at 50.
 const MADE_OF := {"constructs": {"tint": "#3df08c"}, "ink": {"tint": "#1b1a24"}, "smoke_cloud": {"body": "body_smoke"}, "dreams": {"body": "phase"}, "paper": {"body": "body_paper"}, "other_worlds": {"body": "demon"},
-	"summon": {"body": "body_wood"}, "wake_dead": {"tint": "#8fa08a"}, "talk_dead": {"body": "ghost"}, "grow_things": {"body": "like_bear"}, "alive_things": {"body": "body_stone"}, "gear_sense": {"tint": "#8f9baa"}, "nanobots": {"body": "body_swarm"},
+	"summon": {"body": "body_wood"}, "wake_dead": {"tint": "#8fa08a"}, "talk_dead": {"body": "ghost"}, "grow_things": {"body": "rat", "big": 1.15}, "alive_things": {"body": "body_stone"}, "gear_sense": {"tint": "#8f9baa"}, "nanobots": {"body": "body_swarm"},
 	"drawings": {"body": "body_paper"}, "toys": {"tint": "#ff8a3c", "big": 0.6}, "beast_partner": {"body": "werewolf"}, "make_life": {"body": "slime"}, "stories": {"body": "body_paper"}, "skeleton": {"tint": "#efe6cf"}, "mummy": {"tint": "#d8cba4"},
-	"big_spirit": {"body": "ghost", "big": 1.5}, "giant_robot": {"tint": "#4a6fd0", "big": 1.5}, "puppets": {"body": "body_wood", "big": 0.6}, "join_things": {"body": "body_junk"}, "tattoos": {"tint": "#2c5a63"}, "clay": {"tint": "#b8693f"}, "garbage": {"body": "body_junk"}, "super_smart": {"tint": "#aab6c1"}}
+	"big_spirit": {"body": "ghost", "big": 1.5}, "giant_robot": {"body": "giant_robot", "big": 1.5}, "puppets": {"body": "body_wood", "big": 0.6}, "join_things": {"body": "body_junk"}, "tattoos": {"tint": "#2c5a63"}, "clay": {"tint": "#b8693f"}, "garbage": {"body": "body_junk"}, "super_smart": {"tint": "#aab6c1"}}
 
 var show: PowerShow
 var me: Fighter

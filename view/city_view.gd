@@ -165,7 +165,10 @@ func _show_cars(list: Array, smooth: bool) -> void:
 
 
 ## Draws a power the simulation says was used, with the effects from the powers thread.
-func show_power(fx: Dictionary, seconds := 1.6) -> void:
+func show_power(fx: Dictionary, seconds := 1.6, who := -1) -> void:
+	if fx.verb == "copy" and _people.has(who):       # it happens to nobody but the one who changes
+		deeds.change_shape(_people[who], Color(fx.color))
+		return
 	_scene.add_child(PowerFx.from_event(fx, seconds))
 
 

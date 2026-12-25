@@ -4,6 +4,8 @@ extends RefCounted
 ## PowerBody puts the parts on. x is to their left, y up and z forward, from the middle of the chest or of the head.
 
 ## What each one has. hide: [colours, thickness, unevenness, face free]. The other lists start with a colour.
+## Animals that no power turns somebody into, but that one can call up.
+const CALLED := {"rat": {"hide": [["#6f6a68", "#827c79", "#5d5856"], 0.05, 0.3], "ears": ["#d9a0a0", "round", 0.17], "snout": ["#827c79", 0.28, 0.13], "tail": ["#d9a0a0", 1.4, 0.05, "down"], "claws": 0.3}}
 const KINDS := {
 	"like_bear": {"hide": [["#5d3d26", "#6b472d", "#52351f"], 0.075, 0.3], "ears": ["#5d3d26", "round", 0.13], "snout": ["#9a7450", 0.16, 0.2], "claws": 0.5},
 	"like_dog": {"hide": [["#7b7f86", "#6a6e76", "#8d9198"], 0.045, 0.3], "ears": ["#6a6e76", "point", 0.2], "snout": ["#8d9198", 0.26, 0.15], "tail": ["#7b7f86", 0.75, 0.13, "up"]},
@@ -45,6 +47,7 @@ const KINDS := {
 	"many_arms": {"arms": ["skin", "coat", "arm", 2]},
 	"mummy": {"hide": [["#e6dcc0", "#d6caa8", "#efe8d2", "#c9bc98"], 0.03, 0.22]},
 	"skeleton": {"hide": [["#f0ead8", "#e4dcc4", "#2a2628"], 0.02, 0.3]},
+	"giant_robot": {"hide": [["#4a6fd0", "#d8dee6", "#3a56a8"], 0.07, 0.02], "eyes": "#ffd23a", "horns": ["#ffd23a", "back"]},
 	"robot_body": {"hide": [["#9aa6b2", "#7d8a97", "#b3bec9"], 0.045, 0.02], "eyes": "#4ff0ff"},
 	"unstoppable": {"hide": [["#8f3a2a", "#a34632", "#7c3022"], 0.08, 0.02], "bulk": 0.4}}
 

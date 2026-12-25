@@ -56,15 +56,15 @@ var _way := Vector3.ZERO
 var _dice := RandomNumberGenerator.new()
 
 
-static func has_look(power: String) -> bool: return KINDS.has(power) or Beasts.KINDS.has(power) or MADE.has(power)
+static func has_look(power: String) -> bool: return KINDS.has(power) or Beasts.KINDS.has(power) or Beasts.CALLED.has(power) or MADE.has(power)
 
 
 static func on(power: String, how_strong: float, with: PowerShow, fighter: Fighter) -> PowerBody:
 	if not has_look(power): return null
 	var b := PowerBody.new()
-	b.kind = KINDS.get(power, "beast" if Beasts.KINDS.has(power) else "made")
+	b.kind = KINDS.get(power, "beast" if Beasts.KINDS.has(power) or Beasts.CALLED.has(power) else "made")
 	b._made = MADE.get(power, {})
-	b._beast = Beasts.KINDS.get(power, {})
+	b._beast = Beasts.KINDS.get(power, Beasts.CALLED.get(power, {}))
 	b.strength = how_strong
 	b.show = with
 	b.who = fighter

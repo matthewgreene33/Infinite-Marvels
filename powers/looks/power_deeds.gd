@@ -36,6 +36,14 @@ func show_one(e: Dictionary, people: Dictionary) -> void:
 			elif what in ["hide", "hide_others", "portal", "invisible"] and a.visible: show.play("vanish", a.position + Vector3.UP, e.d.get("strength", 50))
 
 
+## A shell of small pieces in their colour closes around them, turns, and falls away from somebody else.
+func change_shape(who: Figure, colour: Color) -> void:
+	if not who.visible: return
+	show.play("appear", who.position + Vector3.UP, 45.0)
+	var tints := [colour.to_html(false), colour.lightened(0.35).to_html(false), colour.darkened(0.3).to_html(false)]
+	_streams.append([PowerStream.make(show, 120, Vector3(0.13, 0.17, 0.05), tints, 0.25), who, who, 0.0])
+
+
 func _pass(from: Figure, to: Figure, colours: Array) -> void:
 	if from == null or to == null or not from.visible or not to.visible or from.position.distance_to(to.position) > AFAR: return
 	_streams.append([PowerStream.make(show, 40, Vector3.ONE * 0.1, colours, 0.35), from, to, 0.0])
@@ -48,5 +56,9 @@ func tick(dt: float) -> void:
 		if s[3] >= SECONDS or not is_instance_valid(s[1]) or not is_instance_valid(s[2]):
 			s[0].off()
 			_streams.erase(s)
+			continue
+		if s[1] == s[2]:
+			var u: float = s[3] / SECONDS
+			s[0].wrap(s[1].position, 1.85 * s[1].scale.y, smoothstep(0.0, 0.3, u), smoothstep(0.65, 1.0, u), dt)
 			continue
 		s[0].flow(s[1].position + Vector3.UP * 1.25 * s[1].scale.y, s[2].position + Vector3.UP * 1.25 * s[2].scale.y, minf(s[3] * 5.0, 1.0) * clampf((SECONDS - s[3]) * 3.0, 0.0, 1.0), dt)
