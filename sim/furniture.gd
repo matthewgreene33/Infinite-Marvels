@@ -46,11 +46,15 @@ static func pieces(kind: String, room: String, w: float, d: float, door_x: float
 			for i in n: _put(out, "hospital bed", -hw + 1.2 + i * (w - 2.8) / (n - 1), -hd + 1.2, 0.95, 0.55, 1.9)
 			for s in [-1.0, 1.0]:
 				for i in 3: _put(out, "chair", s * (hw - 0.4), hd - 0.9 - i * 0.9, 0.6, 0.55, 0.6)
-		["front", "newspaper"], ["front", "office"], ["front", "cityhall"]:
+		["front", "newspaper"]:   # the editor and two reporters, and two desks for whoever comes next
+			for z in [-0.3, 0.0, 0.3]: _put(out, "desk", -hw + 0.95, z * d, 1.5, 0.72, 0.75)
+			for z in [-0.15, 0.25]: _put(out, "desk", hw - 0.95, z * d, 1.5, 0.72, 0.75)
+		["front", "office"], ["front", "cityhall"]:
 			for s in [-1.0, 1.0]:
 				for z in [-0.25, 0.25]: _put(out, "desk", s * (hw - 0.95), z * d, 1.5, 0.72, 0.75)
 		["back", "newspaper"]:
-			for i in 3: _put(out, "press", (i - 1) * w * 0.28, -hd + 0.8, 2.2, 1.0, 1.0)
+			_put(out, "press", 0.0, -hd + 0.75, 3.6, 1.5, 1.3)
+			for s in [-1.0, 1.0]: _put(out, "shelf", s * (hw - 0.35), 0.0, 0.46, 1.2, d * 0.7)      # for the paper
 		["front", "school"]:
 			for s in [-1.0, 1.0]:
 				for z in [-0.3, 0.0, 0.3]:

@@ -13,7 +13,7 @@ const ABOVE := 2.55          # metres. A car held overhead.
 const ROOF := 1.45           # how tall a car is that another one hits
 const MINDS := ["telekinesis", "magnet"]      # powers that move things from where they stand
 const MIND_REACHES := 8.0    # tiles from them to a car they lift by thought
-const WRECK := 1.1           # metres of bends in all that no garage puts right
+const WRECK := 1.8           # metres of bends in all that no garage puts right. A car that lands on its side or roof stands less
 
 var w
 
@@ -177,13 +177,14 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	c.bends = _add(c.get("bends", []), b.bends)
 	var deep := 0.0
 	for q in c.bends: deep += q[6]
-	if c.state != "wrecked": c.state = "wrecked" if deep >= WRECK or b.lies() != "wheels" and deep > WRECK * 0.5 else "bent"
+	if c.state != "wrecked": c.state = "wrecked" if deep >= WRECK or b.lies() != "wheels" and deep > WRECK * 0.6 else "bent"
 	var owner: int = c.owner
 	var ev: int = w.event("car_thrown", [me.id, foe.id, owner], -1, [f.last, f.start], {"car": c.id, "beat": f.beat, "over": f.over, "at": a_at(me.pos), "stood": [snappedf(from.x, 0.01), snappedf(from.z, 0.01)], "heading": c.heading,
 		"foe": [was, a_at(foe.pos)], "speed": snappedf(v, 0.1), "path": b.path, "seconds": snappedf(seconds, 0.01), "bends": b.bends, "lies": b.lies(), "state": c.state, "hit": hit.has(foe.id)})
 	if not mind.is_empty(): w.events[ev].d.mind = {"power": mind.id, "strength": mind.strength}
 	w.events[ev].seen = w.who_sees(me.pos)
 	c.ev = ev
+	w.court.car_hurt(c, me, ev)
 	f.last = ev
 	for q in broke:
 		w.walls.told(q, [me.id, foe.id], ev, f.beat)

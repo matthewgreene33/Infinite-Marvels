@@ -71,7 +71,7 @@ func _needs(b: Dictionary) -> Array: return NEEDS.get(b.what, NEEDS[""])
 ## A shop pays out of its own till, the bank for the homes it owns, and the city for the police station.
 func _payer(b: Dictionary) -> Array:
 	match w.places[b.place].kind:
-		"home": return [["l", w.nearest("bank", w.places[b.place].front)], "bank"]
+		"home", "flats": return [["l", w.nearest("bank", w.places[b.place].front)], "bank"]
 		"police": return [["c", 0], "city"]
 	return [["l", b.place], "till"]
 
@@ -131,7 +131,8 @@ func _beside(b: Dictionary) -> Vector2i:
 func _mend(p, b: Dictionary) -> void:
 	var at := Vector2i(b.at[0], b.at[1])
 	if w.map.place_of(p.pos) != b.place: return
-	if b.n < 0 and w.people.any(func(q): return q.pos == at or at in q.path):     # not with somebody in the gap
+	if p.visitor and w.outside.state != "here": return        # time to go home. Somebody who lives here can finish it
+	if b.n < 0 and w.people.any(func(q): return q.status != "away" and q.buried < 0 and (q.pos == at or at in q.path)):     # not with somebody in the gap
 		_go_mend(p, b, 10 * MIN)
 		return
 	w.smashed.erase(b)

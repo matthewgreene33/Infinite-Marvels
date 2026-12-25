@@ -5,6 +5,10 @@ const BlockMap := preload("res://sim/block_map.gd")
 const Person := preload("res://sim/person.gd")
 const Place := preload("res://sim/place.gd")
 const Life := preload("res://sim/life.gd")
+const Beat := preload("res://sim/beat.gd")
+const Wrecks := preload("res://sim/wrecks.gd")
+const Ruins := preload("res://sim/ruins.gd")
+const Outings := preload("res://sim/outings.gd")
 const Crime := preload("res://sim/crime.gd")
 const Police := preload("res://sim/police.gd")
 const Talk := preload("res://sim/talk.gd")
@@ -63,6 +67,10 @@ var faults: Array = []       # what the checker reads: {t, kind, who, note}
 
 var wake := 0                # nothing happens before this tick; a pure speed-up, never saved
 var life: Life
+var outings: Outings
+var ruins: Ruins
+var wrecks: Wrecks
+var beat: Beat
 var crime: Crime
 var police: Police
 var talk: Talk
@@ -86,6 +94,10 @@ var habits: PowerHabits
 
 func _init() -> void:
 	life = Life.new(self)
+	outings = Outings.new(self)
+	ruins = Ruins.new(self)
+	wrecks = Wrecks.new(self)
+	beat = Beat.new(self)
 	crime = Crime.new(self)
 	police = Police.new(self)
 	talk = Talk.new(self)
@@ -110,6 +122,10 @@ func _init() -> void:
 ## Modules point back at the world, so break the loop when finished with it.
 func close() -> void:
 	life.w = null
+	outings.w = null
+	ruins.w = null
+	wrecks.w = null
+	beat.w = null
 	crime.w = null
 	police.w = null
 	talk.w = null
@@ -153,6 +169,9 @@ func step() -> void:
 		elif soon[0][1] == "visit":
 			soon.pop_front()
 			guests.set_out()
+		elif soon[0][1] == "fetch":
+			soon.pop_front()
+			guests.fetch()
 		elif soon[0][1] == "falls": collapse.falls(soon.pop_front()[2])
 		elif soon[0][1] == "back": guests.back(soon.pop_front()[2])
 		else: things.strike(soon.pop_front())
@@ -203,7 +222,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or habits.life.finish(p, a)):
+	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -276,6 +295,7 @@ func settle(p: Person) -> void:
 	if h <= 0.0 or p.status in ["dead", "away"]:
 		return
 	p.settled = tick
+	outings.breathe(p, h)
 	if p.act.get("k", "") == "sleep" or p.status != "free":
 		p.energy = minf(100.0, p.energy + things.rest(p) * h)
 		p.hunger = minf(100.0, p.hunger + 2.5 * h)
@@ -340,6 +360,7 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	var n := clampi(amount, 0, maxi(0, balance(from)))
 	_add(from, -n)
 	_add(to, n)
+	if from[0] == "p" and visitors.get("trips", {}).has(from[1]): visitors.trips[from[1]].paid += n
 	if from[0] == "p" and people[from[1]].dirty > people[from[1]].cash:
 		people[from[1]].dirty = people[from[1]].cash
 	return n
@@ -501,6 +522,7 @@ func inside(place: int) -> Array:
 
 func is_open(place: int) -> bool:
 	var l: Place = places[place]
+	if not fallen.is_empty() and collapse.is_down(place): return false
 	var h := hour()
 	if not ((h >= l.open and h < l.close) or h + 24.0 < l.close):
 		return false
@@ -623,7 +645,7 @@ func snapshot() -> Dictionary:
 	for q in fallen: holes[q.place] = 2       # the whole building
 	var cs := []
 	for c in cars:
-		if c.state == "away": continue      # out of town
+		if c.state in ["away", "scrapped"]: continue      # out of town, or gone for good
 		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
 	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "groaning": groaning.map(func(g): return g.place), "wrecks": wrecks, "alerts": al}

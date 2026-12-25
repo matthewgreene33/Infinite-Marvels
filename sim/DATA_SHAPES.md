@@ -160,3 +160,32 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - New account `["t", 0]`: the purse of the next town, `world.visitors.cash`. It starts at $650 for each person in the city, is filled only by people from here who spend a day there (`day_out`), and does reach zero. `money_in_world()` includes it and still never changes.
 - Shops keep back what filling their shelves costs before they pay wages (`goods.to_restock`).
 - `claim_dropped` has a new `why`: `refused`. Deaths are worded from the event that caused them.
+
+## Added with busier streets (25 December, second version)
+- `sim/outings.gd`: `p.air` runs down indoors. New acts: `sit_out` (in the park or on a pavement), `break` (lunch outside, from work), `drop_in` (calling on somebody they like). A walk is `stroll` with several legs.
+- `sim/beat.gd`: one car per police station, `kind` "police car", `owner` -1, `station` its place. During a round the officer's act is still `patrol`; their own car waits in `c.own`. New acts: `fetch_battery`, `fit_battery`.
+- In medium and large cities nearly half the jobs go to people from another district, and most of them own a car.
+- `day_out` has `d.coach`: without a car they walk to where the road leaves the city and take the coach. They come back on foot from the same place.
+- `taken_home`: `who` is [the person who came, the dead]. They arrive on foot, ask at the clinic, and drive the dead person's car home if it runs. Act: `collect`. The dead who still wait are in `world.visitors.dead`.
+- `visit_over` `spent` is the sum of what they really paid.
+
+## Added with the aftermath of thrown cars (sim/wrecks.gd, `world.wrecks`; based on floors 94d40ef)
+
+- On a car that lies there: `found` (event), `job` {by (workshop), ev, done (hours worked), city}. After the repair `rest`, `lies`, `bends`, `found` and `job` are gone and the state is "fine", in the nearest free space. A car taken apart keeps its place in the list with the state "scrapped" and spot -1: do not draw it.
+- `person.lost_car`: the event that took their car, until they have another. `world.visitors.lot`: cars the next town still has for sale.
+- Events: finds_car [owner] {car, state}; car_job [who asks, mender] {car, state, amt, city, note} (a note has no mender in `who`); car_mended [mender, owner] {car, amt, paid}; car_scrapped [mender, owner?] {car, got, city}; bought_car [buyer] {town, amt, car}.
+- Acts: see_car, order_car, mend_car (with `of`, the car id). The mender stands beside the car, on the pavement if there is room.
+- Claims can be for a car: claim.car, and `d.car` on asks_damage, demand, judgment, city_covers and claim_dropped (-1 when it is about a building).
+- A mended car is driven to its space by the mender if that is more than 10 m away (act park_car).
+- Drivers wait 3 ticks for a car lying in their lane, turn round if they can, and otherwise go slowly past after a minute. `car.around` then holds -1 - car id.
+- day_out: `coach` is now `on_foot`. There is no coach; those without a car walk out along the road.
+
+## Added with what follows a collapse (sim/ruins.gd, `world.ruins`; based on floors d50eef8 and fun-fights 9fa1b92)
+
+- An entry of `world.fallen` also has: lived [[person, home]], bank, signed (event or -1), left (hours of work still to do), need / got (loads of bricks), cost, cleared (event). `state` is "heap" until the rubble is gone, then "building". When it stands again the entry is taken out and `map.raise_again` puts the tiles back.
+- `ruins.rehome(p, ev)` sets p.home and returns it, or -1 if there is no bed anywhere. The stub in collapse.gd is gone. When the building stands again, those who lived there move back.
+- Work: menders on their shift (the bank pays the workshop $24 an hour) and people without a job ($14 an hour), at most six at once, 7 to 17 h, not in a storm. Acts: clear, build (two hours each, in the street by the building), buy_bricks. The bank stops paying below $1,500.
+- Bricks: nine tenths come out of the rubble. The rest is bought at the hardware store, and when that is sold out, somebody with a car brings loads from the next town (`world.visitors.bricks`, a finite number).
+- Events: signs_for [bank clerk] {place, hours}; buys_bricks [buyer, seller] {place, amt, got, need}; brings_bricks [driver] {place, n, town, amt}; site_cleared [worker] {found, broken, cash, days}; rebuilt [worker] {cost, days}; moves_back [person].
+- Claims: `claim.fell` is the collapse event and `claim.bank` the bank whose staff ask for the money. `d.fell` is true on their events.
+- `is_open` is false for a fallen place. `nearest` does not look at it yet, so only homes and apartment buildings may fall for now.

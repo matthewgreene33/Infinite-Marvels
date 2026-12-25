@@ -9,8 +9,8 @@ Put one of these words in `effect`. Leave it empty if nothing fits, and say in `
 
 | Effect | When | What it does | Value | Level 1 to 100 |
 |---|---|---|---|---|
-| `fly` | On | Flies over walls, roofs, water and blocked streets | streets per minute | 1 to 80 |
-| `speed` | On | Moves faster than anyone on foot, and acts first in a fight | streets per minute | 2 to 80 |
+| `fly` | On | Flies over walls, roofs, water and blocked streets | streets per minute | 2 to 600 |
+| `speed` | On | Moves faster than anyone on foot, and acts first in a fight | streets per minute | 2 to 800 |
 | `climb` | On | Gets up walls and onto roofs | streets per minute | 1 to 4 |
 | `leap` | On | Jumps onto roofs and over blocked streets | streets per jump | 1 to 20 |
 | `swim` | On | Crosses deep water | streets per minute | 1 to 20 |
@@ -175,3 +175,43 @@ Put one of these words in `effect`. Leave it empty if nothing fits, and say in `
 | `rewind` | Use | Puts one person back as they were | minutes back | 1 to 1440 |
 | `haste` | Use | Makes someone else faster | streets per minute added | 2 to 40 |
 | `heavy_other` | Use | Pins people down with their own weight | minutes | 0.5 to 240 |
+
+## Skills, sickness, dreams and fate
+
+| Effect | When | What it does | Value | Level 1 to 100 |
+|---|---|---|---|---|
+| `skill` | On | Fights, picks locks and works like someone with years of practice | share of a master's skill, 0 to 1 | 0.05 to 1 |
+| `recall` | On | Remembers every detail they saw | share of the details that stay, 0 to 1 | 0.3 to 1 |
+| `shortcut` | On | Always knows the quickest way there | share faster on foot, 0 to 1 | 0.05 to 0.5 |
+| `adapt` | On | What hurt them before hurts less every time | most it can stop, 0 to 1 | 0.3 to 0.95 |
+| `rage` | On | Stronger with every blow they take | strength added when badly hurt, 0 to 100 | 5 to 100 |
+| `sun_fed` | On | Stronger by day | strength added at noon, 0 to 100 | 3 to 60 |
+| `fans` | On | Stronger the more people believe in them | strength added by a crowd, 0 to 100 | 3 to 80 |
+| `join` | On | Stronger beside a friend | strength added by each friend, 0 to 100 | 3 to 50 |
+| `catch_fall` | On | Slows other people who fall nearby | share of the fall stopped, 0 to 1 | 0.3 to 1 |
+| `link` | On | Everyone on the team knows what one of them knows | streets | 1 to 60 |
+| `come_back` | On | Comes back from death stronger than before | points gained each time | 1 to 15 |
+| `good_driver` | On | Cars stop or swerve in time | share of the crash avoided, 0 to 1 | 0.3 to 1 |
+| `pay_in_blood` | Use | Gives up their own health for a harder hit | share of a person's health | 0.03 to 0.6 |
+| `slick` | Use | Nobody can stand on the ground there | minutes | 1 to 600 |
+| `confess` | Use | Someone has to say what they did | streets it reaches | 0.1 to 4 |
+| `tempt` | Use | Makes someone a little less honest for good | honesty lost, 0 to 1 | 0.02 to 0.5 |
+| `judge` | Use | Hurts people by what they did to others | share of a person's health for the worst | 0.05 to 1.2 |
+| `curse` | Use | Bad luck follows someone around | days | 0.5 to 30 |
+| `sickness` | Use | Someone falls ill, and others can catch it | days | 0.5 to 14 |
+| `dream` | Use | Enters someone's sleep and changes what they do next | streets away | 1 to 40 |
+| `possess` | Use | Moves into someone else's body while their own lies empty | minutes | 5 to 1440 |
+| `banish` | Use | Shuts someone out of the world for a while | minutes | 1 to 1440 |
+| `hide` | Use | Folds away somewhere nobody looks | minutes | 2 to 600 |
+| `hide_others` | Use | People nearby cannot be seen either | people | 1 to 30 |
+| `everyone` | Use | The power reaches everyone around, not one person | people | 2 to 60 |
+| `rumor` | Use | Starts a story that people pass on | people who hear it | 1 to 40 |
+| `awaken` | Use | Gives someone a power of their own for good | its strength, 1 to 100 | 1 to 60 |
+| `swap_power` | Use | Two people's powers change places | minutes | 5 to 100000 |
+| `random_power` | Use | Has a different power every time | its share of their level, 0 to 1 | 0.3 to 1 |
+| `snow` | Use | Snow fills the streets | hours | 0.5 to 48 |
+| `peace` | Use | Nobody can hurt anybody in one place | minutes | 1 to 600 |
+| `change_past` | Use | A theft from a while ago never happened | hours back | 0.5 to 72 |
+| `sense_hurt` | Use | Knows where somebody is dying or dead | streets | 1 to 60 |
+| `take_wounds` | Use | Takes someone's wounds onto themselves | share of them, 0 to 1 | 0.05 to 0.9 |
+| `teach` | Use | Shows someone else how to fight | share of a master's skill, 0 to 1 | 0.05 to 0.9 |

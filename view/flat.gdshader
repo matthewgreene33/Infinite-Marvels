@@ -6,6 +6,7 @@ instance uniform float sheltered = 0.0;           // inside a building no snow f
 uniform float white : hint_range(0.0, 1.0) = 0.0;   // snow on whatever faces the sky
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
 instance uniform float thins : hint_range(0.0, 1.0) = 0.0;   // 1 for trees, lamps and walls, which must not hide a fight
+instance uniform float indoors : hint_range(0.0, 1.0) = 0.0; // 1 for floors and furniture, which stay dry
 uniform float clear_to = 0.0;     // metres from the camera within which they fade away
 varying float kind;
 varying vec3 at;
@@ -71,11 +72,11 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
-	float soak = wet * (1.0 - side);   // rain darkens whatever faces the sky, and makes it shine
+	float soak = wet * (1.0 - side) * (1.0 - indoors);   // rain darkens whatever faces the sky, and makes it shine
 	ALBEDO *= 1.0 - 0.3 * soak;
 	ROUGHNESS = mix(0.95, 0.4, soak);
 	SPECULAR = mix(0.1, 0.5, soak);
-	float up_here = white * (1.0 - sheltered) * smoothstep(0.45, 0.8, facing.y) * step(0.75, kind);
+	float up_here = white * (1.0 - max(sheltered, indoors)) * smoothstep(0.45, 0.8, facing.y) * step(0.75, kind);
 	ALBEDO = mix(ALBEDO, vec3(0.83, 0.88, 0.95), up_here * 0.92);
 	if (kind < 0.25) {
 		EMISSION = col * mix(0.7, 2.2, night);

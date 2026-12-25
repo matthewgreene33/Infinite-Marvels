@@ -127,9 +127,10 @@ func falls(shell: int) -> void:
 	it.was = w.map.flatten(shell, all)
 	for p in w.people:                   # nobody goes on walking to a door that is not there
 		if p not in here and p.status == "free" and (p.path.any(func(c): return not w.map.walkable(c))): w.stop(p)
+	w.ruins.fell(it)
 	for p in here: _caught(p, it, all.size())
 	for p in w.people:
-		if p.home in places and p.status != "dead": rehome(p, ev)
+		if p.home in places and p.status != "dead": w.ruins.rehome(p, ev)
 	w.wake = 0
 
 
@@ -166,27 +167,6 @@ func _dies(p, it: Dictionary) -> void:
 	if p.status == "dead" and p.died_ev >= 0: w.events[p.died_ev].place = it.place
 
 
-## Until there is a ruins.gd to ask, they move in with whoever they like best that has room.
-func rehome(p, ev: int) -> void:
-	if w.get("ruins"):
-		w.ruins.rehome(p, ev)
-		return
-	var best := -1
-	var most := -INF
-	for l in w.places:
-		if l.kind != "home" or is_down(l.id): continue
-		var there: Array = w.people.filter(func(q): return q.home == l.id and q.status != "dead")
-		var warm := 0.0
-		for q in there: warm = maxf(warm, p.rel.get(q.id, 0.0))
-		var score: float = warm - 25.0 * there.size() - w.map.apart(l.front, w.places[p.home].front) * 0.2
-		if score > most:
-			most = score
-			best = l.id
-	if best >= 0:
-		p.home = best
-		w.event("moves_in", [p.id] + w.people.filter(func(q): return q.home == best and q.id != p.id and q.status == "free").map(func(q): return q.id).slice(0, 1), best, [ev])
-
-
 # ---- digging
 
 ## For anybody free. True if they went to dig.
@@ -205,12 +185,12 @@ func decide(p) -> bool:
 	return false
 
 
-## A place to kneel at the edge of the heap that no other digger has.
+## A place to kneel at the edge of the heap, or of the walls going up, that nobody else has.
 func _beside(at: Vector2i, it: Dictionary) -> Vector2i:
 	var heap: Rect2i = w.map.whole(it.place)
 	var taken := {}
 	for q in w.people:
-		if q.act.get("k", "") == "dig" and q.act.at == it.ev: taken[q.path[-1] if not q.path.is_empty() else q.pos] = true
+		if q.act.get("k", "") in ["dig", "clear", "build"] and q.act.at == it.ev: taken[q.path[-1] if not q.path.is_empty() else q.pos] = true
 	var best := at
 	var least := INF
 	for x in range(-3, 4):

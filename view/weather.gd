@@ -11,6 +11,7 @@ const LOOK := {
 	snow = {gloom = 0.2, haze = 0.45, wet = 0.0, rain = 0.55, warm = 0.0, white = 1.0},
 	heat = {gloom = 0.0, haze = 0.12, wet = 0.0, rain = 0.0, warm = 1.0}}
 const DROPS := 1400
+const ROOFS := 8             # as many as in rain.gdshader
 
 var kind := "clear"
 var now := {gloom = 0.0, haze = 0.0, wet = 0.0, rain = 0.0, warm = 0.0, white = 0.0}
@@ -66,7 +67,15 @@ func tick(dt: float) -> void:
 			_next = _luck.randf_range(6.0, 13.0)   # rare and soft, never a strobe
 
 
-func follow(focus: Vector3, reach: float) -> void:
+## `under` is the roofs that are open to view, nearest first: [distance, ground they cover, height].
+func follow(focus: Vector3, reach: float, under: Array = []) -> void:
+	var ground := PackedVector4Array()
+	var high := PackedFloat32Array()
+	for i in ROOFS:
+		ground.append(under[i][1] if i < under.size() else Vector4.ZERO)
+		high.append(under[i][2] if i < under.size() else 0.0)
+	_mat.set_shader_parameter("under", ground)
+	_mat.set_shader_parameter("high", high)
 	_drops.visible = now.rain > 0.02
 	var wide := clampf(reach * 1.3, 24.0, 420.0)
 	_mat.set_shader_parameter("middle", focus)

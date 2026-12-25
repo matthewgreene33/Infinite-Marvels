@@ -7,7 +7,7 @@ const MIN := 12
 const HOUR := 720
 const DAY := 17280
 const PAINT := ["red", "white", "blue", "silver", "green", "black"]
-const DRIVES := ["work", "shop", "dine", "home", "eat", "sleep", "treat", "bank_loan", "savings", "browse", "pawn", "buy_part", "drink", "rest"]
+const DRIVES := ["work", "shop", "dine", "home", "eat", "sleep", "treat", "bank_loan", "savings", "browse", "pawn", "buy_part", "drink", "rest", "drop_in"]
 const DRIVE_SPEED := 12             # tiles a tick, about 17 km/h: the blocks are short and the streets narrow
 const CAR_LIFE := 26000              # tiles a car battery lasts
 const HOME_LIFE := {"boiler": 9600, "pipes": 9600}     # hours of use before it gives out
@@ -20,10 +20,11 @@ func _init(world) -> void:
 	w = world
 
 
-## Four in ten own a car. It starts outside their home.
+## Four in ten own a car, and most of those who work across town. It starts outside their home.
 func hand_out_cars() -> void:
 	for p in w.people:
-		if w.rng.randf() < 0.4:
+		var far: bool = w.map.size != "small" and p.job >= 0 and w.map.lots[p.job].district != w.map.lots[p.home].district
+		if w.rng.randf() < (0.85 if far else 0.4):
 			var spot: int = w.map.spot_near(w.places[p.home].front, _used())
 			if spot < 0: return
 			p.car = w.cars.size()
@@ -95,6 +96,9 @@ func roll(p, tiles: int) -> void:
 		w.walk(p, mini(tiles, left - p.act.lane[0]))
 	elif left > p.act.lane[1]:
 		if c.driver < 0:
+			if c.state != "fine" or c.spot < 0:       # something happened to it while they walked there
+				w.stop(p)
+				return
 			c.driver = p.id
 			c.spot = -1
 			c.trips += 1
@@ -106,7 +110,7 @@ func roll(p, tiles: int) -> void:
 				w.event("drives_again", [p.id], w.map.place_of(p.path[-1]), [c.back, c.ev], {"days": w.day() - w.events[c.ev].t / DAY})
 				c.back = -1
 		var room: int = w.crowd.road_ahead(p, c, left - p.act.lane[1])
-		c.speed = mini(DRIVE_SPEED, mini(room, p.path.size() - p.act.lane[1]))
+		c.speed = mini(w.beat.SLOW if c.has("station") else DRIVE_SPEED, mini(room, p.path.size() - p.act.lane[1]))
 		if not p.act.has("car"): return
 		for i in c.speed:
 			var n: Vector2i = p.path.pop_front()
@@ -115,13 +119,14 @@ func roll(p, tiles: int) -> void:
 				c.heading = (1 if d.x > 0 else 3) if d.x != 0 else (2 if d.y > 0 else 0)
 			p.pos = n
 			c.pos = n
-			c.wear += 1
+			if not c.has("station"): c.wear += 1       # a police car wears with every start instead, see beat.gd
 			c.way.append(n)
 		if p.path.size() <= p.act.lane[1]:
 			if c.to < 0: w.aid.out_of_town(p, c)
 			else:
 				_park(c, c.to)
 				p.act.erase("car")
+				w.beat.give_back(p)
 	else:
 		w.walk(p, tiles)
 
@@ -137,12 +142,15 @@ func _park(c: Dictionary, spot: int) -> void:
 
 ## Something else took over in the middle of a trip. The car goes to the nearest free space.
 func get_out(p) -> void:
-	if p.car < 0 or w.cars[p.car].driver != p.id:
+	if p.car < 0: return
+	if w.cars[p.car].driver != p.id:
+		w.beat.give_back(p)
 		return
 	var c: Dictionary = w.cars[p.car]
 	_park(c, w.map.spot_near(p.pos, _used()))
 	p.pos = w.map.spots[c.spot].kerb
 	c.way = []
+	w.beat.give_back(p)
 
 
 func _dead_battery(p, c: Dictionary, kind: String, kerb: Vector2i) -> void:

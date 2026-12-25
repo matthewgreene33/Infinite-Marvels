@@ -231,7 +231,7 @@ func _call_up() -> void:
 		p.id = w.people.size()
 		p.pro = r.randi_range(0, 1)
 		var pool: Array = (w.Setup.MORE[p.pro] + w.Setup.NAMES[p.pro]).filter(func(x): return not used.has(x))
-		var first: String = pool[r.randi_range(0, pool.size() - 1)] if not pool.is_empty() else "Guard-%d" % (i + 1)
+		var first: String = pool[r.randi_range(0, pool.size() - 1)] if not pool.is_empty() else w.Setup._pick(w.Setup.MORE[p.pro], r) + "-" + w.Setup._pick(w.Setup.NAMES[p.pro], r)
 		used[first] = true
 		p.name = first + " " + w.Setup.LAST[r.randi_range(0, w.Setup.LAST.size() - 1)]
 		w.Setup._nature(p, r)
@@ -272,7 +272,7 @@ func midnight() -> void:
 		if w.people[id].status == "free": w.pay(["c", 0], ["p", id], WAGE)
 	if not s.sent.any(func(id): return w.people[id].status == "free"): s.state = "leaving"
 	elif w.city < 1500: _leave("money")
-	elif _fresh().is_empty(): _leave("done")
+	elif _fresh().is_empty(): _leave("done" if w.smashed.is_empty() else "quiet")
 	elif w.day() >= s.until: _leave("time")
 
 

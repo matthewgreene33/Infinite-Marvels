@@ -234,7 +234,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk"]
-const KNEELS := ["mend", "fix", "tinker", "dig"]
+const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
 const LIFTS := ["load", "hand_in"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
 	"hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
@@ -254,6 +254,7 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
 	if _act == "carry_to": return ["PickUp_Table", ""]
 	if _act in LIFTS and arms == "": return ["PickUp_Table", ""]
+	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
 	if _act in ["lurk", "take_cover"]: return ["Crouch_Idle_Loop", ""]
 	return ["Idle_Loop", arms]
 
@@ -313,13 +314,24 @@ func _now() -> Array:
 	return out
 
 
+## From a chair down to the grass: knees up, feet flat in front.
+func _on_the_ground(p: PackedVector3Array) -> void:
+	var down: float = (p[Fighter.HIP_L].y + p[Fighter.HIP_R].y) / 2 - 0.16
+	for i in p.size(): p[i].y -= down
+	for i in 2:
+		var hip: Vector3 = p[Fighter.HIP_L + i]
+		p[Fighter.KN_L + i] = hip + Vector3(0, 0.62, 0.78).normalized() * Fighter.LEG
+		p[Fighter.FT_L + i] = Vector3(hip.x, 0.08, p[Fighter.KN_L + i].z + sqrt(maxf(0.0, Fighter.LEG ** 2 - (p[Fighter.KN_L + i].y - 0.08) ** 2)))
+
+
 ## Where every piece goes at one frame of a move. Worked out once for each size of body.
 func _pose(move: String, n: int, arms: String) -> Array:
 	var key := [move, n, _tall, _wide, arms, _pieces.size()]
 	if _poses.has(key): return _poses[key]
 	var m: Dictionary = Fighter.moves()[move]
 	var p := Fighter.frame(m, n / float(m.frames.size() - 1), _tall, _wide)
-	if arms != "":
+	if arms == "grass": _on_the_ground(p)
+	elif arms != "":
 		for i in 2:
 			if arms == "point" and i == 0: continue
 			var s := 1.0 if i == 0 else -1.0

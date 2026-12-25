@@ -96,6 +96,49 @@ func dug() -> void:
 	_before("dug_out", 60)
 	await _roll(18.0)
 
+## What the fight brought down, for as long as it takes to stand again. A day goes by in ten seconds, always drawn at noon.
+func rebuilt() -> void:
+	_set_down()
+	var w = main.live.w
+	for i in w.DAY:
+		if w.fallen.is_empty(): w.step()
+	if w.fallen.is_empty():
+		print("nothing came down")
+		return
+	var id: int = w.fallen[0].place
+	main.next_marvels = []
+	main._set_auto(false)
+	main.live.speed = 0.0
+	var p: Dictionary = main.city.map.places[id]
+	main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2.0, Geo.FLOOR_H * int(p.floors) * 0.4, p.rect[1] + p.rect[3] / 2.0), 20.0 + 4.0 * int(p.floors) + maxf(p.rect[2], p.rect[3]), [PI, PI / 2, 0.0, -PI / 2][int(p.facing)] + 0.4, 0.5)
+	var after := 0
+	var said := {}
+	var line := ""
+	for i in int(75 * FPS):
+		for n in 60:
+			var known: int = w.events.size()
+			w.step()
+			for e in w.events.slice(known):
+				if e.kind in ["signs_for", "site_cleared", "rebuilt"] or e.kind in ["buys_bricks", "moves_back"] and not said.has(e.kind):
+					said[e.kind] = true
+					line = main.live.story.line(e)
+					print(w.day(), " ", line)
+		var s: Dictionary = main.live.snapshot()
+		s.minute_of_day = 720
+		s.sky = "clear"
+		main.city.apply_snapshot(s, false)
+		main.waiting = []
+		main.next_marvels = []
+		main.marvel = {}
+		main.story_time = w.events.size()
+		main.caption.text = line
+		main.caption_left = 9.0 if line != "" else 0.0
+		main.tick_view(1.0 / FPS)
+		main.cam.move(1.0 / FPS)
+		await process_frame
+		if w.fallen.is_empty(): after += 1
+		if after > 5 * FPS: break
+
 func _set_down() -> void:
 	var a := OS.get_cmdline_user_args()
 	var w = main.live.w
