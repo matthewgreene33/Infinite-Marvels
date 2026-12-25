@@ -23,6 +23,11 @@ var night := 0.0
 var _scene := Node3D.new()  # everything that belongs to the current map
 var _goods := {}            # place id -> what is really inside: stock, food, beds
 var _wrecks := {}           # place id -> its smashed furniture, [room kind, number]
+var _shell := {}            # flat -> the building it is in
+var _flats := {}            # building -> its flats
+var _panes := {}            # flat or stairwell -> its window glass
+var levels := {}            # building -> the floor to look into while it is open
+var _shown := {}            # building -> the floor it was drawn open at
 var _holes := {}            # place id -> its broken wall tiles
 var _open := {}             # place ids shown with their walls down
 var _pool_mat := ShaderMaterial.new()
@@ -56,6 +61,12 @@ func show_map(m: Dictionary) -> void:
 	_draw_beyond()
 	_draw_ground()
 	_draw_props()
+	for q in [_shell, _flats, _panes, levels, _shown]: q.clear()
+	for p in m.places:
+		if not p.has("tower"): continue
+		_shell[int(p.id)] = int(p.tower)
+		if not _flats.has(int(p.tower)): _flats[int(p.tower)] = []
+		_flats[int(p.tower)].append(int(p.id))
 	for p in m.places: _draw_place(p, 0)
 	weather.turn("clear", true)
 	set_time(14 * 60)
@@ -73,18 +84,20 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 	var before := _goods
 	_goods = s.get("goods", {})
 	for id in _open:   # somebody bought something while we were looking in
+		if _flats.get(id, []).any(func(n): return before.get(n, {}) != _goods.get(n, {})): set_damage(id, damage.get(id, 0))
 		if _houses.has(id) and before.get(id, {}) != _goods.get(id, {}): set_damage(id, damage.get(id, 0))
 	var now := {}
 	var broken := {}   # damage is either a whole building's state or the wall tiles that are gone
 	for id in s.get("damage", {}):
 		if s.damage[id] is Array: broken[int(id)] = s.damage[id].map(func(t): return [int(t[0]), int(t[1])] if t is Array else [t.x, t.y])
 		else: now[int(id)] = int(s.damage[id])
-	for id in _houses:
+	for id in _houses.keys() + _shell.keys():
 		var smashed: Array = s.get("wrecks", {}).get(id, [])
 		if broken.get(id, []) == _holes.get(id, []) and smashed == _wrecks.get(id, []): continue
 		_holes[id] = broken.get(id, [])
 		_wrecks[id] = smashed
-		set_damage(id, damage.get(id, 0))
+		var shell: int = _shell.get(id, id)
+		set_damage(shell, damage.get(shell, 0))
 	for id in _houses:
 		var want: int = now.get(id, 0)
 		if want != damage.get(id, 0): set_damage(id, want)
@@ -106,7 +119,7 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		var way := PackedVector3Array()
 		var high: float = q.get("high", 0.0)    # metres above the ground: on a roof, or in the air
 		q.aloft = high > 0.0 and high - _ground_at(q.pos[0], q.pos[1]) > 0.3
-		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17 + (w[2] if w.size() > 2 else high), w[1]))
+		for w in q.get("way", [q.pos]): way.append(Vector3(w[0], 0.17 + (w[2] if w.size() > 2 else high + int(q.get("level", 0)) * Geo.FLOOR_H), w[1]))
 		_people[id].update(q, way, smooth and not q.get("jumped", false))
 		var foe: int = q.get("facing", -1)
 		_people[id].foe = _people.get(foe) if here.has(foe) else null
@@ -205,7 +218,10 @@ func person_at(at: Vector3, near: float) -> int:
 
 
 ## Out in the street, or in a building whose walls are down.
-func shows(f: Figure) -> bool: return f.room < 0 or f.seen.get("high", 0.0) > 0.0 or _open.has(f.room / 2)
+func shows(f: Figure) -> bool:
+	if f.room < 0 or f.seen.get("high", 0.0) > 0.0: return true
+	var shell: int = _shell.get(f.room / 2, f.room / 2)
+	return _open.has(shell) and _shown.get(shell, 0) == int(f.seen.get("level", 0))
 
 
 func car_of(id: int) -> Car: return _cars.get(id)
@@ -242,6 +258,7 @@ func smash(id: int, tile: Array, room: String, n: int) -> void:
 	var one: Array = [int(tile[0]), int(tile[1])] if n < 0 else [room, n]
 	if one in list.get(id, []): return
 	list[id] = list.get(id, []) + [one]
+	id = _shell.get(id, id)
 	set_damage(id, damage.get(id, 0))
 
 
@@ -254,10 +271,10 @@ func set_damage(id: int, state: int) -> void:
 ## Lowers the walls of these places and raises all others.
 func open_places(ids: Array) -> void:
 	var want := {}
-	for id in ids: want[int(id)] = true
+	for id in ids: want[_shell.get(int(id), int(id))] = true
 	var change := []
 	for id in _houses:
-		if want.has(id) != _open.has(id): change.append(id)
+		if want.has(id) != _open.has(id) or want.has(id) and _flats.has(id) and _shown.get(id, 0) != levels.get(id, 0): change.append(id)
 	_open = want
 	for id in change: set_damage(id, damage.get(id, 0))
 
@@ -507,6 +524,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	node.name = "Place%d" % id
 	_scene.add_child(node)
 	_houses[id] = node
+	if _flats.has(id): return _draw_tower(p, state, node)
 	if _open.has(id) and state != 2:
 		var walls: Array = _look(p).walls
 		Interior.make(map, p, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(id, {}), _holes.get(id, []), _wrecks.get(id, [])).instance(node, "Inside").set_instance_shader_parameter("thins", 1.0)
@@ -523,6 +541,35 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	if _lit != null: _light(id, _lit.has(id))
 	if state < 2: _sign(p, node)
 	if state == 1: _add_smoke(p, node)
+
+
+## A building with real floors. Every flat has its own light, and when it is open the floors above the chosen one are off.
+func _draw_tower(p: Dictionary, state: int, node: Node3D) -> void:
+	var id := int(p.id)
+	var open: bool = _open.has(id) and state != 2
+	var level: int = clampi(levels.get(id, 0), 0, int(p.floors) - 1)
+	_shown[id] = level
+	var b := Building.tower(p, _look(p), int(map.seed), state, level if open else -1)
+	if not b.g.v.is_empty(): b.g.instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
+	for room in b.panes:
+		if b.panes[room].v.is_empty(): continue
+		var mi: MeshInstance3D = b.panes[room].instance(node, "Panes%d" % room)
+		mi.set_instance_shader_parameter("thins", 1.0)
+		mi.set_instance_shader_parameter("awake", 1.0 if _lit == null or _lit.has(room / 2) else 0.0)
+		_panes[room / 2] = mi
+	if not open: return
+	var walls: Array = _look(p).walls
+	for q in map.places:
+		if int(q.id) != id and not (q.get("tower", -1) == id and int(q.level) == level): continue
+		Interior.make(map, q, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(int(q.id), {}), _holes.get(int(q.id), []), _wrecks.get(int(q.id), []), level).instance(node, "Inside%d" % q.id).set_instance_shader_parameter("thins", 1.0)
+	var lamp := OmniLight3D.new()
+	var r := Geo.rect(p.rect)
+	lamp.position = Vector3(r.get_center().x, 5.5 + level * Geo.FLOOR_H, r.get_center().y)
+	lamp.omni_range = 19.0
+	lamp.omni_attenuation = 0.7
+	lamp.light_color = Color("#ffd9a0")
+	node.add_child(lamp)
+	_lamps[id] = lamp
 
 
 func _look(p: Dictionary) -> Dictionary: return _themes.get(int(p.get("district", 0)), pal)
@@ -542,6 +589,8 @@ func _look_at(at: Vector2) -> Dictionary:
 
 
 func _light(id: int, on: bool) -> void:
+	if _panes.has(id) and is_instance_valid(_panes[id]): _panes[id].set_instance_shader_parameter("awake", 1.0 if on else 0.0)
+	if not _houses.has(id) or _flats.has(id): return
 	var mesh := _houses[id].get_node_or_null("Mesh") as MeshInstance3D
 	if mesh: mesh.set_instance_shader_parameter("awake", 1.0 if on else 0.0)
 
@@ -606,7 +655,7 @@ func _show_tape(list: Array) -> void:
 			_tape.erase(id)
 	for id in list:
 		if _tape.has(id): continue
-		var p: Dictionary = map.places[id]
+		var p: Dictionary = map.places[_shell.get(id, id)]
 		var g := Mesher.new()
 		g.xf = Building.frame(p)
 		var w: float = p.rect[2]
@@ -633,7 +682,7 @@ func _show_alerts(list: Array) -> void:
 			var g := Mesher.new()
 			var c := Geo.rect(p.rect).get_center()
 			var col := Color("#ff3b30") if a.get("kind", "") != "power" else Color("#a35bff")
-			var top: float = p.floors * Geo.FLOOR_H + 6
+			var top: float = map.places[_shell.get(id, id)].floors * Geo.FLOOR_H + 6
 			g.drum(Vector3(0, 0, 0), 0.0, 1.8, 2.8, 4, col, Mesher.GLOW)
 			g.drum(Vector3(0, 2.8, 0), 1.8, 0.0, 1.2, 4, col, Mesher.GLOW)
 			g.drum(Vector3(0, 4.0, 0), 0.22, 0.22, 60, 4, col, Mesher.GLOW)

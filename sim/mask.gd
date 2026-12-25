@@ -29,7 +29,7 @@ func failed_by_police(told: Array, cold_ev: int, plan: Dictionary) -> void:
 			return
 	for id in told:
 		var p = w.people[id]
-		if p.persona >= 0 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0 or p.status != "free":
+		if p.visitor or p.persona >= 0 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0 or p.status != "free":
 			continue
 		var wrong := -1
 		var push := 0.0
@@ -119,6 +119,7 @@ func _unmask(p) -> void:
 
 func heard(p, at: Vector2i) -> void:
 	p.path = w.map.path(p.pos, at)
+	w.things.get_out(p)
 	p.act = {"k": "swoop", "until": w.tick + 6 * MIN}
 	p.next = w.NEVER
 	busy = true

@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path . -s tools/check_roofs.gd -- [cities] [small|medium|large]
+## godot --headless --path . -s tools/check_roofs.gd -- [cities] [small|medium|large] [tall]
 ## Drops a line onto the roofs as they are drawn, and compares what it meets with what map/roofs.gd tells the simulation.
 
 const Map := preload("res://map/district_map.gd")
@@ -16,11 +16,12 @@ func _init() -> void:
 		rng.seed = s
 		var m := Map.new()
 		if args.size() > 1: m.size = args[1]
+		m.tall = "tall" in args
 		if not m.generate(rng, 15): continue
 		var map := m.to_im_map([], s)
 		var look: Dictionary = Palettes.THEME.port
 		for p in map.places:
-			if p.style == "park": continue
+			if p.style == "park" or p.floors == 0: continue
 			var kind: String = p.style
 			var mesh: Mesher = Building.make(p, look, s, Building.INTACT)
 			var solid := TriangleMesh.new()

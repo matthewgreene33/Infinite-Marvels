@@ -18,6 +18,8 @@ const Goods := preload("res://sim/goods.gd")
 const Crowd := preload("res://sim/crowd.gd")
 const Thrown := preload("res://sim/thrown_cars.gd")
 const Claims := preload("res://sim/claims.gd")
+const Outside := preload("res://sim/outside.gd")
+const Visitors := preload("res://sim/visitors.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -47,6 +49,8 @@ var wakes: Array = []        # {dead, kin, place, at, asked, ev}: people gatheri
 var slots: Array = []        # {place, role, shift, off, wage}
 var smashed: Array = []       # walls and furniture smashed and not yet mended, see walls.gd
 var claims: Array = []        # bills for what was smashed, see claims.gd
+var visitors := {}           # shoppers from the next town and what they have to spend, see visitors.gd
+var outside := {}            # the next town and who it can spare, see outside.gd
 var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
 var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
@@ -68,6 +72,8 @@ var goods
 var crowd
 var thrown
 var court
+var aid
+var guests
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -87,6 +93,8 @@ func _init() -> void:
 	crowd = Crowd.new(self)
 	thrown = Thrown.new(self)
 	court = Claims.new(self)
+	aid = Outside.new(self)
+	guests = Visitors.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -106,23 +114,37 @@ func close() -> void:
 	goods.w = null
 	crowd.w = null
 	court.w = null
+	aid.w = null
+	guests.w = null
 	powers.link.world = null
 	habits.close()
 
 
 ## `size` is small (30 people), medium or large.
-func start(s: int, size := "small") -> bool:
+## `tall` adds apartment buildings with real upper floors to the bigger sizes.
+func start(s: int, size := "small", tall := false) -> bool:
 	map.size = size
+	map.tall = tall
 	seed_used = s
 	rng.seed = s
-	return Setup.new().fill(self)
+	if not Setup.new().fill(self): return false
+	aid.meet()
+	guests.meet()
+	return true
 
 
 func step() -> void:
 	tick += 1
 	if not soon.is_empty() and soon[0][0] <= tick:
 		wake = tick
-		things.strike(soon.pop_front())
+		if soon[0][1] == "outside":
+			soon.pop_front()
+			aid.arrive()
+		elif soon[0][1] == "visit":
+			soon.pop_front()
+			guests.set_out()
+		elif soon[0][1] == "back": guests.back(soon.pop_front()[2])
+		else: things.strike(soon.pop_front())
 	if tick % DAY == 0:
 		life.midnight()
 	elif tick == sky.until and sky.sent:
@@ -170,7 +192,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (crowd.finish(p, a) or court.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -181,7 +203,7 @@ func decide(p: Person) -> void:
 	if p.status != "free":
 		p.act = {"k": "wait"}
 		p.next = tick + HOUR
-	elif not (police.decide(p) or crime.decide(p) or mask.decide(p)):
+	elif not (aid.decide(p) or guests.decide(p) or guests.off_they_go(p) or police.decide(p) or crime.decide(p) or mask.decide(p)):
 		life.decide(p)
 
 
@@ -238,7 +260,7 @@ func walk(p: Person, tiles: int) -> void:
 ## Bring hunger, energy and healing up to the present.
 func settle(p: Person) -> void:
 	var h := float(tick - p.settled) / HOUR
-	if h <= 0.0 or p.status == "dead":
+	if h <= 0.0 or p.status in ["dead", "away"]:
 		return
 	p.settled = tick
 	if p.act.get("k", "") == "sleep" or p.status != "free":
@@ -286,6 +308,7 @@ func balance(acct: Array) -> int:
 		"l": return places[acct[1]].cash
 		"i": return items[acct[1]].cash
 		"c": return city
+		"t": return visitors.cash
 	push_error("no such account: %s" % [acct])
 	return 0
 
@@ -296,6 +319,7 @@ func _add(acct: Array, n: int) -> void:
 		"l": places[acct[1]].cash += n
 		"i": items[acct[1]].cash += n
 		"c": city += n
+		"t": visitors.cash += n
 
 
 ## Moves at most what the payer has. Returns what really moved.
@@ -309,7 +333,7 @@ func pay(from: Array, to: Array, amount: int) -> int:
 
 
 func money_in_world() -> int:
-	var t := city
+	var t: int = city + visitors.cash
 	for p in people: t += p.cash
 	for l in places: t += l.cash
 	for i in items: t += i.cash
@@ -389,7 +413,7 @@ func hidden_from(p: Person, at: Vector2i) -> bool:
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
-	if asleep(p) or p.status == "dead" or hidden_from(p, at):
+	if asleep(p) or p.status in ["dead", "away"] or hidden_from(p, at):
 		return false
 	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
 	if night() and map.place_of(at) < 0:
@@ -412,12 +436,14 @@ func who_hears(at: Vector2i, loud: int) -> Array:
 	var out := []
 	loud = int(loud * Above.HUSH[sky.kind])
 	for p in people:
-		if p.status == "dead" or habits.fight.tricks.deaf(p):
+		if p.status in ["dead", "away"] or habits.fight.tricks.deaf(p):
 			continue
 		var reach := loud / 2 if asleep(p) else loud
-		var far := Vector2(p.pos - at).length()
+		var far: float = map.apart(p.pos, at)
 		if far <= reach:
-			var b := map.between(p.pos, at)
+			var b: Vector2i = map.between(p.pos, at)
+			var floors: int = absi(map.level(p.pos) - map.level(at))
+			if floors > 0: b = map.between(map.ground(p.pos), map.ground(at)) + Vector2i(floors, 0)       # a floor muffles as much as a wall
 			if far + b.x * 7 + b.y * 3 <= reach:
 				out.append(p.id)
 	return out
@@ -425,7 +451,7 @@ func who_hears(at: Vector2i, loud: int) -> Array:
 
 ## Is q close enough to p to talk? Same building, plain sight nearby, or answering their own door.
 func reached(p: Person, q: Person) -> bool:
-	if p.status == "dead" or q.status == "dead":
+	if p.status in ["dead", "away"] or q.status in ["dead", "away"]:
 		return false
 	var a := map.place_of(p.pos)
 	var b := map.place_of(q.pos)
@@ -438,6 +464,7 @@ func reached(p: Person, q: Person) -> bool:
 
 ## Where p would look for q: at work during their shift, otherwise at home.
 func look_for(p: Person, q: Person) -> Vector2i:
+	if q.visitor: return places[nearest("diner", p.pos)].front        # no address here, so where strangers go
 	if q.job >= 0 and life.shift_at(q, tick + 5 * MIN) and is_open(q.job):
 		return places[q.job].counter
 	return places[q.home].safe if p.home == q.home else places[q.home].front
@@ -454,7 +481,7 @@ func staff_in(place: int) -> Array:
 func inside(place: int) -> Array:
 	var out := []
 	for p in people:
-		if map.place_of(p.pos) == place and p.status != "dead":
+		if map.place_of(p.pos) == place and p.status not in ["dead", "away"]:
 			out.append(p.id)
 	return out
 
@@ -474,7 +501,7 @@ func is_open(place: int) -> bool:
 func nearest(kind: String, at: Vector2i) -> int:
 	var best := -1
 	for l in places:
-		if l.kind == kind and (best < 0 or (l.front - at).length_squared() < (places[best].front - at).length_squared()):
+		if l.kind == kind and (best < 0 or map.apart(l.front, at) < map.apart(places[best].front, at)):
 			best = l.id
 	return best
 
@@ -498,7 +525,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "claims", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -512,7 +539,8 @@ static func _fields(o: Object) -> Dictionary:
 
 func save_state() -> PackedByteArray:
 	var s := {"rng_seed": rng.seed, "rng_state": rng.state, "people": [], "places": [],
-		"map": {"tiles": map.tiles, "place_at": map.place_at, "room_at": map.room_at, "lots": map.lots, "attempts": map.attempts, "spots": map.spots, "size": map.size, "COLS": map.COLS, "ROWS": map.ROWS, "W": map.W, "H": map.H, "districts": map.districts, "city_name": map.city_name}}
+		"map": {"tiles": map.tiles, "place_at": map.place_at, "room_at": map.room_at, "lots": map.lots, "attempts": map.attempts, "spots": map.spots, "size": map.size, "COLS": map.COLS, "ROWS": map.ROWS, "W": map.W, "H": map.H, "districts": map.districts, "city_name": map.city_name,
+			"tall": map.tall, "deep": map.deep, "towers": map.towers, "patches": map.patches, "patch_at": map.patch_at}}
 	for k in PLAIN:
 		s[k] = get(k)
 	for p in people:
@@ -552,6 +580,7 @@ func to_im_map() -> Dictionary:
 
 
 func _metres(c: Vector2i) -> Array:
+	c = map.ground(c)
 	return [(c.x + 0.5) * TILE_METRES, (c.y + 0.5) * TILE_METRES]
 
 
@@ -563,11 +592,11 @@ func snapshot() -> Dictionary:
 			foe[f.b] = f.a
 	var ps := []
 	for p in people:
-		if p.status == "dead" and p.buried >= 0:
+		if p.status == "away" or p.status == "dead" and p.buried >= 0:
 			continue
-		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
+		ps.append({"id": p.id, "pos": _metres(p.pos), "level": map.level(p.pos),
 			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
-			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
+			"persona": p.persona if p.hidden else -1, "role": p.role if not p.visitor else "hero" if outside.hero and not outside.people.is_empty() and p.id == outside.people[0] else "guard" if p.id in outside.people else "visitor", "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
 		if powers.state.up.has(p.id): ps[-1].high = powers.state.up[p.id]
 	var al := []
 	for q in plans:
@@ -580,6 +609,7 @@ func snapshot() -> Dictionary:
 		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
 	var cs := []
 	for c in cars:
-		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
+		if c.state == "away": continue      # out of town
+		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
 	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}

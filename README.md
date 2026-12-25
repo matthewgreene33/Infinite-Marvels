@@ -51,6 +51,11 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s tools/check_midfight.gd -- --from 1 --to 5
     godot --headless --path . -s tools/check_above.gd -- 1 4
     godot --headless --path . -s tools/check_cars.gd -- 1 3 10
+    godot --headless --path . -s tools/check_thrown_cars.gd -- 1 3 strength 80 strength 80
+
+How many people and cars are really out in the streets, hour by hour:
+
+    godot --headless --path . -s tools/check_streets.gd -- 1 medium 3
 
 Is every story line true, and does every dollar have an account? This one must pass before anything goes in, see `tools/truth/README.md`:
 

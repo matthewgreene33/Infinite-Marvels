@@ -15,10 +15,10 @@ var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
 
 
-func start(s: int, size := "small") -> bool:
+func start(s: int, size := "small", tall := false) -> bool:
 	if w: w.close()
 	w = World.new()
-	if not w.start(s, size): return false
+	if not w.start(s, size, tall): return false
 	story = Story.new(w)
 	_left = 0.0
 	shown_broken.clear()
@@ -83,7 +83,9 @@ func snapshot() -> Dictionary:
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		q.jumped = q.id in _jumped
 		if _way.has(q.id) and not _way[q.id].is_empty():
-			q.way = _way[q.id].map(func(c): return [(c.x + 0.5) * w.TILE_METRES, (c.y + 0.5) * w.TILE_METRES])
+			q.way = _way[q.id].map(func(c):
+				var at: Vector2i = w.map.ground(c)
+				return [(at.x + 0.5) * w.TILE_METRES, (at.y + 0.5) * w.TILE_METRES, w.map.level(c) * Geo.FLOOR_H + float(q.get("high", 0.0))])
 	# Windows light up only where somebody is awake inside.
 	s.lit = {}
 	for q in s.people:

@@ -80,7 +80,9 @@ func drive(p, kind: String, to: Vector2i) -> bool:
 	return true
 
 
-static func _far(a: Vector2i, b: Vector2i) -> int:
+func _far(a: Vector2i, b: Vector2i) -> int:
+	a = w.map.ground(a)
+	b = w.map.ground(b)
 	return absi(a.x - b.x) + absi(a.y - b.y)
 
 
@@ -116,8 +118,10 @@ func roll(p, tiles: int) -> void:
 			c.wear += 1
 			c.way.append(n)
 		if p.path.size() <= p.act.lane[1]:
-			_park(c, c.to)
-			p.act.erase("car")
+			if c.to < 0: w.aid.out_of_town(p, c)
+			else:
+				_park(c, c.to)
+				p.act.erase("car")
 	else:
 		w.walk(p, tiles)
 

@@ -115,7 +115,7 @@ func _pushed_by(e: Dictionary) -> Array:
 func _maybe_wake(who: int, push: String, cause: int) -> void:
 	var rules: Dictionary = PowerParts.data().awaken
 	var p: Object = w.people[who]
-	if powers.state.roles.has(who) or p.role in ["officer", "detective"] or p.status == "dead":
+	if p.get("visitor") or powers.state.roles.has(who) or p.role in ["officer", "detective"] or p.status == "dead":
 		return
 	if _living_holders() >= _room_for(rules) or w.rng.randf() >= float(rules.chance):
 		return

@@ -59,7 +59,7 @@ func blame(kinds: Array) -> int:
 
 ## Waits until they next wake from sleep. One dream a night. Returns false if it cannot be sent.
 func dream(who: int, tells: String, about := {}) -> bool:
-	if tells not in DREAMS or w.people[who].status == "dead" or w.dreams.has(who):
+	if tells not in DREAMS or w.people[who].status in ["dead", "away"] or w.dreams.has(who):
 		return false
 	if tells == "who" and not (about.has("crime") and about.has("who")) or tells == "danger" and not about.has("place") or tells in ["peace", "anger"] and about.get("who", who) == who:
 		return false

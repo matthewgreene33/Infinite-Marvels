@@ -344,9 +344,9 @@ func _way_out(me, foe) -> Array:
 	var found := []
 	for l in w.places:
 		var at: Vector2i = l.safe if l.id == me.home else l.front
-		var mine := Vector2(at - me.pos).length()
+		var mine: float = w.map.apart(at, me.pos)
 		if mine < 6.0: continue
-		var score: float = Vector2(at - foe.pos).length() - mine - absf(mine - 16.0) * 0.25 + (4.0 if l.id == me.home else 0.0) + (3.0 if l.kind == "police" and me.plan < 0 else 0.0)
+		var score: float = w.map.apart(at, foe.pos) - mine - absf(mine - 16.0) * 0.25 + (4.0 if l.id == me.home else 0.0) + (3.0 if l.kind == "police" and me.plan < 0 else 0.0)
 		found.append([score, l.id, at])
 	found.sort()
 	for i in range(1, mini(4, found.size()) + 1):
@@ -471,6 +471,7 @@ func _shout(f: Dictionary, me) -> void:
 func _comes(f: Dictionary, p) -> void:
 	f.help = p.id
 	w.stop(p)
+	w.things.get_out(p)
 	p.act = {"k": "step_in"}
 	p.next = w.NEVER
 	_note(f, w.people[f.a], "help", {"who": p.id})
