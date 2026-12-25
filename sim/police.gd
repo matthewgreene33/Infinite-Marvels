@@ -362,6 +362,7 @@ func _spot(o) -> bool:
 			for c in w.cases:
 				if c.crime == q.plan:
 					w.event("chase", [o.id, q.id], w.map.place_of(q.pos), [w.plans[q.plan].crime_ev, c.ev], {})
+					w.things.get_out(o)      # a car they came in stays at the kerb
 					o.act = {"k": "chase", "who": q.id, "case": c.id, "lost": 0}
 					chasing = true
 					o.path = []
@@ -395,6 +396,7 @@ func step() -> void:
 					var c := case_for(plan, plan.crime_ev)
 					c.sent = true
 					w.event("chase", [o.id, q.id], w.map.place_of(q.pos), [plan.crime_ev, c.ev], {})
+					w.things.get_out(o)      # a car they came in stays at the kerb
 					o.act = {"k": "chase", "who": q.id, "case": c.id, "lost": 0}
 					chasing = true
 					o.path = []

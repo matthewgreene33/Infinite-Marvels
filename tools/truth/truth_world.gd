@@ -27,7 +27,7 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready",
 	"groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt",
 	"press_hears", "tells_press", "writes_up", "prints", "papers_come", "takes_ad", "named_in_paper", "police_notice", "answers_notice",
-	"job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "suspect_says", "brings_paper"]
+	"job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "suspect_says", "brings_paper", "bank_borrows"]
 const WORDED := ["crate", "crate_collected", "treated", "bank_loan", "bank_refused", "loot", "funeral", "buried", "cut_out", "split", "turned", "came_to", "laid_off"]   # rules that depend on the wording
 const CUSTOMER := ["dine", "shop", "drink", "treat", "bank_loan", "pawn", "case", "buy_tool", "ask", "home", "stroll", "savings", "browse", "buy_part", "buy_gear"]
 const EATEN := ["grocery", "diner", "bar"]     # places that sell food and drink
@@ -67,8 +67,6 @@ var rebuilt_cost := 0
 var brick_pay := 0           # loads of bricks really paid for in the next town
 var brick_came := 0
 var fells := []              # [tick, event] each time a building groans or comes down
-var fetched_sheets := 0
-var paper_paid := []         # [tick, newspaper, amount] paid to the next town
 var first_sheets := -1       # paper in the city on the first day
 var answers := []            # [tick, event] each time somebody decides to answer a notice
 var worked_on := {}           # car -> ticks a mender really stood at it with the work in hand
@@ -91,6 +89,8 @@ var trips := []              # [who, place, tick, event] each time someone is sa
 var first_items := 0         # goods that existed on the first day
 var city_low := 1 << 40      # the least the city budget ever held
 var used_up := {}             # "place tile thing" -> event in which that loose thing was broken
+var fetched_sheets := 0
+var paper_paid := []         # [tick, newspaper, amount] paid to the next town
 var had_job := {}            # person -> [place, role] a tick ago
 var lay_at := {}             # thing -> where it lay a tick ago
 var lent := {}               # shop -> what the bank paid to build it up again
@@ -238,9 +238,10 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	var n := super(from, to, amount)
 	if n <= 0: return n
 	paid.append([tick, from, to, n])
-	if from[0] == "l" and places[from[1]].kind == "bank" and get_stack().any(func(f): return f.source.ends_with("ruins.gd")):
+	if from[0] == "l" and places[from[1]].kind == "bank" and not (to[0] == "l" and places[to[1]].kind == "bank") and get_stack().any(func(f): return f.source.ends_with("ruins.gd")):
 		site_paid += n
 		if to[0] == "t": brick_pay += n
+	if from[0] == "l" and to[0] == "t" and places[from[1]].kind == "newspaper": paper_paid.append([tick, from[1], n])
 	var by_ruins: bool = get_stack().any(func(f): return f.source.ends_with("ruins.gd"))
 	if by_ruins and to[0] == "l" and places[to[1]].kind == "bank":
 		for l in places:
@@ -248,7 +249,6 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	if not by_ruins and get("fallen") != null and not get("fallen").is_empty():
 		for side in [from, to]:
 			if side[0] == "l" and get("collapse").is_down(side[1]): note("money: goes %s %s, which is a heap of rubble (%s)" % ["out of" if side == from else "into", places[side[1]].kind, get_stack()[1].function], events.size() - 1)
-	if from[0] == "l" and to[0] == "t" and places[from[1]].kind == "newspaper": paper_paid.append([tick, from[1], n])
 	if from[0] == "t": town_low = mini(town_low, balance(from))
 	if from[0] == "p": handed[from[1]] = handed.get(from[1], 0) + n
 	if from[0] == "c": city_low = mini(city_low, balance(from))
@@ -662,6 +662,18 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"police_ready":
 			var told: Dictionary = events[causes[1]]
 			if told.kind != "warned" or told.who[0] != who[0] or told.place != place or told.t > tick - MIN / 2: note("police_ready: nobody had warned them", id)
+		"suspect_says":
+			var did: bool = who[0] in _press_did(events[causes[1]])
+			if not near(who[0], who[1]) and (map.place_of(people[who[0]].pos) != map.place_of(people[who[1]].pos) or map.place_of(people[who[0]].pos) < 0): note("suspect_says: they are not together", id)
+			if d.did_it != did or d.how == "admits" and not did: note("suspect_says: wrong about whether they did it", id)
+			if d.named != (causes.size() > 2 and events[causes[-1]].kind in ["tells_press", "suspect_says"] and events[causes[-1]].who[-1] == who[0]): note("suspect_says: nobody had named them", id)
+		"bank_borrows":
+			if people[who[0]].job != place or map.place_of(people[who[0]].pos) != place or people[who[1]].job != d.from: note("bank_borrows: not at work in the banks", id)
+			if not paid.any(func(q): return q[0] == tick and q[1] == ["l", d.from] and q[2] == ["l", place] and q[3] == d.amt): note("bank_borrows: 'they lend', and did not", id)
+		"brings_paper":
+			fetched_sheets += d.n
+			if map.place_of(people[who[0]].pos) != place: note("brings_paper: is not at the newspaper", id)
+			if not paper_paid.any(func(q): return q[0] == events[causes[0]].t and q[1] == place and q[2] == d.amt): note("brings_paper: nobody paid for it", id)
 		"job_gone":
 			if not collapse.is_down(place) or events[causes[0]].kind != "collapse" or map.lots[place].kind == "bank": note("job_gone: the place stands", id)
 			if had_job.get(who[0], [-1, ""])[0] != place or had_job[who[0]][1] != d.role: note("job_gone: did not work there", id)
@@ -672,7 +684,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"fetches_things":
 			if map.apart(people[who[0]].pos, places[place].front) > 14.0: note("fetches_things: is not there", id)
 			var got: Array = items.filter(func(x): return x.holder == who[0] and x.has("dug"))
-			if got.size() != d.n or got.any(func(x): return x.owner != ["p", who[0]] or lay_at.get(x.id, -1) != place): note("fetches_things: not theirs, or it did not lie there", id)
+			if got.size() != d.n or got.any(func(x): return x.owner != ["p", who[0]] or not lay_at.get(x.id, -1) in get("collapse").parts(place)): note("fetches_things: not theirs, or it did not lie there", id)
 			if got.filter(func(x): return x.kind.begins_with("broken ")).size() != d.broken: note("fetches_things: not that many broken", id)
 			if events[causes[0]].kind != "site_cleared": note("fetches_things: nobody has cleared the place", id)
 		"bank_wont_build":
@@ -684,15 +696,6 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if lent.get(place, -1) != given_back.get(place, 0): note("loan_paid: 'has paid back what it cost', and paid %d of %d" % [given_back.get(place, 0), lent.get(place, -1)], id)
 			lent.erase(place)
 			given_back.erase(place)
-		"suspect_says":
-			var did: bool = who[0] in _press_did(events[causes[1]])
-			if not near(who[0], who[1]) and (map.place_of(people[who[0]].pos) != map.place_of(people[who[1]].pos) or map.place_of(people[who[0]].pos) < 0): note("suspect_says: they are not together", id)
-			if d.did_it != did or d.how == "admits" and not did: note("suspect_says: wrong about whether they did it", id)
-			if d.named != (causes.size() > 2 and events[causes[-1]].kind in ["tells_press", "suspect_says"] and events[causes[-1]].who[-1] == who[0]): note("suspect_says: nobody had named them", id)
-		"brings_paper":
-			fetched_sheets += d.n
-			if map.place_of(people[who[0]].pos) != place: note("brings_paper: is not at the newspaper", id)
-			if not paper_paid.any(func(q): return q[0] == events[causes[0]].t and q[1] == place and q[2] == d.amt): note("brings_paper: nobody paid for it", id)
 		"press_hears", "police_notice", "tells_press", "takes_ad", "papers_come":
 			var x: Person = people[who[0]]
 			var y: Person = people[who[1]]
@@ -730,7 +733,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"prints":
 			if map.place_of(people[who[0]].pos) != place or people[who[0]].job != place: note("prints: not at the press", id)
 			if causes.filter(func(x): return events[x].kind == "writes_up").size() != d.stories: note("prints: stories nobody wrote", id)
-			if places[place].get("sheets") < 0 or d.n <= 0: note("prints: on paper that is not there", id)
+			if _sheets() < 0 or d.n <= 0: note("prints: on paper that is not there", id)
 		"answers_notice", "named_in_paper":
 			var x: Person = people[who[0]]
 			var ed: Dictionary = {}
@@ -889,10 +892,10 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if d.get("on_foot", false) and people[who[0]].pos != map.gate().leave: note("day_out: 'walks out of the city', and is not where the road leaves it", id)
 			if d.get("errand", false):
 				var x: Person = people[who[0]]
-				if d.spent != 0 or d.on_foot or x.car < 0 or cars[x.car].state != "away": note("day_out: an errand without a car", id)
-				if get("visitors").out[x.id].get("for", "bricks") == "paper":
-					if x.job < 0 or places[x.job].kind != "newspaper" or places[x.job].sheets >= 500: note("day_out: for paper nobody needs", id)
-				elif not get("fallen").any(func(f): return f.state == "building" and f.got < f.need and (f.boss == x.id or f.lived.any(func(q): return q[0] == x.id))): note("day_out: for bricks nobody needs", id)
+				if d.spent != 0 or d.on_foot or x.car < 0 or cars[x.car].state != "away": note("day_out: on an errand, without a car", id)
+				if get("visitors").out.get(x.id, {}).get("for", "bricks") == "paper":
+					if x.job < 0 or places[x.job].kind != "newspaper" or places[x.job].get("sheets") >= 500: note("day_out: for paper nobody needs", id)
+				elif not get("fallen").any(func(f): return f.state == "building" and f.got < f.need and (f.boss == x.id or x.job < 0 or f.lived.any(func(q): return q[0] == x.id))): note("day_out: for bricks nobody needs", id)
 			if not d.get("errand", false) and (d.spent <= 0 or not paid.any(func(x): return x[0] == tick and x[1] == ["p", who[0]] and x[2] == ["t", 0] and x[3] == d.spent)): note("day_out: did not spend that", id)
 		"taken_home":
 			var x: Person = people[who[0]]
@@ -1191,7 +1194,7 @@ func _back(id: int) -> Array:
 	return out
 
 
-func _sheets() -> int: return places.reduce(func(t, l): return t + l.get("sheets"), 0)
+func _sheets() -> int: return get("press").sheets if get("press").has("sheets") else places.reduce(func(t, l): return t + l.get("sheets"), 0)
 
 
 func collapse_down(place: int) -> bool: return get("collapse") != null and not get("fallen").is_empty() and get("collapse").is_down(place)
