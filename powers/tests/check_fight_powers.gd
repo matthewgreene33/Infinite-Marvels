@@ -8,7 +8,7 @@ var _failed := 0
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	var pairs: Array = [[a[2], int(a[3]), a[4], int(a[5])]] if a.size() > 5 else [
-			["force_blast", 30, "metal_skin", 30], ["force_blast", 60, "metal_skin", 45], ["speed", 40, "metal_skin", 40], ["speed", 60, "force_blast", 50], ["lightning", 25, "speed", 30]]
+			["force_blast", 30, "metal_skin", 30], ["force_blast", 60, "metal_skin", 45], ["speed", 40, "metal_skin", 40], ["speed", 60, "force_blast", 50], ["lightning", 25, "speed", 30], ["fire", 30, "metal_skin", 30], ["fire", 90, "force_blast", 70]]
 	var fights := 0
 	var totals := {"shots": 0, "missed": 0, "smashed": 0, "bystanders": 0, "deaths": 0, "broken_by_misses": 0, "farthest": 0.0}
 	for number in range(int(a[0]) if a.size() > 0 else 1, (int(a[1]) if a.size() > 1 else 4) + 1):
@@ -62,9 +62,9 @@ func _one(number: int, pair: Array, totals: Dictionary, tell: bool) -> void:
 			continue
 		if e.kind == "smashed":
 			totals.smashed += 1
-			_check(not e.causes.is_empty() and w.events[e.causes[0]].kind == "blow", "%s: something broke and no blow did it" % who)
+			_check(not e.causes.is_empty() and w.events[e.causes[0]].kind in ["blow", "bystander"], "%s: something broke and no blow did it" % who)
 			var by: Dictionary = w.events[e.causes[0]]
-			_check(e.d.has("power") == (by.d.move == "power" and not by.d.hit), "%s: a wall broken by a miss is told as a body going through it" % who)
+			_check(e.d.has("power") == (by.d.get("move", "") == "power" and not by.d.hit), "%s: a wall broken by a miss is told as a body going through it" % who)
 			if e.d.has("power"):
 				totals.broken_by_misses += 1
 				_check(e.who == [by.who[0]] and story.line(e).contains(" misses with "), "%s: %s" % [who, story.line(e)])
@@ -99,7 +99,7 @@ func _one(number: int, pair: Array, totals: Dictionary, tell: bool) -> void:
 ## People stood close by, only for this test: a burst has to reach some of them, and they have to know who did it.
 func _in_a_crowd() -> void:
 	var hurt := 0
-	for number in range(1, 7):
+	for number in range(1, 26):
 		var w: RefCounted = load("res://sim/world.gd").new()
 		w.start(number)
 		w.run_days(1)
@@ -123,4 +123,4 @@ func _in_a_crowd() -> void:
 				_check(w.people[e.who[0]].status == "dead" or w.people[e.who[0]].grudges.any(func(g: Dictionary) -> bool: return g.ev == e.id), "a bystander forgives a blast at once")
 		w.close()
 	_check(hurt > 0, "no burst ever reaches a bystander")
-	print("     %d bystanders caught in 6 crowds" % hurt)
+	print("     %d bystanders caught in 25 crowds" % hurt)

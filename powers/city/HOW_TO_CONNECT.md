@@ -204,3 +204,14 @@ A shot is a `blow` event with move `power`:
 Blows made with super speed are ordinary `strike` moves with `known`, `look` and `flurry` (0 for the first blow of that second). What toughness stopped is in `shrugged`, and its look in `guard`, with `who`.
 
 `powers/tests/check_fight_powers.gd` runs these fights. Add an id and strength for each side, and `tell`, to read one.
+
+## Speed, pushes and fire (25 December)
+- Running, metres a second, from KnownPowers.run_speed(): 5 at strength 1, 12 at 30, 30 at 50, 102 at 72, 537 at 100. An ordinary run is 4.
+  Fleeing, chasing and hurrying to help use the same speed outside fights.
+- A runner brakes before they hit someone, because their own body takes the same knock: FightPowers.hits_at() is 8 at 30,
+  23 at 72 and 57 at 100. Only that speed goes into the push.
+- A shot's push is KnownPowers.shot_push(). An ordinary person hit by an energy bolt slides about 4 m at 30, 12 at 40, 32 at 50.
+  From about 70 only walls stop them. Bursts push 0.8 of that, flames 0.12.
+- A burst also pushes bystanders. Their "bystander" event then has metres, from (tile), stop (metres) and down, as a blow has.
+- Fire can set clothes alight: the blow has d.alight. powers.state.burning is {person: {by, ev, since, dmg, hot}}.
+  "fire_out" {dmg, ticks, rain} says when it ends. Buildings and cars do not burn yet, so no story line says they do.

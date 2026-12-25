@@ -9,14 +9,14 @@ extends RefCounted
 const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
 ## Every event kind this module logs. The city's story text calls tell() for these.
-const KINDS := ["power", "awakened", "teamed_up", "stronger",
+const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"told_of_mask", "called_hero", "hero_no_more",
 		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}}
+		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -209,6 +209,8 @@ func tell(event_id: int) -> String:
 	match ev.kind:
 		"gift":
 			return "From above, %s is given %s." % [name, KnownPowers.words(ev.d)]
+		"fire_out":
+			return "%s rolls until the flames on %s clothes are out%s." % [name, _his(link.world.people[ev.who[0]]), ", and the rain helps" if ev.d.rain else ""]
 		"healed_fast":
 			return "%s's wounds have closed far too fast. That is %s." % [name, KnownPowers.name_of(ev.d.known)]
 		"power_grew" when ev.d.has("known"):

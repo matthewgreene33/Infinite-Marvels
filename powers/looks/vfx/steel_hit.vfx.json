@@ -1,0 +1,81 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "steel_hit",
+ "space": "3d",
+ "duration": 1.7,
+ "palette": {
+  "core": "#ffffff",
+  "primary": "#93a3b2",
+  "secondary": "#6fc3cf",
+  "accent": "#e6ffff",
+  "dark": "#0d3a40"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "splinters",
+   "type": "burst",
+   "role": "debris",
+   "life": 0.1,
+   "count": 18,
+   "direction": [
+    -0.4,
+    0.6,
+    0
+   ],
+   "spread": 0.8,
+   "speed": [
+    2,
+    6
+   ],
+   "gravity": -9.8,
+   "ground": -1.0,
+   "on_ground": "bounce",
+   "bounce": 0.25,
+   "friction": 0.5,
+   "lifetime": [
+    0.9,
+    1.5
+   ],
+   "size": [
+    0.09,
+    0.22
+   ],
+   "shape": "diamond",
+   "orient": "tumble",
+   "spin": [
+    300,
+    900
+   ],
+   "blend": "mix",
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     1,
+     "$primary"
+    ]
+   ],
+   "emission": 1.3
+  }
+ ]
+}

@@ -71,6 +71,8 @@ var _held_view := 0.0        # seconds since the camera last chose a new side
 var _pull := 3.0             # how closely the camera keeps up
 var _drift := {}             # how fast each part of the camera is moving
 var _looks: Array[PowerLook] = []
+var _show: PowerShow         # the redone power effects, on the clock of the fight
+var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
 var _luck := RandomNumberGenerator.new()
 
 
@@ -95,8 +97,19 @@ func begin(fight: Dictionary, from: Node) -> void:
 	_lamp.light_color = Color("#ffe9cf")
 	_lamp.light_energy = 0.0
 	add_child(_lamp)
+	_show = PowerShow.new()
+	add_child(_show)
 	for t in f.things: _things.append(_lay(t))
 	_choose_view(true)
+	if start.d.get("power", "") != "" or cast[f.a].middle().distance_to(cast[f.b].middle()) > 9.0:
+		_lead = f.a          # far apart from the start: open from behind the one who came for the other
+		_behind = true
+		var mid := _look_past(_lead, true)
+		if drives:
+			main.cam.focus = mid
+			main.cam.turn = _turn
+			main.cam.tilt = _tilt
+			main.cam.zoom_to(BEHIND)
 	_run()
 
 
@@ -167,6 +180,13 @@ func tick(dt: float) -> void:
 	_film(dt)
 	_looks = _looks.filter(func(l): return is_instance_valid(l) and not l.is_queued_for_deletion())
 	for l in _looks: l._tick(g)
+	if _show and g > 0.0:
+		_show.tick(g)
+		for id in _steel:
+			_steel[id] = minf(_steel[id] + g * 5.0, 9.0)
+			var skin := _show.skin(cast[id])
+			skin.set_shader_parameter("origin", cast[id].pts[Fighter.CHEST])
+			skin.set_shader_parameter("metal", _steel[id])
 	if g > 0.0: _ticked.emit(g)
 
 
@@ -232,6 +252,7 @@ func _animate(dt: float) -> void:
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
+		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
 
 
@@ -276,7 +297,9 @@ func _stand_guard(g: Fighter) -> void:
 # --- the fight, one exchange after another ---
 
 func _run() -> void:
-	await _wait(0.5)
+	main.waiting.erase(f.start)
+	main.say(f.start)          # why it starts comes before the first blow, not after it
+	await _wait(1.6)
 	while true:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
@@ -884,18 +907,35 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	me.pose({"l": Vector3(0.22, -0.1, 0.1), "r": Vector3(-0.22, -0.1, 0.1), "lean": -0.12, "drop": 0.2, "stance": 0.4}, 12.0)
 	me.play("Spell_Simple_Enter")
 	_noise.play("swish", -4.0, 0.5)
+	var look: Dictionary = e.d.look
+	if _show == null:
+		_show = PowerShow.new()
+		add_child(_show)
+	# In the recorded move it is the left palm that points at the target.
+	var shot := PowerShot.of(look.power, look.strength, _show, me, Callable(), look.did.map(func(x): return x.effect))
+	if shot: shot.charge()
+	if e.d.hit and e.d.has("guard") and _is_steel(e.d.guard) and not _steel.has(foe.id): _steel[foe.id] = 0.0
 	await _wait(0.42)
 	me.play("Spell_Simple_Shoot")
 	me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.middle() * Vector3(1, 0, 1)
-	if not e.d.hit: landed = _tile(Vector2i(e.d.look.did[0].to[0][0], e.d.look.did[0].to[0][1]))
-	for did in e.d.look.did: _look(e.d.look, did.effect, me.root, [landed], did == e.d.look.did[0])
+	if not e.d.hit: landed = _tile(Vector2i(look.did[0].to[0][0], look.did[0].to[0][1]))
 	main.say(e.id)
-	await _wait(0.35)            # the beam is on its way
+	if shot:
+		await _wait(0.12)        # the arm goes out first
+		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
+		shot.fire(end)
+		await _wait(shot.seconds())
+		shot.land(foe.middle() if e.d.hit else end, (end - me.pts[Fighter.HA_L]).normalized(), foe if e.d.hit else null, e.d.get("alight", false))
+	else:
+		for did in look.did: _look(look, did.effect, me.root, [landed], did == look.did[0])
+		await _wait(0.35)        # the beam is on its way
 	me.pose({"l": Vector3(0.16, 0.3, 0.6), "r": Vector3(-0.16, 0.3, 0.6), "lean": -0.08}, 14.0)
 	for b in e.d.struck.broke: _break(b)
 	if e.d.hit:
-		if e.d.has("guard"): _look(e.d.guard, e.d.guard.did[0].effect, foe.root, [], false)
+		if e.d.has("guard"):
+			if _is_steel(e.d.guard): _show.play("metal_hit", foe.middle(), e.d.guard.strength, me.root - foe.root)
+			else: _look(e.d.guard, e.d.guard.did[0].effect, foe.root, [], false)
 		_hit(e, me, foe, _point(foe, e.d.part), hard)
 		if e.d.get("metres", 0.0) >= 1.0:
 			if e.d.metres >= 8.0: _follow = foe.id
@@ -906,6 +946,9 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_busy[foe.id] = true
 		foe.pose({"drop": 0.4, "lean": 0.2, "side": 0.25, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 26.0)
 		await _wait(0.5)
+
+
+static func _is_steel(d: Dictionary) -> bool: return d.power == "metal_skin"
 
 
 func _look(d: Dictionary, effect: String, from: Vector3, hits: Array[Vector3], loud: bool) -> void:
@@ -1108,7 +1151,7 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		"head": {"nod": -0.45, "roll": 0.3, "lean": -0.3, "twist": -0.6, "l": Vector3(0.35, -0.1, 0.2), "r": Vector3(-0.4, 0.0, 0.1)},
 		"body": {"lean": 0.5, "drop": 0.2, "nod": 0.2, "l": Vector3(0.05, -0.35, 0.22), "r": Vector3(-0.05, -0.32, 0.22)},
 		"leg": {"drop": 0.27, "side": 0.26, "lean": 0.22, "l": Vector3(0.45, 0.0, 0.1), "r": Vector3(-0.2, -0.5, 0.2)},
-		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part], 34.0)
+		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part if d.part in ["head", "leg", "arm"] else "body"], 34.0)
 	if d.part in ["head", "body"]: foe.play("Hit_Head" if d.part == "head" else "Hit_Chest")
 	_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.08), _spot(foe.id)), 0.28, true)
 	await _wait(0.2)
