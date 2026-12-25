@@ -217,3 +217,9 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - `place.sheets` starts at 1200. Below 500, somebody from the paper with a car drives to the next town: day_out with d.errand and d.for ("paper" or "bricks"), `person.reams` {to, n, amt, ev} on the way back, act stack_paper, event brings_paper [who] {town, n, amt}. `world.visitors.sheets` is what that town still has.
 - Greenhouses with food also supply shops whose nearest greenhouse has let them run low (below 40%).
 - Visitors go home shaken only by a fight during this visit.
+
+## Added with banks that lend to each other (sim/ruins.gd)
+
+- A bank below $3,000 while it pays for a building borrows from another bank that has at least $7,500. The debt is in `place.loan` of the bank that borrowed, and is paid back every week. Event bank_borrows [clerk, clerk of the other bank] {from (place), amt, place (the building)}.
+- Bricks are bought at the nearest hardware store that still has some, not only at the nearest store.
+- People without a job but with a car can fetch bricks from the next town for $70, paid when they bring them: brings_bricks has d.wage.
