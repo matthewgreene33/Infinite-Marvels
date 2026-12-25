@@ -13,6 +13,7 @@ The rule: show only what the simulation says a power did. The body acts, the pow
 | `power_guard.gd` | Shields and walls in a fight |
 | `power_helper.gd`, `power_size.gd`, `power_air.gd` | Helpers and doubles, growing and shrinking, flying |
 | `power_zones.gd` | What stays on the ground: ice, floods, darkness, light, walls |
+| `power_quake.gd` | Shaking the buildings: the two-fisted slam, and the walls it brings down in pieces that stay there while the fight is watched |
 | `power_deeds.gd` | Everything outside fights, on the people in the street. `SIGNS` says what somebody does with their body |
 | `power_show.gd` | Plays effects from `vfx/` on the caller's clock. Each point of strength makes one 1.7% bigger |
 | `power_stream.gd` | Many small pieces in one draw call |

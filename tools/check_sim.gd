@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift", "visit", "day_out"]
+const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift", "has_power", "visit", "day_out"]
 
 
 class Ears extends Logger:
@@ -82,6 +82,8 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if e.kind not in ["debt_paid", "blow", "fight_move", "smashed", "mended", "weather", "dream", "gift", "visit", "day_out"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
+			# A busy paper is not a loop. Printing or writing up the same news twice still is.
+			if e.kind in ["prints", "papers_come", "writes_up", "press_hears", "police_notice", "takes_ad"]: key += " %s" % [e.causes]
 			said[key] = said.get(key, 0) + 1
 	for k in said:
 		if said[k] > (12 if k.begins_with("power ") or k.begins_with("worn_out ") else 6) * ceili(opt.days / 30.0): bad.append("repeats %d times: %s" % [said[k], k])

@@ -16,7 +16,7 @@ const KIND := {
 	money = ["asks_damage", "demand", "judgment", "signs_for", "buys_bricks", "brings_bricks", "brings_paper", "bank_borrows", "city_borrows", "bank_wont_build", "loan_paid", "job_gone", "back_to_work", "fetches_things", "city_covers", "claim_dropped", "bill", "visit", "visit_over", "day_out", "cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "overdue", "debt_paid", "written_off", "short_pay", "eyed_till", "cleaned_out", "laid_off", "fired", "quit", "hired", "rent_short", "got_supplies", "docked", "garnished", "repossessed", "vault_short", "debt_dies", "broke_down", "burst", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "fixed", "drives_again", "worn_out", "sold_out", "crop_lost", "food_relief"],
 	talk = ["press_hears", "tells_press", "suspect_says", "writes_up", "prints", "papers_come", "takes_ad", "police_notice", "answers_notice", "named_in_paper", "rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
-	power = ["power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger", "uses_power", "power_back", "lent_over", "faded", "way_clear", "came_back", "came_down", "caught_it", "got_free", "luck_turns", "mishap", "set_down", "well_again", "fire_out", "poison_out"],
+	power = ["power", "has_power", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger", "uses_power", "power_back", "lent_over", "faded", "way_clear", "came_back", "came_down", "caught_it", "got_free", "luck_turns", "mishap", "set_down", "well_again", "fire_out", "poison_out"],
 	above = ["weather", "dream", "stays_away"],
 	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "car_thrown", "car_lands", "healed_fast", "blow", "bystander", "smashed", "groans", "collapse", "moves_in", "dug_out", "site_cleared", "rebuilt", "moves_back", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
 const Tricks := preload("res://powers/city/fight_tricks.gd")
@@ -357,6 +357,26 @@ func show_cities() -> void:
 	_start("New city")
 	_note("Every city has its own streets, people and troubles.")
 	for s in SIZES: _row("%s\n%s" % [s[1], s[2]], TINT.other, open_city.bind(s[0]), live.w.map.size == s[0])
+
+
+const WANTS := {protect = "Wants to help people", revenge = "Knows who deserves it", profit = "After money", rule = "Wants to run this town", carry_on = "Just lives with it"}
+
+## Everybody who has a power, the strongest first, with what they want and what they are doing.
+func show_powers() -> void:
+	var w := live.w
+	var all: Array = w.people.filter(func(p): return not live.gifts(p.id).is_empty())
+	var now: Array = all.filter(func(p): return p.status != "dead")
+	_start("%d %s with a power" % [now.size(), "person" if now.size() == 1 else "people"])
+	_note("Out of %d in this city. Tap one to see who they are." % w.people.filter(func(p): return p.status != "dead" and not p.visitor).size())
+	var strong := func(p) -> int: return w.powers.state.known.get(p.id, {}).get("strength", 0)
+	all.sort_custom(func(a, b): return [a.status == "dead", -strong.call(a), a.id] < [b.status == "dead", -strong.call(b), b.id])
+	for p in all:
+		var k: Dictionary = w.powers.state.known.get(p.id, {})
+		var what: String = "%s, %d out of 100" % [KnownPowers.name_of(k.id), k.strength] if not k.is_empty() else live.gifts(p.id)[0][0]
+		var masked: bool = p.persona >= 0 and w.personas[p.persona].active
+		var line: String = "Dead" if p.status == "dead" else WANTS.get(w.powers.state.roles.get(p.id, {}).get("choice", ""), "") + (". Has a mask for the night" if masked else "")
+		_row("%s\n%s%s" % [p.name, what, "\n" + line if line != "" else ""], TINT.mask if masked else TINT.power if p.status != "dead" else TINT.other, show_person.bind(p.id))
+	if all.is_empty(): _note("Nobody yet. Powers wake when something shakes somebody up.")
 
 
 func show_stories() -> void:

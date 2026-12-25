@@ -10,6 +10,7 @@ var story: RefCounted
 
 
 func _init() -> void:
+	PowerParts.data().awaken.merge({"start_share": 0.0, "at_least": 0, "people_per_power": 1000000}, true)  # only the powers this test hands out
 	var a := OS.get_cmdline_user_args()
 	for number in range(int(a[0]) if a.size() > 0 else 1, (int(a[1]) if a.size() > 1 else 3) + 1):
 		for moment: Callable in [_undying, _revive, _cure, _quench, _mend, _night, _barriers, _evidence, _thoughts, _hunger, _water, _back, _over,

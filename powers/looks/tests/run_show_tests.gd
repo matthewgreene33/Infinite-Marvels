@@ -46,6 +46,7 @@ func _go() -> void:
 	var bolt := show.between("force_bolt", Vector3(1, 1, 1), Vector3(6, 1, 1), 30)
 	_check(bolt.core._point_sources["to"].at == Vector3(6, 1, 1), "a bolt ends where it is told to")
 	if part == 0: _shots(show)
+	if part == 0: _quake()
 	if part == 1: _bodies(show)
 	if part == 0: _holds(show)
 	if part == 2: _guards(show)
@@ -162,6 +163,21 @@ func _bodies(show: PowerShow) -> void:
 			_check(who._parts.size() == before, "%s comes off" % power)
 			for i in 40: show.tick(0.25)
 			_check(show._live.is_empty(), "%s leaves nothing behind" % power)
+
+
+## A shaken wall starts as a wall, comes down, and its pieces stay on the ground.
+func _quake() -> void:
+	for strong in [80.0, 100.0]:
+		var q := PowerQuake.new()
+		root.add_child(q)
+		q.setup([[Vector3(4, 0, 4), Vector3.RIGHT, Color.RED, false], [Vector3(4, 0, 6), Vector3.RIGHT, Color.WHITE, true]], strong)
+		var high := 0.0
+		for at in q._at: high = maxf(high, at.y)
+		_check(high > 2.5, "it starts as high as the wall")
+		for i in 300: q.tick(1.0 / 30.0)
+		_check(q.still, "everything has come to rest")
+		for at in q._at: _check(at.y > -0.01 and at.y < 0.4 and absf(at.x - 4.0) < 5.0, "the pieces lie on the ground near the wall")
+		q.free()
 
 
 ## Effects that show by what a body then does or how it moves, whoever has them.

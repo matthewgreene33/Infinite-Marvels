@@ -6,6 +6,7 @@ var _failed := 0
 
 
 func _init() -> void:
+	PowerParts.data().awaken.merge({"start_share": 0.0, "at_least": 0, "people_per_power": 1000000}, true)  # only the powers this test hands out
 	var a := OS.get_cmdline_user_args()
 	var pairs: Array = [[a[2], int(a[3]), a[4], int(a[5])]] if a.size() > 5 else [
 			["force_blast", 30, "metal_skin", 30], ["force_blast", 60, "metal_skin", 45], ["speed", 40, "metal_skin", 40], ["speed", 60, "force_blast", 50], ["lightning", 25, "speed", 30], ["fire", 30, "metal_skin", 30], ["fire", 90, "force_blast", 70]]
