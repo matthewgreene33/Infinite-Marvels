@@ -45,7 +45,7 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s powers/tests/run_city_tests.gd
     godot --headless --path . -s powers/tests/run_hero_tests.gd
     godot --headless --path . -s powers/tests/run_effect_tests.gd
-    godot --headless --path . -s powers/looks/tests/run_look_tests.gd
+    godot --headless --path . -s powers/looks/tests/run_show_tests.gd
     godot --headless --path . -s force/tests/run_tests.gd
     godot --headless --path . -s tools/check_fights.gd -- 1 5 10
     godot --headless --path . -s tools/check_midfight.gd -- --from 1 --to 5
