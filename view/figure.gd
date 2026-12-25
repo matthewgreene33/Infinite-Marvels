@@ -37,6 +37,7 @@ var seen := {}               # the last snapshot of them
 var _move := ""              # the blow being shown
 var _move_left := 0.0
 const MOVE_TIME := 0.7
+var aloft := false            # off the ground with nothing under their feet
 const REACH := 1.7           # how far apart two fighters stand
 
 
@@ -157,6 +158,7 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
 	seen = q
 	_act = q.act
+	aloft = q.get("aloft", false)
 	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", "")]: _dress(q)
 	_carry(q.get("carry", ""))
 	if visible: owed = 0.0
@@ -244,7 +246,24 @@ func _choose(walking: bool, lying: bool) -> Array:
 	return ["Idle_Loop", arms]
 
 
+## In the air: along the way they fly while they move, upright while they stay in place.
+func _fly(walking: bool, dt: float) -> void:
+	_clip = "air"
+	_at += dt
+	var way := Vector3.BACK
+	if walking and _length > 0.05:
+		var whole := _way[-1] - _way[0]
+		way = Vector3(0, whole.y, maxf(Vector2(whole.x, whole.z).length(), 0.05)).normalized()
+	var p := PowerAir.points("fly" if walking else "hover", way, 0.0, _at + id, _tall)
+	for i in p.size(): p[i] += Vector3.UP * _tall
+	for i in _pieces.size():
+		var t := Fighter.seat(p, _pieces[i][0], _pieces[i][1], _pieces[i][2], -50.0)
+		_bones.set_bone_pose_position(i, t.origin)
+		_bones.set_bone_pose_rotation(i, t.basis.get_rotation_quaternion())
+
+
 func _animate(walking: bool, lying: bool, pace: float, dt: float) -> void:
+	if aloft and not lying: return _fly(walking, dt)
 	var pick := _choose(walking, lying)
 	var m: Dictionary = Fighter.moves()[pick[0]]
 	var key: String = pick[0] + pick[1]
