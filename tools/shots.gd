@@ -75,7 +75,7 @@ func _find_car(is_it: Callable) -> Dictionary:
 	_until(8.0)
 	var w = main.live.w
 	for i in 60 * w.DAY:
-		main.live._step_watched()
+		main.live.step_watched()
 		for c in w.cars:
 			if not is_it.call(c) or w.hour() < 7.0 or w.hour() > 19.0: continue
 			main.city.apply_snapshot(main.live.snapshot(), false)
@@ -122,11 +122,28 @@ func outside() -> void:
 	_until(14.0)
 	for p in main.city.map.places:
 		if p.kind == "greenhouse": main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 55, (PI if int(p.facing) == 0 else 0.0) + 0.4, 0.55)
+## Staged, to look at how a car shows that it has stopped and been knocked about.
+func knocked() -> void:
+	_until(14.0)
+	var s: Dictionary = main.live.snapshot()
+	var i := 0
+	for c in s.cars:
+		c.dents = [0, 1, 3, 6][i % 4]
+		if i == 0: main.cam.look(Vector3(c.pos[0] + 8, 0, c.pos[1]), 17, 0.9, 0.5)
+		c.driver = 0 if i < 4 else -1
+		c.stopped = i < 4
+		if i < 4: c.pos = [s.cars[0].pos[0] + i * 5.5, s.cars[0].pos[1] + (0 if i % 2 else 2.5)]
+		i += 1
+	main.city.apply_snapshot(s, false)
+	main.cam._fly_to = Vector3.INF
+	main.caption.text = "Staged picture"
+	main.caption_left = 30.0
+
 func delivery() -> void:
 	_until(8.0)
 	var w = main.live.w
 	for i in 4 * w.DAY:
-		main.live._step_watched()
+		main.live.step_watched()
 		for q in w.people:
 			if q.load.is_empty() or w.map.place_of(q.pos) >= 0: continue
 			main.city.apply_snapshot(main.live.snapshot(), false)
