@@ -100,7 +100,11 @@ func dug() -> void:
 func rebuilt() -> void:
 	_set_down()
 	var w = main.live.w
-	while w.fallen.is_empty(): w.step()
+	for i in w.DAY:
+		if w.fallen.is_empty(): w.step()
+	if w.fallen.is_empty():
+		print("nothing came down")
+		return
 	var id: int = w.fallen[0].place
 	main.next_marvels = []
 	main._set_auto(false)
