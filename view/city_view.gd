@@ -5,6 +5,9 @@ extends Node3D
 var map: Dictionary
 var pal: Dictionary            # sky and sea for the whole city
 var _themes := {}              # district id -> its own palette
+var falling: Array = []      # buildings coming down right now
+var _sites := {}             # place id -> how far the work on a fallen building has got, as Building wants it
+var _shaking: Array = []     # and those about to
 var damage := {}            # place id -> state on screen
 var tick_seconds := 5.0      # how long one tick lasts on screen at the current speed
 var _houses := {}           # place id -> node
@@ -92,18 +95,27 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 	var now := {}
 	var broken := {}   # damage is either a whole building's state or the wall tiles that are gone
 	for id in s.get("damage", {}):
-		if s.damage[id] is Array: broken[int(id)] = s.damage[id].map(func(t): return [int(t[0]), int(t[1])] if t is Array else [t.x, t.y])
+		if s.damage[id] is Array: broken[int(id)] = s.damage[id].map(func(t): return [int(t[0]), int(t[1]), int(t[2]) if t.size() > 2 else 0] if t is Array else [t.x, t.y, 0])
 		else: now[int(id)] = int(s.damage[id])
+	var held: Array = s.get("held", [])      # fell in this very tick, and the viewer has not got there yet
+	for id in _houses.keys():                # with every hole it had
+		if now.get(id, 0) == 2 and damage.get(id, 0) != 2 and smooth: _bring_down(id)
 	for id in _houses.keys() + _shell.keys():
+		if _shell.get(id, id) in held: continue
 		var smashed: Array = s.get("wrecks", {}).get(id, [])
 		if broken.get(id, []) == _holes.get(id, []) and smashed == _wrecks.get(id, []): continue
 		_holes[id] = broken.get(id, [])
 		_wrecks[id] = smashed
 		var shell: int = _shell.get(id, id)
 		set_damage(shell, damage.get(shell, 0))
-	for id in _houses:
+	for id in _houses.keys():
 		var want: int = now.get(id, 0)
-		if want != damage.get(id, 0): set_damage(id, want)
+		var site: Array = s.get("sites", {}).get(id, [0.0, 0])
+		if (want != damage.get(id, 0) or site != _sites.get(id, [0.0, 0])) and id not in held:
+			_sites[id] = site
+			set_damage(id, want)
+	for id in _shaking: if id not in s.get("groaning", []) and _houses.has(id): _houses[id].position = Vector3.ZERO
+	_shaking = s.get("groaning", [])
 	_show_alerts(s.get("alerts", []))
 	_show_tape(s.get("tape", []))
 	_show_cars(s.get("cars", []), smooth)
@@ -259,7 +271,7 @@ func name_people(who: Dictionary) -> void:
 ## Shows one thing breaking at once, at the moment a body goes through it.
 func smash(id: int, tile: Array, room: String, n: int) -> void:
 	var list: Dictionary = _holes if n < 0 else _wrecks
-	var one: Array = [int(tile[0]), int(tile[1])] if n < 0 else [room, n]
+	var one: Array = [int(tile[0]), int(tile[1]), int(tile[2])] if n < 0 else [room, n]
 	if one in list.get(id, []): return
 	list[id] = list.get(id, []) + [one]
 	id = _shell.get(id, id)
@@ -270,6 +282,27 @@ func set_damage(id: int, state: int) -> void:
 	damage[id] = state
 	for p in map.places:
 		if int(p.id) == id: _draw_place(p, state)
+
+
+## It falls before the viewer's eyes.
+func _bring_down(id: int) -> void:
+	var p: Dictionary = map.places.filter(func(q): return int(q.id) == id)[0]
+	if _open.erase(id): set_damage(id, damage.get(id, 0))     # seen from outside
+	var old: Node3D = _houses[id]
+	old.position = Vector3.ZERO
+	_houses.erase(id)
+	_lamps.erase(id)
+	_scene.remove_child(old)
+	for n in [id] + _flats.get(id, []):
+		_holes.erase(n)
+		_wrecks.erase(n)
+	set_damage(id, 2)
+	var it := FallingBuilding.new()
+	it.name = "Falling%d" % id
+	var walls: Array = _look(p).walls
+	it.setup(old, _houses[id], Geo.rect(p.rect), Geo.FLOOR_H * int(p.floors) + 1.5, Color(walls[id % walls.size()]), id)
+	_scene.add_child(it)
+	falling.append(it)
 
 
 ## Lowers the walls of these places and raises all others.
@@ -529,7 +562,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 	_scene.add_child(node)
 	_houses[id] = node
 	if _flats.has(id): return _draw_tower(p, state, node)
-	if _open.has(id) and state != 2:
+	if _open.has(id) and state < 2:
 		_inside(p, node)
 		var lamp := OmniLight3D.new()   # the lights are on, so you can see in at night
 		var r := Geo.rect(p.rect)
@@ -540,7 +573,7 @@ func _draw_place(p: Dictionary, state: int) -> void:
 		node.add_child(lamp)
 		_lamps[id] = lamp
 		return
-	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, [])).instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
+	Building.make(p, _look(p), int(map.seed), state, _holes.get(id, []), _sites.get(id, [0.0, 0])).instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
 	if state < 2 and not _holes.get(id, []).is_empty():
 		_inside(p, node)      # what a broken wall lets you see
 		var lamp := OmniLight3D.new()
@@ -568,7 +601,7 @@ func _roofs_over(at: Vector3) -> Array:
 	var out := []
 	for p in map.places:
 		var id := int(p.id)
-		if not _houses.has(id) or not (_open.has(id) or not _holes.get(id, []).is_empty()): continue
+		if not _houses.has(id) or not (_open.has(id) or not _holes.get(id, []).is_empty()) or damage.get(id, 0) >= 2: continue
 		var r := Geo.rect(p.rect)
 		out.append([r.get_center().distance_to(Vector2(at.x, at.z)), Vector4(r.position.x, r.position.y, r.end.x, r.end.y), 500.0 if _open.has(id) else p.floors * Geo.FLOOR_H])      # with its roof off, rain above it would look like rain inside
 	out.sort_custom(func(a, b): return a[0] < b[0])
@@ -578,10 +611,12 @@ func _roofs_over(at: Vector3) -> Array:
 ## A building with real floors. Every flat has its own light, and when it is open the floors above the chosen one are off.
 func _draw_tower(p: Dictionary, state: int, node: Node3D) -> void:
 	var id := int(p.id)
-	var open: bool = _open.has(id) and state != 2
+	var open: bool = _open.has(id) and state < 2
 	var level: int = clampi(levels.get(id, 0), 0, int(p.floors) - 1)
 	_shown[id] = level
-	var b := Building.tower(p, _look(p), int(map.seed), state, level if open else -1)
+	var broken: Array = _holes.get(id, []).duplicate()
+	for n in _flats[id]: broken.append_array(_holes.get(n, []))
+	var b := Building.tower(p, _look(p), int(map.seed), state, level if open else -1, broken, _sites.get(id, [0.0, 0]))
 	if not b.g.v.is_empty(): b.g.instance(node, "Mesh").set_instance_shader_parameter("thins", 1.0)
 	for room in b.panes:
 		if b.panes[room].v.is_empty(): continue
@@ -593,7 +628,7 @@ func _draw_tower(p: Dictionary, state: int, node: Node3D) -> void:
 	var walls: Array = _look(p).walls
 	for q in map.places:
 		if int(q.id) != id and not (q.get("tower", -1) == id and int(q.level) == level): continue
-		Interior.make(map, q, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(int(q.id), {}), _holes.get(int(q.id), []), _wrecks.get(int(q.id), []), level).instance(node, "Inside%d" % q.id).set_instance_shader_parameter("thins", 1.0)
+		Interior.make(map, q, Color(walls[id % walls.size()]).lightened(0.25), _goods.get(int(q.id), {}), _holes.get(int(q.id), []).filter(func(t): return t[2] == level), _wrecks.get(int(q.id), []), level).instance(node, "Inside%d" % q.id).set_instance_shader_parameter("thins", 1.0)
 		node.get_node("Inside%d" % q.id).set_instance_shader_parameter("indoors", 1.0)
 	var lamp := OmniLight3D.new()
 	var r := Geo.rect(p.rect)
@@ -745,6 +780,9 @@ func _process(dt: float) -> void:
 
 
 func animate(t: float) -> void:
+	falling = falling.filter(func(f): return is_instance_valid(f) and not f.is_queued_for_deletion())
+	for id in _shaking:          # it groans
+		if _houses.has(id): _houses[id].position = Vector3(sin(t * 61.0 + id), 0, cos(t * 53.0 + id)) * 0.035
 	for l in _lamps.values(): l.light_energy = night * 2.4
 	for s in _smoke:
 		var k := fposmod(t * 0.12 + s.phase, 1.0)

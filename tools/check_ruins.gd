@@ -1,0 +1,66 @@
+extends SceneTree
+## Brings a house or an apartment building down in the view, plays on until it stands again, and checks that the screen follows.
+## godot --headless --path . -s tools/check_ruins.gd -- <seed> <home|flats> <most days> [folder for pictures] --tall
+
+func _init() -> void: _go.call_deferred()
+
+func _go() -> void:
+	var a := OS.get_cmdline_user_args()
+	var main: Node3D = load("res://view/main.tscn").instantiate()
+	root.add_child(main)
+	main.set_process(false)
+	main.city.set_process(false)
+	main.open(int(a[0]), "medium")
+	main._set_auto(false)
+	var w = main.live.w
+	var city = main.city
+	while w.hour() < 12.0: w.step()
+	var l: Dictionary = w.map.lots.filter(func(q): return q.kind == a[1] and not q.has("tower"))[0]
+	var who = w.people.filter(func(p): return p.status == "free" and p.plan < 0)[-1]
+	var start: int = w.event("fight_start", [who.id, who.id], -1, [], {"over": "grudge", "tool": ""})
+	var blow: int = w.event("bystander", [who.id, who.id], -1, [start], {"dmg": 0, "tool": "", "over": "grudge", "beat": 0})
+	var r: Rect2i = w.collapse.floors(l.id)[0]
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			var c := Vector2i(x, y)
+			if w.map.tile(c) == w.map.WALL and w.groaning.is_empty() and (x in [r.position.x, r.end.x - 1] or y in [r.position.y, r.end.y - 1]):
+				w.walls.told(w.walls.smash("wall", w.map.place_of(c), c), [who.id, who.id], blow, 0)
+	var bad := 0
+	var end: int = w.tick + int(a[2]) * w.DAY
+	var last := -1
+	var shots := 0
+	var seen := {}
+	var night := 0
+	while w.tick < end:
+		w.step()
+		if w.tick % 60 and w.groaning.is_empty() or w.tick % 6: continue
+		var now: Dictionary = main.live.snapshot()
+		city.apply_snapshot(now, true)
+		for f in city.falling: if is_instance_valid(f): f._process(60.0)
+		city._process(0.1)
+		var it: Array = w.fallen.filter(func(q): return q.place == l.id)
+		var want: int = 0 if it.is_empty() else 2 if it[0].state == "heap" else 3
+		if city.damage.get(l.id, 0) != want:
+			bad += 1
+			print("  %s: it is %d and drawn as %d" % [w.events[-1].kind, want, city.damage.get(l.id, 0)])
+		if want == 0 and last > 0 and city._holes.get(l.id, []) != []:
+			bad += 1
+			print("  it stands again, with holes")
+		var share: int = 0 if want == 0 else int(city._sites.get(l.id, [0.0, 0])[0] * 3.0)
+		for p in w.people:
+			if p.act.get("k", "") in ["clear", "build"] and p.path.is_empty(): seen[p.act.k] = seen.get(p.act.k, 0) + 1
+		if w.hour() > 18.0 or w.hour() < 7.0: night += 1
+		var busy: Array = w.people.filter(func(p): return p.act.get("k", "") in ["clear", "build"] and p.path.is_empty())
+		if want * 10 + share != last and (want == 0 or last < 0 or not busy.is_empty()):
+			last = want * 10 + share
+			print("day %d, %02d:00  state %d  %s  at work: %d" % [w.tick / w.DAY, int(w.hour()), want, city._sites.get(l.id), busy.size()])
+			if a.size() > 3 and a[3] != "--tall":
+				for i in 12: city._process(0.1)
+				var g: Rect2 = Geo.rect([l.rect[0], l.rect[1], l.rect[2], l.rect[3]]) if l.rect is Array else Rect2(r.position * 2, r.size * 2)
+				main._glide(Vector3(g.get_center().x, 1.5, g.get_center().y), 25.0, 10.0, 0.6, [PI, PI / 2, 0.0, -PI / 2][int(city.map.places[l.id].facing)] + 0.4)
+				for i in 3: await process_frame
+				root.get_texture().get_image().save_png("%s/ruin%d.png" % [a[3], shots])
+				shots += 1
+			if want == 0 and w.events.any(func(e): return e.kind == "rebuilt"): break
+	print("%d wrong. Seen at work: %s" % [bad, seen])
+	quit(1 if bad else 0)

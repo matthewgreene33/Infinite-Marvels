@@ -10,6 +10,7 @@ var story: Story
 var speed := 1.0             # ticks per second
 var halt_on := []             # kinds of event that end a fast run at once, so the viewer can see them
 var shown_broken := {}       # events of things the viewer has already seen break
+var waits := false           # a fight scene still has to show what happened in this tick
 var _left := 0.0
 var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
@@ -69,13 +70,41 @@ func run_to(tick: int) -> void:
 	_way.clear()
 
 
+## A tile as the view knows it: the spot on the ground under it, and the floor.
+func over_ground(t: Array) -> Array:
+	var c := Vector2i(t[0], t[1])
+	var under: Vector2i = w.map.ground(c)
+	return [under.x, under.y, w.map.level(c)]
+
+
+## How much of the clearing or the building is done, 0 to 1 in steps you can see, and the loads of bricks waiting to be laid.
+func site(it: Dictionary) -> Array:
+	if it.signed < 0: return [0.0, 0]
+	var walls: float = it.was.filter(func(t): return t[2] == w.map.WALL).size() * w.ruins.BUILD
+	if it.state == "heap":
+		var all: float = it.was.filter(func(t): return t[2] not in [w.map.WALL, w.map.WINDOW]).size() * w.ruins.CLEAR
+		return [snappedf(clampf(1.0 - it.left / all, 0.0, 1.0), 0.05), 0]
+	var share: float = float(it.got) / it.need - it.left / walls
+	return [snappedf(clampf(share, 0.0, 1.0), 0.05), ceili(it.left / walls * it.need)]
+
+
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
 	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
+	if waits:
+		s.held = w.fallen.filter(func(it): return it.t == w.tick).map(func(it): return it.place)
+		for id in s.held: s.damage.erase(id)
 	for b in w.smashed:
 		if b.t < w.tick or shown_broken.has(b.ev): continue
 		if b.n < 0: s.damage[b.place].erase(b.at)
 		else: s.wrecks[b.place].erase([b.room, b.n])
+	s.sites = {}
+	for it in w.fallen:          # the heap shrinks and the walls grow with the hours put in
+		if not s.damage.has(it.place): continue
+		s.damage[it.place] = 2 if it.state == "heap" else 3
+		s.sites[it.place] = site(it)
+	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
+		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
 	for q in s.people:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]

@@ -1327,7 +1327,7 @@ func _break(b: Dictionary) -> void:
 	for q in main.live.w.smashed:
 		if q.what != b.what or Vector2i(q.at[0], q.at[1]) != Vector2i(b.at[0], b.at[1]) or main.live.shown_broken.has(q.ev): continue
 		main.live.shown_broken[q.ev] = true
-		main.city.smash(q.place, q.at, q.room, q.n)
+		main.city.smash(q.place, main.live.over_ground(q.at), q.room, q.n)
 	var spot := _tile(Vector2i(b.at[0], b.at[1])) + Vector3.UP * 0.9
 	_noise.play("crash" if b.what == "window" else "slam", 0.0, 0.8)
 	_dust(spot, 14)
@@ -1723,7 +1723,7 @@ func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, secon
 		var share := clampf(b.far / maxf(metres if metres > 0.0 else float(e.d.metres), 0.01), 0.0, 1.0)
 		await _wait(maxf((share - gone) * seconds, 0.0))
 		gone = share
-		main.city.smash(b.place, b.at, b.room, b.n)
+		main.city.smash(b.place, main.live.over_ground(b.at), b.room, b.n)
 		for q in main.live.w.smashed:
 			if q.place == b.place and q.at == b.at and q.n == b.n: main.live.shown_broken[q.ev] = true
 		var spot := from.lerp(end, share) + Vector3.UP * 0.9
@@ -2405,6 +2405,8 @@ func _eye(mid: Vector3, turn: float, tilt: float, reach: float) -> Vector3:
 
 func _hidden_from(eye: Vector3) -> float:
 	var hidden := 0.0
+	for b in _blocks:            # anything is better than standing inside a wall
+		if b[2] >= 0 and b[2] not in main.opened and eye.y < b[1] and b[0].has_point(Vector2(eye.x, eye.z)): return 3.0
 	for who: Fighter in [cast[f.a], cast[f.b]]:
 		var chest: Vector3 = who.middle() * Vector3(1, 0, 1) + Vector3.UP * (0.9 + _over(who))
 		var steps := ceili(chest.distance_to(eye) / 0.8)

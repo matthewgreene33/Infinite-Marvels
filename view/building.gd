@@ -25,11 +25,16 @@ var windows := {}
 var skin := 1.0
 var panes := {}               # room -> its window glass, for buildings where every flat has its own light
 var cut := -1                 # only this many floors, with the one above taken off
-var holes := {}               # broken wall panels: Vector2i(side, bay) on the ground floor
+var done := 0.0               # of clearing the rubble, or of building it up again
+var waiting := 0              # loads of bricks
+var holes := {}               # broken wall panels: Vector3i(side, floor, bay)
 
 
-static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := []) -> Mesher:
+## `site` belongs to a building that has come down: how much of the work is done, 0 to 1, and how many loads of bricks lie there.
+static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := [], site := [0.0, 0]) -> Mesher:
 	var b := Building.new()
+	b.done = site[0]
+	b.waiting = site[1]
 	b.p = place
 	b.pal = theme
 	b.state = damage
@@ -40,14 +45,17 @@ static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: in
 
 
 ## The same for a building of flats: the glass comes apart from the rest, by room.
-static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1) -> Building:
+static func tower(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, only := -1, broken := [], site := [0.0, 0]) -> Building:
 	var b := Building.new()
+	b.done = site[0]
+	b.waiting = site[1]
 	b.p = place
 	b.pal = theme
 	b.state = damage
 	b.cut = only
 	b.rng.seed = hash([map_seed, int(place.id), "look"])
 	for q in place.windows: b.panes[int(q.room)] = Mesher.new()
+	for t in broken: b._break(Vector2i(t[0], t[1]), t[2])
 	b._run()
 	return b
 
@@ -59,14 +67,14 @@ static func frame(place: Dictionary) -> Transform3D:
 
 
 ## A broken wall tile opens the panel in front of it, or two at a corner. Bays count from the left, seen from outside.
-func _break(t: Vector2i) -> void:
+func _break(t: Vector2i, level := 0) -> void:
 	var r := Rect2i(int(p.rect[0] / 2), int(p.rect[1] / 2), int(p.rect[2] / 2), int(p.rect[3] / 2))
 	var at := t - r.position
 	if int(p.facing) == 0: at = r.size - Vector2i.ONE - at   # turned round to face north
-	if at.y == r.size.y - 1: holes[Vector2i(0, at.x)] = true
-	if at.x == r.size.x - 1: holes[Vector2i(1, r.size.y - 1 - at.y)] = true
-	if at.y == 0: holes[Vector2i(2, r.size.x - 1 - at.x)] = true
-	if at.x == 0: holes[Vector2i(3, at.y)] = true
+	if at.y == r.size.y - 1: holes[Vector3i(0, level, at.x)] = true
+	if at.x == r.size.x - 1: holes[Vector3i(1, level, r.size.y - 1 - at.y)] = true
+	if at.y == 0: holes[Vector3i(2, level, r.size.x - 1 - at.x)] = true
+	if at.x == 0: holes[Vector3i(3, level, at.y)] = true
 
 
 func _run() -> void:
@@ -163,10 +171,10 @@ func _wall_row(f: int, side: int) -> void:
 		var at := Vector3((i + 0.5) * bw - length / 2, (f + 0.5) * FH, 0)
 		var where := s * at
 		if _gone(where): continue
-		if f == 0 and holes.has(Vector2i(side, i)):   # jagged ends, a sill of rubble, and daylight
+		if holes.has(Vector3i(side, f, i)):   # jagged ends, a sill of rubble, and daylight
 			for e in [-1.0, 1.0]:
 				for k in 3: g.box(at + Vector3(e * (bw / 2 - 0.14 - 0.1 * (k % 2)), (k - 1) * FH / 3, -T / 2), Vector3(0.28 + 0.2 * (k % 2), FH / 3, T), wall.darkened(0.3))
-			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
+			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), f * FH + 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
 			continue
 		var col := _burn(wall if f > 0 or p.group == "home" else wall.darkened(0.08), where)
 		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col, skin)
@@ -606,52 +614,51 @@ func _rubble() -> void:
 		for i in n:
 			var tall := rng.randf_range(0.2, 1.3)
 			if rng.randf() < 0.18: tall = rng.randf_range(1.8, 3.4)
+			tall *= maxf(1.0 - done, 0.05)
 			var x := (i + 0.5) * length / n - length / 2
 			if side == 0 and absf(x) < 1.2: continue
 			g.box(Vector3(x, tall / 2, -T / 2), Vector3(length / n, tall, T * 1.4), wall.darkened(rng.randf_range(0.1, 0.35)))
 		g.xf = keep
-	var peak := minf(1.2 + p.floors * 0.55, 4.0)
-	g.blob(Vector3(0, 0, 0), Vector3(w * 0.4, peak * 0.85, d * 0.4), Color("#77716b"), int(p.id))
-	for i in int(w * d * 0.55):
+	var left := 1.0 - done
+	var peak := minf(1.2 + p.floors * 0.55, 4.0) * lerpf(0.25, 1.0, left)
+	if left > 0.0: g.blob(Vector3(0, 0, 0), Vector3(w * 0.4 * sqrt(left) + 0.1, peak * 0.85, d * 0.4 * sqrt(left) + 0.1), Color("#77716b"), int(p.id))
+	for i in int(w * d * 0.55 * left):
 		var u := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
 		var y := maxf(0.0, 1.0 - u.length()) * peak
 		_chunk(Vector3(u.x * (w / 2 - 0.4), y + 0.25, u.y * (d / 2 - 0.4)), rng.randf_range(0.4, 1.5),
 			[wall.darkened(0.15), wall.darkened(0.3), Palettes.CONCRETE, roof, Color("#5b5753")][i % 5])
-	for i in 7:  # bent steel
+	for i in ceili(7 * left):  # bent steel
 		var turn := Basis.from_euler(Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)))
 		g.box(Vector3(rng.randf_range(-0.3, 0.3) * w, peak * 0.7, rng.randf_range(-0.3, 0.3) * d), Vector3(0.12, 3.2, 0.12), Color("#8a5a3c"), Mesher.PLAIN, 0.0, true, turn)
 
 
-## Lower floors are finished, the next one is a bare frame, and scaffolding wraps the front.
+## The walls stand as high as the work has got, and the bricks that are paid for but not laid yet wait beside the door.
 func _rebuilding() -> void:
-	var done := maxi(0, int(p.floors) / 2)
-	g.box(Vector3(0, 0.1, 0), Vector3(w + 0.2, 0.3, d + 0.2), Palettes.CONCRETE)
-	for f in done:
+	g.box(Vector3(0, 0.05, 0), Vector3(w + 0.2, 0.2, d + 0.2), Palettes.CONCRETE)
+	var up: float = done * h
+	var whole := int(up / FH)
+	for f in whole:
 		for side in 4: _wall_row(f, side)
-	if done > 0: _front_door()
-	var nx := Geo.bays(w) / 2 + 1
-	for f in range(done, int(p.floors)):
-		_slab(f * FH + 0.1, Palettes.CONCRETE)
-		for i in nx + 1:
-			for s in [-1.0, 1.0]:
-				g.box(Vector3((float(i) / nx - 0.5) * (w - 0.5), (f + 0.5) * FH, s * (d / 2 - 0.25)), Vector3(0.32, FH, 0.32), Color("#c9854a"))
-		for s in [-1.0, 1.0]:
-			g.box(Vector3(0, (f + 1) * FH - 0.1, s * (d / 2 - 0.25)), Vector3(w - 0.2, 0.28, 0.28), Color("#c9854a"), Mesher.PLAIN, 0.0, true)
-			g.box(Vector3(s * (w / 2 - 0.25), (f + 1) * FH - 0.1, 0), Vector3(0.28, 0.28, d - 0.2), Color("#c9854a"), Mesher.PLAIN, 0.0, true)
-	var z := d / 2 + 0.75
-	var n := maxi(3, roundi(w / 2.2))
-	for i in n + 1:
-		g.box(Vector3((float(i) / n - 0.5) * w, h / 2 + 0.5, z), Vector3(0.09, h + 1, 0.09), Palettes.GOLD)
-	for f in range(1, int(p.floors) + 1):
-		g.box(Vector3(0, f * FH - 0.5, z - 0.3), Vector3(w, 0.1, 0.8), Color("#b98a55"), Mesher.PLAIN, 0.0, true)
-		g.box(Vector3(0, f * FH + 0.5, z), Vector3(w, 0.08, 0.08), Palettes.GOLD, Mesher.PLAIN, 0.0, true)
-	g.box(Vector3(-w * 0.22, h * 0.62, z + 0.06), Vector3(w * 0.4, h * 0.42, 0.05), Color("#4f9fc4"), Mesher.PLAIN, 0.0, true)
-	if p.floors > 1:  # crane
-		var at := Vector3(w * 0.32, 0, -d * 0.3)
-		var top := h + 7.0
-		g.box(at + Vector3(0, top / 2, 0), Vector3(0.6, top, 0.6), Palettes.GOLD)
-		g.box(at + Vector3(-w * 0.32, top, 0), Vector3(w + 3, 0.45, 0.45), Palettes.GOLD, Mesher.PLAIN, 0.0, true)
-		g.box(at + Vector3(2.4, top - 0.5, 0), Vector3(1.3, 1.1, 1.0), Palettes.DARK, Mesher.PLAIN, 0.0, true)
-		g.box(at + Vector3(0, top - 0.8, 0.5), Vector3(0.9, 1.1, 0.9), Palettes.PAINT, Mesher.PLAIN, 0.0, true)
-		g.box(at + Vector3(-w * 0.55, top - 2.2, 0), Vector3(0.05, 4.2, 0.05), Palettes.DARK)
-		g.box(at + Vector3(-w * 0.55, top - 4.5, 0), Vector3(1.8, 0.4, 0.5), Palettes.STEEL, Mesher.PLAIN, 0.0, true)
+		if f + 1 < int(p.floors): _slab((f + 1) * FH, Palettes.CONCRETE)
+	var part := up - whole * FH
+	if whole > 0: _front_door()
+	if whole < int(p.floors) and part > 0.1:
+		for side in 4:
+			var length := w if side % 2 == 0 else d
+			var n := Geo.bays(length)
+			var bw := length / n
+			var keep := g.xf
+			g.xf = keep * _side(side)
+			for i in n:
+				var tall := minf(part, 0.9) if windows.has(Vector3i(side, whole, i)) else part
+				var from: float = (i * bw) - length / 2
+				var parts := [[from, from + bw]]
+				if side == 0 and whole == 0:      # nobody bricks up the doorway
+					var x: float = p.get("door_x", 0.0)
+					parts = [[from, minf(from + bw, x - 1.0)], [maxf(from, x + 1.0), from + bw]]
+				for q in parts:
+					if q[1] - q[0] > 0.05: g.box(Vector3((q[0] + q[1]) / 2, whole * FH + tall / 2, -T / 2), Vector3(q[1] - q[0], tall, T), wall, Mesher.BRICK)
+			g.xf = keep
+	for k in waiting:
+		var x: float = clampf(p.get("door_x", 0.0) + 2.6, 0.0, w / 2 - 1.2)
+		g.box(Vector3(x + (k % 2) * 1.05, 0.4 + (k / 2 % 3) * 0.62, d / 2 - 1.0 - (k / 6) * 1.0), Vector3(0.95, 0.6, 0.8), wall.darkened(0.08 * (k % 3)), Mesher.BRICK)

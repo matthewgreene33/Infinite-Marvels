@@ -107,6 +107,11 @@ func powers() -> void:
 		await _roll(0.05)
 	while main.ring: await _roll(0.05)
 	await _roll(0.4)
+	# A building that is coming down is part of it, until the last one is out from under it.
+	for i in 1800:
+		if w.groaning.is_empty() and main.city.falling.is_empty() and w.fallen.all(func(q): return q.trapped.is_empty()): break
+		await _roll(0.05)
+	if not w.fallen.is_empty(): await _roll(5.0)
 
 
 func why() -> void:
