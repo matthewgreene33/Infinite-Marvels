@@ -14,9 +14,85 @@ func _init(world) -> void:
 	w = world
 
 
-## The station nearest to someone.
+## The station nearest to someone. When none is left standing, the police work from the clinic, or else the bank.
 func desk(at: Vector2i) -> int:
-	return w.nearest("police", at)
+	var there: int = w.nearest("police", at)
+	if w.fallen.is_empty() or not w.collapse.is_down(there): return there
+	for kind in ["clinic", "bank", "workshop", "greenhouse"]:
+		var other: int = w.nearest(kind, at)
+		if other >= 0 and not w.collapse.is_down(other): return other
+	return there
+
+
+# ---- when a station falls
+
+func station_fell(it: Dictionary, here: Array) -> void:
+	if not it.places.any(func(id): return w.places[id].kind == "police"): return
+	for p in w.people:
+		if p.visitor and p.home in it.places: p.home = desk(p.pos)
+		if p.status not in ["held", "jailed"]: continue
+		if p in here:
+			p.cell = {"status": p.status, "left": maxi(1, p.release_day - w.day())}
+			out_of_cell(p, it.ev, it.place)
+		elif not p.path.is_empty(): _to_cell(p)       # on the way there
+
+
+## Out from under a station that is gone. Whoever dares walks away, and the others let themselves be led off.
+func out_of_cell(p, ev: int, from: int) -> void:
+	if p.injury < 45.0 and p.nerve + w.rng.randf() * 0.5 > 0.3 + 0.7 * p.honesty:
+		p.status = "free"
+		p.release_day = -1
+		w.stop(p)
+		p.cell.merge({"ev": w.event("escapes", [p.id], from, [ev, p.arrest_ev], {"left": p.cell.left}), "tries": 0, "wait": w.tick + 2 * HOUR}, true)
+		return
+	_locked_up(p)
+	w.event("new_cell", [p.id], desk(p.pos), [ev, p.arrest_ev], {"from": from})
+
+
+func _locked_up(p) -> void:
+	p.status = p.cell.status
+	p.release_day = w.day() + p.cell.left
+	p.cell = {}
+	_to_cell(p)
+
+
+func _to_cell(p) -> void:
+	var cell: Vector2i = w.places[desk(p.pos)].safe
+	w.stop(p)
+	p.act = {"k": "escorted", "speed": 3, "dur": 1}
+	p.path = w.map.path(p.pos, cell)
+	p.next = w.tick + 1
+
+
+## The station stands again: everybody in a cell somewhere else is brought over.
+func cells_open(_station: int) -> void:
+	for p in w.people:
+		if p.status in ["held", "jailed"] and w.map.place_of(p.pos) != desk(p.pos): _to_cell(p)
+
+
+## Somebody who got away from the cells. Every officer knows the face.
+func _hunt(o) -> bool:
+	for q in w.people:
+		if q.cell.is_empty() or q.status != "free" or q.cell.tries >= 12 or w.tick < q.cell.wait or w.brawl.busy(q): continue
+		q.cell.wait = w.tick + 3 * HOUR
+		q.cell.tries += 1
+		w.go(o, "take_back", w.look_for(o, q), 2 * MIN, {"who": q.id}, 5)
+		return true
+	return false
+
+
+func _taken_back(o, q) -> void:
+	if q.cell.is_empty() or q.status != "free" or w.brawl.busy(q) or not w.reached(o, q): return
+	if q.injury < 30.0 and not w.asleep(q) and q.nerve + w.rng.randf() * 0.6 > 1.0:
+		w.event("slips_away", [q.id, o.id], w.map.place_of(q.pos), [q.cell.ev], {})
+		w.stop(q)
+		w.go(q, "stroll", w.map.street_tile(w.rng), HOUR, {}, 6)
+		return
+	var ev: int = w.event("taken_back", [o.id, q.id], w.map.place_of(q.pos), [q.cell.ev], {"days": q.cell.left})
+	if q.job >= 0 and q.cell.status == "jailed": w.life.lose_job(q, "fired", [ev])
+	q.hidden = false
+	_locked_up(q)
+	w.go(o, "escort", w.places[desk(q.pos)].safe, 5 * MIN)
 
 
 func on_duty() -> Array:
@@ -157,13 +233,14 @@ func decide(o) -> bool:
 			w.go(o, "respond", w.places[c.place].counter, MIN, {"case": c.id, "ev": c.waiting}, 5)
 			c.waiting = -1
 			return true
+	if o.role == "officer" and _hunt(o): return true
 	if w.hour() >= 7.5 and w.hour() < 21.5:
 		for c in w.cases:
 			if c.open and (c.busy < 0 or w.tick > c.busy_until) and _work_case(o, c):
 				c.busy = o.id
 				c.busy_until = w.tick + 2 * HOUR
 				return true
-	if o.hunger < 70.0 and (w.aid.survey(o) or w.wrecks.clear(o)): return true
+	if o.hunger < 70.0 and (w.ruins.sign_city(o) or w.aid.survey(o) or w.wrecks.clear(o)): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < 0.5 and w.beat.decide(o): return true
 	if o.role == "officer" and o.hunger < 70.0 and w.rng.randf() < {"storm": 0.25, "rain": 0.45}.get(w.sky.kind, 0.6):
 		w.go(o, "patrol", w.map.street_tile(w.rng), w.rng.randi_range(4, 12) * MIN)
@@ -266,6 +343,7 @@ func finish(o, a: Dictionary) -> bool:
 	match a.k:
 		"respond": _arrive(o, w.cases[a.case], a.ev)
 		"patrol", "chase": pass
+		"take_back": _taken_back(o, w.people[a.who])
 		"interview":
 			var c: Dictionary = w.cases[a.case]
 			c.busy = -1
@@ -287,7 +365,7 @@ func finish(o, a: Dictionary) -> bool:
 				_question(o, c, q)
 		"take_in": _take_in(o, w.cases[a.case], a.ids, a.ev, a.got)
 		"escort":
-			_booked(o, a)
+			if a.has("who"): _booked(o, a)
 			for x in a.get("also", []): _booked(o, {"who": x[0], "ev": x[1], "case": a.case})
 		_: return false
 	return true
@@ -566,6 +644,7 @@ func _arrest(o, q, c: Dictionary, how: String, causes: Array) -> void:
 	q.hidden = false
 	q.arrest_ev = ev
 	q.release_day = w.day() + 2
+	q.cell = {}
 	q.act = {"k": "escorted", "speed": 3, "dur": 1}
 	q.path = w.map.path(q.pos, cell)
 	q.next = w.tick + 1

@@ -223,3 +223,12 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - A bank below $3,000 while it pays for a building borrows from another bank that has at least $7,500. The debt is in `place.loan` of the bank that borrowed, and is paid back every week. Event bank_borrows [clerk, clerk of the other bank] {from (place), amt, place (the building)}.
 - Bricks are bought at the nearest hardware store that still has some, not only at the nearest store.
 - People without a job but with a car can fetch bricks from the next town for $70, paid when they bring them: brings_bricks has d.wage.
+
+## Added with clinics, banks and police stations that can fall (based on suspects 5f3276d)
+
+- `collapse.FALLS` now has clinic, bank and police too. Only the greenhouse and the workshop cannot fall.
+- An entry of `world.fallen` has city (true for these three). An officer goes to look (act sign_off) and signs: signs_for has d.city and then one person in `who`. The city pays; a bank pays for its own walls once the rubble is gone and the vault is open (site_cleared has d.vault), and pays the city back for the clearing.
+- While the only bank is a heap, nobody can pay rent or loans to it. The same goes for bills of a clinic.
+- `police.desk(at)` is where the police work: the nearest station that stands, or else a clinic, a bank, a workshop or a greenhouse. Use it instead of `nearest("police", at)`. Officers keep their job at the fallen station.
+- Prisoners in a station that falls: escapes [prisoner] {left (days)} or new_cell [prisoner] (place is where they are taken). `person.cell` is filled while they are at large: {status, left, ev, tries, wait}. Officers look for them (act take_back): slips_away [prisoner, officer], taken_back [officer, prisoner] {days}. When a station stands again, prisoners walk over (act escorted).
+- People short of money also work at a building site on their day off, for the same pay as somebody without a job.
