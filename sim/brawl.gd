@@ -12,6 +12,7 @@ const HARM := {"": [4, 12], "kitchen knife": [10, 24], "crowbar": [12, 26], "pis
 const LONGEST := 60          # blows
 const BEATS := 5             # in one tick
 const TIRED_OUT := 150       # beats
+const STUCK := 12            # beats in which nothing at all happens
 const HOLDS := ["headlock", "bear hug", "waist lock", "arm lock"]
 const Push := preload("res://sim/push.gd")
 const Things := preload("res://sim/loose_things.gd")
@@ -139,6 +140,10 @@ func _broken_off(f: Dictionary) -> bool:
 	var b = w.people[f.b]
 	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < pow(w.habits.fight.reach(f), 2):
 		return false
+	var last: Dictionary = w.events[f.last]
+	if busy(a) and busy(b) and last.kind == "blow" and last.d.has("out"):      # one of them is down in the street, the other still up there
+		_end(f, last.who[0], "down")
+		return true
 	_end(f, -1, "broken_off")
 	return true
 
@@ -163,6 +168,7 @@ func _beat(f: Dictionary) -> void:
 	# Whoever is quicker this second moves first. If that ends in contact, the other spends the second dealing with it.
 	var order := [a, b]
 	if skill(b) + w.rng.randf() * 0.9 > skill(a) + w.rng.randf() * 0.9 + (0.3 if f.beat == 1 else 0.0): order = [b, a]
+	var stood := [a.pos, b.pos, f.n, f.last]
 	for me in order:
 		if not f.on: return
 		if f.wait[me.id] > 0:
@@ -174,6 +180,10 @@ func _beat(f: Dictionary) -> void:
 		if _decide(f, me, order[1] if me == order[0] else order[0]):
 			f.breather = int(w.rng.randf() < 0.7 * (1.0 - maxf(quick(a), quick(b))))
 			break
+	# Two who cannot get at each other do not stand there glaring for ever.
+	f.stuck = int(f.get("stuck", 0)) + 1 if f.held < 0 and f.pin == 0 and stood == [a.pos, b.pos, f.n, f.last] else 0
+	if f.on and f.stuck >= STUCK:
+		_end(f, -1, "broken_off")
 	if f.on and (f.n >= LONGEST or f.beat >= TIRED_OUT):
 		if f.run >= 0: _end(f, _other(f, f.run), "fled")
 		else: _end(f, f.a if f.heart[f.a] >= f.heart[f.b] else f.b, "worn_out")
@@ -779,6 +789,9 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))
 	if f.held < 0 or move in ["slam", "throw"]:
 		var gone: Dictionary = w.habits.fight.flying.fling(f, me, foe, force) if w.powers.state.up.has(foe.id) else _push(f, me, foe, force)
+		if gone.has("out"):          # out of the building, from an upper floor
+			force.down = true
+			force.merge({"out": gone.out, "inside": gone.inside, "fall": gone.fell, "from_up": gone.high}, true)
 		force.metres = gone.metres
 		force.stop = gone.stop
 		through = gone.through
@@ -875,6 +888,9 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 			var leaves: bool = w.map.place_of(next) != w.map.place_of(foe.pos)
 			if f.over == "robbery" and leaves: break
 			if w.map.walkable(next) and (not side or w.map.tile(next) == w.map.RUBBLE): foe.pos = next
+			elif w.map.level(foe.pos) > 0 and w.map.place_of(next) < 0:
+				_over_the_edge(foe, at, way, Push.speed_for(reach - gone), gone, out)
+				return out
 			elif w.map.place_of(foe.pos) < 0 or leaves:
 				# Round a corner, the wall is on one of the two sides.
 				var cell := next
@@ -902,6 +918,40 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 	out.metres = snappedf(gone, 0.01)
 	out.stop = [snappedf(from.x + way.x * gone, 0.01), snappedf(from.y + way.y * gone, 0.01)]
 	return out
+
+
+## Through the outside wall of an upper floor. They keep the speed they had, and fall in an arc to the street.
+func _over_the_edge(foe, at: Vector2, way: Vector2, v: float, gone: float, out: Dictionary) -> void:
+	var m: float = w.TILE_METRES
+	var high: float = w.map.level(foe.pos) * Geo.FLOOR_H
+	var shift := Vector2(w.map.ground(foe.pos) - foe.pos) * m
+	var edge := at + shift
+	var home: int = w.map.place_of(w.map.ground(foe.pos))
+	# Clear of the wall at the least, and no farther than whatever stands across the street.
+	var far := maxf(v * sqrt(2.0 * high / 9.81), 2.5)
+	var spot := edge
+	var where := Vector2i(-1, -1)
+	var air := 0.0
+	while air < far + 6.0:
+		air += 0.5
+		var p := edge + way * air
+		var t := Vector2i((p / m).floor())
+		if not w.map.inside(t): break
+		if w.map.place_of(t) >= 0 and w.map.place_of(t) != home: break
+		if w.map.place_of(t) >= 0 or not w.map.walkable(t): continue
+		spot = p
+		where = t
+		if air >= far: break
+	if where.x < 0:
+		where = w.habits.fight.flying._street_by(w.map.ground(foe.pos))
+		spot = (Vector2(where) + Vector2(0.5, 0.5)) * m
+	foe.pos = where
+	out.out = [snappedf(edge.x, 0.01), snappedf(edge.y, 0.01)]
+	out.inside = snappedf(gone, 0.01)
+	out.high = high
+	out.fell = snappedf(sqrt(2.0 * 9.81 * high), 0.1)
+	out.metres = snappedf(gone + edge.distance_to(spot), 0.01)
+	out.stop = [snappedf(spot.x, 0.01), snappedf(spot.y, 0.01)]
 
 
 ## Whoever is standing too close.

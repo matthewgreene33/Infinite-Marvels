@@ -281,8 +281,11 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 	var b := n(e.who[1])
 	var on: String = PARTS.get(d.part, "")
 	var walls: int = d.get("through", []).filter(func(q): return q.n < 0).size()
-	if walls > 0:
+	if walls > 0 or d.has("out"):
 		var how: String = {"throw": "throws", "slam": "throws", "shove": "shoves", "strike": "hits", "smash": "hits", "tackle": "tackles", "takedown": "tackles"}.get(d.move, "sends")
+		if d.has("out"):
+			var way := "a hole in the wall" if walls == 0 else "a window" if d.through.filter(func(q): return q.n < 0)[-1].what == "window" else "the wall"
+			return "%s %s %s out through %s. %s falls %d feet to the street." % [a, how, b, way, b, roundi(d.from_up * 3.281)]
 		return "%s %s %s through %s." % [a, how, b, ("a window" if d.through.filter(func(q): return q.n < 0)[0].what == "window" else "a wall") if walls == 1 else "%d walls" % walls]
 	match d.move:
 		"strike":

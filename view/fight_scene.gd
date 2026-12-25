@@ -67,6 +67,7 @@ var _wings := {}             # id -> PowerAir, for whoever is in the air
 var _hold_pose := {}         # id -> the pose they keep in the air while a move is shown
 var _aloft := []             # [who carries, who hangs from their hands]
 var _solid: Array[Car] = []    # cars thrown in this fight, which nobody passes through
+var _fallen := -1            # who lies in the street, while the other is still upstairs
 var _follow := -1            # the camera stays with this one while they fly through things
 var _lamp: OmniLight3D
 var _blocks := []
@@ -1503,6 +1504,9 @@ func _shove(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 ## Sends somebody back to the tile the simulation pushed them to, and into the wall if it says so.
 func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float) -> void:
 	_busy[foe.id] = true
+	if e.d.has("out"):
+		await _out_of_the_wall(e, me, foe)
+		return
 	var way := (foe.root - me.root).normalized()
 	var end := _floor_at(foe.root + way * maxf(e.d.get("metres", 0.8), 0.1), _spot(foe.id))
 	var into: String = e.d.get("into", "")
@@ -1550,19 +1554,68 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	await _wait(0.45 if foe.ragdoll else 0.12)
 
 
+## Across the room, out through the wall of an upper floor, and down to the street.
+func _out_of_the_wall(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var d: Dictionary = e.d
+	_let_loose()
+	_moves.erase(foe.id)
+	_going.erase(foe.id)
+	var edge := Vector3(d.out[0], foe.root.y, d.out[1])
+	var inside := clampf(foe.root.distance_to(edge) / 14.0, 0.15, 0.8)
+	var way := (edge - foe.root).normalized()
+	foe.let_go((edge - foe.root) / inside, Vector3.UP.cross(way) * -3.0)
+	_flights[foe.id] = [foe.middle(), edge + Vector3.UP, 0.1, inside, 0.0, true]
+	_go_through(e, foe, foe.root, edge, inside, d.inside if d.has("inside") else 0.0)
+	await _wait(inside)
+	_slow = 0.6
+	_at[foe.id] = Vector2i(d.to[0], d.to[1])
+	_fallen = foe.id
+	var from := foe.middle()
+	var end := _stop(e)
+	_look_at_the_fall(from, end, way)
+	var seconds := _drop_to(foe, 0.0)
+	_flights[foe.id] = [from, end, 0.0, seconds, 0.0]
+	await _wait(seconds * 0.4)
+	_slow = 1.0
+	await _wait(seconds * 0.6)
+	_noise.play("slam", 2.0, 0.7)
+	_dust(end, 18)
+	_bits(end + Vector3.UP * 0.4, 14, Color("#b5654a"))
+	_star(foe.middle(), 0.6, Color("#ffd75a"))
+	_freeze = 0.05
+	await _wait(0.9)
+	_close = 0.0
+	_follow = -1
+	_busy.erase(me.id)
+
+
+## From out in the street, on the side the camera is on already, wherever the least stands in the way.
+func _look_at_the_fall(from: Vector3, end: Vector3, way: Vector3) -> void:
+	_find_blocks(end)
+	var out := atan2(way.x, way.z)
+	var best := INF
+	for aside in [0.5, 0.9, 1.3, -0.5, -0.9, -1.3]:
+		for up in [0.3, 0.5, 0.75, 1.0]:
+			var cost: float = (_in_the_way(end + Vector3.UP, out + aside, up) + _in_the_way((from + end) * 0.5, out + aside, up)) * 4.0 + up * 0.6 + absf(angle_difference(out + aside, main.cam.turn)) * 0.5
+			if cost < best:
+				best = cost
+				_turn = out + aside
+				_tilt = up
+
+
 ## Each wall and table gives way at the moment the body reaches it, and sets it spinning.
-func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, seconds: float) -> void:
+func _go_through(e: Dictionary, foe: Fighter, from: Vector3, end: Vector3, seconds: float, metres := 0.0) -> void:
 	var gone := 0.0
 	# Look down from the side, with the buildings they come through opened up.
 	_follow = foe.id
 	var side := atan2(end.x - from.x, end.z - from.z) + PI / 2
 	_turn = side if absf(angle_difference(side, main.cam.turn)) < PI / 2 else side + PI
 	_tilt = 0.82
-	for b in e.d.through:
+	for b in e.d.get("through", []):
 		if b.place not in main.opened: main.opened.append(b.place)
 	main._open_places()
-	for b in e.d.through:
-		var share := clampf(b.far / maxf(e.d.metres, 0.01), 0.0, 1.0)
+	for b in e.d.get("through", []):
+		var share := clampf(b.far / maxf(metres if metres > 0.0 else float(e.d.metres), 0.01), 0.0, 1.0)
 		await _wait(maxf((share - gone) * seconds, 0.0))
 		gone = share
 		main.city.smash(b.place, b.at, b.room, b.n)
@@ -2149,6 +2202,7 @@ func _leave() -> void:
 
 ## A side-on place for the camera that no other building stands in the way of.
 func _choose_view(at_once: bool) -> void:
+	if _fallen >= 0 and not at_once: return
 	# Once it has a clear view it stays with it. Nothing twitches from blow to blow.
 	if not at_once:
 		if _held_view < 2.5 or _in_the_way((cast[f.a].middle() + cast[f.b].middle()) * 0.5, main.cam.turn, main.cam.tilt) <= 0.0: return
@@ -2267,25 +2321,26 @@ func _film(dt: float) -> void:
 	if not drives: return
 	var a: Vector3 = cast[f.a].middle()
 	var b: Vector3 = cast[f.b].middle()
+	var with := _follow if _follow >= 0 else _fallen
 	var mid := (a + b) * 0.5
 	mid.y = -0.15 + (_over(cast[f.a]) + _over(cast[f.b])) * 0.5
-	if _follow >= 0: mid = cast[_follow].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[_follow])
+	if with >= 0: mid = cast[with].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[with])
 	if _chase: mid = (_chase.position * 0.5 + cast[_other(_lead)].middle() * 0.5) * Vector3(1, 0, 1)
-	_pull = move_toward(_pull, 7.0 if _follow >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
+	_pull = move_toward(_pull, 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
-	var far := _follow < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0)
+	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0)
 	if far: mid = _look_past(_lead, not _behind)
-	elif _follow < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
+	elif with < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
 	_behind = far
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
-	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
-	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else _reach_for_throw() if _chase else BEHIND if far else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
+	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if with < 0 else 3.0, dt)
+	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if with < 0 else 3.0, dt)
+	cam.zoom_to(_ease("reach", cam.reach, 17.0 if with >= 0 else _reach_for_throw() if _chase else BEHIND if far else _reach_for_two(), 1.8 if with < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
-	var near: float = cast[_follow].middle().distance_to(eye) if _follow >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
+	var near: float = cast[with].middle().distance_to(eye) if with >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
 	_clear = maxf(_ease("clear", _clear, near - 0.5, 6.0, dt), 0.0)
 	Mesher.material().set_shader_parameter("clear_to", _clear)
 

@@ -91,7 +91,11 @@ func powers() -> void:
 	w.habits.gift(able[1].id, a[8], int(a[9]))
 	for i in 2:
 		w.stop(able[i])
-		able[i].pos = spot + Vector2i((5 if w.map.level(spot) == 0 else 2) * i, 0)
+		able[i].pos = spot
+		for far in ([5, 4, 3, 2, 1] if w.map.level(spot) == 0 else [2, 1]):      # never inside a wall
+			for d in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+				var to: Vector2i = spot + d * far
+				if i == 1 and able[i].pos == spot and w.map.inside(to) and w.map.walkable(to) and w.map.between(spot, to).x == 0 and w.things.car_on(to) < 0: able[i].pos = to
 		able[i].energy = 90.0
 	w.brawl.start(able[0], able[1], [gift], "grudge")
 	w.wake = 0
