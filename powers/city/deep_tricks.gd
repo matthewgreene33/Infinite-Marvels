@@ -207,7 +207,7 @@ func spread(f: Dictionary, me: Object, foe: Object, use: Dictionary, ev: int) ->
 
 ## Somebody badly hurt nearby gets picked up and taken there. It takes as long as the way there takes.
 func _pick_up(p: Object, k: Dictionary) -> void:
-	if p.plan >= 0 or p.injury > 40.0 or p.hidden or p.act.has("car") or p.act.get("k", "") not in ["home", "rest", "browse", "stroll", "drink", "wait", "lift"]:
+	if p.plan >= 0 or p.injury > 40.0 or p.hidden or p.act.has("car") or p.act.get("k", "") not in ["home", "rest", "browse", "stroll", "drink", "wait", "lift", "go_to_them"]:
 		return
 	var clinic: int = w.nearest("clinic", p.pos)
 	if clinic < 0 or not w.is_open(clinic) or w.staff_in(clinic).is_empty() or LifeTricks._streets(life._far(p.pos, w.places[clinic].front)) > on(p, "carry"):
@@ -228,6 +228,30 @@ func _pick_up(p: Object, k: Dictionary) -> void:
 		habits.fight.tricks.keep_still()
 		w.go(p, "carry_to", w.map.floor_tile(clinic, false, w.rng), 12)
 		return
+
+
+## A power that needs a touch is no use at a distance, so they go to whoever needs it: somebody they know is hurt, or
+## a close friend, when there has been a crime to worry about. Every few hours at most, and in their own time.
+func _go_to_them(p: Object, k: Dictionary) -> void:
+	var heals: bool = k.does.has("take_wounds") and p.injury < 35.0 or k.does.has("carry") and p.injury <= 40.0
+	var gives: bool = (k.does.has("lend_power") or k.does.has("give_power")) and life._rested(k, "lend_power", 72.0) and life._rested(k, "give_power", 72.0) \
+			or k.does.has("awaken") and life._rested(k, "awaken", 60.0 * 24.0)
+	if not (heals or gives) or w.tick < k.get("visit", 0) or p.plan >= 0 or p.hidden or p.act.has("car") or p.act.get("k", "") not in ["home", "rest", "browse", "stroll", "drink", "wait"]:
+		return
+	if w.hour() < 8.0 or w.hour() > 21.0 or w.life.until_shift(p) < 2 * w.HOUR:
+		return
+	gives = gives and p.beliefs.any(func(b: Dictionary) -> bool: return b.crime >= 0 and w.day() - w.events[b.ev].t / w.DAY <= 5)
+	for o: Object in w.people:
+		if o.id == p.id or o.status != "free" or w.asleep(o) or o.act.has("car") or o.act.get("k", "") == "dine" or w.brawl.busy(o) or o.get("visitor") or w.reached(p, o):
+			continue
+		var close: bool = o.home == p.home or p.rel.get(o.id, 0.0) >= 45.0
+		var hurt: bool = heals and o.hurt_ev >= 0 and o.injury >= (15.0 if k.does.has("take_wounds") else 35.0) and (close or p.id in w.events[o.hurt_ev].seen)
+		var friend: bool = gives and p.rel.get(o.id, 0.0) >= 60.0 and o.honesty > 0.3 and _known(o).is_empty() and not _state("roles").has(o.id) and o.role not in ["officer", "detective"]
+		if hurt or friend:
+			k.visit = w.tick + 3 * w.HOUR
+			w.stop(p)
+			w.go(p, "go_to_them", o.pos, 1)
+			return
 
 
 func _carry_along(o: Object, by: Object) -> void:
@@ -395,6 +419,7 @@ func step(p: Object, k: Dictionary) -> void:
 			_pick_up(p, k)
 		if k.does.has("take_wounds") or k.does.has("teach") or k.does.has("awaken"):
 			_give(p, k)
+		_go_to_them(p, k)
 	if choice in DARK or choice == "revenge":
 		_spite(p, k, choice)
 
@@ -402,11 +427,10 @@ func step(p: Object, k: Dictionary) -> void:
 ## They saw it, so they still see it: every detail a witness could give, and none that was not there.
 func _remember(p: Object, k: Dictionary) -> void:
 	for b: Dictionary in p.beliefs:
-		if b.crime < 0 or b.source != "saw" or b.get("of", -1) < 0 or b.has("recalled") or b.looks.is_empty():
+		if b.crime < 0 or b.source != "saw" or b.get("of", -1) < 0 or b.has("recalled") or b.looks.is_empty() or not b.has("real"):
 			continue
 		b.recalled = true
-		var who: Object = w.people[b.of]
-		var real := {"height": who.height, "build": who.build, "coat": w.coat_of(who)}
+		var real: Dictionary = b.real  # how they looked then, whatever they look like now
 		var fixed: Array = real.keys().filter(func(key: String) -> bool: return b.looks.get(key, "") != real[key] and w.rng.randf() < on(p, "recall"))
 		if fixed.is_empty():
 			continue
