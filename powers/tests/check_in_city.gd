@@ -13,6 +13,7 @@ func _init() -> void:
 	for number in range(first, last + 1):
 		_one_city(number, totals)
 	_known_powers(first)
+	_a_robber_asleep(first, last)
 	PowerParts.data().awaken.known_share = 0.0  # the rest is about the invented mixes
 	_shared_accident(first)
 	_after_a_death(first)
@@ -355,3 +356,33 @@ func _power_with(effect: String, w: RefCounted) -> String:
 			if w.habits.known.uses_of(id, strength).any(func(u: Dictionary) -> bool: return effect in u.calls):
 				return id
 	return ""
+
+
+## A robber put to sleep in the middle of it is asleep: they see and hear nothing, and get up when the time is over.
+## In a city that cannot show that, the power does not work on them.
+func _a_robber_asleep(first: int, last: int) -> void:
+	var tried := 0
+	for number in range(first, last + 8):
+		var w := _city(number)
+		for i in 25 * w.DAY:
+			w.step()
+			var live: Array = w.plans.filter(func(p: Dictionary) -> bool: return p.step == "act" and p.crime_ev >= 0 and w.people[p.leader].act.get("k", "") == "rob")
+			if live.is_empty() or not w.people[live[0].leader].path.is_empty():
+				continue
+			var thief: Object = w.people[live[0].leader]
+			if not w.powers.link.can_fall_asleep(thief):
+				_check(not w.powers.link._knows_out_cold(), "seed %d: a robber who cannot nod off" % number)
+				break
+			tried += 1
+			var ev: int = w.event("power", [thief.id], live[0].target, [live[0].crime_ev], {"verb": "lull", "target": "people", "changes": [], "flaw": {}, "harmed": []})
+			w.powers.link.fell_asleep(thief, 60, ev)
+			_check(w.asleep(thief) and not w.can_see(thief, thief.pos + Vector2i(1, 0)), "seed %d: a sleeping robber still sees" % number)
+			_check(live[0].step != "act" and thief.act.k == "down", "seed %d: the robbery goes on without them" % number)
+			for t in 70:
+				w.step()
+				_check(t >= 58 or thief.status != "free" or w.asleep(thief), "seed %d: woke too soon" % number)
+			_check(not w.asleep(thief) or thief.status != "free", "seed %d: a robber who never wakes" % number)
+			break
+		w.close()
+	print("     %d robbers put to sleep in the act" % tried)
+

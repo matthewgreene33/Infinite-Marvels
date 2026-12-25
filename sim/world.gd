@@ -364,7 +364,7 @@ func coat_of(p: Person) -> String:
 
 
 func asleep(p: Person) -> bool:
-	return p.act.get("k", "") == "sleep" and p.path.is_empty()
+	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
@@ -545,7 +545,7 @@ func snapshot() -> Dictionary:
 		if p.status == "dead" and p.buried >= 0:
 			continue
 		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
-			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
+			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
 	var al := []
 	for q in plans:

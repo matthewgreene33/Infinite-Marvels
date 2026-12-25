@@ -70,7 +70,7 @@ func struck(person: Object, by: Object, event_id: int) -> void:
 func can_fall_asleep(person: Object) -> bool:
 	if person.status != "free" or not person.path.is_empty() or person.role in ["officer", "detective"]:
 		return false
-	return person.act.get("k", "") in ["work", "home", "drink", "dine", "shop", "browse", "eat", "rest"] or _robbing(person) >= 0
+	return person.act.get("k", "") in ["work", "home", "drink", "dine", "shop", "browse", "eat", "rest"] or _robbing(person) >= 0 and _knows_out_cold()
 
 
 func fell_asleep(person: Object, ticks: int, event_id: int) -> void:
@@ -82,7 +82,17 @@ func fell_asleep(person: Object, ticks: int, event_id: int) -> void:
 		plan.down.append(person.id)
 		plan.end_ev = event_id
 		world.crime._run(plan)
+		# Asleep on the floor: the robbery is over like for anyone who goes down, but they see and hear nothing.
+		person.act = {"k": "down", "dur": 1, "asleep": true}
 	person.next = world.tick + ticks
+
+
+## Whether this city treats someone lying asleep where they fell as asleep. Without that, robbers cannot be put to
+## sleep, because they would go on seeing and hearing. See city/HOW_TO_CONNECT.md.
+func _knows_out_cold() -> bool:
+	var nobody: Object = load("res://sim/person.gd").new()
+	nobody.act = {"k": "down", "asleep": true}
+	return world.asleep(nobody)
 
 
 ## The robbery this person leads and is in the middle of, or -1. Without its leader it is over.

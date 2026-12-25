@@ -168,6 +168,19 @@ A `power` event from one of these has `d.known` (the id) and, if it changed anyt
 
 A blow that toughness softened has `d.shrugged` (the harm it stopped) and `d.guard`, a look with `who` for the person who was hit. New event kind: `healed_fast`. Fog and rain set `world.sky` with the power as the cause, so `world.above.blame()` finds it.
 
+To let robbers be put to sleep, `sim/world.gd` needs two small changes. They fall asleep where they stand, so their act is `down` with `asleep` set:
+
+```gdscript
+func asleep(p: Person) -> bool:
+	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
+
+# in snapshot(), so that the panel does not say they are hurt:
+"act": ... else "sleep" if asleep(p) else p.act.get("k", ""),
+```
+
+Without the first one the power does nothing to robbers. `city/fight_patch.diff` already has both.
+
+
 ## Powers in fights
 
 `city/fight_powers.gd`, reached as `world.habits.fight`. `habits.gear.fight_move` already asks it, so the fights need no new call. `city/fight_patch.diff` holds the small changes it needs in `sim/brawl.gd`, `sim/story.gd` and `tools/check_sim.gd` (made against branch street-fight at cd4b540, apply with `patch -p1`):

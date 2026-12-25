@@ -1,6 +1,6 @@
 diff -ru a/sim/brawl.gd b/sim/brawl.gd
---- a/sim/brawl.gd	2026-12-25 04:09:39.537231613 +0000
-+++ b/sim/brawl.gd	2026-12-25 04:09:39.567137540 +0000
+--- a/sim/brawl.gd	2026-12-25 04:20:11.911680955 +0000
++++ b/sim/brawl.gd	2026-12-25 04:20:11.936634816 +0000
 @@ -135,7 +135,7 @@
  func _broken_off(f: Dictionary) -> bool:
  	var a = w.people[f.a]
@@ -82,8 +82,8 @@ diff -ru a/sim/brawl.gd b/sim/brawl.gd
  	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev
  	f.hurt[foe.id] += dmg
 diff -ru a/sim/story.gd b/sim/story.gd
---- a/sim/story.gd	2026-12-25 04:09:39.537583635 +0000
-+++ b/sim/story.gd	2026-12-25 04:09:39.567362515 +0000
+--- a/sim/story.gd	2026-12-25 04:20:11.911905148 +0000
++++ b/sim/story.gd	2026-12-25 04:20:11.936802095 +0000
 @@ -103,7 +103,7 @@
  		"threat": return "%s finds %s %s and tells %s what happens to people who owe %s." % [a, b, where(e.place, j), him(j), money(d.amt)]
  		"cleaned_out": return "%s comes back and takes everything %s has, %s, and calls the %s debt closed." % [a, b, money(d.amt), money(d.owed)] if d.amt > 0 else "%s comes back for the %s, finds %s with nothing at all, and gives up on it." % [a, money(d.owed), b]
@@ -93,9 +93,30 @@ diff -ru a/sim/story.gd b/sim/story.gd
  		"fight": return _fight(e, d)
  		"bystander": return "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
  		"got_supplies": return "%s buys %s at %s for %s: %s, from %s." % [a, d.label, pl, at(d.place), money(d.amt), {"till": "the till", "bank": "the bank, which owns the house", "city": "the city budget"}[d.payer]]
+diff -ru a/sim/world.gd b/sim/world.gd
+--- a/sim/world.gd	2026-12-25 04:20:11.911979325 +0000
++++ b/sim/world.gd	2026-12-25 04:20:11.965112837 +0000
+@@ -364,7 +364,7 @@
+ 
+ 
+ func asleep(p: Person) -> bool:
+-	return p.act.get("k", "") == "sleep" and p.path.is_empty()
++	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
+ 
+ 
+ func can_see(p: Person, at: Vector2i) -> bool:
+@@ -545,7 +545,7 @@
+ 		if p.status == "dead" and p.buried >= 0:
+ 			continue
+ 		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
+-			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
++			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
+ 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
+ 	var al := []
+ 	for q in plans:
 diff -ru a/tools/check_sim.gd b/tools/check_sim.gd
---- a/tools/check_sim.gd	2026-12-25 04:09:39.537869739 +0000
-+++ b/tools/check_sim.gd	2026-12-25 04:09:39.567433808 +0000
+--- a/tools/check_sim.gd	2026-12-25 04:20:11.912197412 +0000
++++ b/tools/check_sim.gd	2026-12-25 04:20:11.936864450 +0000
 @@ -7,7 +7,7 @@
  
  
