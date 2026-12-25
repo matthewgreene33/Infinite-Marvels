@@ -403,9 +403,7 @@ func _stand_guard(g: Fighter) -> void:
 func _run() -> void:
 	main.waiting.erase(f.start)
 	main.say(f.start)          # why it starts comes before the first blow, not after it
-	main.talk.opening(f)       # what they say to each other before the first blow
-	await _wait(1.6 if not main.talk.busy() else 0.6)
-	while main.talk.busy(): await _ticked
+	await _wait(1.6)
 	while true:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
@@ -418,7 +416,6 @@ func _run() -> void:
 			await _wait(0.75 - (_clock - began))
 		if not f.on: break
 	await _wait(0.9)
-	while main.talk.busy(): await _ticked
 	_leave()
 
 
@@ -532,7 +529,6 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 func _perform(e: Dictionary) -> void:
 	log.append(e.id)
 	showing = e
-	main.talk.heard(e)
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
@@ -598,6 +594,7 @@ func _moved(e: Dictionary) -> void:
 		"shout":
 			_busy[g.id] = true
 			g.pose({"nod": -0.25, "lean": -0.1, "l": Vector3(0.2, 0.5, 0.3)}, 22.0)
+			_speech(g, "HELP!")
 			await _wait(0.4)
 			_busy.erase(g.id)
 		"help": main.say(e.id)
@@ -641,6 +638,22 @@ func _swing_wild(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 func _arrive(id: int) -> void:
 	var left := 1.0
 	while _going.has(id) and left > 0.0: left -= await _ticked
+
+
+func _speech(g: Fighter, words: String) -> void:
+	var tag := Label3D.new()
+	tag.text = words
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 72
+	tag.outline_size = 22
+	tag.pixel_size = 0.007
+	add_child(tag)
+	var left := 0.9
+	while left > 0.0:
+		left -= await _ticked
+		tag.global_position = g.pts[Fighter.HEAD] + Vector3.UP * (1.1 - left * 0.2)
+	tag.queue_free()
 
 
 ## A door swings shut across the gap and stays shut for as long as it holds them up.

@@ -41,10 +41,16 @@ func busy() -> bool: return _scene
 func speaker() -> int: return _up[-1].line.who if not _up.is_empty() else -1
 
 
-## The words before the first blow.
-func opening(f: Dictionary) -> void:
+## The words before the first blow. Returns when they have been said.
+func opening(scene: FightScene) -> void:
 	hush()
-	_play(voices.opening(f), true)
+	_play(voices.opening(scene.f), true)
+	await closing(scene)
+
+
+## Lets whoever is still talking finish. It waits on the clock of the scene, so a scene that is dropped waits for nothing.
+func closing(scene: FightScene) -> void:
+	while _scene: await scene._ticked
 
 
 ## Something has just been shown. The viewer hears what people say about it.

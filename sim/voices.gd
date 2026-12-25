@@ -102,7 +102,7 @@ func _of_blow(out: Array, e: Dictionary, f: Dictionary) -> void:
 			if d.hit or d.move == "power": _say(out, e, foe, me, "power.foe", f, 3)
 			_say(out, e, me, foe, "power.me", f, 2)
 			if _has_power(foe) and out.size() < 2: _say(out, e, foe, me, "power.both", f, 2)
-			var near = _onlooker(e, foe.pos, e.who)
+			var near = _onlooker(e, me.pos, e.who)
 			if near != null: _say(out, e, near, null, "power.crowd", f, 2)
 			return
 	if d.get("both", false): return          # two blows in the same moment leave nobody any breath
