@@ -595,9 +595,10 @@ func _touch_down(air: PowerAir, ground: float) -> void:
 
 ## Up into the air, a dive with a fist ahead, and then a landing on a roof. They brake before they hit, as the city's rule says.
 func flying_punch() -> void:
+	text.text = "Flight  %d\nFlying punch" % s
 	pair(9.0)
 	var v: float = Flying.speed(s)
-	focus = func(): return me.middle().lerp(foe.middle(), 0.35)
+	focus = func(): return me.middle().lerp(foe.middle(), 0.2)
 	turn = SIDE + 0.05
 	tilt = 0.06
 	reach = 7.5
@@ -637,10 +638,11 @@ func flying_punch() -> void:
 func carry_off() -> void:
 	pair(7.0)
 	var v: float = Flying.speed(s)
-	focus = func(): return (me.middle() + foe.middle()) * 0.5
+	text.text = "Flight  %d\nPick up and drop" % s
+	focus = func(): return me.middle().lerp(foe.middle(), 0.3)
 	turn = SIDE + 0.3
 	tilt = 0.04
-	reach = 7.0
+	reach = 8.0
 	await wait(0.4)
 	var air: PowerAir = await _take_off()
 	foe.pose(PowerPoses.SCARED, 6.0)
