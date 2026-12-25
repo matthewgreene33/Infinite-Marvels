@@ -425,3 +425,11 @@ func inside() -> void:
 	main.city.open_places(main.city.map.places.map(func(p): return int(p.id)))
 	main.tick_view(0.0)
 	main.cam.look(Vector3(66, 0, 34), 75, 0.35, 0.95)
+
+func newspaper() -> void:
+	_until(12.5)
+	for p in main.city.map.places:
+		if p.kind != "newspaper": continue
+		main.city.open_places([int(p.id)])
+		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0.5, p.rect[1] + p.rect[3] / 2), 27, 0.35 + (PI if int(p.facing) == 0 else 0.0), 0.85)
+		break

@@ -119,7 +119,7 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 				g.box(at + Vector3(0, 0.75, -0.7), Vector3(0.7, 0.14, 0.4), Color("#8fc4b8"))
 			"chair": g.box(at + Vector3(0, 0.3, 0), size, Color("#3f8f9f"))
 			"lab bench": _top(at, size, Color("#e6eef2"), Palettes.PAINT)
-			"press": g.box(at + up, size, Palettes.STEEL)
+			"press": _press(at, size)
 			"school desk": _top(at, size, Color("#a8744a"), Color("#e8c08a"))
 			"tool chest": _top(at, size, Color("#c43a3a"), Palettes.STEEL)
 			"machine":
@@ -186,6 +186,22 @@ func _table(at: Vector3) -> void:
 func _booth(at: Vector3) -> void:
 	_top(at, Vector3(1.1, 0.7, 0.7), Palettes.STEEL, Palettes.PAINT)
 	for s in [-1.0, 1.0]: g.box(at + Vector3(0, 0.4, s * 0.75), Vector3(1.2, 0.8, 0.35), Color("#c43a3a"))
+
+## Two rollers in a frame, a table where the paper goes in, and one where the copies come out.
+func _press(at: Vector3, size: Vector3) -> void:
+	var dark := Color("#3c4650")
+	g.box(at + Vector3(0, 0.3, 0), Vector3(size.x * 0.5, 0.6, size.z), dark)
+	for s in [-1.0, 1.0]:
+		g.box(at + Vector3(0, size.y / 2, s * (size.z / 2 - 0.08)), Vector3(size.x * 0.42, size.y, 0.16), Color("#5f7f78"))
+		_top(at + Vector3(s * size.x * 0.37, 0, 0), Vector3(size.x * 0.26, 0.8, size.z * 0.8), dark.lightened(0.12), Palettes.STEEL)
+	var keep := g.xf
+	for s in [-1.0, 1.0]:
+		g.xf = keep * Transform3D(Basis(Vector3.RIGHT, PI / 2), at + Vector3(s * 0.34, 1.02, -size.z / 2 + 0.16))
+		g.drum(Vector3.ZERO, 0.32, 0.32, size.z - 0.32, 12, Palettes.STEEL.lightened(0.15))
+	g.xf = keep * Transform3D(Basis(Vector3.RIGHT, PI / 2), at + Vector3(0, 0.75, size.z / 2))
+	g.drum(Vector3.ZERO, 0.45, 0.45, 0.08, 14, Palettes.GOLD)
+	g.xf = keep
+
 
 func _desk(at: Vector3) -> void:
 	_top(at, Vector3(1.5, 0.72, 0.75), Color("#6d5a48"), Color("#a8845f"))
