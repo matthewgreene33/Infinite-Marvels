@@ -1324,7 +1324,13 @@ func _find_blocks(mid: Vector3) -> void:
 	for p in main.city.map.places:
 		var box := Geo.rect(p.rect).grow(1.5)
 		if box.grow(16.0).has_point(Vector2(mid.x, mid.z)): _blocks.append([box, 9.5 if p.style == "house" else 26.0, int(p.id), -1.0])
+	for p in main.live.w.people:      # nor behind somebody who stopped to look
+		var figure: Figure = main.city.figure_of(p.id)
+		if figure and not cast.has(p.id) and figure.position.distance_to(mid) < 9.0:
+			_blocks.append([Rect2(figure.position.x - 0.55, figure.position.z - 0.55, 1.1, 1.1), 2.3, -1, -1.0])
 	for q in main.city.map.props:
+		if q.kind == "car" and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < 14.0:
+			_blocks.append([Rect2(q.pos[0] - 2.0, q.pos[1] - 2.0, 4.0, 4.0), 1.9, -1, -1.0])
 		if q.kind in ["tree", "container", "dumpster"] and Vector2(q.pos[0] - mid.x, q.pos[1] - mid.z).length() < 17.0:
 			_blocks.append([Rect2(q.pos[0] - 1.7, q.pos[1] - 1.7, 3.4, 3.4), 7.0 if q.kind == "tree" else 2.6, -1, 0.7 if q.kind == "tree" else -1.0])
 

@@ -65,13 +65,14 @@ func power() -> void:
 
 ## The nth fight of the city, from just before it starts until it is over.
 func fight() -> void:
+	main.bar.visible = false
 	var args := OS.get_cmdline_user_args()
 	_before("fight_start", 2, int(args[2]) if args.size() > 2 else 0)
 	for i in 60:
 		if main.ring: break
 		await _roll(0.05)
 	while main.ring: await _roll(0.05)
-	await _roll(2.0)
+	await _roll(0.4)
 
 func why() -> void:
 	_before("mask_named", 14)

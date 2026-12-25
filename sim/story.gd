@@ -238,12 +238,12 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 	var on: String = PARTS.get(d.part, "")
 	match d.move:
 		"strike":
-			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s runs in and hits %s in the %s%s" % [a, b, on, ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
+			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s runs in and hits %s in the %s%s" % [a, b, on, ". %s hits the wall." % b if d.into == "wall" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
 			if d.tool == "kitchen knife": return "%s cuts %s in the %s." % [a, b, on]
 			if d.tool != "": return "%s hits %s in the %s with the %s." % [a, b, on, d.tool]
 			return "%s hits %s in the %s." % [a, b, on]
 		"dodge": return "%s gets out of %s's way." % [a, b]
-		"shove": return "%s runs %s back %d feet." % [a, b, roundi(d.metres * 3.281)] if d.hit and d.get("speed", 0.0) >= 4.0 else "%s shoves %s back." % [a, b] if d.hit else "%s shoves at %s, who does not move." % [a, b]
+		"shove": return "%s runs %s into the wall." % [a, b] if d.into == "wall" and d.hit else "%s runs %s back %d feet." % [a, b, roundi(d.metres * 3.281)] if d.hit and d.get("speed", 0.0) >= 4.0 else "%s shoves %s back." % [a, b] if d.hit else "%s shoves at %s, who does not move." % [a, b]
 		"throw": return "%s throws %s down." % [a, b] if d.hit else "%s tries to throw %s, and cannot." % [a, b]
 		"smash": return "%s breaks a %s over %s." % [a, d.thing, b] if d.broke else ("%s catches %s in the %s with a %s." % [a, b, on, d.thing] if d.hit else "%s swings a %s at %s and misses." % [a, d.thing, b])
 		"hurl": return "%s throws a %s. It hits %s in the %s." % [a, d.thing, b, on] if d.hit else "%s throws a %s at %s and misses." % [a, d.thing, b]
