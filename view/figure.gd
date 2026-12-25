@@ -211,6 +211,14 @@ func _carry(what: String) -> void:
 		g.box(Vector3(0, 1.08, 0.42), Vector3(0.48, 0.32, 0.05), Color("#7a5a44"), 1.0, 0.0, true)      # the string round them
 		_crate = g.instance(self, "Crate")
 		return
+	if what == "reams":
+		for i in 3: g.box(Vector3(0, 0.96 + i * 0.21, 0.44), Vector3(0.44, 0.2, 0.36), Color("#f1ece0").darkened(0.05 * (i % 2)), 1.0, 0.0, true)
+		_crate = g.instance(self, "Crate")
+		return
+	if what == "bricks":
+		for i in 6: g.box(Vector3((i % 2) * 0.3 - 0.15, 0.98 + (i / 2) * 0.13, 0.46), Vector3(0.28, 0.12, 0.3), Color("#b8604a").darkened(0.08 * (i % 3)), 1.0, 0.0, true)
+		_crate = g.instance(self, "Crate")
+		return
 	g.box(Vector3(0, 1.12, 0.48), Vector3(0.7, 0.46, 0.5), Color("#b98a55"), 1.0, 0.0, true)
 	g.box(Vector3(0, 1.38, 0.48), Vector3(0.56, 0.1, 0.38), Color("#7fbf5a") if what == "food" else Color("#5b62b5"))
 	_crate = g.instance(self, "Crate")
@@ -254,7 +262,7 @@ const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "r
 const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
 const SIGNS := ["ear", "shade", "temple", "touch", "reach", "raise", "chest"]
-const LIFTS := ["load", "hand_in"]
+const LIFTS := ["load", "hand_in", "fetch_things"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
 	"hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
 const FASTEST := 2.4         # rounds a second. When time runs fast the feet would be a blur, so there they slide instead

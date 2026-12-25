@@ -124,10 +124,18 @@ func carry(p) -> bool:
 		return false
 	var best := -1
 	var need := 0.65
-	for x in w.places:
-		if WANT.has(x.kind) and w.nearest("greenhouse", x.front) == l.id and l.food >= 10 and float(x.food) / WANT[x.kind] < need and _somebody(x) and (x.kind == "police" or x.cash >= 10 * FOOD_PRICE):
-			best = x.id
-			need = float(x.food) / WANT[x.kind]
+	var far := false             # their own shops first, then any that another greenhouse has let run low
+	if l.food >= 10:
+		for x in w.places:
+			if not WANT.has(x.kind): continue
+			var has: float = float(x.food) / WANT[x.kind]
+			if has >= 0.65 or x.cash < 10 * FOOD_PRICE and x.kind != "police" or not _somebody(x) or w.people.any(func(q): return q.load.get("to", -1) == x.id and q.load.get("food", 0) > 0): continue
+			var other: bool = w.nearest("greenhouse", x.front) != l.id
+			if other and has >= 0.4: continue
+			if best < 0 or far and not other or far == other and (has < need if not other else w.map.apart(x.front, l.front) < w.map.apart(w.places[best].front, l.front)):
+				best = x.id
+				need = has
+				far = other
 	if best >= 0:
 		_fetch(p, l.id, best)
 		return true

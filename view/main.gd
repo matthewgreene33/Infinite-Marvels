@@ -125,7 +125,7 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
-		if ring and e.kind == "death" and ring.cast.has(e.who[0]): continue
+		if ring and e.kind in ["death", "came_down"] and ring.cast.has(e.who[0]): continue      # the scene is not that far yet
 		if e.kind in ["power", "awakened", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())

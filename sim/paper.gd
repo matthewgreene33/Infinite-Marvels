@@ -1,9 +1,10 @@
 extends RefCounted
 ## The newspaper. It prints what its reporters saw or were told, and nothing else, so it can be wrong.
 ##   a reporter hears of something, from their own eyes or from an officer at the station -> asks the people who were there -> writes it up
+##   (whoever is named is asked as well, and can own up, deny it or blame somebody else)
 ##   -> the printer runs the press on the paper there is -> the seller takes copies to the shops -> people buy one and read it
 ## w.press: {leads, stories, editions}. The paper beside each press is on the place itself: sheets.
-##   lead    {ev, paper, by, from (who told them, or -1), told (event), asked [], said [[who, names or -1]], step open / written / dropped, day}
+##   lead    {ev, paper, by, from (who told them, or -1), told (event), asked [], said [[who, names or -1, event]], denied [], step open / written / dropped, day}
 ##   story   {ev, paper, by, names (or -1), n (how many told them), wrote (event), out (edition or -1)}
 ##   edition {paper, stories [], ads [places], n, sold, printed (event), day}
 ## On a shop: papers {ed, n, got}, with got the number it bought.
@@ -20,7 +21,9 @@ const TRADE := 3              # what a shop pays for a copy
 const AD := 45
 const NOTICE := 60          # the city pays this for asking witnesses to come forward
 const RUN := [24, 160]         # copies in one printing, at least and at most
-const SHEETS := 9000          # what lies beside the press on the first day. Nobody makes paper here, so once it is used it is gone
+const SHEETS := 1200          # what lies beside the press on the first day. Nobody makes paper here: more has to be fetched from the next town
+const REAMS := 1500            # sheets in one trip
+const REAMS_COST := 90
 
 var w
 
@@ -59,6 +62,13 @@ func _report(p) -> bool:
 	var mine: Array = w.press.leads.filter(func(l): return l.by == p.id and l.step == "open")
 	if left > 2 * HOUR:
 		for l in mine:
+			for s in l.said:             # whoever has been named may have something to say
+				if s[1] < 0 or s[1] == s[0] or s[1] == p.id or s[1] in l.put or l.put.size() >= 3: continue
+				var x = w.people[s[1]]
+				if x.status != "free" or w.asleep(x) or w.brawl.busy(x) or w.above.dreads(p, w.map.place_of(x.pos)): continue
+				l.put.append(x.id)
+				w.go(p, "ask_suspect", w.look_for(p, x), 5 * MIN, {"lead": w.press.leads.find(l), "who": x.id, "ev": s[2]})
+				return true
 			if w.events[l.ev].kind in SMALL or l.said.size() >= 3 or l.asked.size() >= 6: continue
 			for id in _witnesses(l):
 				var q = w.people[id]
@@ -121,14 +131,14 @@ func _own_eyes(p) -> void:
 
 
 func _lead(p, e: Dictionary, from: int, told: int) -> void:
-	w.press.leads.append({"ev": e.id, "paper": p.job, "by": p.id, "from": from, "told": told, "asked": [], "said": [], "step": "open", "day": w.day()})
+	w.press.leads.append({"ev": e.id, "paper": p.job, "by": p.id, "from": from, "told": told, "asked": [], "said": [], "put": [], "denied": [], "step": "open", "day": w.day()})
 
 
-## People who were there, the ones who did it last of all.
+## People who were there, as far as anybody can tell: nobody knows who was under a mask. Whoever did it with their face showing is asked like the rest.
 func _witnesses(l: Dictionary) -> Array:
 	var e: Dictionary = w.events[l.ev]
-	var did := _did(e)
-	return (e.seen + e.who).filter(func(id): return id not in did and w.people[id].status == "free")
+	var masked: Array = _did(e).filter(func(id): return id in e.who and (_crime(e) >= 0 or w.people[id].hidden))
+	return (e.seen + e.who).filter(func(id): return id not in masked and w.people[id].status == "free")
 
 
 ## Who really did it, for telling whether a witness has it right.
@@ -156,7 +166,13 @@ func _on_the_books(o, e: Dictionary) -> bool:
 
 
 func finish(p, a: Dictionary) -> bool:
-	if a.k not in ["ask_station", "ask_shop_news", "ask_news", "write_up", "print", "take_papers"]: return false
+	if a.k == "stack_paper":
+		if not p.reams.is_empty() and w.map.place_of(p.pos) == p.reams.to:
+			w.places[p.reams.to].sheets += p.reams.n
+			w.event("brings_paper", [p.id], p.reams.to, [p.reams.ev], {"town": w.outside.town, "n": p.reams.n, "amt": p.reams.amt})
+			p.reams = {}
+		return true
+	if a.k not in ["ask_station", "ask_shop_news", "ask_news", "ask_suspect", "write_up", "print", "take_papers"]: return false
 	p.worked += a.dur
 	var here: int = w.map.place_of(p.pos)
 	if p.job < 0 or w.places[p.job].kind != "newspaper": return true
@@ -187,13 +203,16 @@ func finish(p, a: Dictionary) -> bool:
 			for e in told:
 				if _have(p.job, e): continue
 				_lead(p, e, on[0], ev)
-				if e.kind in SMALL: w.press.leads[-1].said.append([on[0], -1])
+				if e.kind in SMALL: w.press.leads[-1].said.append([on[0], -1, ev])
 				else: _answer(p, w.people[on[0]], w.press.leads[-1])
 		"ask_news":
 			var l: Dictionary = w.press.leads[a.lead]
 			var q = w.people[a.who]
 			l.asked.append(q.id)
 			if q.status == "free" and not w.asleep(q) and not w.brawl.busy(q) and w.reached(p, q): _answer(p, q, l)
+		"ask_suspect":
+			var q = w.people[a.who]
+			if q.status == "free" and not w.asleep(q) and not w.brawl.busy(q) and w.reached(p, q): _suspect(p, q, w.press.leads[a.lead], a.ev)
 		"write_up":
 			var l: Dictionary = w.press.leads[a.lead]
 			if here == p.job and l.step == "open": _write(p, l)
@@ -206,6 +225,9 @@ func _answer(p, q, l: Dictionary) -> void:
 	var e: Dictionary = w.events[l.ev]
 	var there: int = w.map.place_of(q.pos)
 	var did := _did(e)
+	if q.id in did:
+		_suspect(p, q, l, -1)
+		return
 	var plan := _crime(e)
 	var names := -1
 	var why := -1
@@ -219,11 +241,28 @@ func _answer(p, q, l: Dictionary) -> void:
 	if x != null and (names == p.id or q.rel.get(names, 0.0) + 40.0 * q.loyalty - 50.0 * q.honesty > 30.0):        # they know, and keep it to themselves
 		w.event("tells_press", [q.id, p.id], there, [l.told, l.ev], {"how": "silent", "of": e.kind, "at": e.place})
 		return
-	l.said.append([q.id, names])
+	l.said.append([q.id, names, w.events.size()])
 	w.event("tells_press", [q.id, p.id] + ([names] if names >= 0 else []), there, [l.told, l.ev, why], {"how": "names" if names >= 0 else "saw" if q.id in e.seen else "was there", "of": e.kind, "at": e.place})
 
 
-## The name most of them gave goes in. One person's word is enough for this paper, unless it is about the reporter's friend.
+## Somebody who has been named, or who did it and is asked like anybody else. What they say need not be true.
+func _suspect(p, q, l: Dictionary, because: int) -> void:
+	var e: Dictionary = w.events[l.ev]
+	var did_it: bool = q.id in _did(e)
+	var how := "denies"
+	var other := -1
+	if did_it and _crime(e) < 0 and q.honesty > 0.6: how = "admits"
+	elif q.honesty < 0.4:
+		for id in q.rel:
+			if q.rel[id] < -20.0 and id != p.id and w.people[id].status != "dead" and not w.people[id].visitor and (other < 0 or q.rel[id] < q.rel[other]): other = id
+		if other >= 0: how = "blames"
+	if how != "admits": l.denied.append(q.id)
+	if how != "denies": l.said.append([q.id, q.id if how == "admits" else other, w.events.size()])
+	if because >= 0 and not did_it: q.rel[p.id] = q.rel.get(p.id, 0.0) - 8.0
+	w.event("suspect_says", [q.id, p.id] + ([other] if other >= 0 else []), w.map.place_of(q.pos), [l.told, l.ev, because], {"how": how, "did_it": did_it, "named": because >= 0, "of": e.kind, "at": e.place})
+
+
+## The name most of them gave goes in. One person's word is enough for this paper, unless it is about the reporter's friend or the one named denies it.
 func _write(p, l: Dictionary) -> void:
 	var count := {}
 	for s in l.said:
@@ -231,6 +270,7 @@ func _write(p, l: Dictionary) -> void:
 	var e: Dictionary = w.events[l.ev]
 	var names := -1
 	for id in count:
+		if id in l.denied and count[id] < 2: continue
 		if p.rel.get(id, 0.0) < 60.0 and (names < 0 or count[id] > count[names]): names = id
 	if e.kind == "arrest": names = e.who[1]
 	l.step = "written"
@@ -268,6 +308,7 @@ func _print(p, here: int) -> void:
 	w.places[here].ads = []
 	var ev: int = w.event("prints", [p.id], here, in_it.map(func(i): return w.press.stories[i].wrote) + notices.map(func(i): return w.plans[i].crime_ev), {"n": n, "stories": in_it.size(), "ads": ads.size(), "notices": notices.size()})
 	w.press.editions.append({"paper": here, "stories": in_it, "ads": ads, "notices": notices, "n": n, "sold": 0, "printed": ev, "day": w.day()})
+	w.places[here].old_papers += w.places[here].papers.get("n", 0)       # yesterday's come off the counter
 	w.places[here].papers = {"ed": w.press.editions.size() - 1, "n": n}
 
 
@@ -306,8 +347,9 @@ func _hand_over(p, a: Dictionary, here: int) -> void:
 	if here != a.to or p.bundle.is_empty(): return
 	var l = w.places[here]
 	if here == p.job:
+		l.old_papers += p.bundle.get("old", 0)
 		if l.papers.get("ed", -1) == p.bundle.ed: l.papers.n += p.bundle.n
-		else: l.papers = {"ed": p.bundle.ed, "n": p.bundle.n}
+		else: l.old_papers += p.bundle.n            # a newer one is out already
 		p.bundle = {}
 		return
 	if w.staff_in(here).is_empty(): return
@@ -316,12 +358,36 @@ func _hand_over(p, a: Dictionary, here: int) -> void:
 		if n > 0:
 			w.pay(["l", here], ["l", p.job], n * TRADE)
 			p.bundle.n -= n
+			p.bundle.old = p.bundle.get("old", 0) + l.papers.get("n", 0)        # what they did not sell goes back
 			l.papers = {"ed": p.bundle.ed, "n": n, "got": n}
 			w.event("papers_come", [p.id, w.staff_in(here)[0]], here, [w.press.editions[p.bundle.ed].printed], {"n": n, "amt": n * TRADE})
 	if l.cash > w.life.FLOAT[l.kind] / 2 and here not in w.places[p.job].ads and w.rng.randf() < 0.6:
 		w.pay(["l", here], ["l", p.job], AD)
 		w.places[p.job].ads.append(here)
 		w.event("takes_ad", [w.staff_in(here)[0], p.id], here, [w.press.editions[p.bundle.ed].printed], {"amt": AD})
+
+
+# ---- paper for the press
+
+## In their own time: somebody from the paper with a car fetches more from the next town.
+func chores(p) -> bool:
+	if not p.reams.is_empty():
+		w.go(p, "stack_paper", w.map.floor_tile(p.reams.to, false, w.rng), 5 * MIN)
+		return true
+	return _short(p) and w.guests.day_out(p, true, "paper")
+
+
+func _short(p) -> bool:
+	if p.job < 0 or p.car < 0 or w.places[p.job].kind != "newspaper" or w.collapse.is_down(p.job): return false
+	return w.places[p.job].sheets < 500 and w.places[p.job].cash >= REAMS_COST + 50 and w.visitors.get("sheets", 0) >= REAMS and not w.people.any(func(q): return q.status != "dead" and (q.reams.get("to", -1) == p.job or w.visitors.out.get(q.id, {}).get("for", "") == "paper" and q.job == p.job))
+
+
+## Over there, with the newspaper's money. They have only so much of it too.
+func shop_over_there(p) -> Dictionary:
+	if p.job < 0 or w.places[p.job].kind != "newspaper" or w.visitors.sheets < REAMS or w.places[p.job].cash < REAMS_COST: return {}
+	w.visitors.sheets -= REAMS
+	w.pay(["l", p.job], ["t", 0], REAMS_COST)
+	return {"to": p.job, "n": REAMS, "amt": REAMS_COST}
 
 
 # ---- readers

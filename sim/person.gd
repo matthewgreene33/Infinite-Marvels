@@ -87,6 +87,7 @@ var bundle := {}             # newspapers under the arm: {ed, n, to}
 var calls := {}              # {day, left, been}: the shops a reporter looks in on
 var asked_day := -1          # a reporter was last at the police station
 var bricks := {}             # {at (collapse), n, cost}: loads in the car, on the way to a building site
+var reams := {}              # {to, n, amt, ev}: paper for the press, on its way from the next town
 var out_day := 0             # when they will next feel like a day in the next town
 var visitor := false         # from the next town, see outside.gd. Status "away" while they are there
 var shut := {}               # shop -> until when they will not try it again, because nobody served them
