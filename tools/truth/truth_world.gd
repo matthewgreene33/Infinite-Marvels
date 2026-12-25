@@ -3,7 +3,7 @@ extends "res://sim/world.gd"
 ## logs an event or moves money, it compares the claim with the state of the world at that moment.
 
 const FACE_TO_FACE := ["cards", "friend_loan", "friend_refused", "bank_loan", "bank_refused", "pawned", "shark_loan", "threat", "cleaned_out", "joined",
-	"refused_job", "bought_tool", "interviewed", "asked_shop", "questioned", "confessed", "let_go", "hunch", "search_hit", "treated", "gave_up", "says_innocent",
+	"refused_job", "bought_tool", "interviewed", "asked_shop", "questioned", "acts_wrong", "bought_gear", "mended_gear", "took_gear", "confessed", "let_go", "hunch", "search_hit", "treated", "gave_up", "says_innocent",
 	"rumor", "lie", "owned_up", "fired_rumor", "split", "shortchanged", "mask_visit", "believed", "gave_back", "arrest", "sold_vial", "teamed_up", "alibi", "put_together", "funeral", "found_body"]
 ## Every kind of line that has been read against the code. A new kind fails until someone does that for it.
 const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
@@ -14,8 +14,9 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"marked", "mask_down", "mask_named", "mask_up", "mask_visit", "moved_in", "named", "no_show", "overdue", "owned_up", "panicked", "pawned", "plan", "postponed", "power",
 	"put_together", "questioned", "quit", "recognised", "recovered", "refused_job", "released", "rent_short", "rumor", "says_innocent", "search_hit", "shark_loan", "short_pay",
 	"shortchanged", "sold_vial", "solved", "split", "stalled", "stays_away", "suspects_mask", "teamed_up", "threat", "tipped", "took_serum", "took_vial", "treated", "unmasked",
-	"weather", "written_off"]
-const WORDED := ["crate", "crate_collected", "treated", "bank_loan", "bank_refused", "loot", "funeral", "buried", "cut_out", "split"]   # rules that depend on the wording
+	"weather", "written_off",
+	"turned", "acts_wrong", "came_to", "power_grew", "bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up"]
+const WORDED := ["crate", "crate_collected", "treated", "bank_loan", "bank_refused", "loot", "funeral", "buried", "cut_out", "split", "turned", "came_to"]   # rules that depend on the wording
 const CUSTOMER := ["dine", "shop", "drink", "treat", "bank_loan", "pawn", "case", "buy_tool", "ask", "home", "stroll"]
 
 var story
@@ -26,6 +27,7 @@ var far := {}                # the same, for money that moved while the person w
 var start_cash := {}
 var net := {}
 var acts := {}
+var runners := []            # [who, from whom, tick, event] each time someone is said to get away
 var works := []              # [person, place, tick] each time someone set out for work
 
 
@@ -60,12 +62,19 @@ func pay(from: Array, to: Array, amount: int) -> int:
 	return n
 
 
+## An account that never runs out is nowhere under another name, and so is one with no building.
+func hollow(a: Array) -> bool:
+	if a[0] not in ["p", "l", "i"]: return true
+	return a[0] == "l" and (balance(a) >= 1000000 or places[a[1]].door == Vector2i.ZERO)
+
+
 func _acct(a: Array) -> String:
+	if a[0] == "l" and hollow(a): return "NOWHERE called " + places[a[1]].name
 	match a[0]:
 		"p": return "person"
 		"i": return "bag"
 		"l": return places[a[1]].kind
-	return "NOWHERE" if a[0] == "o" else str(a[0])
+	return "NOWHERE" if a[0] == "o" else "NOWHERE called " + str(a[0])
 
 
 ## Every account must hold what it started with plus what the ledger says came and went.
@@ -96,6 +105,15 @@ func go(p: Person, kind: String, to: Vector2i, dur: int, extra := {}, speed := 3
 	acts[kind] = true
 	if kind == "work": works.append([p.id, p.job, tick])
 	super(p, kind, to, dur, extra, speed)
+
+
+func step() -> void:
+	super()
+	while not runners.is_empty() and tick >= runners[0][2] + 2 * MIN:
+		var r: Array = runners.pop_front()
+		var x: Person = people[r[0]]
+		var y: Person = people[r[1]]
+		if x.status == "free" and y.status == "free" and (x.pos - y.pos).length_squared() <= 9 and map.place_of(x.pos) == map.place_of(y.pos): note("fight: 'gets away', and is still beside them two minutes later", r[3])
 
 
 func sample_acts() -> void:
@@ -129,6 +147,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not d.has("item"): note("breakage: the thing that breaks never existed", id)
 		"crate":
 			if "courier" in text: note("crate: no courier ever walks in", id)
+			elif "out of town" in text: note("crate: appears in the shop; nobody sent, ordered or carried it", id)
 		"crate_collected":
 			if "driver" in text: note("crate_collected: no driver ever comes", id)
 		"treated":
@@ -167,9 +186,22 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				if q.loot_ev in e.causes and "even share" in text and absi(d.cut - q.loot / q.crew.size()) > maxi(2, q.loot / q.crew.size() / 20): note("split: 'an even share' that is not even", id)
 		"power":
 			for c in d.changes:
-				if d.verb == "heal" and people[c.person].injury > 0.5: note("power: 'closes wounds' that are still open", id)
+				if d.verb == "heal" and c.get("says", "").begins_with("closes") and people[c.person].injury > 0.5: note("power: 'closes wounds' that are still open", id)
 		"stays_away", "quit", "weather", "answers_call", "no_show", "jailed": pass   # checked at the end
+		"turned":
+			if "healed by a stranger" in text:
+				for c in e.causes:
+					if events[c].kind == "power" and people[who[0]].rel.get(events[c].who[0], 0.0) != 0.0: note("turned: 'healed by a stranger' they already knew", id)
+		"came_to":
+			if "the robbery" in text and not e.causes.any(func(c): return events[c].kind in ["holdup", "broke_in"]): note("came_to: remembers a robbery that was something else", id)
+		"fight":
+			if d.how == "fled": runners.append([d.loser, d.winner, tick, id])
+		"bought_gear":
+			if items.back().holder != who[0]: note("bought_gear: the buyer does not hold it", id)
 		"suspects_mask":
+			if d.how == "gear":
+				for it in items:
+					if it.get("seller", -1) == who[0] and it.holder == who[1] and it.owner != ["p", who[1]]: note("suspects_mask: 'bought it at the shop', but took it from the buyer", id)
 			if d.how == "home" and asleep(people[who[0]]): note("suspects_mask: 'sees' while asleep", id)
 		"recognised":
 			if not can_see(people[who[0]], people[who[1]].pos): note("recognised: could not see them", id)

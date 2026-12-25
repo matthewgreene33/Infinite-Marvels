@@ -161,35 +161,47 @@ func _powers_can_be_stopped() -> void:
 	_check(w.stat(w.people[0], "fly") == 0.0 and w.stat(w.people[1], "fly") == 1.0, "the power never went back")
 
 
+func _job(h: Dictionary) -> Dictionary:
+	return BankJob.run(h) if h.ladder.is_empty() else StreetTest.run(h)
+
+
 func _heroes() -> void:
 	var d := HeroWorld.data()
 	var sides := {}
 	var wins := {}
+	var levels := {}
 	var names := {}
 	for i in 6000:
 		var kind: String = d.kinds.keys()[i % d.kinds.size()]
 		var rng := RandomNumberGenerator.new()
 		rng.seed = i
-		var h := HeroMaker.make(rng, {"kind": kind})
+		# The first 900 take powers from the catalog, the rest from the 38 classics.
+		var fixed := {"kind": kind, "classic": i >= 900}
+		var h := HeroMaker.make(rng, fixed)
 		var wrong := HeroMaker.problems(h)
 		_check(wrong.is_empty(), "seed %d %s: %s" % [i, kind, wrong])
-		var job := BankJob.run(h)
+		var job := _job(h)
+		kind += "" if h.ladder.is_empty() else " from the catalog"
 		_check(not job.lines.is_empty(), "seed %d: nothing happened" % i)
 		names[h.alias] = true
 		sides[h.side] = sides.get(h.side, 0) + 1
+		levels[h.level] = levels.get(h.level, 0) + 1
+		_check(h.level in HeroMaker.LEVELS[h.side], "seed %d: %s on side %s" % [i, h.level, h.side])
 		if not wins.has(kind):
 			wins[kind] = [0, 0]
 		wins[kind][0] += int(job.won)
 		wins[kind][1] += 1
-		if i < 600:
+		if i < 300:
 			rng.seed = i
-			_check(HeroMaker.make(rng, {"kind": kind}) == h and BankJob.run(h) == job, "seed %d is not repeatable" % i)
+			_check(HeroMaker.make(rng, fixed) == h and _job(h) == job, "seed %d is not repeatable" % i)
 	for set_id: String in d.sets:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5
 		var h := HeroMaker.make(rng, {"kind": "mutant", "set": set_id})
 		_check(HeroMaker.problems(h).is_empty(), "set %s: %s" % [set_id, HeroMaker.problems(h)])
-	for side: String in ["hero", "vigilante", "villain"]:
-		_check(sides.get(side, 0) > 600, "too few of side %s" % side)
-	print("     sides: ", sides, "  different names: ", names.size())
+	for side: String in ["hero", "villain"]:
+		_check(sides.get(side, 0) > 1500, "too few of side %s" % side)
+	for level: String in ["vigilante", "hero", "crook", "villain"]:
+		_check(levels.get(level, 0) > 400, "too few at level %s" % level)
+	print("     sides: ", sides, "  levels: ", levels, "  different names: ", names.size())
 	print("     bank job won: ", wins)

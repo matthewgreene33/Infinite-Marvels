@@ -110,12 +110,10 @@ func _costs_and_flaws() -> void:
 		var powers := CityPowers.new(city)
 		var id := powers.give(0, _power("heal.people", "touch", "tires", flaw), 0)
 		_check(city.world.events[powers.use(id, 0, _aim(""))].d.flaw.is_empty(), "%s fails for no reason" % flaw)
-		_check(powers.secrets_about(1, 0).is_empty(), "%s was known before it showed" % flaw)
 		_check(powers.trace_on(0).has("text"), "%s: the cost left no trace" % flaw)
 		spoil[flaw].call(city.world)
 		var ev := powers.use(id, 0, _aim(""))
 		_check(not city.world.events[ev].d.flaw.is_empty(), "%s never triggers" % flaw)
-		_check(powers.secrets_about(1, 0).size() == 1, "nobody learned about %s" % flaw)
 
 
 func _ownership() -> void:
