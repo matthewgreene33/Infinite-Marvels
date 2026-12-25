@@ -49,6 +49,7 @@ func _go() -> void:
 	if part == 1: _bodies(show)
 	if part == 0: _holds(show)
 	if part == 2: _guards(show)
+	if part == 2: _all_there()
 	if part == 2: _places()
 	if part == 2: await _deeds()
 	if part == 2: await _helpers(show)
@@ -161,6 +162,21 @@ func _bodies(show: PowerShow) -> void:
 			_check(who._parts.size() == before, "%s comes off" % power)
 			for i in 40: show.tick(0.25)
 			_check(show._live.is_empty(), "%s leaves nothing behind" % power)
+
+
+## Effects that show by what a body then does or how it moves, whoever has them.
+const SEEN := ["strength", "speed", "fly", "leap", "climb", "carry", "invisible", "hide", "hide_others", "grow_self", "shrink_self", "disguise", "double", "helper", "wall", "throw", "quake", "teleport", "teleport_other", "regenerate", "phase"]
+## Nobody could see these do anything: they only keep something from happening to their owner.
+const UNSEEN := ["stamina", "needs_nothing"]
+
+## Every catalog power has a look of its own, or at least one use that somebody watching would notice.
+func _all_there() -> void:
+	var own: Array = PowerShot.KINDS.keys() + PowerTouch.LOOKS.keys() + PowerHold.KINDS.keys() + PowerBody.KINDS.keys() + PowerBody.MADE.keys() + Beasts.KINDS.keys()
+	for power: String in EffectWorld.catalog():
+		var shows: bool = power in own
+		for use in EffectWorld.catalog()[power].uses: shows = shows or use.calls.any(func(c: String) -> bool: return c in SEEN or PowerDeeds.SIGNS.get(c, "") != "")
+		_check(shows or power in UNSEEN, power + " can be seen")
+	for power: String in UNSEEN: _check(EffectWorld.catalog().has(power), power + " is in the catalog")
 
 
 ## Every effect the city can use has a sign that a Figure knows, and a use that did nothing shows nothing but that.
