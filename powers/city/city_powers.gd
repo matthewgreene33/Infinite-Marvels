@@ -9,13 +9,14 @@ extends RefCounted
 const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
 ## Every event kind this module logs. The city's story text calls tell() for these.
-const KINDS := ["power", "awakened", "teamed_up",
-		"bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
-		"turned", "acts_wrong", "came_to", "power_grew"]
+const KINDS := ["power", "awakened", "teamed_up", "stronger",
+		"told_of_mask", "called_hero", "hero_no_more",
+		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
+		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
-		"traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": []}
+		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -72,11 +73,16 @@ func powers_of(person: int) -> Array:
 	return state.held.get(person, [])
 
 
+## Super strength from the catalog, 0 to 100. Someone whose powers have been lost has none.
+func strength_of(person: int) -> float:
+	return float(state.get("strong", {}).get(person, 0.0))
+
+
 ## For planners: powers this person holds that suit a job, such as "theft", "escape" or "investigate".
 func powers_for(person: int, use: String) -> Array:
 	return powers_of(person).filter(func(id: int) -> bool:
 		var p: Dictionary = state.powers[id]
-		return use in PowerParts.cell(p.verb, p.target).uses)
+		return not p.has("known") and use in PowerParts.cell(p.verb, p.target).uses)
 
 
 # --- using a power ---
@@ -119,6 +125,8 @@ func use(power_id: int, user: int, aim: Dictionary, causes: Array = []) -> int:
 	if flaw.is_empty():
 		for t: Dictionary in targets:
 			var strength := float(PowerParts.rank_info(p.rank).strength) * float(PowerParts.data().shapes[p.shape].power)
+			if p.has("known"):
+				strength = KnownPowers.value(p)
 			strength *= _tired_of(p, user, t)
 			var change := _apply(p, u, t, strength, aim)
 			if not change.is_empty():
@@ -127,10 +135,12 @@ func use(power_id: int, user: int, aim: Dictionary, causes: Array = []) -> int:
 	if p.from_event != -1 and p.from_event not in why:
 		why.append(p.from_event)
 	var glows: bool = PowerParts.data().look.effects[p.look.effect].glows
-	var facts := {"power": power_id, "verb": p.verb, "target": p.target, "changes": changes, "flaw": flaw,
+	var facts := {"power": power_id, "verb": p.verb, "target": p.target, "changes": changes, "flaw": flaw, "known": p.get("known", ""),
 			"harmed": changes.filter(func(c: Dictionary) -> bool: return c.get("injury", 0.0) > 0.0 and c.person != aim.get("person", -1)).map(func(c: Dictionary) -> int: return c.person),
 			"trace": PowerParts.data().costs[p.cost].trace,
 			"fx": _fx(p, start, u, targets)}
+	if p.has("known") and not changes.is_empty():
+		facts.look = KnownPowers.look(p.known, p.strength, p.effect, start, _changed_at(changes, targets, user))
 	var quiet: bool = p.look.sound == "total silence"
 	var ev := link.log_event("power", [user], place, why, facts, 0.95 if glows else 0.6, 0.05 if quiet else 0.4)
 	for change: Dictionary in changes:
@@ -145,7 +155,14 @@ func use(power_id: int, user: int, aim: Dictionary, causes: Array = []) -> int:
 	if p.cost == "hurts_user" and "hurt_ev" in u:
 		u.hurt_ev = ev
 	state.traces[user] = {"text": facts.trace, "ev": ev, "until": link.now() + int(PowerParts.data().starter.trace_minutes) * TICKS_PER_MINUTE}
-	if not changes.is_empty():
+	for change: Dictionary in changes:
+		if change.has("sky"):
+			link.world.sky.ev = ev
+		if change.has("asleep"):
+			link.fell_asleep(link.world.people[change.person], maxi(1, roundi(change.minutes * TICKS_PER_MINUTE)), ev)
+	if not changes.is_empty() and p.has("known"):
+		link.world.habits.known.practise(user, ev)
+	elif not changes.is_empty():
 		if p.rank >= int(PowerParts.data().starter.max_rank):
 			p.practice += 1  # the city cannot check what a higher rank needs yet
 		elif PowerGenerator.practise(link.world.rng, p, 1):
@@ -181,21 +198,35 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	if ev.kind == "smashed" or ev.kind == "blow" and ev.d.move == "power":
+		return FightPowers.tell(ev, name, other, place)
 	if ev.kind == "blow" or ev.kind in HeroGear.KINDS:
 		return HeroGear.tell(ev, name, other, place)
+	if ev.kind in HeroNames.KINDS:
+		return HeroNames.tell(ev, name, other)
 	if ev.kind in SideTurns.KINDS:
 		return SideTurns.tell(ev, name, other)
 	match ev.kind:
+		"gift":
+			return "From above, %s is given %s." % [name, KnownPowers.words(ev.d)]
+		"healed_fast":
+			return "%s's wounds have closed far too fast. That is %s." % [name, KnownPowers.name_of(ev.d.known)]
+		"power_grew" when ev.d.has("known"):
+			return "%s keeps using it and learns something new: %s." % [name, KnownPowers.words(ev.d)]
 		"power_grew":
 			return "%s's power is stronger than it was." % name
+		"stronger":
+			return "%s has also become far stronger than anyone should be: %d on a scale to 100." % [name, ev.d.strength]
 		"teamed_up":
 			return "%s and %s %s. %s" % [name, other, "were both there for the accident" if ev.d.shared else "know about each other now",
 					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]
 	if ev.kind == "awakened":
 		var who: Object = link.world.people[ev.who[0]]
-		var can: String = PowerParts.data().short[ev.d.verb + "." + ev.d.target].replace("%s", _his(who))
+		var known: String = ev.d.get("known", "")
+		var can: String = "" if known != "" else str(PowerParts.data().short[ev.d.verb + "." + ev.d.target]).replace("%s", _his(who))
 		var one: bool = who.pro != 2
-		return "%s finds out %s can %s. %s %s." % [name, _he(who), can, _he(who).capitalize(), {
+		var finds: String = "%s can %s" % [_he(who), can] if known == "" else "%s %s %s" % [_he(who), "has" if one else "have", KnownPowers.words(ev.d)]
+		return "%s finds out %s. %s %s." % [name, finds, _he(who).capitalize(), {
 				"carry_on": "tells nobody and goes back to normal life" if one else "tell nobody and go back to normal life",
 				"protect": "wants to use it for other people" if one else "want to use it for other people",
 				"revenge": "already knows who deserves it" if one else "already know who deserves it",
@@ -207,7 +238,28 @@ func tell(event_id: int) -> String:
 		return "%s tries a power and nothing happens." % name
 	var says: Array = ev.d.changes.slice(0, 2).map(func(c: Dictionary) -> String: return c.says)
 	var more: int = ev.d.changes.size() - says.size()
-	return "%s %s%s." % [name, " and ".join(says), " and does the same to %d more" % more if more > 0 else ""]
+	var by: String = "" if ev.d.get("known", "") == "" else " uses %s," % KnownPowers.name_of(ev.d.known)
+	return "%s%s %s%s." % [name, by, " and ".join(says), " and does the same to %d more" % more if more > 0 else ""]
+
+
+## The tiles of the people, items and places that really changed. Empty if only the user did.
+func _changed_at(changes: Array, targets: Array, user: int) -> Array:
+	var out: Array = []
+	for change: Dictionary in changes:
+		var at := Vector2i(-1, -1)
+		if change.get("person", user) != user:
+			at = link.world.people[change.person].pos
+		elif change.has("place"):
+			at = link.world.places[change.place].front
+		elif change.get("from_person", -1) >= 0:
+			at = link.world.people[change.from_person].pos
+		elif change.has("person") and change.has("to"):
+			at = link.arrival_tile(change.to)
+		elif change.has("looks_like"):
+			at = link.world.people[change.looks_like].pos
+		if at.x >= 0:
+			out.append([at.x, at.y])
+	return out
 
 
 func _list(ids: Array) -> String:
@@ -220,7 +272,11 @@ func _list(ids: Array) -> String:
 # --- the starter set ---
 
 func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dictionary) -> Dictionary:
-	var minutes := int(PowerParts.rank_info(p.rank).minutes)
+	var minutes: float = int(PowerParts.rank_info(p.rank).minutes)
+	var harm := strength * 60.0
+	if p.has("known"):
+		minutes = strength  # these effects are counted in minutes
+		harm = strength * 100.0  # and these in shares of a person's health
 	match p.verb + "." + p.target:
 		"move.self":
 			var before: Vector2i = u.pos
@@ -233,11 +289,11 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 			it.holder = u.id
 			it.place = -1
 			link.lost_item(from, it.id)
-			return {"item": it.id, "from_person": from, "says": "pulls the %s through the air into %s hand" % [it.kind, _his(u)]}
+			return {"item": it.id, "from_person": from, "says": ("gets the %s into %s own hand" if p.get("effect", "") == "disarm" else "pulls the %s through the air into %s hand") % [it.kind, _his(u)]}
 		"break.people":
 			var o: Object = link.world.people[t.id]
 			var before: float = o.injury
-			o.injury = minf(DOWN, o.injury + strength * 60.0)
+			o.injury = minf(DOWN, o.injury + harm)
 			if o.injury == before:
 				return {}
 			return {"person": o.id, "injury": o.injury - before, "says": "strikes %s%s" % [_first(o), " to the ground" if o.injury >= DOWN else ""]}
@@ -252,13 +308,13 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 			if not pl.alarm:
 				return {}
 			_borrow("places", pl.id, "alarm", false, minutes)
-			return {"place": pl.id, "says": "kills the alarm at %s for %d minutes" % [pl.name, minutes]}
+			return {"place": pl.id, "says": "kills the alarm at %s for %s" % [pl.name, _time(minutes)]}
 		"heal.self", "heal.people":
 			var o: Object = link.world.people[t.id]
 			if o.injury <= 0.0:
 				return {}
 			var before: float = o.injury
-			o.injury = maxf(0.0, o.injury - strength * 60.0)
+			o.injury = maxf(0.0, o.injury - harm)
 			return {"person": o.id, "injury": o.injury - before, "says": "%s %s wounds" % ["closes" if o.injury <= 0.0 else "eases", _his(u) + " own" if o.id == u.id else _first(o) + "'s"]}
 		"control.people":
 			var o: Object = link.world.people[t.id]
@@ -275,11 +331,32 @@ func _apply(p: Dictionary, u: Object, t: Dictionary, strength: float, aim: Dicti
 			if not role.is_empty():
 				role.choice = "profit"
 			return {"person": o.id, "held": true, "says": "takes hold of %s's mind" % _first(o)}
+		"lull.people":
+			var o: Object = link.world.people[t.id]
+			if not link.can_fall_asleep(o):
+				return {}
+			return {"person": o.id, "asleep": true, "minutes": minutes, "says": "puts %s to sleep for %s" % [_first(o), _time(minutes)]}
+		"calm.people":
+			var o: Object = link.world.people[t.id]
+			var hot: Array = o.grudges.filter(func(g: Dictionary) -> bool: return not g.done and g.heat > 0.3)
+			if hot.is_empty():
+				return {}
+			for g: Dictionary in hot:
+				g.heat = 0.0
+				g.done = true
+			return {"person": o.id, "calmed": hot.size(), "says": "calms %s, who lets go of a grudge" % _first(o)}
+		"cloud.sky":
+			var kind: String = p.effect
+			if link.world.sky.kind == kind:
+				return {}
+			var was: String = link.world.sky.kind
+			link.world.sky = {"kind": kind, "until": link.now() + roundi((30.0 + 0.6 * p.strength) * TICKS_PER_MINUTE), "ev": -1, "sent": true}
+			return {"sky": kind, "was": was, "says": "brings fog down over the block" if kind == "fog" else "makes it rain over the block"}
 		"copy.people":
 			var o: Object = link.world.people[t.id]
 			for key: String in ["height", "build", "coat"]:
 				_borrow("people", u.id, key, link.coat_of(o) if key == "coat" else o.get(key), minutes)
-			return {"person": u.id, "looks_like": o.id, "says": "takes on the look of %s for %d minutes" % [_first(o), minutes]}
+			return {"person": u.id, "looks_like": o.id, "says": "takes on the look of %s for %s" % [_first(o), _time(minutes)]}
 	return _apply_to_memory(p, u, t, strength, aim)
 
 
@@ -309,7 +386,7 @@ func _apply_to_memory(p: Dictionary, u: Object, t: Dictionary, strength: float, 
 			var mine := b.duplicate(true)
 			for key: String in ["given", "called", "rec_ev"]:
 				mine.erase(key)
-			mine.sure = minf(b.sure, strength if p.verb == "sense" else 1.0)
+			mine.sure = minf(b.sure, strength if p.verb == "sense" else 1.0) if not p.has("known") else b.sure * (0.5 + p.strength / 200.0)
 			mine.source = "told"
 			mine.near = 0
 			mine.wants_tip = b.who != -1 and u.honesty > 0.45
@@ -325,11 +402,17 @@ func _targets(p: Dictionary, u: Object, aim: Dictionary) -> Array:
 	var ranges: Dictionary = PowerParts.data().starter.range_tiles
 	var reach := int(ranges[p.shape][p.rank])
 	var out: Array = []
+	var far := int(ranges.travel[p.rank])
+	if p.has("known") and KnownPowers.reach(p) >= 0:
+		reach = KnownPowers.reach(p)
+		far = reach
 	match p.target:
+		"sky":
+			return [{"kind": "sky", "id": 0}]
 		"self":
 			if p.verb != "move":
 				return [{"kind": "person", "id": u.id}]
-			if aim.has("place") and _gap(u.pos, link.arrival_tile(aim.place)) <= int(ranges.travel[p.rank]):
+			if aim.has("place") and _gap(u.pos, link.arrival_tile(aim.place)) <= far:
 				out.append({"kind": "person", "id": u.id})
 		"people", "memory":
 			for o: Object in _people_for(p, u, aim, reach):
@@ -357,6 +440,8 @@ func _targets(p: Dictionary, u: Object, aim: Dictionary) -> Array:
 
 func _people_for(p: Dictionary, u: Object, aim: Dictionary, reach: int) -> Array:
 	var max_targets := int(PowerParts.rank_info(p.rank).max_targets) if p.shape == "aura" else 1
+	if p.has("known") and p.shape == "aura":
+		max_targets = int(KnownPowers.value(p))
 	if p.verb in ["copy", "control"] and p.target == "people":
 		max_targets = 1  # one face to wear, one mind to hold
 	var found: Array = link.world.people.filter(func(o: Object) -> bool:
@@ -390,6 +475,8 @@ func _about_a_crime(b: Dictionary) -> bool:
 
 
 func _price(p: Dictionary) -> float:
+	if p.has("known"):
+		return EffectWorld.effort(p.strength) * 2.0  # every point makes it a little easier
 	return float(PowerParts.rank_info(p.rank).cost) * float(PowerParts.data().shapes[p.shape].cost)
 
 
@@ -452,7 +539,7 @@ func _tired_of(p: Dictionary, user: int, t: Dictionary) -> float:
 
 
 ## Sets a field for a while. Saved by list, id and field name, never by reference.
-func _borrow(list: String, id: int, key: String, value: Variant, minutes: int) -> void:
+func _borrow(list: String, id: int, key: String, value: Variant, minutes: float) -> void:
 	var thing: Object = _thing(list, id)
 	var back: Variant = thing.get(key)
 	for timer: Dictionary in state.timers:
@@ -461,7 +548,7 @@ func _borrow(list: String, id: int, key: String, value: Variant, minutes: int) -
 			state.timers.erase(timer)
 			break
 	thing.set(key, value)
-	state.timers.append({"until": link.now() + minutes * TICKS_PER_MINUTE, "list": list, "id": id, "key": key, "back": back})
+	state.timers.append({"until": link.now() + maxi(1, roundi(minutes * TICKS_PER_MINUTE)), "list": list, "id": id, "key": key, "back": back})
 
 
 func _thing(list: String, id: int) -> Object:
@@ -483,8 +570,12 @@ func _fx(p: Dictionary, start: Vector2i, u: Object, targets: Array) -> Dictionar
 			"place":
 				at = link.world.places[t.id].front
 		ends.append([at.x, at.y])
-	return {"color": PowerParts.data().hex[p.look.color], "effect": p.look.effect, "shape": p.shape, "verb": p.verb,
+	return {"color": PowerParts.data().hex[p.look.color], "effect": p.look.effect, "shape": p.shape, "verb": "change" if p.verb in ["lull", "calm", "cloud"] else p.verb,
 			"rank": p.rank, "from": [start.x, start.y], "to": ends}
+
+
+static func _time(minutes: float) -> String:
+	return "%d seconds" % roundi(minutes * 60.0) if minutes < 1.0 else "%d minute%s" % [roundi(minutes), "" if roundi(minutes) == 1 else "s"]
 
 
 static func _he(p: Object) -> String:

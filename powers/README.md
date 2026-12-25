@@ -8,16 +8,16 @@ Superpowers for the city, built from parts. Godot 4.8, GDScript, no add-ons.
 | `src/` | The generator (`power_generator.gd`), example people (`origin_maker.gd`) and a small test world (`power_sandbox.gd`) |
 | `city/` | The module for the real city. Start with `HOW_TO_CONNECT.md` |
 | `view/power_fx.gd` | Draws a power use in 3D from `event.d.fx` |
-| `main.tscn` | Power Lab (open it and press F6): one card per seed, sized for a phone |
+| `main.tscn` | Power Lab: one card per seed, sized for a phone |
 | `tools/show.gd` | Prints powers and people as text |
 | `tests/` | The checks |
 
-Run from the top folder of the repository. Run `--import` once first, so Godot learns the class names.
+Run from this folder. Run `--import` once first, so Godot learns the class names.
 
     godot --headless --path . --import
-    godot --headless --path . -s powers/tests/run_tests.gd
-    godot --headless --path . -s powers/tests/run_city_tests.gd
-    godot --headless --path . -s powers/tools/show.gd -- --seed 7 --count 10
+    godot --headless --path . -s tests/run_tests.gd
+    godot --headless --path . -s tests/run_city_tests.gd
+    godot --headless --path . -s tools/show.gd -- --seed 7 --count 10
 
 `tests/check_in_city.gd` runs from the city's project instead, because it needs the real city:
 
@@ -40,7 +40,7 @@ to `starter.cells` in `data/parts.json`. Once every pair has moved, delete the t
 - `src/hero_world.gd` extends the test world with travel, locks, roofs, water, sight, dodging, armor wear, charge, tying up and power theft.
 - `src/bank_job.gd` runs the same small robbery for anyone and reports what changed.
 - `tests/run_hero_tests.gd` removes each number, act and special in turn and checks that the world comes out different.
-- Print some: `godot --headless --path . -s powers/tools/show.gd -- --heroes 12 --seed 7`
+- Print some: `godot --headless --path . -s tools/show.gd -- --heroes 12 --seed 7`
 
 Rules: armored inventors, scientists and trained heroes never have powers. They buy gear with their own money, and it loses charge, breaks when hit, costs money to mend and works for whoever steals it. Weaknesses switch off powers but not gear or training.
 

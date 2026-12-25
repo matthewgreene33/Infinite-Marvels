@@ -17,14 +17,19 @@ const SHOPS := {
 	"diner": [[6, 21], 800, false, [["diner owner", 6, 14, [1], 105], ["cook", 13, 21, [2], 85], ["waiter", 6, 14, [3], 76], ["waiter", 13, 21, [4], 76]]],
 	"clinic": [[8, 20], 800, false, [["doctor", 8, 17, [6], 170], ["nurse", 11, 20, [2], 110]]],
 	"pawnshop": [[10, 20], 2200, true, [["pawnbroker", 11, 20, [6], 130], ["pawnshop clerk", 10, 17, [3], 75]]],
-	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]]}
+	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]],
+	"greenhouse": [[7, 17], 900, false, [["head grower", 7, 15, [6], 100], ["grower", 9, 17, [2], 85], ["driver", 8, 16, [0], 85]]],
+	"workshop": [[8, 13], 800, false, [["mender", 8, 13, [0, 6], 55]]]}
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
-## What stands on the shelves on the first day. Nothing restocks them: a thing sold is gone from the shop.
-const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5},
-	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4}}
+## What stands on the shelves on the first day. After that, only what people hand in and the workshop mends comes back.
+## Bricks, glass and timber are not restocked: once sold they are gone.
+const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10, "smoke pellets": 3},
+	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4, "shock baton": 2, "armored vest": 2},
+	"clinic": {"field kit": 4}}
 const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Union Street Bank"], "bar": ["the Rusty Anchor", "the Low Lamp", "Finnegan's"],
 	"police": ["the police station"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
-	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"]}
+	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"],
+	"greenhouse": ["the Glasshouse", "Second Leaf Greenhouse"], "workshop": ["Good As New Repairs", "the Mending Room"]}
 
 
 func fill(w) -> bool:
@@ -95,7 +100,7 @@ func fill(w) -> bool:
 				p.honesty = minf(p.honesty, 0.3)
 				p.nerve = maxf(p.nerve, 0.6)
 				p.cash = 4000
-		if p.role.ends_with("owner") or p.role in ["pawnbroker", "grocer"]:
+		if p.role.ends_with("owner") or p.role in ["pawnbroker", "grocer", "head grower", "mender"]:
 			w.places[p.job].owner = p.id
 	for p in w.people:
 		p.began = "%s at %s" % [p.role, w.places[p.job].name] if p.job >= 0 and p.role != "pawnbroker" else ("runs %s and lends money on the side" % w.places[p.job].name if p.job >= 0 else "out of work")
@@ -123,6 +128,7 @@ func fill(w) -> bool:
 		for k in SHELF.get(l.kind, {}):
 			for i in SHELF[l.kind][k]:
 				w.new_item(k, ["l", l.id], -1, l.id)
+	w.goods.open_up()
 	w.city = 300 * w.people.size()
 	return true
 

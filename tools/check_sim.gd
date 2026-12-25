@@ -7,7 +7,7 @@ const Story := preload("res://sim/story.gd")
 
 
 # The only things allowed to happen for no recorded reason: luck, and opportunity.
-const FIRST := ["broke_down", "burst", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream"]
+const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift"]
 
 
 class Ears extends Logger:
@@ -79,12 +79,12 @@ func check(s: int, ears: Ears) -> Dictionary:
 		if story.line(e) == "": bad.append("no words for " + e.kind)
 		if e.kind in ["interviewed", "questioned", "arrest"] and e.who[0] == e.who[1]: bad.append("does it to themselves: " + story.line(e))
 		if e.causes.is_empty() and e.kind not in FIRST: bad.append("no reason given for: " + story.line(e))
-		if e.kind not in ["debt_paid", "blow", "weather", "dream"] and e.kind != "treated":
+		if e.kind not in ["debt_paid", "blow", "fight_move", "smashed", "mended", "weather", "dream"] and e.kind != "treated":
 			var key := "%s %s" % [e.kind, e.who]
 			if e.kind == "cold": key += " %d" % e.causes[-1]   # one closed file per robbery is not a loop
 			said[key] = said.get(key, 0) + 1
 	for k in said:
-		if said[k] > 6 * ceili(opt.days / 30.0): bad.append("repeats %d times: %s" % [said[k], k])
+		if said[k] > (12 if k.begins_with("power ") else 6) * ceili(opt.days / 30.0): bad.append("repeats %d times: %s" % [said[k], k])
 	# The same seed must play out the same, and so must a game saved and loaded halfway.
 	var ending := hash(w.save_state())
 	if s % opt.replay == 0:
@@ -98,12 +98,13 @@ func check(s: int, ears: Ears) -> Dictionary:
 		_run(c, s, opt.days - opt.days / 2)
 		if hash(c.save_state()) != ending: bad.append("a loaded save played out differently")
 		c.close()
+	if w.goods.missing() != 0: bad.append("%d meals unaccounted for" % w.goods.missing())
 	for e in ears.errors:
 		bad.append("error: " + e)
 	var out := {"seed": s, "problems": bad, "seconds": secs, "slowest_ms": slowest / 1000.0, "slow_ticks": slow_ticks, "events": w.events.size(), "kinds": kinds,
 		"save_kb": w.save_state().size() / 1024, "map_tries": w.map.attempts, "crimes": [], "free_cash": 0, "last_start": 0}
 	for p in w.people: out.free_cash += p.cash + p.saved
-	out.town = 0
+	out.town = w.food.grown / float(opt.days)
 	out.city = w.city
 	out.trips = w.cars.reduce(func(t, c): return t + c.trips, 0)
 	for plan in w.plans:

@@ -109,9 +109,13 @@ These are for rivals, unmasking and blamed heroes in `tropes/STORY_ENGINES.md`.
 
 ## Gear for people without powers
 
-`city/hero_gear.gd`, reached as `world.habits.gear`. A masked vigilante, or a robber who got away, buys one piece at a time from a staffed shop. The foam gun and magnet glove are bought as parts and built at home. Every piece is an ordinary item with `charge` and `wear`, so whoever holds it can use it.
+`city/hero_gear.gd`, reached as `world.habits.gear`. A masked vigilante, or a robber who got away, buys one piece at a time from a staffed shop. Every piece comes off a real shelf through `world.off_shelf(shop, [kind])`, and an empty shelf means no sale. Nothing restocks and nothing is mended.
 
-`sim/brawl.gd` needs four calls:
+Add these to `SHELF` in `sim/setup.gd`: hardware `"smoke pellets": 3`, pawnshop `"shock baton": 2, "armored vest": 2`, and a clinic shelf `{"field kit": 4}`. The foam gun is built at home from a paint set and the magnet glove from a radio, so those two use shelves you already have.
+
+People only buy gear when `sim/brawl.gd` has a `strength` method, which the new fights have. On the old fights this part stays off.
+
+`sim/brawl.gd` needs four calls (branch fun-fights already has them):
 
 ```gdscript
 if not w.habits.gear.fight_move(f, me, foe).is_empty(): return   # before an ordinary move; may end the fight
@@ -134,3 +138,69 @@ Prices and odds are in `data/parts.json` under `gear`.
 - **Mind control.** The power `control.people` borrows the victim's honesty and greed, so the city's own recruiting finds a willing partner. Time, a hard knock, the controller's arrest or death, or three signs noticed by people who love them (`acts_wrong`) end it with `came_to`. The victim gets themselves back, holds a grudge, and can name the controller to the police.
 
 Numbers are in `data/parts.json` under `turns`. New event kinds: `turned`, `acts_wrong`, `came_to`, `power_grew`, and the gear kinds in `HeroGear.KINDS`.
+
+## Super strength
+
+The first catalog power in the city. `habits.gear.strength(person)` gives 0 to 100, and `sim/brawl.gd` turns it into how far a
+hit sends people. When a power wakes, 40% of people also get a strength of 8 to 25, logged as `stronger` and caused by
+`awakened`. This only happens in a city whose `brawl.gd` has `strength()`. Numbers: `strong_share` and `starting_strength` under `awaken` in
+`data/parts.json`.
+
+## When a vigilante becomes a hero
+
+`city/hero_names.gd`, reached as `world.habits.names`. It needs no calls from you. A masked person with 3 good deeds is called a hero once 40% of the living people in the city saw a deed or heard of one. Word spreads only when somebody who knows talks to somebody who doesn't.
+
+`world.habits.names.is_hero(persona_id)` says whether the title holds now. It ends when they stop wearing the mask. People take it back out loud (`hero_no_more`) only if they killed someone, hurt the wrong person or changed sides.
+
+New event kinds: `told_of_mask`, `called_hero`, `hero_no_more`. `world.powers.tell(id)` gives their lines. The numbers are in `data/parts.json` under `hero_name`.
+
+## Known powers from the catalog
+
+`city/known_powers.gd`, reached as `world.habits.known`. It needs no calls from you. 7 in 10 people who wake a power get one from `data/catalog.json` at a strength from 5 to 45, and the rest get an invented mix as before (`known_share` and `known_strength` under `awaken` in `data/parts.json`).
+
+Someone has every use they have unlocked that the city can really show. Each time a use works they gain one point of strength, which makes it stronger, easier on them, and now and then unlocks something new. The effects that count are in `DOES`; add one there only when the city really has what it changes. `data/city_powers.json` lists the powers and uses this gives. Strength and toughness count only when `sim/brawl.gd` has a `strength` method.
+
+A `power` event from one of these has `d.known` (the id) and, if it changed anything, `d.look` for the 3D view:
+
+```
+{"power": "teleport", "use": 1, "strength": 24.0, "did": [{"effect": "teleport", "from": [x, y], "to": [[x, y]]}]}
+```
+
+A blow that toughness softened has `d.shrugged` (the harm it stopped) and `d.guard`, a look with `who` for the person who was hit. New event kind: `healed_fast`. Fog and rain set `world.sky` with the power as the cause, so `world.above.blame()` finds it.
+
+To let robbers be put to sleep, `sim/world.gd` needs two small changes. They fall asleep where they stand, so their act is `down` with `asleep` set:
+
+```gdscript
+func asleep(p: Person) -> bool:
+	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
+
+# in snapshot(), so that the panel does not say they are hurt:
+"act": ... else "sleep" if asleep(p) else p.act.get("k", ""),
+```
+
+Without the first one the power does nothing to robbers. `city/fight_patch.diff` already has both.
+
+
+## Powers in fights
+
+`city/fight_powers.gd`, reached as `world.habits.fight`. `habits.gear.fight_move` already asks it, so the fights need no new call. `city/fight_patch.diff` holds the small changes it needs in `sim/brawl.gd`, `sim/story.gd` and `tools/check_sim.gd` (made against branch street-fight at cd4b540, apply with `patch -p1`):
+
+- `_wound` takes a ready-made push in `more.force`, and kills with a power only when the harm adds up to it.
+- `slips(foe)` lowers the odds of hitting someone fast, `extra_tiles(me)` adds super speed to a run, and `reach(f)` lets two people with powers fight at a longer distance.
+- A `blow` whose move is `power` is told by `world.powers.tell(id)`, and `gift` needs no cause. What a missed shot breaks is a `smashed` event with `d.power` and only the shooter in `who`, and `world.powers.tell(id)` gives its line.
+
+`world.habits.gift(person, id, strength, choice)` gives somebody a power from above and logs it as `gift`. `choice` is protect, revenge, profit or rule.
+
+A shot is a `blow` event with move `power`:
+
+| Field | What it holds |
+|---|---|
+| `beat` | the second of the fight |
+| `hit`, `dmg`, `metres` | whether it landed, the harm, how far it threw them |
+| `known`, `power` | the catalog id, and the effects in this shot |
+| `look` | what to draw. `from` is where it started, `to` where it ended, also on a miss |
+| `struck` | what it really met: `people` (ids) and `broke` (`what`, `at`) |
+
+Blows made with super speed are ordinary `strike` moves with `known`, `look` and `flurry` (0 for the first blow of that second). What toughness stopped is in `shrugged`, and its look in `guard`, with `who`.
+
+`powers/tests/check_fight_powers.gd` runs these fights. Add an id and strength for each side, and `tell`, to read one.

@@ -17,6 +17,7 @@ func _init() -> void:
 			_check(_changes([effect], {}, strength), "%s at %d changes nothing" % [effect, strength])
 	_bigger_is_never_smaller()
 	_rules()
+	_every_point_counts()
 	_catalog()
 	print("%d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -43,7 +44,7 @@ func _changes(calls: Array, values: Dictionary, strength: float) -> bool:
 		after["person 0 gifts"] = before["person 0 gifts"]
 		if after != before:
 			return true
-		var says := EffectMaker.new(w).use(0, {"calls": calls, "values": values}, strength)
+		var says := EffectMaker.new(w).use(0, {"calls": calls, "values": values, "at": strength}, strength)
 		after = w.consequences()
 		after["person 0 gifts"] = before["person 0 gifts"]
 		if not says.is_empty() and after != before:
@@ -58,6 +59,45 @@ func _bigger_is_never_smaller() -> void:
 			var low := EffectWorld.value_at(effect, STRENGTHS[i - 1])
 			var high := EffectWorld.value_at(effect, STRENGTHS[i])
 			_check(high < low if shrinks else high > low, "%s does not grow" % effect)
+
+
+## One more point always makes a use stronger. Its value grows, it takes less out of the user, and what it does to
+## the test world is different, unless there was nothing left to gain (a wound that already killed, for one).
+func _every_point_counts() -> void:
+	const ONLY_REACH := ["move_thing", "rewind"]  # one point shows only as reach and as effort
+	const HAS_A_CEILING := ["wipe_memory", "wound", "choke", "drain_life", "heal", "ignite", "quench", "shock", "animals", "mend_thing"]
+	var steps := 0
+	for id: String in EffectWorld.catalog():
+		for u: Dictionary in EffectWorld.catalog()[id].uses:
+			for effect: String in u.calls:
+				var shrinks: bool = effect == "undying"
+				for s in range(int(u.at), 100):
+					var low := EffectWorld.value_in(u, effect, s)
+					var high := EffectWorld.value_in(u, effect, s + 1)
+					steps += 1
+					_check((high < low if shrinks else high > low) and EffectWorld.effort(s + 1) < EffectWorld.effort(s), "%s, %s: %d is no better than %d" % [id, effect, s + 1, s])
+	for effect: String in EffectWorld.effects():
+		if EffectWorld.effects()[effect].always_on or effect in ONLY_REACH:
+			continue
+		var before := ""
+		var same := 0
+		for s in range(1, 101):
+			var after := _left_behind(effect, s)
+			same += int(after == before)
+			before = after
+		_check(same == 0 or effect in HAS_A_CEILING and same < 45, "%s does the same at %d strengths" % [effect, same])
+	print("     %d single points checked across the catalog" % steps)
+
+
+func _left_behind(effect: String, strength: int) -> String:
+	var out := ""
+	for setup in EffectScene.SETUPS:
+		var w := EffectScene.make(setup)
+		var says := EffectMaker.new(w).make(0, effect, EffectWorld.value_at(effect, strength), strength)
+		for p: Dictionary in w.people:
+			p.erase("tired")
+		out += "" if says == "" else str([w.people, w.places.slice(0, 60), w.items, w._timers.map(func(t: Dictionary) -> Array: return [t.key, t.until])])
+	return out
 
 
 ## The rules other people live by, tried directly.
@@ -167,4 +207,4 @@ func _catalog() -> void:
 	var order: Array = missing.keys()
 	order.sort_custom(func(a: String, b: String) -> bool: return missing[a] > missing[b])
 	print("     most wanted: ", order.slice(0, 30).map(func(k: String) -> String: return "%s %d" % [k, missing[k]]))
-	FileAccess.open("res://powers/data/works.json", FileAccess.WRITE).store_string(JSON.stringify({"note": "Written by tests/run_effect_tests.gd. One number for each use, in order: 2 works in the test world, 1 works but something is missing, 0 does nothing yet.", "works": works}, " "))
+	FileAccess.open("res://data/works.json", FileAccess.WRITE).store_string(JSON.stringify({"note": "Written by tests/run_effect_tests.gd. One number for each use, in order: 2 works in the test world, 1 works but something is missing, 0 does nothing yet.", "works": works}, " "))

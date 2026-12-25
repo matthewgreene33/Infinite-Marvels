@@ -22,14 +22,16 @@ var trim: Color
 var hit := Vector3.ZERO     # centre of the blast
 var reach := 0.0
 var windows := {}
+var holes := {}               # broken wall panels: Vector2i(side, bay) on the ground floor
 
 
-static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int) -> Mesher:
+static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := []) -> Mesher:
 	var b := Building.new()
 	b.p = place
 	b.pal = theme
 	b.state = damage
 	b.rng.seed = hash([map_seed, int(place.id), "look"])
+	for t in broken: b._break(Vector2i(t[0], t[1]))
 	b._run()
 	return b.g
 
@@ -38,6 +40,17 @@ static func frame(place: Dictionary) -> Transform3D:
 	var r := Geo.rect(place.rect)
 	var c := r.get_center()
 	return Transform3D(Basis(Vector3.UP, [PI, PI / 2, 0.0, -PI / 2][int(place.facing)]), Vector3(c.x, 0.15, c.y))
+
+
+## A broken wall tile opens the panel in front of it, or two at a corner. Bays count from the left, seen from outside.
+func _break(t: Vector2i) -> void:
+	var r := Rect2i(int(p.rect[0] / 2), int(p.rect[1] / 2), int(p.rect[2] / 2), int(p.rect[3] / 2))
+	var at := t - r.position
+	if int(p.facing) == 0: at = r.size - Vector2i.ONE - at   # turned round to face north
+	if at.y == r.size.y - 1: holes[Vector2i(0, at.x)] = true
+	if at.x == r.size.x - 1: holes[Vector2i(1, r.size.y - 1 - at.y)] = true
+	if at.y == 0: holes[Vector2i(2, r.size.x - 1 - at.x)] = true
+	if at.x == 0: holes[Vector2i(3, at.y)] = true
 
 
 func _run() -> void:
@@ -67,6 +80,8 @@ func _run() -> void:
 		"factory": wall = Color("#a5685a"); roof = Color("#5b6068"); trim = Color("#d9cdbb")
 		"cityhall": wall = Color("#ece5d3"); roof = Color("#6fa08e"); trim = Color("#ffffff")
 		"garage": wall = Color("#4f88a8"); roof = Color("#3c4a58"); trim = Color("#f0bf3f")
+		"greenhouse": wall = Color("#dfeee6"); roof = Color("#9fd0c8"); trim = Color("#f4f8f4")
+		"workshop": wall = Color("#8a6a52"); roof = Color("#3f5560"); trim = Color("#e0c9a0")
 		"office":
 			wall = _pick(["#7f9db5", "#5f7f9c", "#a9b8c4", "#8a93b0", "#c7b8a4"])
 			roof = Color("#4a5566"); trim = wall.lightened(0.35)
@@ -119,6 +134,11 @@ func _wall_row(f: int, side: int) -> void:
 		var at := Vector3((i + 0.5) * bw - length / 2, (f + 0.5) * FH, 0)
 		var where := s * at
 		if _gone(where): continue
+		if f == 0 and holes.has(Vector2i(side, i)):   # jagged ends, a sill of rubble, and daylight
+			for e in [-1.0, 1.0]:
+				for k in 3: g.box(at + Vector3(e * (bw / 2 - 0.14 - 0.1 * (k % 2)), (k - 1) * FH / 3, -T / 2), Vector3(0.28 + 0.2 * (k % 2), FH / 3, T), wall.darkened(0.3))
+			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
+			continue
 		var col := _burn(wall if f > 0 or p.group == "home" else wall.darkened(0.08), where)
 		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col)
 		var key := Vector3i(side, f, i)
@@ -178,6 +198,7 @@ func _roof() -> void:
 				w = was[0]; d = was[1]; hit = was[2]
 				g.xf = keep
 			else: _gable()
+		"greenhouse": _glass_roof()
 		"bank", "cityhall": _flat_roof(); _pediment()
 		"factory": _flat_roof(); _sawtooth()
 		_: _flat_roof()
@@ -195,6 +216,25 @@ func _flat_roof() -> void:
 			var at := Vector3((i + 0.5) * length / n - length / 2, h + 0.3, -0.1)
 			if not _gone(s * at, 1.05): g.box(at, Vector3(length / n + 0.02, 0.7, 0.34), _burn(trim, s * at))
 		g.xf = keep
+
+
+## Panes on white bars.
+func _glass_roof() -> void:
+	var rise := 2.4
+	var n := maxi(4, roundi(w / 2.0))
+	for i in n:
+		var a := i * w / n - w / 2
+		var b := a + w / n
+		for s in [-1.0, 1.0]:
+			var pane := Color("#a9d8cf").lightened(0.06 * (i % 2))
+			g.quad(Vector3(a, h, s * d / 2), Vector3(b, h, s * d / 2), Vector3(b, h + rise, 0), Vector3(a, h + rise, 0), pane, Vector3(0, 1, s), Mesher.WINDOW, 0.3)
+	for i in n + 1:
+		var x := i * w / n - w / 2
+		for s in [-1.0, 1.0]:
+			var slope := Vector2(d / 2, rise)
+			g.box(Vector3(x, h + rise / 2 + 0.04, s * d / 4), Vector3(0.14, 0.14, slope.length()), trim, 1.0, 0.0, true, Basis(Vector3.RIGHT, s * atan2(rise, d / 2)))
+	g.box(Vector3(0, h + rise + 0.05, 0), Vector3(w + 0.2, 0.18, 0.3), trim)
+	for s in [-1.0, 1.0]: g.tri(Vector3(s * w / 2, h, -d / 2), Vector3(s * w / 2, h, d / 2), Vector3(s * w / 2, h + rise, 0), Color("#a9d8cf"), Mesher.WINDOW, 0.3, Vector3(s, 0, 0))
 
 
 func _gable() -> void:
@@ -387,6 +427,30 @@ func _extras() -> void:
 			g.drum(Vector3(0, 0.68, 0), 0.85, 0.85, 0.08, 12, Palettes.GOLD, Mesher.GLOW)
 			g.xf = keep
 			_roof_junk(1)
+		"greenhouse":
+			for side in 4:   # glass from the ground up
+				var length := w if side % 2 == 0 else d
+				var n := Geo.bays(length)
+				var keep := g.xf
+				g.xf = keep * _side(side)
+				for i in n:
+					var x := (i + 0.5) * length / n - length / 2
+					if holes.has(Vector2i(side, i)): continue
+					if side == 0 and absf(x - float(p.get("door_x", 0.0))) < 1.9: continue
+					g.box(Vector3(x, 1.75, 0.02), Vector3(length / n - 0.22, 2.3, 0.1), Color("#a9d8cf"), Mesher.WINDOW, 0.3)
+				g.xf = keep
+		"workshop":
+			_awning(Color("#e0a03f"))
+			var at := Vector3(-signf(hit.x) * w * 0.3, h, -d * 0.3)
+			g.box(at + Vector3(0, 1.5, 0), Vector3(1.1, 3.0, 1.1), Color("#9a5a48"))
+			g.box(at + Vector3(0, 3.05, 0), Vector3(1.35, 0.25, 1.35), trim)
+			var keep := g.xf   # a cog over the door
+			g.xf = keep * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(signf(hit.x) * w * 0.32, h + 1.6, z - 0.4))
+			g.drum(Vector3.ZERO, 0.95, 0.95, 0.3, 12, Palettes.STEEL)
+			for i in 8: g.box(Vector3(cos(i * TAU / 8) * 1.05, 0.15, sin(i * TAU / 8) * 1.05), Vector3(0.4, 0.3, 0.4), Palettes.STEEL, 1.0, 0.0, true, Basis(Vector3.UP, -i * TAU / 8))
+			g.drum(Vector3(0, 0.28, 0), 0.4, 0.4, 0.06, 10, Palettes.GOLD, Mesher.GLOW)
+			g.xf = keep
+			g.box(Vector3(signf(hit.x) * w * 0.32, h + 0.4, z - 0.25), Vector3(0.14, 0.9, 0.14), Palettes.STEEL)
 		"office": _tower_top()
 		"bank", "park": pass
 		_:

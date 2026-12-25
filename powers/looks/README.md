@@ -1,11 +1,23 @@
 # Power looks
 
-Visuals and sounds for every catalog power, in low poly, for the real city and the test world. Godot 4.8, no add-ons, no made models.
+Visuals and sounds for every catalog power, in low poly, for the real city and the test world. Godot 4.8, no made models.
 
 A look is two things combined, both listed in `looks.json`:
 
 - **The power** gives a material (fire, ice, mind, one of 71) and an icon. No two powers share the same pair.
 - **The effect** gives the gestures: what goes to the target, what happens there, what stays on the user. No two of the 116 effects share the same set.
+
+## The redone looks
+
+Ten powers are redone so far: energy blasts, metal skin, super speed, fire, ice, lightning, flight, super strength, moving things by thought and teleporting. They replace the pieces described further down, which the other powers still use. The body acts, the effect has its own shape, and the one it hits reacts. No icons or rings.
+
+- `power_show.gd` plays effects from `vfx/` on the caller's clock: `play`, `between`, `skin`, `ghost`, and `tick(dt)` each frame. Each point of strength makes an effect 1.7% bigger.
+- `power_shot.gd` is one shot in a fight: `charge()`, `fire(to)`, wait `seconds()`, `land(at, way, who)`. `PowerShot.of()` gives null for a power that isn't redone.
+- `power_poses.gd` holds the poses for `Fighter.pose()`. `body_skin.gdshader` turns a body to metal, frost or soot.
+- `slam` cracks the road, so play it only when something really broke. `thump` is for a heavy landing.
+- The effects need `addons/maneki_vfx` (MIT, keep its LICENSE). Change them in `tools/make_vfx.py`.
+- See one: `godot --path . -s powers/looks/tools/act_film.gd -- fire 34`. These are staged for looking at, with distances from `sim/push.gd`. They are not the simulation. `view/fight_scene.gd` shows real shots.
+- Test: `godot --headless --path . -s powers/looks/tests/run_show_tests.gd`
 
 ## Draw a use
 

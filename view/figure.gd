@@ -19,7 +19,11 @@ var _tag := Label3D.new()
 var _wearing := []
 var _nudge := Vector3.ZERO
 var owed := 0.0              # movement not drawn yet, because nobody could see it
+var _load := ""              # what they carry
+var _crate: MeshInstance3D = null
 var foe: Figure = null       # the person they are fighting
+var doubled := false         # a Fighter stands in for them
+var seen := {}               # the last snapshot of them
 var _move := ""              # the blow being shown
 var _move_left := 0.0
 const MOVE_TIME := 0.7
@@ -28,30 +32,48 @@ const REACH := 1.7           # how far apart two fighters stand
 
 func setup(person: int, q: Dictionary) -> void:
 	id = person
+	seen = q
 	add_child(_body)
 	add_child(_tag)
 	_dress(q)
 
 
+## Everything about how someone looks that follows from who they are. Fighter dresses its double with this too.
+static func colours(person: int, q: Dictionary) -> Dictionary:
+	var hero: bool = q.get("persona", -1) >= 0
+	var cop: bool = q.get("role", "") == "officer" and not hero
+	return {
+		hero = hero, cop = cop,
+		skin = Color(SKIN[hash([person, 3]) % 5]),
+		coat = Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(q.look.coat, "#8b909c")),
+		legs = Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
+		hair = Color(HAIR[hash([person, 5]) % 5]),
+		long_hair = hash([person, 6]) % 2 == 0,
+		medic = q.get("role", "") in ["doctor", "nurse"],
+		tall = {"short": 0.9, "tall": 1.12}.get(q.look.height, 1.0),
+		wide = {"slim": 0.86, "heavy": 1.22}.get(q.look.build, 1.0),
+	}
+
+
 ## What they wear. Called again when that changes, such as when a vigilante puts on the mask.
 func _dress(q: Dictionary) -> void:
 	_wearing = [q.look.coat, q.get("persona", -1)]
-	for c in _body.get_children():
-		_body.remove_child(c)
-		c.queue_free()
+	for old in _body.get_children():
+		_body.remove_child(old)
+		old.queue_free()
 	_legs.clear()
 	var hero: bool = q.get("persona", -1) >= 0
 	name = "Person%d" % id
 	# People often share a tile. A small fixed offset keeps them apart.
 	_nudge = Vector3(float(hash([id, 1]) % 100) / 100.0 - 0.5, 0, float(hash([id, 2]) % 100) / 100.0 - 0.5) * 1.4
-	var look: Dictionary = q.look
-	var cop: bool = q.get("role", "") == "officer" and not hero
-	var skin := Color(SKIN[hash([id, 3]) % 5])
-	var coat := Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(look.coat, "#8b909c"))
-	var legs := Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([id, 4]) % 4]) if not cop else Color("#1f2a44")
-	var hair := Color(HAIR[hash([id, 5]) % 5])
-	var tall: float = {"short": 0.9, "tall": 1.12}.get(look.height, 1.0)
-	var wide: float = {"slim": 0.86, "heavy": 1.22}.get(look.build, 1.0)
+	var c := colours(id, q)
+	var cop: bool = c.cop
+	var skin: Color = c.skin
+	var coat: Color = c.coat
+	var legs: Color = c.legs
+	var hair: Color = c.hair
+	var tall: float = c.tall
+	var wide: float = c.wide
 	_body.scale = Vector3(1, tall, 1)
 	for s in [-1.0, 1.0]:
 		var leg := Mesher.new()
@@ -74,8 +96,8 @@ func _dress(q: Dictionary) -> void:
 		g.box(Vector3(-0.13, 1.28, 0.17), Vector3(0.1, 0.12, 0.04), Palettes.GOLD)
 	else:
 		g.box(Vector3(0, 1.89, -0.02), Vector3(0.41, 0.15, 0.42), hair)
-		if hash([id, 6]) % 2 == 0: g.box(Vector3(0, 1.66, -0.2), Vector3(0.41, 0.46, 0.1), hair, 1.0, 0.0, true)
-		if q.get("role", "") in ["doctor", "nurse"]: g.box(Vector3(0, 0.95, 0), Vector3(0.6 * wide, 0.62, 0.38 * wide), Color("#f4f6f8"), 1.0, 0.0, true)
+		if c.long_hair: g.box(Vector3(0, 1.66, -0.2), Vector3(0.41, 0.46, 0.1), hair, 1.0, 0.0, true)
+		if c.medic: g.box(Vector3(0, 0.95, 0), Vector3(0.6 * wide, 0.62, 0.38 * wide), Color("#f4f6f8"), 1.0, 0.0, true)
 	if hero:   # a cape, a hood and a bright emblem, in the persona's colour
 		var cape := coat.lightened(0.12)
 		g.quad(Vector3(-0.3, 1.5, -0.2), Vector3(0.3, 1.5, -0.2), Vector3(0.52, 0.2, -0.62), Vector3(-0.52, 0.2, -0.62), cape, Vector3(0, 0.3, -1))
@@ -102,6 +124,14 @@ func tag(col: Color, rank := 0) -> void:
 	if _tag.visible: _tag.modulate = col
 
 
+## Puts them somewhere without a walk, such as where a fight left them.
+func stand_at(at: Vector3, turn: float) -> void:
+	position = Vector3(at.x, position.y, at.z)
+	rotation.y = turn
+	_way = PackedVector3Array([position - _nudge])
+	_gone = 1.0
+
+
 ## Plays one move of a fight. "hurt" and "missed" are what the other person shows.
 func play(move: String) -> void:
 	_move = move
@@ -110,9 +140,11 @@ func play(move: String) -> void:
 
 func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
+	seen = q
 	_act = q.act
 	if _wearing != [q.look.coat, q.get("persona", -1)]: _dress(q)
 	_mask.visible = q.hidden
+	_carry(q.get("carry", ""))
 	if visible: owed = 0.0
 	elif owed > 0.0:   # catch up before setting off again
 		if not _way.is_empty(): position = _way[-1] + _nudge
@@ -130,6 +162,19 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	for i in _way.size() - 1: _length += _way[i].distance_to(_way[i + 1])
 	# Someone fallen or fighting has only been pushed a step by the drawing, so they do not walk back.
 	_gone = 0.0 if _length > (3.0 if _act in ["fight", "down", "dead"] else 0.02) else 1.0
+
+
+## A crate in both arms while they are moving food or goods for work.
+func _carry(what: String) -> void:
+	if what == _load: return
+	_load = what
+	if _crate: _crate.queue_free()
+	_crate = null
+	if what == "": return
+	var g := Mesher.new()
+	g.box(Vector3(0, 1.12, 0.48), Vector3(0.7, 0.46, 0.5), Color("#b98a55"), 1.0, 0.0, true)
+	g.box(Vector3(0, 1.38, 0.48), Vector3(0.56, 0.1, 0.38), Color("#7fbf5a") if what == "food" else Color("#5b62b5"))
+	_crate = g.instance(self, "Crate")
 
 
 func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
@@ -158,6 +203,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		var swing: float = sin(clock * 9.0 + id) * 0.6 * l[2] if walking else 0.0
 		l[0].rotation.x = swing
 		l[1].rotation.x = -swing if not up else (-1.4 if l[2] > 0 else 0.0)
+		if _load != "" and not lying: l[1].rotation.x = -1.25
 	_body.position.z = 0.0
 	if _act == "fight" and not walking:   # guard up, weight shifting
 		_body.position.y = absf(sin(clock * 5.0 + id)) * 0.05

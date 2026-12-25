@@ -12,7 +12,9 @@ const Mask := preload("res://sim/mask.gd")
 const Brawl := preload("res://sim/brawl.gd")
 const Death := preload("res://sim/death.gd")
 const Above := preload("res://sim/above.gd")
+const Walls := preload("res://sim/walls.gd")
 const Things := preload("res://sim/things.gd")
+const Goods := preload("res://sim/goods.gd")
 const Setup := preload("res://sim/setup.gd")
 
 const TICK_SECONDS := 5
@@ -40,7 +42,10 @@ var dreams := {}             # person id -> the dream waiting for them
 var cars: Array = []         # {id, owner, driver, spot, pos, heading, state, ...}
 var wakes: Array = []        # {dead, kin, place, at, asked, ev}: people gathering for someone
 var slots: Array = []        # {place, role, shift, off, wage}
+var smashed: Array = []       # walls and furniture smashed and not yet mended, see walls.gd
+var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
+var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
 var city := 0                # the city budget: taxes in; police wages, benefits and the cemetery out
 var faults: Array = []       # what the checker reads: {t, kind, who, note}
 
@@ -53,7 +58,9 @@ var mask: Mask
 var brawl: Brawl
 var death: Death
 var above: Above
+var walls: Walls
 var things: Things
+var goods
 var powers: CityPowers
 var habits: PowerHabits
 
@@ -67,7 +74,9 @@ func _init() -> void:
 	brawl = Brawl.new(self)
 	death = Death.new(self)
 	above = Above.new(self)
+	walls = Walls.new(self)
 	things = Things.new(self)
+	goods = Goods.new(self)
 	powers = CityPowers.new(SimLink.new(self))
 	habits = PowerHabits.new(powers)
 
@@ -79,10 +88,12 @@ func close() -> void:
 	police.w = null
 	talk.w = null
 	mask.w = null
+	walls.w = null
 	brawl.w = null
 	death.w = null
 	above.w = null
 	things.w = null
+	goods.w = null
 	powers.link.world = null
 	habits.close()
 
@@ -144,7 +155,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (things.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
+	if not (goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -219,7 +230,11 @@ func settle(p: Person) -> void:
 		p.energy = minf(100.0, p.energy + things.rest(p) * h)
 		p.hunger = minf(100.0, p.hunger + 2.5 * h)
 		if p.status != "free":
-			p.hunger = minf(p.hunger, 60.0)   # cells are fed
+			var cells: Place = places[police.desk()]
+			if p.hunger >= 60.0 and cells.food > 0:       # the city buys the meals
+				cells.food -= 1
+				goods.eat(1)
+				p.hunger = 8.0
 	else:
 		p.energy = maxf(0.0, p.energy - 4.8 * h)
 		p.hunger = minf(100.0, p.hunger + 6.0 * h)
@@ -350,7 +365,7 @@ func coat_of(p: Person) -> String:
 
 
 func asleep(p: Person) -> bool:
-	return p.act.get("k", "") == "sleep" and p.path.is_empty()
+	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
 
 
 func can_see(p: Person, at: Vector2i) -> bool:
@@ -463,7 +478,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "touched", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -531,14 +546,19 @@ func snapshot() -> Dictionary:
 		if p.status == "dead" and p.buried >= 0:
 			continue
 		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
-			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
+			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
 	var al := []
 	for q in plans:
 		if q.step == "act" and q.crime_ev >= 0:
 			al.append({"place": q.target, "kind": q.mode})
+	var holes := {}              # place id -> the wall tiles that are gone
+	var wrecks := {}             # place id -> [[room, number of the piece]]
+	for b in smashed:
+		if b.n < 0: holes.get_or_add(b.place, []).append(b.at)
+		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
 	var cs := []
 	for c in cars:
 		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
-	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": {}, "alerts": al}
+	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "wrecks": wrecks, "alerts": al}

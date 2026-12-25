@@ -11,6 +11,8 @@ var _gone := 1.0
 var _state := ""
 var _smoke: Array = []
 var _beams: MeshInstance3D
+var _brakes: MeshInstance3D
+var _dents := 0
 var moving := false
 
 
@@ -34,13 +36,15 @@ static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
 
 ## A picture of the car from the snapshot. `glide` is false when time has jumped.
 func update(q: Dictionary, glide: bool) -> void:
-	if _state != q.state:
+	if _state != q.state or _dents != int(q.get("dents", 0)):
 		_state = q.state
+		_dents = int(q.get("dents", 0))
 		_dress(int(q.id), q.color)
 	var to := Vector3(q.pos[0], 0.12, q.pos[1])
 	var was := position
 	moving = int(q.get("driver", -1)) >= 0
 	_beams.visible = moving
+	_brakes.visible = moving and q.get("stopped", false)
 	_way = PackedVector3Array([was])
 	for w in q.get("way", []): _way.append(Vector3(w[0], 0.12, w[1]))
 	if _way[-1].distance_to(to) > 0.01: _way.append(to)
@@ -65,10 +69,15 @@ func _dress(look: int, paint: String) -> void:
 	_smoke.clear()
 	var g := Mesher.new()
 	shape(g, look, _state != "fine", paint)
+	_crumple(g, look, paint)
 	g.instance(self, "Shape")
 	var b := Mesher.new()
 	for z in [-0.6, 0.6]: b.box(Vector3(2.35, 0.56, z), Vector3(0.1, 0.22, 0.34), Color("#fff2c0"), Mesher.GLOW)
 	_beams = b.instance(self, "Lights")
+	var r := Mesher.new()
+	for z in [-0.6, 0.6]: r.box(Vector3(-(2.15 if look % 5 else 2.5), 0.62, z), Vector3(0.12, 0.26, 0.42), Color("#ff3a2a"), Mesher.GLOW)
+	_brakes = r.instance(self, "Brakes")
+	_brakes.visible = false
 	if _state != "broken": return
 	for i in 4:
 		var s := Mesher.new()
@@ -76,6 +85,20 @@ func _dress(look: int, paint: String) -> void:
 		var mi := s.instance(self, "Smoke%d" % i)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_smoke.append(mi)
+
+
+## What knocks have done: the bonnet buckles higher with each one, then a headlight side caves in, then the doors.
+func _crumple(g: Mesher, look: int, paint: String) -> void:
+	if _dents <= 0: return
+	var nose := 2.1 if look % 5 else 2.45
+	var col := Color(COLORS.get(paint, PAINTS[look % 7])).darkened(0.18)
+	var bend := 0.18 + 0.1 * mini(_dents, 4)
+	for s in [-1.0, 1.0]:   # two halves that no longer lie flat
+		g.box(Vector3(nose - 0.45 + s * 0.24, 0.83 + sin(bend) * 0.25, 0), Vector3(0.5, 0.06, 1.6), col, 1.0, 0.0, true, Basis(Vector3.BACK, -s * bend))
+	if _dents >= 2: g.box(Vector3(nose - 0.02, 0.5, 0.55), Vector3(0.2, 0.62, 0.75), Palettes.DARK, 1.0, 0.0, true, Basis(Vector3.UP, 0.35))
+	for i in clampi(_dents - 2, 0, 4):
+		var z := 0.9 if i % 2 else -0.9
+		g.box(Vector3(0.35 - 0.9 * (i / 2), 0.52, z), Vector3(0.7, 0.4, 0.05), col.darkened(0.35), 1.0, 0.0, true, Basis(Vector3.BACK, 0.15 * (i + 1)))
 
 
 ## Moves it on by a share of one tick.
