@@ -25,7 +25,8 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "poison_out", "seen_again",
 	"uses_power", "way_clear", "lent_over", "faded", "came_down", "strong_again", "well_again", "caught_it", "mishap", "luck_turns", "came_back", "set_down",
 	"finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready",
-	"groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt"]
+	"groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt",
+	"press_hears", "tells_press", "writes_up", "prints", "papers_come", "takes_ad", "named_in_paper", "police_notice", "answers_notice"]
 const WORDED := ["crate", "crate_collected", "treated", "bank_loan", "bank_refused", "loot", "funeral", "buried", "cut_out", "split", "turned", "came_to", "laid_off"]   # rules that depend on the wording
 const CUSTOMER := ["dine", "shop", "drink", "treat", "bank_loan", "pawn", "case", "buy_tool", "ask", "home", "stroll", "savings", "browse", "buy_part", "buy_gear"]
 const EATEN := ["grocery", "diner", "bar"]     # places that sell food and drink
@@ -65,6 +66,8 @@ var rebuilt_cost := 0
 var brick_pay := 0           # loads of bricks really paid for in the next town
 var brick_came := 0
 var fells := []              # [tick, event] each time a building groans or comes down
+var first_sheets := -1       # paper in the city on the first day
+var answers := []            # [tick, event] each time somebody decides to answer a notice
 var worked_on := {}           # car -> ticks a mender really stood at it with the work in hand
 var moved_car := []          # [event, metres] how far a mended car jumps to its parking space
 var buyers := []             # [tick, event] each time a car is said to be bought and driven home
@@ -337,6 +340,7 @@ func step() -> void:
 	super()
 	_cars_after()
 	_ruins_after()
+	_press_after()
 	if not plates.is_empty():        # a plate or a drink that was sold has to leave the store and be counted as eaten
 		var gone: int = get("food").eaten - plates[0][1]
 		if gone < plates.size():
@@ -408,7 +412,7 @@ func step() -> void:
 		if tick >= r[2] and people[r[0]].status == "free" and people[r[0]].pos == Vector2i(r[1][0], r[1][1]) and people[r[0]].act.get("k", "") not in ["down", "fight", "call"] and not events.slice(r[3]).any(func(x): return x.kind in ["bystander", "fight", "blow", "car_hit", "car_lands", "broken_up"] and r[0] in x.who): note("react: 'runs' or 'takes cover', and is still where they were", r[3])
 	movers = movers.filter(func(r): return tick < r[2])
 	for r in calls:
-		if tick >= r[0] and not people.any(func(x): return x.act.get("k", "") == "to_fight" or x.act.get("k", "") == "respond" or x.act.get("k", "") == "watch" and x.role in ["officer", "detective"]) and not events.slice(r[1]).any(func(x): return x.kind == "fight_law"): note("fight_call: says an officer comes, and none does", r[1])
+		if tick >= r[0] and fights.any(func(f): return f.start in events[r[1]].causes and f.on) and not people.any(func(x): return x.act.get("k", "") == "to_fight" or x.act.get("k", "") == "respond" or x.act.get("k", "") == "watch" and x.role in ["officer", "detective"]) and not events.slice(r[1]).any(func(x): return x.kind == "fight_law"): note("fight_call: says an officer comes, and none does", r[1])
 	calls = calls.filter(func(r): return tick < r[0])
 	for r in duds:
 		var d: Dictionary = events[r[1]].d
@@ -643,6 +647,56 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"police_ready":
 			var told: Dictionary = events[causes[1]]
 			if told.kind != "warned" or told.who[0] != who[0] or told.place != place or told.t > tick - MIN / 2: note("police_ready: nobody had warned them", id)
+		"press_hears", "police_notice", "tells_press", "takes_ad", "papers_come":
+			var x: Person = people[who[0]]
+			var y: Person = people[who[1]]
+			if not near(who[0], who[1]) and (map.place_of(x.pos) != map.place_of(y.pos) or map.place_of(x.pos) < 0): note(kind + ": they are not together", id)
+			if [x, y].any(func(q): return q.status != "free" or asleep(q)): note(kind + ": one of them cannot talk", id)
+			match kind:
+				"press_hears":
+					if x.role != "reporter" and x.role != "editor": note("press_hears: not a reporter", id)
+					if causes.size() != d.n: note("press_hears: the wrong number of things", id)
+					for q in causes:
+						var it: Dictionary = events[q]
+						if tick - it.t > 3 * DAY: note("press_hears: old news", id)
+						if y.role not in ["officer", "detective"] and y.id not in it.seen and it.place != place: note("press_hears: told by somebody who cannot know", id)
+				"tells_press":
+					var about: Dictionary = events[causes[1] if events[causes[0]].kind == "press_hears" else causes[0]]
+					var plan := _press_plan(about)
+					var known: Array = x.beliefs.filter(func(b): return b.crime == plan and plan >= 0 and b.who >= 0).map(func(b): return b.who)
+					if d.how == "saw" and x.id not in about.seen: note("tells_press: 'saw it', and did not", id)
+					if d.how == "was there" and x.id not in about.who and place != about.place: note("tells_press: 'was there', and was not", id)
+					if d.how == "names" and who[-1] not in known and not (plan < 0 and x.id in about.seen and who[-1] in _press_did(about)): note("tells_press: a name out of nothing", id)
+					if d.how == "silent" and known.is_empty() and x.id not in about.seen: note("tells_press: 'will not say what they know', and knows nothing", id)
+				"police_notice":
+					if x.role not in ["officer", "detective"] or y.role != "reporter" or places[place].kind != "police": note("police_notice: not an officer and a reporter at the station", id)
+					if not paid.any(func(q): return q[0] == tick and q[1] == ["c", 0] and q[2] == ["l", y.job] and q[3] == d.amt): note("police_notice: 'the city pays', and did not", id)
+					if not cases.any(func(c): return c.open and plans[c.crime].crime_ev == causes[0]): note("police_notice: there is no open case", id)
+				"takes_ad", "papers_come":
+					var paper: int = events[causes[0]].place
+					if x.job != place and y.job != place: note(kind + ": nobody from the shop", id)
+					if not paid.any(func(q): return q[0] == tick and q[1] == ["l", place] and q[2] == ["l", paper] and q[3] == d.amt): note(kind + ": says money was paid, and none was", id)
+					if kind == "papers_come" and places[place].get("papers").n != d.n: note("papers_come: they are not on the counter", id)
+		"writes_up":
+			if people[who[0]].job != place or map.place_of(people[who[0]].pos) != place: note("writes_up: not at the paper", id)
+			if who.size() > 1 and d.of != "arrest" and not events.any(func(x): return x.kind == "tells_press" and x.causes.has(causes[-1]) and x.d.how == "names" and x.who[-1] == who[1] and x.who[1] == who[0]): note("writes_up: a name nobody gave them", id)
+			if d.right != (who.size() < 2 or who[1] in _press_did(events[causes[-1]])): note("writes_up: wrong about whether it is true", id)
+		"prints":
+			if map.place_of(people[who[0]].pos) != place or people[who[0]].job != place: note("prints: not at the press", id)
+			if causes.filter(func(x): return events[x].kind == "writes_up").size() != d.stories: note("prints: stories nobody wrote", id)
+			if get("press").sheets < 0 or d.n <= 0: note("prints: on paper that is not there", id)
+		"answers_notice", "named_in_paper":
+			var x: Person = people[who[0]]
+			var ed: Dictionary = {}
+			for q in get("press").editions: if q.printed in causes: ed = q
+			if map.place_of(x.pos) != place or ed.is_empty() or places[place].get("papers").get("ed", -1) != get("press").editions.find(ed): note(kind + ": that newspaper is not here", id)
+			elif not paid.any(func(q): return q[0] == tick and q[1] == ["p", x.id] and q[2] == ["l", place] and q[3] == 4): note(kind + ": reads a newspaper they did not buy", id)
+			elif kind == "answers_notice":
+				if not ed.notices.any(func(q): return plans[q].target == d.at and x.beliefs.any(func(b): return b.crime == q and b.source == "saw")): note("answers_notice: there is no such notice, or they saw nothing", id)
+				answers.append([tick + 4 * DAY, id])
+			else:
+				if not ed.stories.any(func(q): return get("press").stories[q].names == x.id and get("press").stories[q].wrote == causes[1]): note("named_in_paper: their name is not in it", id)
+				if d.right != (x.id in _press_did(events[get("press").stories.filter(func(q): return q.wrote == causes[1])[0].ev])): note("named_in_paper: wrong about whether it is true", id)
 		"groans":
 			var broken := 0
 			var stood := 0
@@ -942,6 +996,37 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 
 
 ## Claims about what happens next, checked once the run is over.
+func _press_plan(e: Dictionary) -> int:
+	for x in plans: if e.kind in ["holdup", "loot"] and (x.crime_ev == e.id or x.loot_ev == e.id): return x.id
+	return -1
+
+
+func _press_did(e: Dictionary) -> Array:
+	var plan := _press_plan(e)
+	if plan >= 0: return plans[plan].crew
+	return [e.who[0]] if e.kind in ["collapse", "car_thrown"] else [e.who[1]] if e.kind == "arrest" else []
+
+
+## Every copy has to come from a sheet, and nobody can buy a copy that was not printed.
+func _press_after() -> void:
+	if get("press") == null: return
+	var press: Dictionary = get("press")
+	if first_sheets < 0: first_sheets = press.sheets
+	if tick % HOUR == 0 and not press.editions.is_empty():
+		var last: int = press.editions[-1].printed
+		if first_sheets - press.sheets != press.editions.reduce(func(t, q): return t + q.n, 0): note("prints: more or fewer copies than sheets used", last)
+		for i in press.editions.size():
+			var left := 0
+			for l in places: if l.get("papers").get("ed", -1) == i: left += l.get("papers").n
+			for p in people: if p.get("bundle").get("ed", -1) == i: left += p.get("bundle").n
+			if left + press.editions[i].sold > press.editions[i].n: note("prints: more copies about than were printed", press.editions[i].printed)
+	for r in answers.duplicate():
+		if tick < r[0]: continue
+		answers.erase(r)
+		var e: Dictionary = events[r[1]]
+		if people[e.who[0]].status == "free" and not events.slice(r[1]).any(func(q): return e.who[0] in q.who and q.kind in ["tipped", "interviewed", "held_tongue", "threat"]) and people[e.who[0]].beliefs.any(func(b): return b.get("wants_tip", false) and b.get("rec_ev", -1) == r[1]): note("answers_notice: 'decides to tell them', and never goes", r[1])
+
+
 func _ruins_after() -> void:
 	if get("fallen") == null: return
 	was_trapped.clear()
