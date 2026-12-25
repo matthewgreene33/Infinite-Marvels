@@ -555,7 +555,7 @@ func _slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_noise.play("block", -3.0, 0.6)
 		await _wait(0.4)
 		return
-	if e.d.get("into", "") == "wall":
+	if e.d.get("into", "") != "":
 		me.pose({"drop": 0.06, "lean": 0.5, "l": Vector3(0.2, 0.05, 0.9), "r": Vector3(-0.2, 0.05, 0.9), "stance": 0.44}, 26.0)
 		_noise.play("swish", 0.0, 0.6)
 		_lunge(me, foe, 0.7, 0.1)
@@ -574,7 +574,7 @@ func _slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	me.pose({"drop": 0.0, "lean": -0.12, "l": Vector3(0.24, 0.72, 0.05), "r": Vector3(-0.24, 0.72, 0.05), "wide": 0.26}, 16.0)
 	_noise.play("swish", -2.0, 0.6)
 	await _wait(0.42)
-	var end := _floor_at(me.root + way * clampf(e.d.metres, 1.0, 3.5), me.root)
+	var end := _stop(e) if e.d.has("stop") else _floor_at(me.root + way * 1.25, me.root)
 	foe.jolt(Fighter.HEAD, way * 6.0 + Vector3.DOWN * 5.0)
 	_flights[foe.id] = [foe.middle(), end, 0.12, 0.2, 0.0]
 	me.pose({"drop": 0.34, "lean": 0.62, "l": Vector3(0.26, -0.3, 0.62), "r": Vector3(-0.26, -0.3, 0.62)}, 26.0)
@@ -936,13 +936,13 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	_busy[foe.id] = true
 	var way := (foe.root - me.root).normalized()
 	var far: float = d.get("metres", 0.2)
-	if d.get("into", "") == "wall" and _clinch < 0:
+	if d.get("into", "") != "" and _clinch < 0:
 		await _send(e, me, foe, true, clampf(0.2 + far * 0.08, 0.2, 0.6))
 		return
 	if hard:
 		_let_loose()
 		if foe.tool not in ["", "pistol", "crowbar", "kitchen knife"]: _let_fall(foe, foe.root)
-		if d.get("down", false) or not f.on and f.beat == d.beat: _knock_down(foe, way, maxf(far, 0.5), _point_id(d.part), 0.12 + far * 0.09)
+		if d.get("down", false) or not f.on and f.beat == d.beat: _knock_down(foe, way, maxf(far, 0.5), _point_id(d.part), 0.12 + far * 0.09, _stop(e) if d.has("stop") else Vector3.INF)
 		else:       # hurt, but still up: reels back
 			foe.pose({"lean": -0.4, "nod": -0.4, "drop": 0.2, "side": 0.25, "twist": -0.8, "l": Vector3(0.5, 0.1, 0.1), "r": Vector3(-0.5, -0.1, 0.0)}, 24.0)
 			_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.25), _spot(foe.id)), 0.4, true)
@@ -966,10 +966,10 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 func _point_id(part: String) -> int: return {"head": Fighter.HEAD, "arm": Fighter.SH_L, "leg": Fighter.KN_L}.get(part, Fighter.CHEST)
 
 
-func _knock_down(foe: Fighter, way: Vector3, far: float, where: int, high := 0.16) -> void:
+func _knock_down(foe: Fighter, way: Vector3, far: float, where: int, high := 0.16, stop := Vector3.INF) -> void:
 	_moves.erase(foe.id)
 	_going.erase(foe.id)
-	var end := _floor_at(foe.root + way * far, _spot(foe.id))
+	var end := stop if stop != Vector3.INF else _floor_at(foe.root + way * far, _spot(foe.id))
 	var time := clampf(0.42 + far * 0.07, 0.42, 0.9)
 	foe.let_go(way * far / time, Vector3.UP.cross(way) * -(1.5 + far * 0.8))
 	foe.jolt(where, (way + Vector3.UP * 0.25) * (6.0 + far))
@@ -1019,10 +1019,11 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	_busy[foe.id] = true
 	var way := (foe.root - me.root).normalized()
 	var end := _floor_at(foe.root + way * maxf(e.d.get("metres", 0.8), 0.1), _spot(foe.id))
-	var wall: bool = e.d.get("into", "") == "wall"
-	if wall:
-		way = _wall_way(e)
-		end = _wall_at(foe.id, way)
+	var into: String = e.d.get("into", "")
+	var wall := into != ""
+	if e.d.has("stop"):
+		end = _stop(e)
+		way = (end - foe.root).normalized() if end.distance_to(foe.root) > 0.2 else way
 	if e.d.get("down", false) or e.d.move == "throw":
 		_let_loose()
 		_moves.erase(foe.id)
@@ -1038,13 +1039,16 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		foe.pose({"lean": -0.34, "nod": 0.2, "drop": 0.1, "l": Vector3(0.62, 0.2, 0.15), "r": Vector3(-0.62, 0.1, 0.2)}, 26.0)
 		_run_to(foe.id, end, seconds, true)
 		await _wait(seconds * (0.55 if wall else 0.8))
+	_slow = 1.0
+	_close = 0.0
 	_busy.erase(me.id)
 	if wall:
-		_noise.play("slam")
+		_noise.play("slam" if into == "wall" else "heavy", 0.0, 1.0 if into == "wall" else 0.8)
+		if into not in ["wall", "sofa", "bed", "bunk", "hospital bed", "plant"]: _noise.play("crash", -8.0, 0.7)
 		_shake = maxf(_shake, 0.55)
 		_freeze = 0.07
-		_dust(end + Vector3.UP * 1.1, 9)
-		_bits(end + Vector3.UP * 1.2, 7, Color("#e9e2d2"))
+		_dust(end + Vector3.UP * (1.1 if into == "wall" else 0.7), 9)
+		if into == "wall": _bits(end + Vector3.UP * 1.2, 7, Color("#e9e2d2"))
 		if not foe.ragdoll:
 			foe.pose({"lean": -0.1, "nod": -0.3, "drop": 0.22, "l": Vector3(0.5, -0.2, -0.05), "r": Vector3(-0.5, -0.2, -0.05)}, 30.0)
 			await _wait(0.4)
@@ -1055,29 +1059,8 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	await _wait(0.45 if foe.ragdoll else 0.12)
 
 
-## The direction the simulation pushed in, one step along the tiles.
-func _wall_way(e: Dictionary) -> Vector3:
-	var v := Vector3(signi(e.d.to[0] - e.d.from[0]), 0, signi(e.d.to[1] - e.d.from[1]))
-	if v == Vector3.ZERO: v = (cast[e.who[1]].root - cast[e.who[0]].root)
-	var here := Vector2i(e.d.to[0], e.d.to[1])
-	# A slanting push meets whichever wall is really there.
-	if v.x != 0 and v.z != 0:
-		if not main.live.w.map.walkable(here + Vector2i(signi(int(signf(v.x))), 0)): v.z = 0
-		elif not main.live.w.map.walkable(here + Vector2i(0, signi(int(signf(v.z))))): v.x = 0
-	return v.normalized()
-
-
-## Against the wall on that side. Inside, the wall is drawn at the edge of the room, behind the furniture.
-func _wall_at(id: int, way: Vector3) -> Vector3:
-	var at := _spot(id)
-	var room: int = main.live.w.map.room_of(_at[id])
-	for r in main.city.map.rooms:
-		if int(r.id) != room: continue
-		var box := Geo.rect(r.rect).grow(-0.62)
-		if absf(way.x) > 0.3: at.x = box.end.x if way.x > 0 else box.position.x
-		if absf(way.z) > 0.3: at.z = box.end.y if way.z > 0 else box.position.y
-		return at
-	return at + way * 0.55
+## The very spot where the simulation says the body stopped.
+func _stop(e: Dictionary) -> Vector3: return Vector3(e.d.stop[0], FLOOR, e.d.stop[1])
 
 
 func _throw(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:

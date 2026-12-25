@@ -15,6 +15,7 @@ const TIRED_OUT := 110       # beats
 const HOLDS := ["headlock", "bear hug", "waist lock", "arm lock"]
 const Push := preload("res://sim/push.gd")
 const Things := preload("res://sim/things.gd")
+const Furniture := preload("res://sim/furniture.gd")
 
 var w
 
@@ -722,9 +723,10 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	if f.held < 0 or move in ["slam", "throw"]:
 		var gone := _push(f, me, foe, force.metres)
 		force.metres = gone.metres
-		if gone.wall:
-			into = "wall"
-			dmg += int(minf(gone.v * 2.0, 40.0))
+		force.stop = gone.stop
+		if gone.what != "":
+			into = gone.what
+			dmg += int(minf(gone.v * (0.8 if gone.what in Furniture.SOFT else 2.0), 40.0))
 	else:                              # nobody flies off out of a hold
 		force.down = false
 		force.metres = 0.0
@@ -773,23 +775,36 @@ func _fatal(p, dmg: int, part: String, tool: String) -> bool:
 	return total >= 95.0 and part == "head" and w.rng.randf() < 0.3
 
 
-## Moves them as far as the push carries. Says how far that was, whether a wall stopped them, and how fast they met it.
+## Moves them as far as the push carries, or until a wall or a piece of furniture is in the way.
+## Says how far that was, what stopped them, how fast they met it, and the spot, in metres.
 func _push(f: Dictionary, me, foe, metres: float) -> Dictionary:
-	var d := Vector2i(signi(foe.pos.x - me.pos.x), signi(foe.pos.y - me.pos.y))
-	if d == Vector2i.ZERO:
-		d = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN][w.rng.randi_range(0, 3)]
-	var tile: float = w.TILE_METRES * Vector2(d).length()
+	var way := Vector2(foe.pos - me.pos)
+	if way == Vector2.ZERO: way = Vector2([Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN][w.rng.randi_range(0, 3)])
+	way = way.normalized()
+	var m: float = w.TILE_METRES
+	var from: Vector2 = (Vector2(foe.pos) + Vector2(0.5, 0.5)) * m
 	var gone := 0.0
-	while metres - gone >= 0.6:
-		var to: Vector2i = foe.pos + d
-		var shut: bool = d.x != 0 and d.y != 0 and not (w.map.walkable(foe.pos + Vector2i(d.x, 0)) and w.map.walkable(foe.pos + Vector2i(0, d.y)))
-		if not w.map.walkable(to) or shut:
-			var left := metres - gone
-			return {"metres": snappedf(gone + minf(left, 0.6), 0.1), "wall": true, "v": sqrt(7.0 * left)}
-		if metres - gone < tile * 0.5 or f.over == "robbery" and w.map.place_of(to) != w.map.place_of(foe.pos): break
-		foe.pos = to
-		gone += tile
-	return {"metres": maxf(metres, gone) if gone > 0.0 else minf(metres, tile * 0.5), "wall": false, "v": 0.0}
+	var what := ""
+	# In short steps, so that a doorway lets them through and the next room has its own furniture.
+	while gone < metres and what == "":
+		var step := minf(0.5, metres - gone)
+		var at := from + way * gone
+		var inside: bool = w.map.place_of(foe.pos) >= 0
+		if inside:
+			var s: Dictionary = Furniture.stop_from(w, foe.pos, at, way, step)
+			step = s.metres
+			what = s.what
+		var next := Vector2i(((from + way * (gone + step)) / m).floor())
+		if next != foe.pos and w.map.inside(next):
+			var side: bool = next.x != foe.pos.x and next.y != foe.pos.y and not (w.map.walkable(Vector2i(next.x, foe.pos.y)) and w.map.walkable(Vector2i(foe.pos.x, next.y)))
+			var leaves: bool = w.map.place_of(next) != w.map.place_of(foe.pos)
+			if f.over == "robbery" and leaves: break
+			if w.map.walkable(next) and not side: foe.pos = next
+			elif not inside or leaves:
+				what = "wall"
+				break
+		gone += step
+	return {"metres": snappedf(gone, 0.01), "what": what, "v": sqrt(7.0 * maxf(metres - gone, 0.0)) if what != "" else 0.0, "stop": [snappedf(from.x + way.x * gone, 0.01), snappedf(from.y + way.y * gone, 0.01)]}
 
 
 ## Whoever is standing too close.
