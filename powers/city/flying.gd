@@ -420,18 +420,48 @@ func fling(f: Dictionary, me: Object, foe: Object, force: Dictionary) -> Diction
 
 # --- after the fight ---
 
-## Everybody who is still up comes down when their fight is over. From a roof they need a way down first.
+## Everybody who is still up comes down when their fight is over, and it takes time. Fliers sink as fast as they fly.
+## The rest are on a roof and have to climb down: a minute for every 2 metres, longer when hurt.
 func come_down() -> void:
 	for id: int in habits.powers.state.up.keys():
 		var p: Object = w.people[id]
 		if w.brawl.busy(p) or p.act.get("k", "") == "down" or p.status == "dead":
 			continue
-		habits.powers.state.up.erase(id)
-		p.pos = _street_by(p.pos)
+		if can(p):
+			habits.powers.state.up[id] -= speed(habits.powers.state.known[id].strength) * 5.0
+			p.path = []
+			if habits.powers.state.up[id] <= 0.0:
+				_reach_street(p, "flies")
+		elif p.act.get("k", "") != "climb_down":
+			w.stop(p)
+			var minutes: float = up(p) / 2.0 * (1.0 + p.injury / 50.0)
+			p.act = {"k": "climb_down", "dur": 1}
+			p.next = w.tick + maxi(1, int(minutes * w.MIN))
+
+
+func _reach_street(p: Object, how: String) -> void:
+	var was: int = habits.powers.state.known.get(p.id, {}).get("ev", -1)
+	for i in range(w.fights.size() - 1, -1, -1):
+		if p.id in [w.fights[i].a, w.fights[i].b]:
+			was = w.fights[i].last
+			break
+	habits.powers.state.up.erase(p.id)
+	p.pos = _street_by(p.pos)
+	w.event("came_down", [p.id], w.map.place_of(p.pos), [was], {"how": how})
+
+
+func finish(p: Object, a: Dictionary) -> bool:
+	if a.k != "climb_down":
+		return false
+	if up(p) > 0.0:
+		_reach_street(p, "climbs")
+	return true
 
 
 ## For the city's story.
 static func tell(e: Dictionary, name: String, other: String) -> String:
+	if e.kind == "came_down":
+		return "%s %s down to the street." % [name, "flies" if e.d.how == "flies" else "climbs"]
 	if e.kind == "fight_move":
 		var high := roundi(e.d.up)
 		match e.d.what:

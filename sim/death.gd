@@ -14,6 +14,8 @@ func _init(world) -> void:
 
 ## `why` is the blow that did it. `by` is whoever struck it.
 func die(p, by, why: int, over: String, tool: String) -> int:
+	if w.habits.life.cheats_death(p, why):
+		return why
 	w.settle(p)
 	var ev: int = w.event("death", [p.id, by.id], w.map.place_of(p.pos), [why], {"over": over, "tool": tool, "masked": p.hidden, "by_masked": by.hidden})
 	w.events[ev].seen = w.who_sees(p.pos).filter(func(id): return id != p.id)

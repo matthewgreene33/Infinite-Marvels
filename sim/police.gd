@@ -47,7 +47,7 @@ func report(p, plan: Dictionary, how: String) -> void:
 	if plan.crime_ev < 0:
 		return            # a noise, but nothing had happened yet
 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
-	if how in ["saw", "victim", "witness"]:
+	if how in ["saw", "victim", "witness", "power"]:
 		_statement(p, case_for(plan, ev), ev)
 	dispatch(plan, ev)
 

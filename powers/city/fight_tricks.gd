@@ -7,6 +7,7 @@ extends RefCounted
 ## Effect -> what it leaves somebody as. They lie or stand where they are and can do nothing. Values are minutes.
 const HOLDS := {"bind": "tied up", "paralyze": "unable to move", "freeze": "frozen in place", "petrify": "turned to stone",
 		"heavy_other": "too heavy to move", "plants": "held fast by vines", "sleep": "asleep"}
+const DEATH := "death"             # what a power that will not let them die leaves them in
 const LOOSEN := ["bind", "freeze", "plants"]    # what a passer-by can help somebody out of
 const HARMS := ["wound", "blast", "shock", "scream", "choke", "drain_life"]    # values are shares of a person's health
 const PUSHES := ["blast", "throw", "ignite", "wind"]
@@ -506,7 +507,7 @@ func keep_still() -> void:
 		var by: Array = [id]
 		if how == "" and w.tick % CityPowers.TICKS_PER_MINUTE == 0:
 			var strong: float = maxf(w.brawl.strength(p), guard(p, "escape"))
-			if on.kind != "sleep" and strong > 0.0 and w.rng.randf() < strong / (strong + on.hard * 3.0):
+			if on.kind not in ["sleep", DEATH] and strong > 0.0 and w.rng.randf() < strong / (strong + on.hard * 3.0):
 				how = "strength"
 			elif on.kind in LOOSEN and p.plan < 0:
 				var friend := _helper(p, on)
@@ -516,11 +517,13 @@ func keep_still() -> void:
 		if how != "":
 			_state("stuck").erase(id)
 			w.stop(p)
+			if on.kind == DEATH:
+				p.injury = 40.0
 			w.event("got_free", by, w.map.place_of(p.pos), [on.ev], {"how": how, "kind": on.kind, "minutes": roundi((w.tick - w.events[on.ev].t) / float(CityPowers.TICKS_PER_MINUTE))})
 			continue
 		if p.act.get("held", "") != on.kind:
 			w.stop(p)
-			p.act = {"k": "down", "dur": 1, "held": on.kind, "asleep": on.kind == "sleep"}
+			p.act = {"k": "down", "dur": 1, "held": on.kind, "asleep": on.kind in ["sleep", DEATH]}
 		p.next = on.until
 
 
@@ -562,6 +565,8 @@ static func also(e: Dictionary, name: String, other: String) -> String:
 static func tell(e: Dictionary, name: String, other: String) -> String:
 	match e.kind:
 		"got_free":
+			if e.d.kind == DEATH:
+				return "%s opens their eyes again, %d minutes after they should have died." % [name, e.d.minutes]
 			var was: String = HOLDS[e.d.kind]
 			match e.d.how:
 				"help": return "%s was %s for %d minutes. %s gets them out." % [name, was, e.d.minutes, other]

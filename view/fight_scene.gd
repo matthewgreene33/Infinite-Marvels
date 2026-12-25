@@ -74,6 +74,8 @@ var _drift := {}             # how fast each part of the camera is moving
 var _show: PowerShow         # the redone power effects, on the clock of the fight
 var _steel := {}             # id -> how far metal has spread over them, for those whose skin really took a blow
 var _holds := {}             # id -> [PowerHold, whether they cannot get out of it any more]
+var _guards := {}            # id -> PowerGuard that is up
+var _rates := {}             # id -> [how fast time goes for them, until this moment of _clock]
 var _worn := {}              # id -> what a power really made of their body in this fight: stone, claws, flames
 var _luck := RandomNumberGenerator.new()
 
@@ -184,6 +186,11 @@ func tick(dt: float) -> void:
 	if _show and g > 0.0:
 		for id in _worn: _worn[id].tick(g)
 		for id in _holds: _holds[id][0].tick(g)
+		for id in _guards.keys():
+			_guards[id].tick(g)
+			if _guards[id].gone():
+				_guards[id].off()
+				_guards.erase(id)
 		_show.tick(g)
 		for id in _steel:
 			_steel[id] = minf(_steel[id] + g * 5.0, 9.0)
@@ -251,7 +258,7 @@ func _animate(dt: float) -> void:
 			g.rest({"lean": 0.3, "drop": 0.08, "stance": 0.05, "l": Vector3(0.24, -0.16, 0.16 + swing), "r": Vector3(-0.24, -0.16, 0.16 - swing)}, 16.0)
 		if other and other != g and not fast and not g.has_meta("away"):
 			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-6.0 * dt))
-		g.advance(dt)
+		g.advance(dt * (_rates[id][0] if _rates.has(id) and _clock < _rates[id][1] else 1.0))
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.55
@@ -562,6 +569,7 @@ func _exchange(e: Dictionary) -> void:
 	if d.get("metres", 0.0) < 1.0: _at[foe.id] = Vector2i(d.to[0], d.to[1]) if d.move != "dodge" else Vector2i(d.from[0], d.from[1])
 	var ground: bool = _pinned >= 0
 	_slip_out(me)
+	_rates.erase(me.id)
 	if me.ragdoll and not ground:
 		me.rise()
 		await _wait(0.4)
@@ -1015,9 +1023,29 @@ func _did_to(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 			"teleport_other":
 				_show.play("vanish", foe.middle(), look.strength)
 				foe.visible = false
+			"slow_time": _rates[foe.id] = [0.12, _clock + 4.0]
+			"stop_time": _rates[foe.id] = [0.0, _clock + 5.0]
+			"drain_life": _drain(foe, me, ["#ff4a5a", "#c81e3a", "#ff8a7a"])
+			"take_power", "block_power":
+				var gone: PowerBody = _worn.get(foe.id)
+				if gone: gone.off()
+				_worn.erase(foe.id)
+				if what == "take_power": _drain(foe, me, ["#ffd23a", "#fff0a8", "#ffb12a"])
+				foe.pose(PowerPoses.HURT, 10.0)
 			"blind": foe.pose({"nod": 0.4, "lean": 0.2, "l": Vector3(-0.06, 0.36, 0.24), "r": Vector3(0.06, 0.36, 0.24)}, 16.0)
 			"poison": foe.pose(PowerPoses.COLD, 10.0)
 			"panic", "illusion": foe.pose(PowerPoses.SCARED, 16.0)
+
+
+## Runs from one to the other for a moment.
+func _drain(from: Fighter, to: Fighter, colours: Array) -> void:
+	var stream := PowerStream.make(_show, 40, Vector3.ONE * 0.075, colours, 0.35)
+	var t := 0.0
+	while t < 1.3:
+		var g: float = await _ticked
+		t += g
+		stream.flow(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], minf(t * 5.0, 1.0) * clampf((1.3 - t) * 4.0, 0.0, 1.0), g)
+	stream.off()
 
 
 ## Out of a hold that did not last. Whoever is really caught stays in it.
@@ -1045,7 +1073,7 @@ func _guard_up(e: Dictionary, g: Fighter) -> void:
 		_show = PowerShow.new()
 		add_child(_show)
 	_busy[g.id] = true
-	_wear(e.d.look, g)
+	if not (PowerGuard.only(e.d.known) and e.d.effect in ["shield_self", "reflect"]): _wear(e.d.look, g)
 	if _is_steel(e.d.look) and not _steel.has(g.id): _steel[g.id] = 0.0
 	g.pose(PowerPoses.CHEST_OUT, 10.0)
 	main.say(e.id)
@@ -1056,8 +1084,28 @@ func _guard_up(e: Dictionary, g: Fighter) -> void:
 		while t < 0.6:
 			t += await _ticked
 			skin.set_shader_parameter("gone", 0.9 * smoothstep(0.0, 0.6, t))
-	else: await _wait(0.6)
+	else:
+		if e.d.effect in ["shield_self", "reflect"] and not _guards.has(g.id):
+			var up := PowerGuard.on(e.d.known, e.d.strength, _show, g)
+			if up: _guards[g.id] = up
+		await _wait(0.6)
 	_busy.erase(g.id)
+
+
+## What their guard took from this blow: the shield lights up, or the fist goes through them.
+func _guard_holds(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	var stopped: Dictionary = e.d.get("stopped", {})
+	if stopped.is_empty(): return
+	var known: Dictionary = main.live.w.powers.state.known.get(foe.id, {})
+	if known.is_empty() or known.id != e.d.get("stopped_by", ""): return
+	if stopped.has("shield_self"):
+		if not _guards.has(foe.id):
+			var up := PowerGuard.on(known.id, known.strength, _show, foe)
+			if up: _guards[foe.id] = up
+		if _guards.has(foe.id): _guards[foe.id].hit(me.middle(), clampf(stopped.shield_self / 12.0, 0.5, 1.5))
+	if stopped.has("phase"):
+		_wear({"power": known.id, "strength": known.strength}, foe)
+		if _worn.has(foe.id) and _worn[foe.id].kind == "made": _worn[foe.id].through(foe.middle(), (foe.root - me.root).normalized())
 
 
 const BEAM := 0.2             # metres from the middle of a shot to its edge
@@ -1107,12 +1155,12 @@ func _air(g: Fighter, from: Vector3, to: Vector3) -> float:
 
 ## Their body changes the first time their power really does something in the fight.
 func _wear(d: Dictionary, g: Fighter) -> void:
-	if _worn.has(g.id): return
+	if _worn.has(g.id) or not d.has("power"): return
 	var body := PowerBody.on(d.power, d.strength, _show, g)
 	if body: _worn[g.id] = body
 
 
-static func _is_steel(d: Dictionary) -> bool: return d.power == "metal_skin"
+static func _is_steel(d: Dictionary) -> bool: return d.get("power", "") == "metal_skin"
 
 
 ## Something a missed shot broke, shown at the moment it is hit.
@@ -1284,8 +1332,12 @@ func _hit(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3, hard: bool) -> 
 
 ## What toughness stopped, and the body of somebody who hits with a power's strength.
 func _powers_show(e: Dictionary, me: Fighter, foe: Fighter) -> void:
+	if _show == null and e.d.has("stopped"):
+		_show = PowerShow.new()
+		add_child(_show)
 	if _show == null: return
-	if e.d.has("guard"):
+	_guard_holds(e, me, foe)
+	if e.d.has("guard") and e.d.guard.has("power"):      # without a power it was the vest, or a trick with a sign of its own
 		var d: Dictionary = e.d.guard
 		var g: Fighter = foe if d.get("who", foe.id) == foe.id else me
 		if _is_steel(d) and not _steel.has(g.id): _steel[g.id] = 0.0

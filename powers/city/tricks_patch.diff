@@ -12,10 +12,19 @@ index 52a19ca..5f2662f 100644
  		_run(plan)
  		return
 diff --git a/sim/death.gd b/sim/death.gd
-index cf027a8..edc18c2 100644
+index cf027a8..9132533 100644
 --- a/sim/death.gd
 +++ b/sim/death.gd
-@@ -67,6 +67,8 @@ func _to_the_police(p, by, ev: int, over: String) -> void:
+@@ -14,6 +14,8 @@ func _init(world) -> void:
+ 
+ ## `why` is the blow that did it. `by` is whoever struck it.
+ func die(p, by, why: int, over: String, tool: String) -> int:
++	if w.habits.life.cheats_death(p, why):
++		return why
+ 	w.settle(p)
+ 	var ev: int = w.event("death", [p.id, by.id], w.map.place_of(p.pos), [why], {"over": over, "tool": tool, "masked": p.hidden, "by_masked": by.hidden})
+ 	w.events[ev].seen = w.who_sees(p.pos).filter(func(id): return id != p.id)
+@@ -67,6 +69,8 @@ func _to_the_police(p, by, ev: int, over: String) -> void:
  	if over == "accident" or by.role in ["officer", "detective"] or over == "robbery" and p.plan >= 0 or over == "visit" and p.persona >= 0:
  		return
  	plan = w.crime.open_killing(by, p, ev)
@@ -24,10 +33,41 @@ index cf027a8..edc18c2 100644
  	w.crime._glimpse(plan, by)
  
  
+diff --git a/sim/police.gd b/sim/police.gd
+index 20cd92a..e559028 100644
+--- a/sim/police.gd
++++ b/sim/police.gd
+@@ -47,7 +47,7 @@ func report(p, plan: Dictionary, how: String) -> void:
+ 	if plan.crime_ev < 0:
+ 		return            # a noise, but nothing had happened yet
+ 	var ev: int = w.event("called", [p.id], plan.target, [plan.get("found_ev", -1) if how == "found" else plan.crime_ev], {"how": how})
+-	if how in ["saw", "victim", "witness"]:
++	if how in ["saw", "victim", "witness", "power"]:
+ 		_statement(p, case_for(plan, ev), ev)
+ 	dispatch(plan, ev)
+ 
 diff --git a/sim/story.gd b/sim/story.gd
-index 9e8cb8a..8489f84 100644
+index 9e8cb8a..1052286 100644
 --- a/sim/story.gd
 +++ b/sim/story.gd
+@@ -110,7 +110,7 @@ func line(e: Dictionary) -> String:
+ 		"mended": return "%s mends %s %s." % [a, {"wall": "the hole in the wall of", "window": "the broken window of"}.get(d.what, "the broken %s in" % d.what), pl]
+ 		"smashed": return w.powers.tell(e.id) if d.has("power") else "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
+ 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
+-		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES else _fight_move(e, d)
++		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
+ 		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
+ 		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
+ 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
+@@ -178,7 +178,7 @@ func line(e: Dictionary) -> String:
+ 		"recognised": return "%s sees who it is: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"] if not d.masked else "%s knows who is under the mask: %s%s." % [a, b, "" if d.sure > 0.7 else ", or thinks so"]
+ 		"put_together": return "%s tells %s about %s. %s remembers what %s asked %s to do." % [n(e.who[2]), a, at(d.target), a, b, him(i)]
+ 		"discovered": return "%s opens up %s and finds the lock broken." % [a, pl]
+-		"called": return "%s calls the police%s." % [a, {"saw": ", having seen it from outside", "witness": ", having seen it happen", "victim": "", "found": "", "noise": " about a noise", "shot": " about a gunshot", "alarm bell": " about the bell"}[d.how]]
++		"called": return "%s calls the police%s." % [a, {"saw": ", having seen it from outside", "witness": ", having seen it happen", "victim": "", "found": "", "noise": " about a noise", "shot": " about a gunshot", "alarm bell": " about the bell", "power": ". They know, because of their power", "foresaw": " at once. They knew it was coming"}[d.how]]
+ 		"arrived":
+ 			return "%s gets there %s." % [a, ("%s after the call. %s %s not gone anywhere" % [_mins(d.minutes), names(d.down), "has" if d.down.size() == 1 else "have"] if not d.down.is_empty() else "while it is still going on" if not d.late else ("%s after the call, too late" % _mins(d.minutes)))]
+ 		"chase": return "%s spots %s running and goes after %s." % [a, b, him(j)]
 @@ -322,6 +322,8 @@ func _fight(e: Dictionary, d: Dictionary) -> String:
  		"fled": return "%s breaks away from %s, %s." % [y, x, bad]
  		"pinned": return "%s has %s on the ground, %s." % [x, y, bad]
@@ -46,10 +86,19 @@ index 9e8cb8a..8489f84 100644
  	return "%s dies %s. %s" % [a, where(e.place, e.who[0]), {"pistol": "%s shot %s." % [b, him(e.who[0])], "kitchen knife": "%s had the knife." % b, "crowbar": "%s had the crowbar." % b}.get(d.tool, "%s did it with bare hands." % b)]
  
 diff --git a/sim/world.gd b/sim/world.gd
-index abe250c..5381641 100644
+index abe250c..f790651 100644
 --- a/sim/world.gd
 +++ b/sim/world.gd
-@@ -380,8 +380,13 @@ func asleep(p: Person) -> bool:
+@@ -167,7 +167,7 @@ func _update(p: Person) -> void:
+ 	p.act = {}
+ 	p.next = tick + 1
+ 	p.last_done = tick
+-	if not (crowd.finish(p, a) or court.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a)):
++	if not (crowd.finish(p, a) or court.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or habits.life.finish(p, a)):
+ 		life.finish(p, a)
+ 	if p.act.is_empty() and p.next == tick + 1:
+ 		decide(p)
+@@ -380,12 +380,17 @@ func asleep(p: Person) -> bool:
  	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
  
  
@@ -60,13 +109,21 @@ index abe250c..5381641 100644
 +
  func can_see(p: Person, at: Vector2i) -> bool:
 -	if asleep(p) or p.status == "dead":
-+	if asleep(p) or p.status == "dead" or hidden_from(p, at):
++	if asleep(p) or p.status == "dead" or hidden_from(p, at) or habits.life.dark(p, at):
  		return false
  	var far: int = Above.SIGHT[sky.kind] if map.place_of(at) < 0 else 20
  	if night() and map.place_of(at) < 0:
-@@ -404,7 +409,7 @@ func who_hears(at: Vector2i, loud: int) -> Array:
+-		far = mini(far, 9)
++		far = mini(far, habits.life.night_eyes(p, at))
+ 	if (p.pos - at).length_squared() > far * far:
+ 		return false
+ 	return map.between(p.pos, at).x == 0
+@@ -402,9 +407,9 @@ func who_sees(at: Vector2i) -> Array:
+ ## Loudness is the range in tiles on open ground. Walls eat 7 tiles each, glass 3.
+ func who_hears(at: Vector2i, loud: int) -> Array:
  	var out := []
- 	loud = int(loud * Above.HUSH[sky.kind])
+-	loud = int(loud * Above.HUSH[sky.kind])
++	loud = 2 if habits.life.silent(at) else int(loud * Above.HUSH[sky.kind])
  	for p in people:
 -		if p.status == "dead":
 +		if p.status == "dead" or habits.fight.tricks.deaf(p):

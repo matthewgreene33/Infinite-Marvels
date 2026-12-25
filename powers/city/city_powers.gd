@@ -13,12 +13,14 @@ const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"told_of_mask", "called_hero", "hero_no_more",
 		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
-		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out"]
+		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power",
+		"way_clear", "lent_over", "faded", "came_down"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
 		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {},
-		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}}
+		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {},
+		"zones": [], "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {}}
 
 
 func _init(city: CityLink) -> void:
@@ -200,6 +202,10 @@ func tell(event_id: int) -> String:
 	var name := _first(link.world.people[ev.who[0]])
 	var place: String = link.world.places[ev.place].name if ev.place >= 0 else "the street"
 	var other := _first(link.world.people[ev.who[1]]) if ev.who.size() > 1 else ""
+	if ev.kind in ["uses_power", "way_clear", "lent_over", "faded"]:
+		return LifeTricks.tell(ev, name, other, link.world.places[ev.d.target].name if ev.d.has("target") else "")
+	if ev.kind == "came_down":
+		return Flying.tell(ev, name, other)
 	if ev.kind in FightTricks.KINDS or ev.kind == "fight_move" and ev.d.what in FightTricks.MOVES:
 		return FightTricks.tell(ev, name, other)
 	if ev.kind == "fight_move" or ev.kind == "blow" and "fly" in ev.d.get("power", []):
@@ -216,7 +222,10 @@ func tell(event_id: int) -> String:
 		"gift":
 			return "From above, %s is given %s." % [name, KnownPowers.words(ev.d)]
 		"fire_out":
-			return "%s rolls until the flames on %s clothes are out%s." % [name, _his(link.world.people[ev.who[0]]), ", and the rain helps" if ev.d.rain else ""]
+			var how: String = "%s drops and rolls until" % name if ev.d.get("rolled", false) else "At last"
+			if ev.d.get("quenched", false):
+				return "Somebody's power puts out the flames on %s's clothes." % name
+			return "%s the flames on %s clothes are out%s." % [how, _his(link.world.people[ev.who[0]]) if ev.d.get("rolled", false) else name + "'s", ", and the rain helps" if ev.d.rain else ""]
 		"healed_fast":
 			return "%s's wounds have closed far too fast. That is %s." % [name, KnownPowers.name_of(ev.d.known)]
 		"power_grew" when ev.d.has("known"):
