@@ -15,7 +15,7 @@
    "does": "Moves faster than anyone on foot, and acts first in a fight",
    "unit": "streets per minute",
    "at_1": 2.0,
-   "at_100": 80.0
+   "at_100": 800.0
   },
   "climb": {
    "group": "Getting around",

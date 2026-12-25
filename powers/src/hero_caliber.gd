@@ -5,7 +5,7 @@ extends RefCounted
 ## What a strength does to a wall comes from the 40-seed table in force/README.md.
 
 const TIER_SCORE := [12, 35, 60, 90]
-const MOST := {"tough": 60.0, "speed": 80.0}
+const MOST := {"tough": 60.0, "speed": 800.0}
 const WALLS := [[100, "throws someone through three buildings"], [90, "throws someone through two buildings"],
 		[60, "throws someone right through a building"], [30, "throws someone through a wall"],
 		[10, "slams someone into a wall hard enough to crack it"]]
