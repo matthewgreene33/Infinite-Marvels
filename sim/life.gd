@@ -95,7 +95,7 @@ func decide(p) -> void:
 		return
 	if p.hunger > 55.0 and _eat(p):
 		return
-	if not night and w.hour() >= 7.0 and (w.things.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
+	if not night and w.hour() >= 7.0 and (w.things.chores(p) or w.walls.chores(p) or w.goods.hand_in(p) or _money(p) or _score_to_settle(p)):
 		return
 	if w.places[p.home].pantry < 4 and p.cash >= 45 and w.places[p.home].broken.get("what", "") != "pipes":
 		var g: int = w.first_of("grocery")

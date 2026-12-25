@@ -7,8 +7,8 @@ func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	var a := OS.get_cmdline_user_args()
 	var main: Node3D = load("res://view/main.tscn").instantiate()
-	main.set_process(false)
 	root.add_child(main)
+	main.set_process(false)    # after _ready, which turns it back on
 	var sent := 0
 	var dreamt := 0
 	var heeded := 0

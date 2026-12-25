@@ -11,9 +11,10 @@ const LOTS_W := 24       # tiles of building space along one side of a block
 const DEPTH := 8
 const BLOCK_W := LOTS_W + 2
 const BLOCK_H := DEPTH * 2 + 4
-## From ROAD on, tiles are outdoors. SOLID is the fountain: it blocks feet, not eyes.
-enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID }
-const COST := {ROAD: 5.0, GRASS: 1.4}
+## RUBBLE is where a wall used to be. Feet, eyes and voices get through it.
+## From ROAD to SOLID, tiles are outdoors. SOLID is the fountain: it blocks feet, not eyes.
+enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID, RUBBLE }
+const COST := {ROAD: 5.0, GRASS: 1.4, RUBBLE: 12.0}
 
 const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware"]
 const MAKERS := ["greenhouse", "workshop"]        # where food is grown and worn things are mended
@@ -388,6 +389,14 @@ func problems() -> Array:
 
 func tile(c: Vector2i) -> int:
 	return tiles[c.x + c.y * W]
+
+
+## A wall has come down or gone back up.
+func change(c: Vector2i, t: int) -> void:
+	tiles[c.x + c.y * W] = t
+	if astar:
+		astar.set_point_solid(c, _blocked(t))
+		astar.set_point_weight_scale(c, COST.get(t, 1.0))
 
 
 func inside(c: Vector2i) -> bool:

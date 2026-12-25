@@ -36,6 +36,8 @@ func _ready() -> void:
 	slider.custom_minimum_size = Vector2(500, 52)
 	slider.value = strength
 	var says := Label.new()
+	says.add_theme_constant_override("outline_size", 8)
+	says.add_theme_color_override("font_outline_color", Color.BLACK)
 	says.add_theme_font_size_override("font_size", 26)
 	says.text = "Strength 10"
 	slider.value_changed.connect(func(v: float) -> void: strength = v; says.text = "Strength %d" % v)

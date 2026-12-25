@@ -9,13 +9,15 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var first := int(args[0]) if args.size() > 0 else 1
 	var last := int(args[1]) if args.size() > 1 else 5
-	var totals := {"runs": 0, "woke": 0, "runs_used": 0, "uses": 0, "protect": 0, "revenge": 0, "profit": 0, "rule": 0, "carry_on": 0, "lab_accident": 0, "took_serum": 0, "sold_vial": 0, "teamed_up": 0, "answers_call": 0}
+	var totals := {"runs": 0, "woke": 0, "runs_used": 0, "uses": 0, "protect": 0, "revenge": 0, "profit": 0, "rule": 0, "carry_on": 0, "teamed_up": 0, "turned": 0, "acts_wrong": 0, "came_to": 0, "power_grew": 0}
 	for number in range(first, last + 1):
 		_one_city(number, totals)
 	_shared_accident(first)
 	_after_a_death(first)
-	_a_crate_breaks(first)
 	_a_hero_team(first)
+	_a_change_of_heart(first)
+	_a_mind_held(first)
+	_a_name_for_a_mask(first)
 	print(JSON.stringify(totals))
 	print("%d problems" % _failed)
 	quit(1 if _failed else 0)
@@ -43,7 +45,7 @@ func _one_city(number: int, totals: Dictionary) -> void:
 		if e.kind == "awakened":
 			woke += 1
 			totals[e.d.choice] += 1
-			_check_source(w, e, number)
+			_check(w.powers.state.powers.all(func(p: Dictionary) -> bool: return p.source == "mutation"), "seed %d: an accident or serum nobody caused" % number)
 		elif totals.has(e.kind):
 			totals[e.kind] += 1
 		elif e.kind == "power":
@@ -63,20 +65,6 @@ func _one_city(number: int, totals: Dictionary) -> void:
 	totals.uses += uses
 	totals.runs_used += 1 if uses > 0 else 0
 	w.close()
-
-
-## A power from an accident or a serum has to lead back to a delivery.
-func _check_source(w: RefCounted, e: Dictionary, number: int) -> void:
-	var source: String = w.powers.state.powers.filter(func(p: Dictionary) -> bool: return p.from_event == e.id)[0].source
-	if source == "mutation":
-		return
-	var look: Array = [e.id]
-	var kinds := {}
-	while not look.is_empty():
-		var at: Dictionary = w.events[look.pop_back()]
-		kinds[at.kind] = true
-		look.append_array(at.causes)
-	_check(kinds.has("crate") and kinds.has("lab_accident" if source == "lab_accident" else "took_vial"), "seed %d: a %s power with no delivery behind it" % [number, source])
 
 
 ## One accident can change several people, and the city keeps running with all of them.
@@ -113,34 +101,7 @@ func _after_a_death(number: int) -> void:
 	w.close()
 
 
-func _a_crate_breaks(number: int) -> void:
-	var w := _city(number)
-	w.run_days(1)
-	w.tick += 11 * w.HOUR
-	var shop: int = w.first_of("hardware")
-	var crate_item: Dictionary = w.new_item("lab crate", ["o", 0], -1, shop)
-	var crate_ev: int = w.event("crate", [0], shop, [], {})
-	var lab: LabCrates = w.habits.lab
-	lab.state = w.powers.state.lab
-	lab.state.crates.append({"item": crate_item.id, "place": shop, "ev": crate_ev, "open": false, "until": w.tick + w.DAY})
-	var inside: Array = [0, 1, 2, 3]
-	for p: Object in w.people:
-		w.settle(p)
-		p.trail = [[0, shop if p.id in inside else p.home]]
-	w.tick += 60
-	lab._burst(lab.state.crates[-1], w.events[w.event("fight", [0, 1], shop, [crate_ev], {"loser": -1, "winner": -1})])
-	var broke: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "lab_accident")
-	_check(broke.size() == 1 and broke[0].who == inside, "the wrong people were in the accident")
-	for id: int in inside:
-		var changed: bool = w.powers.state.roles.has(id)
-		var police: bool = w.people[id].role in ["officer", "detective"]
-		_check(not (changed and police), "an officer got a power")
-		_check(changed or w.people[id].injury > 0.0, "someone breathed it in and nothing happened")
-	_check(lab.state.crates[-1].open and crate_item.kind == "broken crate", "the crate can break twice")
-	w.close()
-
-
-## Two heroes from one accident meet, share a name, and one runs to help the other.
+## Two heroes from one accident meet, share a name.
 func _a_hero_team(number: int) -> void:
 	var w := _city(number)
 	w.run_days(1)
@@ -161,10 +122,132 @@ func _a_hero_team(number: int) -> void:
 	_check(a.rel.get(b.id, 0.0) >= 65.0, "teammates do not trust each other")
 	w.habits.teams.step()
 	_check(w.powers.state.teams.size() == 1, "the same pair teamed up twice")
-	if not team.is_empty():
-		var target: int = w.first_of("grocery")
-		var plan := {"leader": a.id, "crew": [], "crime_ev": cause, "target": target, "id": 0}
-		w.habits.teams._call_team(team, a, plan)
-		_check(b.act.get("k", "") == "backup", "a teammate did not come when called")
-		_check(w.events[-1].kind == "answers_call" and cause in w.events[-1].causes, "the call has no cause")
+	w.close()
+
+
+func _someone_with(w: RefCounted, choice: String, power: Dictionary, not_these: Array = []) -> Object:
+	for p: Object in w.people:
+		if p.role in ["officer", "detective", "pawnbroker"] or p.plan >= 0 or p.id in not_these or p.persona >= 0:
+			continue
+		var cause: int = w.event("holdup", [p.id], p.home, [], {"staff": [], "others": []})
+		w.habits._wake(p.id, "threat", {"choice": choice, "scores": {}}, "mutation", cause)
+		if not power.is_empty():
+			var id: int = w.powers.powers_of(p.id)[0]
+			w.powers.state.powers[id].merge(power, true)
+		return p
+	return null
+
+
+## One kind of trouble never turns a hero, however often it comes. Two kinds can, and all of it is the cause.
+func _a_change_of_heart(number: int) -> void:
+	var w := _city(number)
+	w.run_days(1)
+	var p := _someone_with(w, "protect", {})
+	p.honesty = 0.5
+	var turns: SideTurns = w.habits.turns
+	for i in 5:
+		turns._feel(p.id, "betrayed", w.event("cut_out", [0, p.id], -1, [], {}))
+	turns.step()
+	_check(turns.side_of(p.id) == "good", "one kind of trouble turned a hero")
+	var last: int = w.event("jailed", [p.id], -1, [], {"days": 1, "hurt": false, "killed": false})
+	turns._feel(p.id, "jailed", last)
+	turns.step()
+	var turned: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "turned")
+	_check(turned.size() == 1 and turns.side_of(p.id) == "dark", "enough trouble did not turn a hero")
+	_check(turned.size() == 1 and turned[0].causes.size() == 2 and last in turned[0].causes, "turning does not lead back to its causes")
+	_check(p.honesty < 0.2, "the city would still see an honest person")
+	turns._feel(p.id, "grief", w.event("hears", [p.id], -1, [], {}))
+	turns._feel(p.id, "healed", w.event("hears", [p.id], -1, [], {}))
+	turns.step()
+	_check(turns.side_of(p.id) == "good", "a villain cannot turn good")
+	w.close()
+
+
+## A held hero joins a robbery through the city's own planning, comes round, and remembers.
+func _a_mind_held(number: int) -> void:
+	for how: String in ["knock", "time", "controller", "loved"]:
+		var w := _city(number)
+		w.run_days(1)
+		var hero := _someone_with(w, "protect", {})
+		var boss := _someone_with(w, "rule", {"verb": "control", "target": "people", "shape": "touch", "cost": "tires", "rank": 1, "flaws": [{"kind": "fails_angry"}]}, [hero.id])
+		var before := [hero.honesty, hero.greed]
+		for p: Object in [hero, boss]:
+			w.stop(p)
+			w.settle(p)
+			p.pos = w.places[boss.home].safe
+			p.injury = 0.0
+			p.energy = 90.0
+		hero.nerve = 0.4
+		hero.sharp = 0.4
+		var ev: int = w.powers.use(w.powers.powers_of(boss.id)[0], boss.id, {"person": hero.id}, [])
+		_check(ev >= 0 and w.powers.state.turns.holds.has(hero.id), "the hold did not take")
+		if ev < 0:
+			w.close()
+			continue
+		w.habits.turns.notice(w.events[ev])
+		_check(w.habits.turns.side_of(hero.id) == "dark" and hero.honesty < 0.1, "a held hero still acts like one")
+		var plan := {"id": w.plans.size(), "leader": boss.id, "crew": [boss.id], "asked": [], "step": "crew", "ev": ev, "target": w.first_of("grocery"), "crime_ev": -1}
+		w.plans.append(plan)
+		w.crime._recruit(boss, plan, hero)
+		_check(hero.id in plan.crew, "a held hero refused the job")
+		plan.crime_ev = w.event("holdup", [boss.id, hero.id], plan.target, [ev], {"staff": [], "others": []})
+		plan.step = "done"
+		hero.plan = -1
+		match how:
+			"knock":
+				hero.injury = 25.0
+				hero.hurt_ev = ev
+			"time":
+				w.tick += 4 * w.DAY
+			"controller":
+				boss.status = "jailed"
+				boss.arrest_ev = ev
+			"loved":
+				w.powers.state.turns.holds[hero.id].signs = [ev, ev, ev]
+		w.habits.turns.step()
+		var woke: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "came_to")
+		_check(woke.size() == 1 and woke[0].d.how == how and woke[0].d.did == 1 and plan.crime_ev in woke[0].causes, "%s did not break the hold" % how)
+		_check([hero.honesty, hero.greed] == before and w.powers.state.roles[hero.id].choice == "protect", "%s: they did not get themselves back" % how)
+		_check(hero.beliefs.any(func(b: Dictionary) -> bool: return b.who == boss.id and b.sure == 1.0), "%s: they do not know who did it" % how)
+		_check(hero.rel[boss.id] < 0.0, "%s: no hard feelings" % how)
+		w.close()
+
+
+## Three good deeds that a few people saw. Word spreads by talk until enough of the block knows, and one killing ends it.
+func _a_name_for_a_mask(number: int) -> void:
+	var w := _city(number)
+	w.run_days(1)
+	var p: Object = w.people.filter(func(q: Object) -> bool: return q.role not in ["officer", "detective"] and q.persona < 0)[0]
+	var others: Array = w.people.filter(func(q: Object) -> bool: return q.id != p.id).map(func(q: Object) -> int: return q.id)
+	var up: int = w.event("mask_up", [p.id], -1, [], {"coat": "red"})
+	var x := {"id": w.personas.size(), "wearer": p.id, "name": "Cardinal", "coat": "red", "active": true, "since": w.day(), "nights": 0,
+			"last_night": w.day() + 99, "deeds": [], "wrongs": [], "visited": [], "carry": -1, "ev": up}
+	w.personas.append(x)
+	p.persona = x.id
+	for i in 2:
+		x.deeds.append(w.event("left_on_step", [p.id], 0, [up], {"amt": 5}))
+		w.events[x.deeds[-1]].seen = others.slice(0, 2)
+	x.deeds.append(w.event("fight", [others[5], p.id], 0, [up], {"winner": others[5], "loser": p.id, "over": "stop", "how": "fled", "tool": ""}))
+	w.events[x.deeds[-1]].seen = [others[4]]
+	var names: HeroNames = w.habits.names
+	names.step()
+	_check(names.deeds(x).size() == 2 and names.who_knows(x).size() == 2, "a lost fight counts as a deed")
+	x.deeds.append(w.event("left_on_step", [p.id], 0, [up], {"amt": 5}))
+	names.step()
+	_check(not names.is_hero(x.id), "a hero that hardly anybody has heard of")
+	for day in 12:
+		w.run_days(1)
+		if names.is_hero(x.id):
+			break
+	_check(names.is_hero(x.id), "word never got around: %d know" % names.who_knows(x).size())
+	var named: Array = w.events.filter(func(e: Dictionary) -> bool: return e.kind == "called_hero")
+	_check(named.size() == 1 and named[0].d.know >= 0.4 * named[0].d.of and x.deeds[0] in named[0].causes, "called a hero for no reason")
+	for e: Dictionary in w.events:
+		if e.kind == "told_of_mask":
+			_check(e.causes.size() == 1 and (e.who[0] in w.events[e.causes[0]].seen or e.who[0] in w.events[e.causes[0]].who), "someone passed on what they never heard")
+	x.active = false
+	w.event("mask_down", [p.id, others[0]], 0, [up], {"why": "killed", "name": x.name})
+	names.step()
+	_check(not names.is_hero(x.id) and w.events[-1].kind == "hero_no_more", "still a hero after a killing")
+	print("     hero name: %s" % (w.powers.tell(named[0].id) if not named.is_empty() else "none"))
 	w.close()

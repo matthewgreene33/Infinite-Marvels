@@ -22,14 +22,16 @@ var trim: Color
 var hit := Vector3.ZERO     # centre of the blast
 var reach := 0.0
 var windows := {}
+var holes := {}               # broken wall panels: Vector2i(side, bay) on the ground floor
 
 
-static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int) -> Mesher:
+static func make(place: Dictionary, theme: Dictionary, map_seed: int, damage: int, broken := []) -> Mesher:
 	var b := Building.new()
 	b.p = place
 	b.pal = theme
 	b.state = damage
 	b.rng.seed = hash([map_seed, int(place.id), "look"])
+	for t in broken: b._break(Vector2i(t[0], t[1]))
 	b._run()
 	return b.g
 
@@ -38,6 +40,17 @@ static func frame(place: Dictionary) -> Transform3D:
 	var r := Geo.rect(place.rect)
 	var c := r.get_center()
 	return Transform3D(Basis(Vector3.UP, [PI, PI / 2, 0.0, -PI / 2][int(place.facing)]), Vector3(c.x, 0.15, c.y))
+
+
+## A broken wall tile opens the panel in front of it, or two at a corner. Bays count from the left, seen from outside.
+func _break(t: Vector2i) -> void:
+	var r := Rect2i(int(p.rect[0] / 2), int(p.rect[1] / 2), int(p.rect[2] / 2), int(p.rect[3] / 2))
+	var at := t - r.position
+	if int(p.facing) == 0: at = r.size - Vector2i.ONE - at   # turned round to face north
+	if at.y == r.size.y - 1: holes[Vector2i(0, at.x)] = true
+	if at.x == r.size.x - 1: holes[Vector2i(1, r.size.y - 1 - at.y)] = true
+	if at.y == 0: holes[Vector2i(2, r.size.x - 1 - at.x)] = true
+	if at.x == 0: holes[Vector2i(3, at.y)] = true
 
 
 func _run() -> void:
@@ -121,6 +134,11 @@ func _wall_row(f: int, side: int) -> void:
 		var at := Vector3((i + 0.5) * bw - length / 2, (f + 0.5) * FH, 0)
 		var where := s * at
 		if _gone(where): continue
+		if f == 0 and holes.has(Vector2i(side, i)):   # jagged ends, a sill of rubble, and daylight
+			for e in [-1.0, 1.0]:
+				for k in 3: g.box(at + Vector3(e * (bw / 2 - 0.14 - 0.1 * (k % 2)), (k - 1) * FH / 3, -T / 2), Vector3(0.28 + 0.2 * (k % 2), FH / 3, T), wall.darkened(0.3))
+			for k in 5: _chunk(Vector3(at.x + rng.randf_range(-0.8, 0.8), 0.32, rng.randf_range(-0.9, 0.7)), rng.randf_range(0.25, 0.5), [wall.darkened(0.2), Palettes.CONCRETE][k % 2])
+			continue
 		var col := _burn(wall if f > 0 or p.group == "home" else wall.darkened(0.08), where)
 		g.box(at - Vector3(0, 0, T / 2), Vector3(bw, FH, T), col)
 		var key := Vector3i(side, f, i)
@@ -417,6 +435,7 @@ func _extras() -> void:
 				g.xf = keep * _side(side)
 				for i in n:
 					var x := (i + 0.5) * length / n - length / 2
+					if holes.has(Vector2i(side, i)): continue
 					if side == 0 and absf(x - float(p.get("door_x", 0.0))) < 1.9: continue
 					g.box(Vector3(x, 1.75, 0.02), Vector3(length / n - 0.22, 2.3, 0.1), Color("#a9d8cf"), Mesher.WINDOW, 0.3)
 				g.xf = keep
