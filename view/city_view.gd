@@ -233,7 +233,8 @@ func shows(f: Figure) -> bool:
 	if f.room < 0 or f.seen.get("high", 0.0) > 0.0: return true
 	var shell: int = _shell.get(f.room / 2, f.room / 2)
 	if _open.has(shell) and _shown.get(shell, 0) == int(f.seen.get("level", 0)): return true
-	return not _flats.has(shell) and not _holes.get(shell, []).is_empty()      # through the hole in the wall
+	var on := int(f.seen.get("level", 0))      # through the hole in the wall
+	return ([shell] + _flats.get(shell, [])).any(func(n): return _holes.get(n, []).any(func(t): return t[2] == on))
 
 
 func car_of(id: int) -> Car: return _cars.get(id)
@@ -637,7 +638,6 @@ func _draw_tower(p: Dictionary, state: int, node: Node3D) -> void:
 				for t in broken: all[t[2]] = true
 				for each in all: _flat_inside(q, id, each, node)
 		return
-	var walls: Array = _look(p).walls
 	for q in map.places:
 		if int(q.id) != id and not (q.get("tower", -1) == id and int(q.level) == level): continue
 		_flat_inside(q, id, level, node)
