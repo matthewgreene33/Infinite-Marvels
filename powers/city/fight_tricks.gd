@@ -113,8 +113,8 @@ func harm_of(effect: String, value: float, foe: Object, strength: float) -> floa
 
 ## Everything that is not harm or a push. `ev` is the blow that carried it. Writes into that event what really happened.
 func land(f: Dictionary, me: Object, foe: Object, use: Dictionary, ev: int) -> void:
-	var k := fight._known(me)
 	var d: Dictionary = w.events[ev].d
+	var k := KnownPowers.one(fight._known(me), d.get("known", ""))
 	d.did_to = []
 	for effect: String in use.calls:
 		if effect == "pay_in_blood":
@@ -214,7 +214,7 @@ func _do(f: Dictionary, me: Object, foe: Object, effect: String, value: float, k
 			set_aside(foe.id, w.tick + share(value), ev)
 			if effect == "take_power":
 				set_aside(me.id, w.tick + share(value), ev)
-				habits.known.give(me.id, theirs.id, theirs.strength, "taken", ev)
+				habits.known.give_all(me.id, theirs, "taken", ev)
 				_state("away")[me.id].borrowed = theirs.id
 	if effect in DeepTricks.ON_FOE:
 		habits.deep.land(f, me, foe, effect, value, k, ev)
@@ -249,7 +249,7 @@ func _shake(f: Dictionary, me: Object, foe: Object, ev: int, most: int, far: int
 		var b: Dictionary = w.walls.smash(what, w.map.place_of(at), at)
 		b.far = 0.0
 		w.walls.told(b, [me.id], ev, f.beat)
-		w.events[b.ev].d.power = fight._known(me).id
+		w.events[b.ev].d.power = w.events[ev].d.get("known", fight._known(me).id)
 		w.events[b.ev].d.shaken = true
 		broke.append({"what": what, "at": [at.x, at.y]})
 		if broke.size() >= most:
@@ -378,6 +378,7 @@ func raise(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	for effect: String in RAISED:
 		if not k.does.has(effect) or ups.has(effect) or _state("unseen").has(me.id) and effect == "invisible":
 			continue
+		k = KnownPowers.by(k, effect)
 		var value := EffectWorld.value_at(effect, k.strength)
 		if effect == "read_power" and fight._known(foe).is_empty():
 			continue
@@ -462,7 +463,7 @@ func helper_strikes(f: Dictionary, me: Object, foe: Object) -> void:
 	var its := raised(f, me, "helper")
 	if its <= 0.0 or w.rng.randf() > 0.25 + its / 400.0 or fight.flying.up(foe) > 2.0:
 		return
-	var k := fight._known(me)
+	var k := KnownPowers.by(fight._known(me), "helper")
 	var more := {"known": k.id, "power": ["helper"], "look": KnownPowers.look(k.id, k.strength, "helper", me.pos, [[foe.pos.x, foe.pos.y]])}
 	f.n += 1
 	if w.rng.randf() < 0.45 + its / 300.0 - fight.slips(foe) * 0.5:
@@ -477,7 +478,7 @@ func helper_strikes(f: Dictionary, me: Object, foe: Object) -> void:
 func leap(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var far: float = guard(me, "leap") * KnownPowers.TILES_PER_STREET
 	var gap := habits.life._far(me.pos, foe.pos)
-	var k := fight._known(me)
+	var k := KnownPowers.by(fight._known(me), "leap" if far > 0.0 else "climb")
 	if f.held >= 0 or f.floor == me.id or me.energy < FightPowers.REST or f.over == "robbery" or w.map.place_of(me.pos) >= 0:
 		return {}
 	if far <= 0.0 and f.run < 0 and guard(me, "climb") > 0.0 and f.heart[me.id] < 0.4:
@@ -532,7 +533,8 @@ func answer(f: Dictionary, p: Object, ev: int) -> void:
 	var e: Dictionary = w.events[ev]
 	if not f.get("stopped", {}).is_empty():
 		e.d.stopped = f.stopped
-		e.d.stopped_by = fight._known(p).get("id", "")
+		var guards: Array = f.stopped.keys().filter(func(g: String) -> bool: return fight._known(p).get("does", {}).has(g))
+		e.d.stopped_by = fight._known(p).get("id", "") if guards.is_empty() else KnownPowers.by(fight._known(p), guards[0]).id
 		if f.stopped.has("shield_others"):
 			e.d.covered_by = f.covered_by
 		f.stopped = {}
@@ -570,7 +572,7 @@ func wriggle(f: Dictionary, me: Object, foe: Object) -> bool:
 	f.pin = 0
 	if f.floor == me.id:
 		f.floor = -1
-	w.brawl._note(f, me, "slips_out", {"known": fight._known(me).id})
+	w.brawl._note(f, me, "slips_out", {"known": KnownPowers.by(fight._known(me), "escape").id})
 	return true
 
 

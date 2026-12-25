@@ -40,6 +40,18 @@ func intro2() -> void:
 		main.tick_view(0.05)
 		main.cam._process(0.05)
 
+## A lab accident reaches the strongest person who already has a power.
+func second() -> void:
+	main.next_marvels = []; main.marvel = {}
+	var w = main.live.w
+	var all: Array = w.people.filter(func(p): return w.powers.state.known.has(p.id) and p.status == "free")
+	all.sort_custom(func(a, b): return w.powers.state.known[a.id].strength > w.powers.state.known[b.id].strength)
+	w.habits.expose([all[0].id], "lab_accident", w.powers.state.known[all[0].id].ev, 1.0)
+	print(main.live.story.line(w.events[-1]))
+	main.set("auto", true)
+	main._tell()
+	intro()
+
 func _until(hour: float) -> void:
 	main._set_auto(false)
 	main._close_panel()

@@ -15,13 +15,13 @@ const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
 		"got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "strong_again", "uses_power",
 		"way_clear", "lent_over", "faded", "came_down",
-		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "has_power", "set_down", "warned", "police_ready"]
+		"well_again", "luck_turns", "mishap", "caught_it", "came_back", "has_power", "second_power", "power_surge", "set_down", "warned", "police_ready"]
 
 var link: CityLink
 var state := {"powers": [], "held": {}, "heat": {}, "timers": [], "uses": {}, "roles": {}, "read_to": 0,
 		"strong": {}, "traces": {}, "turns": {"strain": {}, "holds": {}}, "teams": [], "names": {}, "known": {}, "fast": {}, "burning": {}, "up": {},
 		"stuck": {}, "poison": {}, "blind": {}, "deaf": {}, "unseen": {}, "away": {}, "weak": {},
-		"zones": [], "shapes": {}, "climbing": {}, "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {},
+		"zones": [], "shapes": {}, "shocked": {}, "climbing": {}, "barriers": [], "hasted": {}, "lent": {}, "made": {}, "expects": {},
 		"ill": {}, "immune": {}, "felt": {}, "carried": {}, "cursed": {}, "banished": {}, "folded": {}, "adapted": {}, "taught": {}}
 
 
@@ -224,7 +224,14 @@ func tell(event_id: int) -> String:
 		return SideTurns.tell(ev, name, other)
 	match ev.kind:
 		"gift":
-			return "From above, %s is given %s." % [name, KnownPowers.words(ev.d)]
+			return "From above, %s is %sgiven %s." % [name, "also " if ev.d.has("beside") else "", KnownPowers.words(ev.d)]
+		"second_power":
+			var had: String = _and(ev.d.had.map(func(id: String) -> String: return KnownPowers.name_of(id)))
+			return "%s%s now has %s%s." % [_shaken_by(ev), name if ev.d.source != "power_shock" else _he(link.world.people[ev.who[0]]), KnownPowers.words(ev.d), "" if had == "" else ", beside " + had] \
+					if link.world.people[ev.who[0]].pro != 2 or ev.d.source != "power_shock" else "%sthey now have %s%s." % [_shaken_by(ev), KnownPowers.words(ev.d), "" if had == "" else ", beside " + had]
+		"power_surge":
+			return "%s%s is suddenly stronger: from %d to %d out of 100%s." % [_shaken_by(ev), KnownPowers.name_of(ev.d.known) if ev.d.source == "power_shock" else "%s's %s" % [name, KnownPowers.name_of(ev.d.known)],
+					ev.d.from, ev.d.strength, "" if ev.d.uses.is_empty() else ", with " + _and(ev.d.uses)]
 		"fire_out":
 			var how: String = "%s drops and rolls until" % name if ev.d.get("rolled", false) else "At last"
 			if ev.d.get("quenched", false):
@@ -243,7 +250,7 @@ func tell(event_id: int) -> String:
 					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]
 	if ev.kind == "has_power":
 		var one_of_them: bool = link.world.people[ev.who[0]].pro == 2
-		return "%s has had a power for years: %s. %s %s.%s" % [name, KnownPowers.words(ev.d), _he(link.world.people[ev.who[0]]).capitalize(), {
+		return "%s has had %s for years: %s. %s %s.%s" % [name, "powers" if ev.d.has("more") else "a power", _and([KnownPowers.words(ev.d)] + ev.d.get("more", []).map(func(d: Dictionary) -> String: return KnownPowers.words(d))), _he(link.world.people[ev.who[0]]).capitalize(), {
 				"carry_on": "just live with it" if one_of_them else "just lives with it",
 				"protect": "want to use it for other people" if one_of_them else "wants to use it for other people",
 				"revenge": "know who deserves it" if one_of_them else "knows who deserves it",
@@ -255,6 +262,8 @@ func tell(event_id: int) -> String:
 		var can: String = "" if known != "" else str(PowerParts.data().short[ev.d.verb + "." + ev.d.target]).replace("%s", _his(who))
 		var one: bool = who.pro != 2
 		var finds: String = "%s can %s" % [_he(who), can] if known == "" else "%s %s %s" % [_he(who), "has" if one else "have", KnownPowers.words(ev.d)]
+		if ev.d.has("more"):
+			finds += ", and with it " + _and(ev.d.more.map(func(d: Dictionary) -> String: return KnownPowers.words(d)))
 		return "%s finds out %s. %s %s.%s" % [name, finds, _he(who).capitalize(), {
 				"carry_on": "tells nobody and goes back to normal life" if one else "tell nobody and go back to normal life",
 				"protect": "wants to use it for other people" if one else "want to use it for other people",
@@ -623,6 +632,17 @@ func _fx(p: Dictionary, start: Vector2i, u: Object, targets: Array) -> Dictionar
 static func feet(metres: float) -> String:
 	var far := roundi(metres * 3.281)
 	return "%d feet" % far if far < 2000 else "%.1f miles" % (far / 5280.0)
+
+
+## "Leon lives through it, and something in Leon has changed: "
+func _shaken_by(ev: Dictionary) -> String:
+	if ev.d.source != "power_shock":
+		return ""
+	return "%s lives through that hit, and it has changed something: " % _first(link.world.people[ev.who[0]])
+
+
+static func _and(names: Array) -> String:
+	return "".join(names) if names.size() < 2 else ", ".join(names.slice(0, -1)) + " and " + names[-1]
 
 
 static func _time(minutes: float) -> String:
