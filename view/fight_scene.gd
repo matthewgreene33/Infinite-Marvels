@@ -61,6 +61,7 @@ var _follow := -1            # the camera stays with this one while they fly thr
 var _lamp: OmniLight3D
 var _blocks := []
 var _held_view := 0.0        # seconds since the camera last chose a new side
+var _pull := 3.0             # how closely the camera keeps up
 var _drift := {}             # how fast each part of the camera is moving
 var _luck := RandomNumberGenerator.new()
 
@@ -935,7 +936,7 @@ func _point(g: Fighter, part: String) -> Vector3:
 func _hit(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3, hard: bool) -> void:
 	var dmg := maxf(float(e.d.dmg), e.d.get("v", 0.0) * 4.0)
 	_freeze = clampf(0.02 + dmg * 0.001, 0.02, 0.06)
-	_star(at + (me.root - foe.root).normalized() * 0.16, 0.2 + dmg * 0.022, Color("#ffd75a"))
+	_star(at + (me.root - foe.root).normalized() * 0.16, minf(0.2 + dmg * 0.022, 0.75), Color("#ffd75a"))
 	_noise.play("heavy" if hard else "thud", 0.0 if hard else -2.0, _luck.randf_range(0.9, 1.12))
 	if e.d.tool == "crowbar": _noise.play("clang", -6.0)
 	if hard:
@@ -1386,14 +1387,12 @@ func _film(dt: float) -> void:
 	var b: Vector3 = cast[f.b].middle()
 	var mid := (a + b) * 0.5
 	mid.y = -0.15
-	var pull := 3.0
-	if _follow >= 0:
-		mid = cast[_follow].middle() * Vector3(1, 0, 1)
-		pull = 8.0
+	if _follow >= 0: mid = cast[_follow].middle() * Vector3(1, 0, 1)
+	_pull = move_toward(_pull, 7.0 if _follow >= 0 else 3.0, 12.0 * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
 	if _follow < 0 and _held_view > 2.5: _choose_view(false)
-	cam.focus = _ease("focus", cam.focus, mid, pull, dt)
+	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if _follow < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if _follow < 0 else 3.0, dt)
 	cam.zoom_to(_ease("reach", cam.reach, 17.0 if _follow >= 0 else _reach_for_two(), 1.8 if _follow < 0 else 3.0, dt))
