@@ -229,8 +229,30 @@ func _note(f: Dictionary, me, what: String, d := {}) -> void:
 	w.events[w.event("fight_move", [me.id, _other(f, me.id)], w.map.place_of(me.pos), [f.start, f.last], d)].seen = w.events[f.start].seen.duplicate()
 
 
+## The tiles that parked cars stand on. Nobody in a fight walks or flies through a car.
+func _cars() -> Dictionary:
+	var out := {}
+	for c in w.cars:
+		if c.driver >= 0 or c.spot < 0: continue
+		out[w.map.spots[c.spot].tile] = c.id
+		out[w.map.spots[c.spot].tile2] = c.id
+	return out
+
+
+## The way on foot from one tile to another, round the parked cars.
+func _way(a: Vector2i, b: Vector2i) -> Array:
+	var plain: Array = w.map.path(a, b)
+	var cars := _cars()
+	if not plain.any(func(c): return cars.has(c) and c != b): return plain
+	for c in cars:
+		if c != a and c != b: w.map.astar.set_point_solid(c, true)
+	var round_them: Array = w.map.path(a, b)
+	for c in cars: w.map.astar.set_point_solid(c, false)
+	return plain if round_them.is_empty() else round_them
+
+
 func _walk(f: Dictionary, me, to: Vector2i, tiles: int, stop_short := false) -> void:
-	var way: Array = w.map.path(me.pos, to)
+	var way: Array = _way(me.pos, to)
 	if stop_short and not way.is_empty(): way.pop_back()
 	me.path = way
 	var was: int = way.size()
@@ -262,10 +284,11 @@ func _close_in(f: Dictionary, me, foe) -> bool:
 func _step_round(f: Dictionary, me, foe, back: bool) -> void:
 	var best := me.pos as Vector2i
 	var top := -INF
+	var cars := _cars()
 	for x in range(-1, 2):
 		for y in range(-1, 2):
 			var c: Vector2i = me.pos + Vector2i(x, y)
-			if c == me.pos or c == foe.pos or not w.map.walkable(c) or w.map.room_of(c) != w.map.room_of(me.pos): continue
+			if c == me.pos or c == foe.pos or cars.has(c) or not w.map.walkable(c) or w.map.room_of(c) != w.map.room_of(me.pos): continue
 			if w.map.room_of(c) < 0 and w.map.tile(c) == w.map.ROAD and w.map.tile(me.pos) != w.map.ROAD and w.rng.randf() < 0.6: continue
 			if x != 0 and y != 0 and not (w.map.walkable(me.pos + Vector2i(x, 0)) and w.map.walkable(me.pos + Vector2i(0, y))): continue
 			var d: int = (c - foe.pos).length_squared()
@@ -282,14 +305,15 @@ func _break_off(f: Dictionary, me, foe) -> bool:
 	var here: int = w.map.place_of(me.pos)
 	var best := Vector2i.ZERO
 	var top := 2.5
+	var cars := _cars()
 	var spots := []
 	for i in 7: spots.append(me.pos + Vector2i(w.rng.randi_range(-7, 7), w.rng.randi_range(-7, 7)))
 	if here >= 0 and f.over != "robbery": spots.append(w.places[here].front)
 	for c in spots:
-		if not w.map.walkable(c) or w.map.place_of(c) != here and c != spots[-1] or w.map.tile(c) == w.map.ROAD and w.rng.randf() < 0.7: continue
+		if not w.map.walkable(c) or cars.has(c) or w.map.place_of(c) != here and c != spots[-1] or w.map.tile(c) == w.map.ROAD and w.rng.randf() < 0.7: continue
 		var score: float = Vector2(c - foe.pos).length() - 0.4 * Vector2(c - me.pos).length() + 2.0 * float(w.map.room_of(c) != w.map.room_of(me.pos))
 		if score > top:
-			var way: Array = w.map.path(me.pos, c)
+			var way: Array = _way(me.pos, c)
 			if way.is_empty() or way.size() > 12 or foe.pos in way.slice(0, 2): continue
 			top = score
 			best = c
@@ -318,7 +342,7 @@ func _way_out(me, foe) -> Array:
 		found.append([score, l.id, at])
 	found.sort()
 	for i in range(1, mini(4, found.size()) + 1):
-		var way: Array = w.map.path(me.pos, found[-i][2])
+		var way: Array = _way(me.pos, found[-i][2])
 		if way.is_empty() or foe.pos in way.slice(0, 3): continue
 		return [found[-i][2].x, found[-i][2].y]
 	return []
@@ -362,7 +386,7 @@ func _get_away(f: Dictionary, me, foe) -> bool:
 
 
 func _door_between(a: Vector2i, b: Vector2i) -> Vector2i:
-	for c in [a] + w.map.path(a, b):
+	for c in [a] + _way(a, b):
 		if w.map.tile(c) == w.map.DOOR: return c
 	return a
 
@@ -814,6 +838,7 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 	var gone := 0.0
 	var reach: float = force.metres
 	var out := {"what": "", "v": 0.0, "lost": 0.0, "through": []}
+	var cars := _cars()
 	# In short steps, so that a doorway lets them through and the next room has its own furniture.
 	for i in 1000:
 		if gone >= reach: break
@@ -828,6 +853,10 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 		var next := Vector2i(((at + way * step) / m).floor())
 		if not w.map.inside(next): break
 		if what == "" and next != foe.pos:
+			if cars.has(next) and not cars.has(foe.pos):
+				out.what = "car"
+				out.v = Push.speed_for(reach - gone)
+				break
 			var side: bool = next.x != foe.pos.x and next.y != foe.pos.y and not (w.map.walkable(Vector2i(next.x, foe.pos.y)) and w.map.walkable(Vector2i(foe.pos.x, next.y)))
 			var leaves: bool = w.map.place_of(next) != w.map.place_of(foe.pos)
 			if f.over == "robbery" and leaves: break
