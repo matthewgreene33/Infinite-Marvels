@@ -232,3 +232,7 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - `police.desk(at)` is where the police work: the nearest station that stands, or else a clinic, a bank, a workshop or a greenhouse. Use it instead of `nearest("police", at)`. Officers keep their job at the fallen station.
 - Prisoners in a station that falls: escapes [prisoner] {left (days)} or new_cell [prisoner] (place is where they are taken). `person.cell` is filled while they are at large: {status, left, ev, tries, wait}. Officers look for them (act take_back): slips_away [prisoner, officer], taken_back [officer, prisoner] {days}. When a station stands again, prisoners walk over (act escorted).
 - People short of money also work at a building site on their day off, for the same pay as somebody without a job.
+
+## Added with a city that can borrow (based on law-falls 469de68)
+
+- When building has brought the city's budget below $1,500, a bank with at least $6,000 lends it money. `world.city_owes` is {to (bank), left, rate, ev}, or empty. It is paid back every week the city can afford it. Event city_borrows [clerk] {amt}, place is the bank.

@@ -86,6 +86,9 @@ func midnight() -> void:
 	for it in w.fallen:          # their bank has gone too, so another one has to do it
 		if it.signed < 0 and w.collapse.is_down(it.bank): it.bank = w.nearest("bank", w.places[it.place].front)
 	if w.day() % 7 != 2: return
+	if not w.city_owes.is_empty() and not w.collapse.is_down(w.city_owes.to) and w.city > 2 * CITY_KEEPS + w.city_owes.rate:
+		w.city_owes.left -= w.pay(["c", 0], ["l", w.city_owes.to], mini(w.city_owes.rate, w.city_owes.left))
+		if w.city_owes.left <= 0: w.city_owes = {}
 	for l in w.places:
 		if l.loan.is_empty() or w.collapse.is_down(l.id) or l.loan.to >= 0 and w.collapse.is_down(l.loan.to): continue
 		var to: Array = ["l", l.loan.to] if l.loan.to >= 0 else ["c", 0]
@@ -153,6 +156,7 @@ func _store(it: Dictionary) -> int:
 
 ## During a shift: whoever is at the bank signs for the work, and a mender goes to do it.
 func duty(p) -> bool:
+	if w.city < CITY_KEEPS and p.job >= 0 and w.places[p.job].kind == "bank" and w.map.place_of(p.pos) == p.job: _lend_city(p)
 	if w.fallen.is_empty() or p.job < 0: return false
 	if w.places[p.job].kind == "bank" and w.map.place_of(p.pos) == p.job:
 		_sign(p)
@@ -220,6 +224,23 @@ func _borrow(p) -> void:
 		bank.loan = {"to": other.id, "left": amt, "rate": maxi(100, amt / 10), "ev": -1}.merged({"then": bank.loan.then} if bank.loan.has("then") else {})
 		bank.loan.ev = w.event("bank_borrows", [p.id, them[0]], bank.id, [it.signed], {"from": other.id, "amt": lent, "place": it.place})
 		return
+
+
+## Building something up again has emptied the city's budget: a bank that can spare it lends the city enough for a week.
+func _lend_city(p) -> void:
+	var bank = w.places[p.job]
+	if p.role == "bank guard" or bank.cash < 4 * RESERVE or not w.city_owes.is_empty() and w.city_owes.to != bank.id: return
+	var why := -1
+	for i in range(w.events.size() - 1, -1, -1):
+		var e: Dictionary = w.events[i]
+		if e.t < w.tick - 30 * w.DAY: break
+		if e.kind == "signs_for" and e.d.city:
+			why = i
+			break
+	if why < 0: return
+	var amt: int = w.pay(["l", bank.id], ["c", 0], mini(5 * CITY_KEEPS, (bank.cash - 2 * RESERVE) / 2))
+	var left: int = amt + w.city_owes.get("left", 0)
+	w.city_owes = {"to": bank.id, "left": left, "rate": maxi(100, left / 20), "ev": w.event("city_borrows", [p.id], bank.id, [why], {"amt": amt})}
 
 
 func _signed(it: Dictionary, who: Array) -> void:
