@@ -43,6 +43,7 @@ var owed := []               # [tick, event, claim] each time money for damage i
 var paid := []               # [tick, from, to, amount]: the last payments
 var movers := []             # [who, from, tick, event] each time someone runs or takes cover from a fight
 var calls := []              # [tick, event] each time an officer is sent to a fight
+var duds := []               # [tick, event] each time a power hits without hurting or moving anybody
 var smashes := []            # [tick, event] each time a wall or a piece of furniture breaks
 var gifts := []              # [who, power, tick, event] each time a power is given
 var bought := []             # [who, what, tick, event] each time gear is bought
@@ -197,11 +198,17 @@ func step() -> void:
 	for r in calls:
 		if tick >= r[0] and not people.any(func(x): return x.act.get("k", "") == "to_fight" or x.act.get("k", "") == "watch" and x.role in ["officer", "detective"]) and not events.slice(r[1]).any(func(x): return x.kind == "fight_law"): note("fight_call: says an officer comes, and none does", r[1])
 	calls = calls.filter(func(r): return tick < r[0])
+	for r in duds:
+		var d: Dictionary = events[r[1]].d
+		if tick >= r[0] and d.get("shrugged", 0) <= 0 and not d.get("alight", false) and get("habits").known.tough(events[r[1]].who[1]) <= 1.0: note("blow: a power 'hits' and nothing happens", r[1])
+	duds = duds.filter(func(r): return tick < r[0])
 	for r in smashes:
 		if tick < r[0]: continue
 		var e: Dictionary = events[r[1]]
 		var b: Dictionary = events[e.causes[0]]
-		if e.d.has("power"):
+		if b.kind == "bystander":
+			if b.d.get("metres", 0.0) <= 0.0: note("smashed: went through it without being thrown", r[1])
+		elif e.d.has("power"):
 			if b.d.hit or b.d.move != "power" or b.d.get("known", "") != e.d.power or e.who != [b.who[0]] or "goes through" in story.line(e): note("smashed: the wrong story for a shot that missed", r[1])
 		elif not b.d.hit: note("smashed: says a person went through it, but it was a shot that missed them", r[1])
 	smashes = smashes.filter(func(r): return tick < r[0])
@@ -346,7 +353,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if d.move in ["smash", "hurl"] and d.get("broke", false) and taken.has(who[0]): used_up[taken[who[0]][0]] = id
 			if d.move == "power":
 				if people[who[0]].get("id") not in get("powers").state.known: note("blow: uses a power they do not have", id)
-				if d.hit and d.dmg <= 0 and d.metres <= 0 and d.get("shrugged", 0) <= 0 and not get("habits").known.tough(who[1]) > 1.0: note("blow: a power 'hits' and nothing happens", id)
+				if d.hit and d.dmg <= 0 and d.metres <= 0: duds.append([tick + 1, id])
 			if d.move == "flee" and d.hit and "runs" in story.line(e): runners.append([who[0], who[1], tick, id, [people[who[0]].pos.x, people[who[0]].pos.y]])
 		"sold_out":
 			if places[place].food > 0 or map.place_of(people[who[0]].pos) != place: note("sold_out: there was food, or they were not there", id)
@@ -416,12 +423,18 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			var x: Person = people[who[0]]
 			if x.act.get("car", -1) != d.car or cars[d.car].driver != who[0]: note("brake: is not driving", id)
 			var y: Person = people[who[1]]
-			if (x.pos - y.pos).length_squared() > 24 * 24: note("brake: for something far away", id)
+			var by: Array = [y]
+			for f in fights: if f.start == causes[0]: by = [people[f.a], people[f.b]]
+			if by.all(func(q): return (x.pos - q.pos).length_squared() > 24 * 24): note("brake: for something far away", id)
 			if d.lying and y.status != "dead" and y.act.get("k", "") != "down": note("brake: 'lying in the road', but is not", id)
 		"car_hit":
 			if cars[d.car].driver != who[0]: note("car_hit: nobody is driving that car", id)
 			if (people[who[0]].pos - Vector2i(d.at[0], d.at[1])).length_squared() > 16 * 16: note("car_hit: the car was not near them", id)
 			if d.speed <= 0.0: note("car_hit: by a car that stands still", id)
+		"death":
+			var c: Dictionary = events[causes[0]]
+			if "bare hands" in story.line(e) and (c.kind != "blow" or c.d.has("power") or c.d.has("thing") or c.d.move in ["gadget", "drop", "shoot"] or c.d.get("tool", "") != "" or c.d.has("fall")): note("death: 'with bare hands', but it was a power, a thing or a fall", id)
+			if c.kind in ["blow", "bystander", "car_hit"] and (c.who[0 if c.kind != "bystander" else 1] != who[1] or c.who[1 if c.kind != "bystander" else 0] != who[0]): note("death: names the wrong person", id)
 		"gift":
 			if d.uses.is_empty(): note("gift: a power that can do nothing here", id)
 			gifts.append([who[0], d.known, tick + 1, id])
