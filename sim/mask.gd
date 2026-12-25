@@ -281,7 +281,7 @@ func after_visit(p, q, after: Dictionary, ev: int) -> void:
 
 func _take_back(p, q, plan: Dictionary, ev: int) -> void:
 	for bag in w.items:
-		if bag.id == plan.bag and bag.place == q.home and bag.cash > 0 and p.injury < 60.0:
+		if bag.id == plan.bag and bag.place == q.home and bag.cash > 0 and p.injury < 60.0 and w.map.place_of(q.pos) == q.home and w.reached(p, q):
 			var back: int = w.event("gave_back", [q.id, p.id], w.map.place_of(q.pos), [ev, plan.loot_ev], {"amt": bag.cash})
 			w.give(bag, p.id, -1, back)
 			w.go(p, "deliver", w.places[plan.target].front, 2, {"item": bag.id, "place": plan.target, "ev": back})
