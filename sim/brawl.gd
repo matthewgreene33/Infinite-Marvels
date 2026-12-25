@@ -877,6 +877,13 @@ func _push(f: Dictionary, me, foe, force: Dictionary) -> Dictionary:
 			hit = Furniture.stop_from(w, foe.pos, at, way, step)
 			step = hit.metres
 			what = hit.what
+		else:
+			hit = w.posts.stop_from(foe.pos, at, way, step)
+			if not hit.is_empty():
+				gone += hit.metres
+				out.what = hit.what
+				out.v = Push.speed_for(reach - gone)
+				break
 		var next := Vector2i(((at + way * step) / m).floor())
 		if not w.map.inside(next): break
 		if what == "" and next != foe.pos:

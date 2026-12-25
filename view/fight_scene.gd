@@ -1545,6 +1545,7 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		_freeze = 0.04
 		_dust(end + Vector3.UP * (1.1 if into == "wall" else 0.7), 9)
 		if into == "wall": _bits(end + Vector3.UP * 1.2, 7, Color("#e9e2d2"))
+		if into == "tree": _bits(end + Vector3.UP * 2.4, 12, Color("#6f9a4e"))
 		if not foe.ragdoll:
 			foe.pose({"lean": -0.1, "nod": -0.3, "drop": 0.22, "l": Vector3(0.5, -0.2, -0.05), "r": Vector3(-0.5, -0.2, -0.05)}, 30.0)
 			await _wait(0.4)
