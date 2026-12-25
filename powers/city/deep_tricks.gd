@@ -443,8 +443,9 @@ func _remember(p: Object, k: Dictionary) -> void:
 			continue
 		for key: String in fixed:
 			b.looks[key] = real[key]
-		var all: bool = real.keys().all(func(key: String) -> bool: return b.looks[key] == real[key]) if real.keys().all(func(key: String) -> bool: return b.looks.has(key)) else false
-		life._used(p, k, "recall", [], [b.ev], {"details": fixed, "all": all, "target": life._scene_place(w.plans[b.crime])})
+		# "Every detail" is only so when everybody they saw there is clear to them.
+		var all: bool = p.beliefs.all(func(o: Dictionary) -> bool: return o.ev != b.ev or o.source != "saw" or not o.has("real") or o.real.keys().all(func(key: String) -> bool: return o.looks.get(key, "") == o.real[key]))
+		life._used(p, k, "recall", [], [b.ev], {"details": fixed, "all": all, "of": b.of, "others": p.beliefs.any(func(o: Dictionary) -> bool: return o.ev == b.ev and o.source == "saw" and o.get("of", -1) not in [-1, b.of]), "target": life._scene_place(w.plans[b.crime])})
 
 
 ## Today's power. It goes at the end of the day, and tomorrow there is another.
@@ -755,7 +756,7 @@ static func tell(e: Dictionary, name: String, other: String, place: String, use:
 		"mishap": return "%s stumbles over nothing and gets hurt. The curse is still on them." % name
 		"came_back": return "%s is back in the world after %d minutes, right where they vanished." % [name, e.d.minutes]
 	match e.d.effect:
-		"recall": return "%s goes over what they saw %s, and remembers the %s right%s." % [name, LifeTricks.at(place), " and the ".join(e.d.details), ". Now they have every detail" if e.d.all else ""]
+		"recall": return "%s goes over what they saw %s, and remembers the %s%s right%s." % [name, LifeTricks.at(place), " and the ".join(e.d.details), " of one of the people there" if e.d.get("others", false) else "", ". Now they have every detail" if e.d.all else ""]
 		"random_power": return "%s has a different power today: %s, at %d out of 100." % [name, KnownPowers.name_of(e.d.got).to_lower(), e.d.at]
 		"link": return "%s and %s share a thought, and now both know a name." % [name, other]
 		"rumor": return "%s starts a story with \"%s\", and %d %s that %s was behind what happened %s.%s" % [name, use, e.d.heard, "person hears" if e.d.heard == 1 else "people hear", other, LifeTricks.at(place), "" if e.d.right else " It is a lie."]
