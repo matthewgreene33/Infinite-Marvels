@@ -200,6 +200,15 @@ func person_at(at: Vector3, near: float) -> int:
 func shows(f: Figure) -> bool: return f.room < 0 or f.seen.get("high", 0.0) > 0.0 or _open.has(f.room / 2)
 
 
+func car_of(id: int) -> Car: return _cars.get(id)
+
+
+## A fight is on screen, or no longer. While one is, thrown cars wait for it to show them.
+func watch_cars(on: bool) -> void:
+	Car.watched = on
+	if not on: for c in _cars.values(): c.let_go()
+
+
 func figure_of(id: int) -> Figure: return _people.get(id)
 
 

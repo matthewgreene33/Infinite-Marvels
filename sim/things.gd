@@ -43,7 +43,7 @@ func car_on(c: Vector2i) -> int:
 	for q in w.cars:
 		if q.driver >= 0:
 			if q.pos == c: return q.id
-		elif c == w.map.spots[q.spot].tile or c == w.map.spots[q.spot].tile2: return q.id
+		elif c in w.thrown.tiles(q): return q.id
 	return -1
 
 

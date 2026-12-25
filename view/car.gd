@@ -15,6 +15,13 @@ var _brakes: MeshInstance3D
 var _dents := 0
 var moving := false
 var kind := "car"
+var bends: Array = []        # [x, y, z, dx, dy, dz, deep] where the metal gave way
+var held := false            # a fight is showing what happens to it, so the snapshot has to wait
+static var watched := false  # a fight is on screen
+var _due := {}
+var _rest: Array = []
+var _look := 0
+var _paint := ""
 
 
 static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
@@ -59,16 +66,30 @@ static func truck(g: Mesher, open := false) -> void:
 
 ## A picture of the car from the snapshot. `glide` is false when time has jumped.
 func update(q: Dictionary, glide: bool) -> void:
+	var rest: Array = q.get("rest", [])
+	if held or rest != _rest and not rest.is_empty() and watched and glide:
+		held = true
+		_due = q
+		return
+	_rest = rest
 	kind = q.get("kind", "car")
-	if _state != q.state or _dents != int(q.get("dents", 0)):
+	if _state != q.state or _dents != int(q.get("dents", 0)) or bends != q.get("bends", []):
 		_state = q.state
 		_dents = int(q.get("dents", 0))
+		bends = q.get("bends", [])
 		_dress(int(q.id), q.color)
 	var to := Vector3(q.pos[0], 0.12, q.pos[1])
 	var was := position
 	moving = int(q.get("driver", -1)) >= 0
 	_beams.visible = moving
 	_brakes.visible = moving and q.get("stopped", false)
+	if not rest.is_empty():        # it lies where it was thrown
+		moving = false
+		_gone = 1.0
+		remove_meta("rest")
+		place(Vector3(rest[0], rest[1], rest[2]), Quaternion(rest[3], rest[4], rest[5], rest[6]))
+		return
+	rotation = Vector3(0, rotation.y, 0)
 	_way = PackedVector3Array([was])
 	for w in q.get("way", []): _way.append(Vector3(w[0], 0.12, w[1]))
 	if _way[-1].distance_to(to) > 0.01: _way.append(to)
@@ -82,11 +103,33 @@ func update(q: Dictionary, glide: bool) -> void:
 	set_meta("rest", turn_of(int(q.get("heading", 1))))
 
 
+## Puts the middle of its body here, turned like this.
+func place(at: Vector3, turn: Quaternion) -> void:
+	var b := Basis(turn.normalized())
+	transform = Transform3D(b, at - b * BentCar.BODY)
+
+
+## Metal that gave way just now, while it is still flying.
+func bend_to(now: Array) -> void:
+	bends = now
+	_dress(_look, _paint)
+
+
+## The fight is done with it: from here on it is where the simulation has it.
+func let_go() -> void:
+	if not held: return
+	held = false
+	_rest = _due.get("rest", [])
+	update(_due, false)
+
+
 static func turn_of(heading: int) -> float: return (1 - heading) * PI / 2
 
 
 ## The bonnet is up while it is broken or being repaired. Only a broken one smokes.
 func _dress(look: int, paint: String) -> void:
+	_look = look
+	_paint = paint
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -95,8 +138,9 @@ func _dress(look: int, paint: String) -> void:
 	var big := kind == "army truck"
 	if big: truck(g, _state != "fine")
 	else:
-		shape(g, look, _state != "fine", paint)
+		shape(g, look, _state != "fine" and bends.is_empty(), paint)
 		_crumple(g, look, paint)
+		BentCar.bend(g, bends)
 	g.instance(self, "Shape")
 	var b := Mesher.new()
 	for z in [-0.6, 0.6]: b.box(Vector3(3.37 if big else 2.35, 0.95 if big else 0.56, z), Vector3(0.1, 0.22, 0.34), Color("#fff2c0"), Mesher.GLOW)

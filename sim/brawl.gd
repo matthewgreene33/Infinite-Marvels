@@ -223,6 +223,9 @@ func _decide(f: Dictionary, me, foe) -> bool:
 	if _armed(f, me) == "pistol":
 		return _aim(f, me, foe)
 	if not _near(me, foe):
+		if w.thrown.use(f, me, foe):
+			_enough(f, me, foe)
+			return true
 		return _close_in(f, me, foe)
 	return _in_reach(f, me, foe)
 
@@ -239,9 +242,8 @@ func _note(f: Dictionary, me, what: String, d := {}) -> void:
 func _cars() -> Dictionary:
 	var out := {}
 	for c in w.cars:
-		if c.driver >= 0 or c.spot < 0: continue
-		out[w.map.spots[c.spot].tile] = c.id
-		out[w.map.spots[c.spot].tile2] = c.id
+		if c.driver >= 0: continue
+		for t in w.thrown.tiles(c): out[t] = c.id
 	return out
 
 

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Starts fights between ordinary people and measures the air between them at the instant each blow lands.
-## godot --headless --path . -s tools/check_touch.gd -- <from seed> <to seed> <fights in each>
+## godot --headless --path . -s tools/check_touch.gd -- <from seed> <to seed> <fights in each> [power strength, given to one of them]
 
 const FPS := 30.0
 
@@ -29,6 +29,7 @@ func _go() -> void:
 			one.pos = two.pos
 			for d in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0), Vector2i(0, -2), Vector2i(1, 0), Vector2i(0, 1)]:
 				if w.map.walkable(two.pos + d) and w.map.room_of(two.pos + d) == w.map.room_of(two.pos): one.pos = two.pos + d
+			if a.size() > 4: w.habits.gift(one.id, a[3], int(a[4]))
 			w.brawl.start(one, two, [0], "grudge")
 			main.story_time = w.events.size()
 			main.city.apply_snapshot(main.live.snapshot(), false)
