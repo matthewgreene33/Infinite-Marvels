@@ -113,7 +113,7 @@ func pace(p: Object, tiles: int) -> int:
 
 func useful(me: Object, foe: Object, effect: String) -> bool:
 	match effect:
-		"sickness": return not _state("ill").has(foe.id) and on(foe, "poisonproof") < 1.0 and _state("immune").get(foe.id, -1) < w.tick
+		"sickness": return can_catch(foe)
 		"curse": return not _state("cursed").has(foe.id)
 		"tempt": return foe.honesty > 0.05
 		"judge": return _sins(foe) > 0
@@ -189,6 +189,8 @@ func spread(f: Dictionary, me: Object, foe: Object, use: Dictionary, ev: int) ->
 						w.brawl._end(other, other.b if other.a == o.id else other.a, "held")
 				_state("stuck")[o.id] = {"kind": effect, "until": w.tick + FightTricks.share(value), "by": me.id, "ev": ev, "hard": float(k.strength)}
 			elif effect == "sickness":
+				if not can_catch(o):
+					continue
 				infect(o, me.id, value, ev)
 			elif effect == "curse":
 				_state("cursed")[o.id] = {"until": w.tick + int(value * w.DAY), "ev": ev, "by": me.id, "day": w.day()}
@@ -277,9 +279,14 @@ func set_down(o: Object) -> void:
 
 # --- sickness, bad luck, and nowhere at all ---
 
+## Nobody gets it twice at once, or again in the two weeks after, and some never do.
+func can_catch(p: Object) -> bool:
+	return p.status == "free" and not _state("ill").has(p.id) and on(p, "poisonproof") < 1.0 and _state("immune").get(p.id, -1) < w.tick
+
+
 func infect(p: Object, by: int, days: float, ev: int) -> void:
 	var left := days * (1.0 - on(p, "poisonproof"))
-	if left > 0.0 and not _state("ill").has(p.id) and p.status == "free" and _state("immune").get(p.id, -1) < w.tick:
+	if left > 0.0 and can_catch(p):
 		_state("ill")[p.id] = {"until": w.tick + int(left * w.DAY), "ev": ev, "by": by, "last": w.tick, "met": {}}
 
 
@@ -339,7 +346,7 @@ func _be_ill(p: Object, on_them: Dictionary) -> void:
 	if w.asleep(p):
 		return
 	for o: Object in w.people:  # once a day is enough to catch it from somebody
-		if o.id == p.id or o.status != "free" or _state("ill").has(o.id) or on_them.met.get(o.id, -1) == w.day() or life._far(o.pos, p.pos) > 2.0 or w.map.between(o.pos, p.pos).x > 0:
+		if o.id == p.id or not can_catch(o) or on_them.met.get(o.id, -1) == w.day() or life._far(o.pos, p.pos) > 2.0 or w.map.between(o.pos, p.pos).x > 0:
 			continue
 		on_them.met[o.id] = w.day()
 		var days: float = (on_them.until - w.tick) / float(w.DAY) * 0.6
@@ -649,7 +656,7 @@ func _spite(p: Object, k: Dictionary, choice: String) -> void:
 			var ev := life._used(p, k, effect, [o.id], [grudge[0].ev], {"days": snappedf(on(p, effect), 0.1)}, o.pos)
 			var hit: Array = [o]
 			if k.does.has("everyone"):  # and those closest to them
-				hit += w.people.filter(func(q: Object) -> bool: return q.id != p.id and q.status == "free" and q.id != o.id and (o.rel.get(q.id, 0.0) >= 60.0 or q.home == o.home)).slice(0, roundi(on(p, "everyone")) - 1)
+				hit += w.people.filter(func(q: Object) -> bool: return q.id != p.id and q.status == "free" and q.id != o.id and (o.rel.get(q.id, 0.0) >= 60.0 or q.home == o.home) and (effect != "sickness" or can_catch(q))).slice(0, roundi(on(p, "everyone")) - 1)
 				w.events[ev].d.everyone = hit.slice(1).map(func(q: Object) -> int: return q.id)
 			for q: Object in hit:
 				if effect == "sickness":
