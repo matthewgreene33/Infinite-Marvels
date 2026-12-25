@@ -23,7 +23,7 @@ func _initialize() -> void:
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
-	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
@@ -141,6 +141,9 @@ func _gift(w, s: int) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = s * 100000 + w.tick
 	var ids := ["force_blast", "strength", "speed", "electricity", "fire", "metal_skin", "telekinesis", "teleport", "ice"].filter(func(x): return EffectWorld.catalog().has(x))
+	if opt.gifts > 1:
+		_staged(w, r)
+		return
 	var able: Array = w.people.filter(func(p): return p.status == "free" and p.plan < 0 and p.injury < 30.0 and p.path.is_empty() and not w.asleep(p) and p.role not in ["officer", "detective"] and p.act.get("k", "") in ["work", "home", "dine", "shop", "drink", "stroll"])
 	for a in able:
 		for b in able:
@@ -160,3 +163,25 @@ func _panel(t: Dictionary) -> void:
 	var words: Dictionary = load("res://view/panel.gd").get_script_constant_map()
 	for k in t.acts:
 		if k not in ["", "dead", "escorted"] and not words.DOING.has(k): t.wrong["panel: '%s' is shown as 'between things'" % k] = 1
+
+
+## With --gifts 2: any power there is, out in the street beside a parked car, so that every trick and every thrown car gets read.
+func _staged(w, r: RandomNumberGenerator) -> void:
+	var able: Array = w.people.filter(func(p): return p.status == "free" and p.plan < 0 and p.persona < 0 and p.injury < 30.0 and p.path.is_empty() and not p.act.has("car") and not p.visitor and p.role not in ["officer", "detective"] and p.act.get("k", "") in ["work", "home", "dine", "shop", "drink", "stroll"])
+	var parked: Array = w.cars.filter(func(c): return c.spot >= 0 and c.driver < 0)
+	if able.size() < 2 or parked.is_empty(): return
+	var at: Vector2i = w.map.spots[parked[r.randi_range(0, parked.size() - 1)].spot].kerb
+	var a = able.pop_at(r.randi_range(0, able.size() - 1))
+	var b = able.pop_at(r.randi_range(0, able.size() - 1))
+	var ids: Array = EffectWorld.catalog().keys()
+	var why := []
+	for p in [a, b]:
+		if not w.powers.state.known.has(p.id):
+			var ev: int = w.habits.gift(p.id, "strength" if r.randf() < 0.2 else ids[r.randi_range(0, ids.size() - 1)], r.randi_range(20, 95))
+			if ev >= 0: why.append(ev)
+		w.stop(p)
+	if why.is_empty(): return
+	a.pos = at
+	for d in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 5), Vector2i(0, -5)]:
+		if w.map.inside(at + d) and w.map.walkable(at + d) and w.map.place_of(at + d) < 0 and w.map.between(at, at + d).x == 0: b.pos = at + d
+	w.brawl.start(a, b, why, "grudge")
