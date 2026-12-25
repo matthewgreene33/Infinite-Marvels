@@ -71,6 +71,7 @@ Is every story line true, and does every dollar have an account? This one must p
     godot --headless --path . -s tools/truth/check_truth.gd -- --from 711 --to 712 --days 8 --gifts 2
     godot --headless --path . -s tools/truth/check_truth.gd -- --from 721 --to 722 --days 12 --gifts 3
     godot --headless --path . -s tools/truth/check_truth.gd -- --from 731 --to 732 --days 17 --gifts 4
+    godot --headless --path . -s tools/truth/check_truth.gd -- --from 751 --to 752 --days 17 --gifts 5
     godot --headless --path . -s tools/truth/check_truth.gd -- --from 741 --to 741 --days 7 --size medium --tall 1
 
 `--above 1` sends dreams every night and changes the weather at random.

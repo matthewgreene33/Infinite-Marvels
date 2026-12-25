@@ -16,7 +16,7 @@ const SHIFT := 15                    # minutes one person digs before they look 
 const STRONG := 30.0                 # on the strength scale: gets out from under it alone
 
 ## Buildings that can fall. The others have steel frames, until the rest of the city can do without them.
-const FALLS := ["home", "flats", "bar", "grocery", "diner", "pawnshop", "hardware", "newspaper"]
+const FALLS := ["home", "flats", "bar", "grocery", "diner", "pawnshop", "hardware", "newspaper", "clinic", "bank", "police"]
 
 var w
 
@@ -132,6 +132,7 @@ func falls(shell: int) -> void:
 	for p in w.people:
 		if p.home in places and p.status != "dead": w.ruins.rehome(p, ev)
 	w.ruins.work_gone(it)
+	w.police.station_fell(it, here)
 	w.wake = 0
 
 
@@ -157,7 +158,8 @@ func _caught(p, it: Dictionary, high: int) -> void:
 	if w.brawl.strength(p) >= STRONG or w.rng.randf() > 0.75: return
 	d.trapped.append(p.id)
 	it.trapped.append({"id": p.id, "left": w.rng.randi_range(30, 90) * (1 + over)})
-	if p.status == "free": p.status = "trapped"
+	if p.status in ["held", "jailed"]: p.cell = {"status": p.status, "left": maxi(1, p.release_day - w.day())}
+	p.status = "trapped"
 	p.act = {"k": "trapped"}
 	p.next = w.tick + w.HOUR
 
@@ -229,6 +231,7 @@ func _out(p, digger, it: Dictionary) -> void:
 	p.rel[digger.id] = minf(p.rel.get(digger.id, 0.0) + 30.0, 100.0)
 	var ev: int = w.event("dug_out", [p.id, digger.id], it.place, [it.ev], {"minutes": (w.tick - it.t) / MIN, "state": int(p.injury)})
 	w.events[ev].seen = w.who_sees(p.pos)
+	if not p.cell.is_empty(): w.police.out_of_cell(p, ev, it.place)
 
 
 ## An hour under the rubble.

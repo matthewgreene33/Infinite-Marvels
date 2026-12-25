@@ -150,7 +150,7 @@ func _look_over(w, bad: Array) -> void:
 			if p.hunger >= 100.0 and p.act.get("k", "") != "sleep": bad.append("%s starving, doing '%s'" % [p.name, p.act.get("k", "")])
 			if p.hidden and p.plan < 0 and p.persona < 0: bad.append("%s still masked with no plan" % p.name)
 			if p.plan >= 0 and w.plans[p.plan].step in ["done", "dropped"]: bad.append("%s holds a finished plan" % p.name)
-		elif (w.map.place_of(p.pos) < 0 or w.places[w.map.place_of(p.pos)].kind != "police") and p.status == "jailed": bad.append("%s jailed outside the station" % p.name)
+		elif p.status == "jailed" and p.path.is_empty() and w.map.place_of(p.pos) != w.police.desk(p.pos) and (w.map.place_of(p.pos) < 0 or w.places[w.map.place_of(p.pos)].kind != "police"): bad.append("%s jailed outside the station" % p.name)
 		if p.status == "jailed" and p.release_day < w.day(): bad.append("%s never released" % p.name)
 		if p.car >= 0 and w.cars[p.car].driver == p.id and not p.act.has("car"): bad.append("%s is driving and does not know it" % p.name)
 		if p.cash < 0: bad.append("%s has negative cash" % p.name)

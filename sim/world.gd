@@ -70,6 +70,7 @@ var wake := 0                # nothing happens before this tick; a pure speed-up
 var life: Life
 var outings: Outings
 var paper: Paper
+var city_owes := {}          # what the city borrowed from a bank: {to, left, rate, ev}
 var press := Paper.empty()
 var ruins: Ruins
 var wrecks: Wrecks
@@ -565,7 +566,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "press", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:

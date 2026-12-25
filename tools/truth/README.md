@@ -42,3 +42,6 @@ It exits 1 if anything is wrong. About 3 seconds a city. For 100 cities, run fou
 - `--only carry,awaken`: with `--gifts 2` or `3`, hands out only powers that can do these things, so the rare ones get read.
 - `--gifts 4`: brings a home down every eight days, by turns at 3 at night and at noon, so that collapses, digging out and rebuilding get read. With `--tall 1` an apartment building falls first.
 - `--tall 1`: apartment buildings with upper floors, for medium and large cities.
+
+`--gifts 5` brings down a police station whenever somebody is in its cells, at most every five days, to read the lines about prisoners.
+Each version that passed has its file sums in `PASSED_<commit>.sha256`.
