@@ -59,6 +59,17 @@ func _run() -> void:
 		"pawnshop": wall = Color("#6a5a86"); roof = Color("#40385a")
 		"hardware": wall = Color("#e08a3c"); roof = Color("#5a4a40")
 		"clinic": wall = Color("#f4f4ef"); roof = Color("#7fa39a"); trim = Color("#d64545")
+		"lab": wall = Color("#e6eef2"); roof = Color("#4f6f86"); trim = Color("#39b8b0")
+		"newspaper": wall = Color("#c98f5f"); roof = Color("#5a4238"); trim = Color("#f3e6c8")
+		"hospital": wall = Color("#f2f5f3"); roof = Color("#8fb0a8"); trim = Color("#7fc4b6")
+		"firehouse": wall = Color("#b8453a"); roof = Color("#5a3030"); trim = Color("#f4ead6")
+		"school": wall = Color("#dcae62"); roof = Color("#8a4b3c"); trim = Color("#fff4dc")
+		"factory": wall = Color("#a5685a"); roof = Color("#5b6068"); trim = Color("#d9cdbb")
+		"cityhall": wall = Color("#ece5d3"); roof = Color("#6fa08e"); trim = Color("#ffffff")
+		"garage": wall = Color("#4f88a8"); roof = Color("#3c4a58"); trim = Color("#f0bf3f")
+		"office":
+			wall = _pick(["#7f9db5", "#5f7f9c", "#a9b8c4", "#8a93b0", "#c7b8a4"])
+			roof = Color("#4a5566"); trim = wall.lightened(0.35)
 	for q in p.windows:
 		windows[Vector3i(int(q.side), int(q.floor), int(q.bay))] = float(q.width)
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
@@ -167,7 +178,8 @@ func _roof() -> void:
 				w = was[0]; d = was[1]; hit = was[2]
 				g.xf = keep
 			else: _gable()
-		"bank": _flat_roof(); _pediment()
+		"bank", "cityhall": _flat_roof(); _pediment()
+		"factory": _flat_roof(); _sawtooth()
 		_: _flat_roof()
 
 
@@ -262,10 +274,7 @@ func _extras() -> void:
 			for s in [-1.0, 1.0]:
 				g.box(Vector3(s * 1.7, 3.0, z + 0.3), Vector3(0.5, 0.5, 0.5), Color("#4fa3ff"), Mesher.GLOW)
 			g.box(Vector3(0, FH, z + 0.1), Vector3(w, 0.5, 0.25), Palettes.POLICE)
-			if not _gone(Vector3(0, h, 0), 0.8):
-				g.drum(Vector3(0, h + 0.1, -0.5), 3.0, 3.0, 0.2, 16, Color("#56607a"))
-				for q in [[-0.7, 0.0, 0.35, 2.2], [0.7, 0.0, 0.35, 2.2], [0.0, 0.0, 1.1, 0.35]]:
-					g.box(Vector3(q[0], h + 0.33, q[1] - 0.5), Vector3(q[2], 0.08, q[3]), Palettes.PAINT)
+			_roof_junk(2)
 			_mast(Vector3(-signf(hit.x) * w * 0.4, h, -d * 0.38), 5.0)
 		"bar":
 			_awning(Color("#8f2f4f"))
@@ -290,10 +299,158 @@ func _extras() -> void:
 			_awning(Color("#d9544d"))
 			for q in [0, 1]: g.box(Vector3(0, FH * (1 + q) * 0.98 - 0.1, z + 0.12), Vector3(w, 0.14, 0.14), Color(["#ff6a5a", "#59e0d0"][q]), Mesher.GLOW)
 			_roof_junk(2)
+		"lab":
+			if not _gone(Vector3(0, h, 0), 0.8):   # an observatory with its slit open
+				var at := Vector3(-signf(hit.x) * w * 0.24, h, -d * 0.05)
+				g.drum(at, 2.9, 2.9, 1.5, 12, trim)
+				_dome(at + Vector3(0, 1.5, 0), 2.8, Color("#f4f8fa"))
+				g.box(at + Vector3(0.7, 3.0, 1.9), Vector3(0.7, 2.0, 1.4), Color("#59e0d0"), Mesher.GLOW, 0.0, true, Basis(Vector3.RIGHT, -0.7))
+			var dish := Vector3(signf(hit.x) * w * 0.3, h, -d * 0.2)
+			g.box(dish + Vector3(0, 0.8, 0), Vector3(0.25, 1.6, 0.25), Palettes.STEEL)
+			var keep := g.xf
+			g.xf = keep * Transform3D(Basis(Vector3.RIGHT, 0.8), dish + Vector3(0, 1.7, 0))
+			g.drum(Vector3.ZERO, 0.3, 1.5, 0.6, 10, Color("#f4f8fa"))
+			g.box(Vector3(0, 1.0, 0), Vector3(0.12, 1.2, 0.12), Color("#ff4a3d"), Mesher.GLOW)
+			g.xf = keep
+			for i in 3: g.box(Vector3(0, FH * (i + 1) - 0.1, z + 0.14), Vector3(w, 0.12, 0.1), Color("#59e0d0"), Mesher.GLOW)
+		"newspaper":
+			_roof_junk(2)
+			if not _gone(Vector3(0, h + 2, z), 0.7):   # the front page, up on the roof
+				var at := Vector3(0, h + 3.6, z - 1.0)
+				for s in [-1.0, 1.0]: g.box(at + Vector3(s * 2.2, -2.0, -0.3), Vector3(0.18, 4.4, 0.18), Palettes.STEEL)
+				g.box(at, Vector3(5.6, 5.4, 0.3), Color("#f6f0dc"), Mesher.PLAIN, 0.0, true)
+				g.box(at + Vector3(0, 2.0, 0.17), Vector3(5.0, 0.75, 0.06), Palettes.DARK)
+				g.box(at + Vector3(0, 1.3, 0.17), Vector3(5.0, 0.12, 0.06), Color("#c43a3a"), Mesher.GLOW)
+				g.box(at + Vector3(-1.2, -0.1, 0.17), Vector3(2.5, 2.1, 0.06), Color("#8a93a0"))
+				for i in 5: g.box(at + Vector3(1.5, 0.8 - i * 0.42, 0.17), Vector3(2.0, 0.16, 0.06), Color("#8d8678"))
+				for i in 3: g.box(at + Vector3(0, -1.55 - i * 0.4, 0.17), Vector3(5.0, 0.16, 0.06), Color("#8d8678"))
+				for s in [-1.8, 0.0, 1.8]: g.box(at + Vector3(s, -2.9, 0.9), Vector3(0.4, 0.2, 0.3), Color("#ffe2a0"), Mesher.GLOW, 0.0, true)
+		"hospital":
+			g.box(Vector3(float(p.get("door_x", 0.0)), 3.1, z + 1.0), Vector3(6.0, 0.3, 2.2), Color("#d64545"), Mesher.PLAIN, 0.0, true)
+			for s in [-1.0, 1.0]:
+				var at := Vector3(s * w * 0.4, h - 2.0, z + 0.15)
+				if _gone(at): continue
+				g.box(at, Vector3(0.8, 2.6, 0.25), Color("#ff5a5a"), Mesher.GLOW)
+				g.box(at, Vector3(2.6, 0.8, 0.27), Color("#ff5a5a"), Mesher.GLOW)
+			if not _gone(Vector3(0, h, 0), 0.8): _helipad(Color("#b8463f"))
+			_roof_junk(1)
+		"firehouse":
+			var dx: float = p.get("door_x", 0.0)
+			for s in [-1.0, 1.0]:   # doors for the engines
+				var x: float = dx + s * 4.2
+				if absf(x) > w / 2 - 1.7: continue
+				g.box(Vector3(x, 1.55, z + 0.06), Vector3(3.2, 3.1, 0.14), trim)
+				g.box(Vector3(x, 1.45, z + 0.1), Vector3(2.8, 2.8, 0.14), Color("#d6382f"))
+				for i in 3: g.box(Vector3(x, 0.9 + i * 0.7, z + 0.18), Vector3(2.7, 0.07, 0.04), Color("#8f2620"))
+			var tower := Vector3(-signf(hit.x) * (w / 2 - 1.8), h, -d * 0.2)
+			g.box(tower + Vector3(0, 2.6, 0), Vector3(2.8, 5.2, 2.8), wall)
+			g.drum(tower + Vector3(0, 5.2, 0), 2.4, 0.0, 1.6, 4, roof, Mesher.PLAIN, PI / 4)
+			for s in [0.0, PI / 2]: g.box(tower + Vector3(0, 4.0, 0), Vector3(1.0, 1.4, 2.95), Palettes.DARK, Mesher.PLAIN, 0.0, false, Basis(Vector3.UP, s))
+			g.box(tower + Vector3(0, 7.0, 0), Vector3(0.4, 0.5, 0.4), Color("#ff4a3d"), Mesher.GLOW)
+		"school":
+			var at := Vector3(0, h, z - 1.7)
+			if not _gone(at, 0.7):   # a clock and a bell
+				g.box(at + Vector3(0, 1.9, 0), Vector3(3.2, 3.8, 3.0), wall)
+				g.drum(at + Vector3(0, 3.8, 0), 2.5, 0.0, 2.6, 4, roof, Mesher.PLAIN, PI / 4)
+				_clock_face(at + Vector3(0, 2.5, 1.52), 1.0)
+			g.box(Vector3(-w * 0.42, h + 2.4, z - 0.6), Vector3(0.1, 4.8, 0.1), Palettes.STEEL)
+			g.box(Vector3(-w * 0.42 + 0.95, h + 4.2, z - 0.6), Vector3(1.8, 1.0, 0.05), Color("#3f78c4"))
+			_roof_junk(1)
+		"factory":
+			for i in 2:
+				var at := Vector3(-signf(hit.x) * w * (0.40 - i * 0.13), h, -d * 0.32)
+				g.drum(at, 1.0, 0.75, 8.0 - i * 1.5, 10, Color("#8f5a4c"))
+				for k in 2: g.drum(at + Vector3(0, 6.6 - i * 1.5 - k * 1.3, 0), 0.92, 0.88, 0.55, 10, Palettes.PAINT)
+		"cityhall":
+			if not _gone(Vector3(0, h, 0), 0.8):
+				g.drum(Vector3(0, h, -0.8), 3.6, 3.6, 2.2, 14, wall)
+				for i in 10:
+					var a := TAU * i / 10
+					g.box(Vector3(cos(a) * 3.7, h + 1.1, sin(a) * 3.7 - 0.8), Vector3(0.35, 2.2, 0.35), trim)
+				g.drum(Vector3(0, h + 2.2, -0.8), 4.0, 4.0, 0.3, 14, trim)
+				_dome(Vector3(0, h + 2.5, -0.8), 3.5, roof)
+				g.drum(Vector3(0, h + 5.9, -0.8), 0.6, 0.5, 1.3, 8, trim)
+				g.drum(Vector3(0, h + 7.2, -0.8), 0.55, 0.0, 1.8, 8, Palettes.GOLD, Mesher.GLOW)
+		"garage":
+			var dx: float = p.get("door_x", 0.0)
+			for s in [-1.0, 1.0]:   # roller doors in warning stripes
+				var x: float = dx + s * 3.6
+				if absf(x) > w / 2 - 1.6: continue
+				g.box(Vector3(x, 1.4, z + 0.08), Vector3(3.0, 2.8, 0.14), Color("#cfd6dc"))
+				for i in 4: g.box(Vector3(x, 0.5 + i * 0.62, z + 0.16), Vector3(2.9, 0.08, 0.04), Palettes.STEEL)
+				for i in 6: g.box(Vector3(x - 1.25 + i * 0.5, 2.72, z + 0.17), Vector3(0.5, 0.26, 0.05), Palettes.GOLD if i % 2 == 0 else Palettes.DARK)
+			var at := Vector3(-signf(hit.x) * (w / 2 - 1.6), h + 1.9, z - 0.7)   # a giant tyre
+			g.box(at - Vector3(0, 1.2, 0), Vector3(0.2, 1.6, 0.2), Palettes.STEEL)
+			var keep := g.xf
+			g.xf = keep * Transform3D(Basis(Vector3.RIGHT, PI / 2), at + Vector3(0, 0.3, -0.35))
+			g.drum(Vector3.ZERO, 1.5, 1.5, 0.7, 14, Palettes.DARK)
+			g.drum(Vector3(0, 0.68, 0), 0.85, 0.85, 0.08, 12, Palettes.GOLD, Mesher.GLOW)
+			g.xf = keep
+			_roof_junk(1)
+		"office": _tower_top()
 		"bank", "park": pass
 		_:
 			_awning(Color(Palettes.AWNINGS[int(p.id) % 5]))
 			_roof_junk(rng.randi_range(1, 2))
+
+
+func _dome(at: Vector3, size: float, col: Color) -> void:
+	var last := size
+	for i in range(1, 5):
+		var a := PI / 2 * i / 4.0
+		var now := size * cos(a)
+		g.drum(at + Vector3(0, size * sin(a - PI / 8), 0), last, maxf(now, 0.0), size * (sin(a) - sin(a - PI / 8)), 14, col.darkened(0.04 * (i % 2)))
+		last = now
+
+
+## Saw teeth with glass on the steep side, the way factories let in light.
+func _sawtooth() -> void:
+	var n := maxi(3, roundi(w / 5.0))
+	var span := (w - 1.0) / n
+	var zz := d / 2 - 0.6
+	for i in n:
+		var a := i * span - w / 2 + 0.5
+		var b := a + span
+		if _gone(Vector3((a + b) / 2, h, 0), 1.0): continue
+		var y := h + 0.1
+		g.quad(Vector3(a, y, -zz), Vector3(a, y, zz), Vector3(a, y + 2.2, zz), Vector3(a, y + 2.2, -zz), Palettes.GLASS, Vector3(-1, 0, 0), Mesher.WINDOW, 0.2 + 0.1 * i)
+		g.quad(Vector3(a, y + 2.2, -zz), Vector3(a, y + 2.2, zz), Vector3(b, y, zz), Vector3(b, y, -zz), roof.lightened(0.08), Vector3(1, 1, 0))
+		for s in [-1.0, 1.0]: g.tri(Vector3(a, y, s * zz), Vector3(b, y, s * zz), Vector3(a, y + 2.2, s * zz), wall, Mesher.PLAIN, 0.0, Vector3(0, 0, s))
+
+
+## Each tower ends its own way, so the skyline is not a row of boxes.
+func _tower_top() -> void:
+	if _gone(Vector3(0, h, 0), 0.9): return
+	match int(p.id) % 4:
+		0:
+			for i in 3: g.box(Vector3(0, h + 0.9 + i * 1.8, 0), Vector3(w * (0.72 - i * 0.18), 1.8, d * (0.72 - i * 0.18)), wall.lightened(0.05 * i))
+			_mast(Vector3(0, h + 5.4, 0), 7.0)
+		1:
+			g.drum(Vector3(0, h, 0), minf(w, d) * 0.62, 0.0, 8.0, 4, trim, Mesher.PLAIN, PI / 4)
+			g.box(Vector3(0, h + 8.0, 0), Vector3(0.3, 1.6, 0.3), Color("#ff4a3d"), Mesher.GLOW)
+		2: _helipad(Color("#3f6f9c"))
+		3:
+			g.box(Vector3(0, h + 1.2, 0), Vector3(w * 0.6, 2.4, d * 0.5), roof)
+			for s in [-1.0, 1.0]: g.box(Vector3(0, h + 2.0, s * d * 0.25), Vector3(w * 0.6, 0.35, 0.12), Color("#59e0d0"), Mesher.GLOW)
+			_water_tank()
+	for i in int(p.floors):   # bright corners make them read as towers from far off
+		for s in [-1.0, 1.0]: g.box(Vector3(s * (w / 2), (i + 0.5) * FH, d / 2), Vector3(0.4, FH, 0.4), trim)
+
+
+func _helipad(col: Color) -> void:
+	g.drum(Vector3(0, h + 0.1, -0.5), 3.4, 3.4, 0.4, 16, col)
+	g.drum(Vector3(0, h + 0.46, -0.5), 2.9, 2.9, 0.06, 16, col.darkened(0.15))
+	for q in [[-0.8, 0.0, 0.4, 2.6], [0.8, 0.0, 0.4, 2.6], [0.0, 0.0, 1.3, 0.4]]:
+		g.box(Vector3(q[0], h + 0.55, q[1] - 0.5), Vector3(q[2], 0.08, q[3]), Palettes.PAINT)
+
+
+func _clock_face(at: Vector3, size: float) -> void:
+	var keep := g.xf
+	g.xf = keep * Transform3D(Basis(Vector3.RIGHT, PI / 2), at)
+	g.drum(Vector3.ZERO, size, size, 0.1, 12, Color("#fff0c4"), Mesher.GLOW)
+	g.xf = keep
+	g.box(at + Vector3(0, size * 0.3, 0.13), Vector3(0.1, size * 0.65, 0.05), Palettes.DARK)
+	g.box(at + Vector3(size * 0.22, 0, 0.13), Vector3(size * 0.5, 0.1, 0.05), Palettes.DARK)
 
 
 func _awning(col: Color) -> void:

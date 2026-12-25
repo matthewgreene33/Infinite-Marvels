@@ -47,6 +47,30 @@ func _play(seconds: float) -> void:
 func skyline() -> void: _until(14.0)
 func dusk() -> void: _until(17.4)
 func night() -> void: _until(21.5)
+func above() -> void:
+	_until(16.0)
+	main.panel.show_above()
+
+func dream() -> void:
+	main.live.run_to(main.live.next_crime() + 720 * 8)
+	_until(12.0)
+	for p in main.live.w.people:
+		if p.role == "detective": main.panel.show_dreams(p.id)
+
+func _sky(kind: String, hour: float) -> void:
+	_until(hour)
+	main.live.w.above.weather(kind, 12)
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main.city.weather.turn(kind, true)
+
+func rain() -> void:
+	_sky("rain", 15.0)
+	main.cam.look(Vector3(62, 0, 48), 60, 0.75, 0.6)
+func storm() -> void: _sky("storm", 19.0)
+func fog() -> void: _sky("fog", 9.0)
+func heat() -> void: _sky("heat", 14.0)
+
+func small_hours() -> void: _until(3.0)
 func street() -> void:
 	_until(16.0)
 	main.cam.look(Vector3(66, 0, 50), 42, 0.5, 0.42)
@@ -129,10 +153,13 @@ func stories() -> void:
 	main.live.run_to(main.live.w.tick + main.live.w.DAY * 12)
 	main.panel.show_stories()
 
+## The simulation never damages a building, so these pictures say that they are staged.
 func _state(i: int) -> void:
 	_until(13.0)
+	main.caption.text = "Staged picture. Nothing in the simulation damages buildings yet."
+	main.caption_left = 30.0
 	for p in main.city.map.places:
-		if p.style == "flats":
+		if p.kind == "pawnshop":
 			main.city.set_damage(int(p.id), i)
 			main.city.animate(3.0)
 			main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 5, p.rect[1] + p.rect[3] / 2), 58, 0.6 + (PI if int(p.facing) == 0 else 0.0), 0.5)

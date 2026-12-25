@@ -68,7 +68,7 @@ func open(s: int) -> void:
 	live.run_to(live.w.HOUR * 7)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
-	cam.look(cam.focus, 190, 0.6, 0.66)
+	cam.look(cam.focus, maxf(190.0, city.map.size[0] * 0.85), 0.6, 0.66)
 	story_time = live.w.events.size()
 	opened = []
 	follow = -1
@@ -115,6 +115,7 @@ func _finish_view(dt: float) -> void:
 	caption_left -= dt
 	_show_caption()
 	caption.get_parent().modulate.a = clampf(caption_left, 0.0, 1.0)
+	if panel.visible and get_viewport().get_visible_rect().size.x < get_viewport().get_visible_rect().size.y: caption.get_parent().modulate.a = 0.0   # the panel covers it on a phone
 
 
 ## New events wait their turn as captions. When time runs fast, only the weightiest one is shown.
@@ -135,7 +136,7 @@ func _tell() -> void:
 			if e.d.small: continue
 		if ring and _in_ring(e): continue
 		var tint := InfoPanel.tint_of(e.kind)
-		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power] else (2 if tint == InfoPanel.TINT.hurt else 1)])
+		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
 	if fresh.is_empty() or live.speed > 3000.0: return
 	if live.speed > 12.0:
@@ -335,7 +336,7 @@ func _direct(dt: float) -> void:
 			opened = []
 			city.name_people({})
 		_speed(3 if live.crime_near() else 4)
-		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), 175, dt, 0.62, NAN)
+		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), maxf(175.0, city.map.size[0] * 0.8), dt, 0.62, NAN)
 	_open_places()
 
 
@@ -471,6 +472,9 @@ func _build_ui() -> void:
 	_button("Stories", func():
 		_set_auto(false)
 		panel.show_stories())
+	_button("From above", func():
+		_set_auto(false)
+		panel.show_above(), Color("#3f6f9c"))
 	_button("New city", func(): open(live.w.seed_used + 1))
 	root.add_child(panel)
 	panel.hide()

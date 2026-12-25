@@ -1,18 +1,17 @@
 extends RefCounted
-## The district: tiles, walls, windows, doors, rooms, roads and parked cars.
+## The city: tiles, walls, windows, doors, rooms, roads and parked cars.
+## A city is one or more districts of the same shape, joined by the roads between them.
 ## The simulation walks and looks through these tiles, and the 3D view draws the same ones.
 ## Nothing else hard-codes a location. It asks this map.
 
-const COLS := 3
-const ROWS := 2
+const SIZES := {"small": Vector2i(1, 1), "medium": Vector2i(2, 2), "large": Vector2i(3, 3)}   # in districts
+const DISTRICT := Vector2i(3, 2)                                                             # in blocks
 const ROAD_W := 4        # tiles, 2 metres each
 const LOTS_W := 24       # tiles of building space along one side of a block
 const DEPTH := 8
 const BLOCK_W := LOTS_W + 2
 const BLOCK_H := DEPTH * 2 + 4
-const W := ROAD_W + (BLOCK_W + ROAD_W) * COLS
-const H := ROAD_W + (BLOCK_H + ROAD_W) * ROWS
-## From ROAD on, tiles are outdoors. SOLID is a parked car or the fountain: it blocks feet, not eyes.
+## From ROAD on, tiles are outdoors. SOLID is the fountain: it blocks feet, not eyes.
 enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID }
 const COST := {ROAD: 5.0, GRASS: 1.4}
 
@@ -20,15 +19,45 @@ const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "paw
 const STREETS := ["Alder", "Mercer", "Juniper", "Foundry", "Quarry", "Harbor", "Lantern", "Tanner", "Orchard", "Cooper"]
 const THEMES := ["port", "lab_boom", "old_town"]
 
+## In bigger cities every district has these, and its character decides the rest.
+const EVERYWHERE := ["police", "bar", "grocery", "diner"]
+const CHARACTER := {
+	"downtown": {"kinds": ["bank", "newspaper", "office", "office", "cityhall"], "homes": 12, "theme": "lab_boom"},
+	"science": {"kinds": ["lab", "school", "clinic", "hardware"], "homes": 14, "theme": "lab_boom"},
+	"harbor": {"kinds": ["factory", "firehouse", "garage", "hardware"], "homes": 14, "theme": "port"},
+	"old_quarter": {"kinds": ["hospital", "bank", "pawnshop", "office"], "homes": 14, "theme": "old_town"},
+	"suburb": {"kinds": ["clinic", "school", "garage"], "homes": 17, "theme": "old_town"},
+	"midtown": {"kinds": ["office", "garage", "bank", "lab"], "homes": 13, "theme": "port"}}
+const FLOORS := {"office": [9, 18], "newspaper": [4, 6], "lab": [3, 4], "hospital": [4, 6], "firehouse": [2, 2], "school": [2, 3], "factory": [2, 2], "cityhall": [3, 3], "garage": [1, 2]}
+const WIDE := {"home": [6, 7], "factory": [14, 16], "hospital": [13, 15], "school": [13, 15], "cityhall": [13, 14], "lab": [11, 13]}
+const DISTRICT_NAMES := {
+	"downtown": ["Downtown", "the Exchange", "Civic Center"], "science": ["Kepler Heights", "the Institute", "Meridian Park"],
+	"harbor": ["the Docks", "Saltgate", "Ironwharf"], "old_quarter": ["the Old Quarter", "Gaslight Row", "Bellmarket"],
+	"suburb": ["Maple Rise", "Fernhill", "Larkfield", "Orchard End"], "midtown": ["Midtown", "Silver Mile", "Northgate"]}
+const CITY_NAMES := [["Port", "Fort", "New", "Saint", "Grand", "Mount"], ["Carrow", "Halden", "Verity", "Marlow", "Ashby", "Corvane", "Ellery", "Sable", "Tamarack", "Winslow"], ["City", "Falls", "Bay", "Point", "Harbor"]]
+
+var size := "small"                  # set this before generate()
+var COLS := 3                        # blocks across the whole city
+var ROWS := 2
+var W := 94                          # tiles across the whole city
+var H := 52
+var districts: Array = []            # {id, name, kind, rect} with rect in tiles
+var city_name := ""
 var tiles := PackedByteArray()
 var place_at := PackedInt32Array()   # place id per tile, -1 outdoors
 var room_at := PackedInt32Array()    # room id per tile, -1 outdoors
+var spots: Array = []                # parking: {id, tile, tile2, kerb, heading}
 var lots: Array = []                 # what the generator decided, one Dictionary per building
 var attempts := 0
 var astar: AStarGrid2D
 
 
+## `homes` is for the small size only. In bigger cities each district's character decides.
 func generate(rng: RandomNumberGenerator, homes: int) -> bool:
+	COLS = SIZES[size].x * DISTRICT.x
+	ROWS = SIZES[size].y * DISTRICT.y
+	W = ROAD_W + (BLOCK_W + ROAD_W) * COLS
+	H = ROAD_W + (BLOCK_H + ROAD_W) * ROWS
 	for i in 40:
 		attempts = i + 1
 		if _try(rng, homes) and problems().is_empty():
@@ -36,7 +65,7 @@ func generate(rng: RandomNumberGenerator, homes: int) -> bool:
 	return false
 
 
-static func block_rect(i: int) -> Rect2i:
+func block_rect(i: int) -> Rect2i:
 	return Rect2i(ROAD_W + (i % COLS) * (BLOCK_W + ROAD_W), ROAD_W + (i / COLS) * (BLOCK_H + ROAD_W), BLOCK_W, BLOCK_H)
 
 
@@ -48,12 +77,66 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	astar = null
 	var names: Array = STREETS.duplicate()
 	_shuffle(names, rng)
-	var park := rng.randi_range(0, COLS * ROWS - 1)
-	var rows := []   # one entry for each side of a block that buildings can face
+	_plan_districts(rng)
+	for d in districts:
+		if size == "small":
+			if not _fill_district(d, BUSINESSES, homes, names, rng): return false
+			continue
+		var kinds: Array = EVERYWHERE + CHARACTER[d.kind].kinds
+		var done := false
+		for i in 60:
+			if _fill_district(d, kinds, CHARACTER[d.kind].homes, names, rng):
+				done = true
+				break
+		if not done: return false
+	_mark_parking(rng)
+	return true
+
+
+## What kind of place each district is. The small city is one mixed district and draws no random numbers here.
+func _plan_districts(rng: RandomNumberGenerator) -> void:
+	districts = []
+	var across: Vector2i = SIZES[size]
+	var kinds := []
+	if size != "small":
+		# The first four hold one of every kind of building. Water is to the south, so the harbor is too.
+		var rest := ["suburb", "midtown", "suburb", "old_quarter", "science"]
+		_shuffle(rest, rng)
+		var middle := ["science", "old_quarter"] + rest.slice(0, across.x * across.y - 4)
+		_shuffle(middle, rng)
+		var harbor := across.x * (across.y - 1) + rng.randi_range(0, across.x - 1)
+		var center := (across.x * across.y) / 2 if size == "large" else rng.randi_range(0, across.x - 1)
+		for i in across.x * across.y:
+			kinds.append("harbor" if i == harbor else ("downtown" if i == center else middle.pop_back()))
+	var used := {}
+	for i in across.x * across.y:
+		var at := Vector2i(i % across.x, i / across.x)
+		var first := block_rect(at.x * DISTRICT.x + at.y * DISTRICT.y * COLS)
+		var last := block_rect((at.x + 1) * DISTRICT.x - 1 + ((at.y + 1) * DISTRICT.y - 1) * COLS)
+		var name := ""
+		if size != "small":
+			var free: Array = DISTRICT_NAMES[kinds[i]].filter(func(n): return not used.has(n))
+			name = free[rng.randi_range(0, free.size() - 1)]
+			used[name] = true
+		districts.append({"id": i, "name": name, "kind": kinds[i] if size != "small" else "mixed", "rect": first.merge(last)})
+
+
+## Lays out one district's six blocks. Returns false if the buildings do not fit; calling it again starts it over.
+func _fill_district(d: Dictionary, kinds: Array, homes: int, names: Array, rng: RandomNumberGenerator) -> bool:
+	while not lots.is_empty() and lots[-1].district == d.id: lots.pop_back()
+	var blocks := []
 	for i in COLS * ROWS:
+		if d.rect.encloses(block_rect(i)): blocks.append(i)
+	var park: int = blocks[rng.randi_range(0, blocks.size() - 1)]
+	var rows := []   # one entry for each side of a block that buildings can face
+	for i: int in blocks:
 		var b := block_rect(i)
 		_fill(b, OUT)
 		_crossings(b)
+		for y in range(b.position.y, b.end.y):
+			for x in range(b.position.x, b.end.x):
+				place_at[x + y * W] = -1
+				room_at[x + y * W] = -1
 		if i == park:
 			_fill(b.grow(-1), GRASS)
 			var c := b.get_center()
@@ -66,11 +149,13 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 			rows.append({"x": b.position.x + 1, "y": b.position.y + 1, "front": -1, "street": names[r], "kinds": [], "left": LOTS_W})
 			rows.append({"x": b.position.x + 1, "y": b.end.y - 1 - DEPTH, "front": 1, "street": names[r + 1], "kinds": [], "left": LOTS_W})
 	# Shops first because they are wide. Each building goes to a random side that still has room.
-	var wanted: Array = BUSINESSES.duplicate()
+	var wanted: Array = kinds.duplicate()
 	_shuffle(wanted, rng)
+	if size != "small": wanted.sort_custom(func(a, b): return WIDE.get(a, [9])[0] > WIDE.get(b, [9])[0])
 	for i in homes: wanted.append("home")
 	for kind in wanted:
-		var wide := rng.randi_range(6, 7) if kind == "home" else rng.randi_range(9, 11)
+		var span: Array = WIDE.get(kind, [9, 11])
+		var wide := rng.randi_range(span[0], span[1])
 		var fits := rows.filter(func(q): return q.left >= wide)
 		if fits.is_empty(): return false
 		var row: Dictionary = fits[rng.randi_range(0, fits.size() - 1)]
@@ -84,9 +169,8 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 			var gap := rng.randi_range(0, spare)
 			spare -= gap
 			x += gap
-			_build(k[0], x, row, k[1], rng)
+			_build(k[0], x, row, k[1], rng, d.id)
 			x += k[1] + 1
-	_park_cars(rng)
 	return true
 
 
@@ -107,21 +191,116 @@ func _crossings(b: Rect2i) -> void:
 			_put(b.end.x - 1, b.end.y + k - 1, CROSSING)
 
 
-## A parked car fills two tiles beside the kerb, away from the corners.
-func _park_cars(rng: RandomNumberGenerator) -> void:
+## Parking beside the kerb, two tiles each and away from the corners. Every car in the city belongs to somebody,
+## so the simulation decides which of these are full.
+func _mark_parking(rng: RandomNumberGenerator) -> void:
+	spots = []
 	for i in COLS * ROWS:
 		var b := block_rect(i)
 		for y in [b.position.y - 1, b.end.y]:
 			for x in range(b.position.x + 3, b.end.x - 4, 3):
-				if rng.randf() < 0.34:
-					_put(x, y, SOLID); _put(x + 1, y, SOLID)
+				var above: bool = y < b.position.y   # the road is above the block, so this is its south kerb
+				_spot(Vector2i(x, y), Vector2i(x + 1, y), Vector2i(0, 1 if above else -1), 1 if above else 3, rng)
 		for x in [b.position.x - 1, b.end.x]:
 			for y in range(b.position.y + 3, b.end.y - 4, 3):
-				if rng.randf() < 0.34:
-					_put(x, y, SOLID); _put(x, y + 1, SOLID)
+				var left: bool = x < b.position.x
+				_spot(Vector2i(x, y), Vector2i(x, y + 1), Vector2i(1 if left else -1, 0), 0 if left else 2, rng)
 
 
-func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGenerator) -> void:
+func _spot(a: Vector2i, b: Vector2i, to_kerb: Vector2i, heading: int, rng: RandomNumberGenerator) -> void:
+	rng.randf()   # once chose a parked car that belonged to nobody; still drawn so that old seeds keep their cities
+	spots.append({"id": spots.size(), "tile": a, "tile2": b, "kerb": a + to_kerb, "heading": heading})
+
+
+## The nearest parking spot that is free. `used` holds the ids that people's own cars stand in.
+func spot_near(c: Vector2i, used := {}) -> int:
+	var best := -1
+	var near := 1 << 30
+	for q in spots:
+		if used.has(q.id): continue
+		var far: int = absi(q.kerb.x - c.x) + absi(q.kerb.y - c.y)
+		if far < near:
+			near = far
+			best = q.id
+	return best
+
+
+# ---- driving. Roads form a grid: a parking lane on each side and two lanes between, keeping right.
+
+const AHEAD := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]   # north east south west
+const PITCH := Vector2i(BLOCK_W + ROAD_W, BLOCK_H + ROAD_W)
+
+## The lane tile for a heading, counted from the road's own first tile.
+static func _lane(heading: int) -> int: return 2 if heading <= 1 else 1
+
+
+## Tiles a car drives over between two parking spots, first the lane beside it, last the lane beside the other.
+func drive(from: int, to: int) -> Array:
+	var a: Dictionary = spots[from]
+	var b: Dictionary = spots[to]
+	if from == to: return []
+	var start: Vector2i = _beside(a)
+	var goal: Vector2i = _beside(b)
+	var turn: Vector2i = AHEAD[a.heading]
+	var on := (goal - start) * turn
+	if a.heading == b.heading and _same_road(start, goal, a.heading) and on.x + on.y > 0:
+		return _tiles([start, goal])
+	# Search junctions, remembering which way the car faces, so it never turns round in the road.
+	var first := _junction(start, a.heading, true)
+	var last := _junction(goal, b.heading, false)
+	var came := {Vector3i(first.x, first.y, a.heading): null}
+	var queue: Array = [Vector3i(first.x, first.y, a.heading)]
+	while not queue.is_empty():
+		var at: Vector3i = queue.pop_front()
+		if at.x == last.x and at.y == last.y and at.z != (b.heading + 2) % 4:
+			var turns: Array = [b.heading]
+			var stops: Array = []
+			var k = at
+			while k != null:
+				stops.push_front(Vector2i(k.x, k.y))
+				turns.push_front(k.z)
+				k = came[k]
+			var corners: Array = [start]
+			for i in stops.size():
+				if turns[i] % 2 != turns[i + 1] % 2: corners.append(_corner(stops[i], turns[i], turns[i + 1]))
+			corners.append(goal)
+			return _tiles(corners)
+		for h in [at.z, (at.z + 1) % 4, (at.z + 3) % 4]:
+			var n := Vector2i(at.x, at.y) + (AHEAD[h] as Vector2i)
+			if n.x < 0 or n.y < 0 or n.x > COLS or n.y > ROWS: continue
+			var key := Vector3i(n.x, n.y, h)
+			if came.has(key): continue
+			came[key] = at
+			queue.append(key)
+	return []
+
+
+func _beside(q: Dictionary) -> Vector2i: return q.tile + (q.tile - q.kerb)
+
+func _same_road(a: Vector2i, b: Vector2i, heading: int) -> bool: return a.y == b.y if heading % 2 == 1 else a.x == b.x
+
+func _junction(c: Vector2i, heading: int, ahead: bool) -> Vector2i:
+	var j := Vector2i(c.x / PITCH.x, c.y / PITCH.y)
+	if (heading in [1, 2]) == ahead: j += Vector2i(1, 0) if heading % 2 == 1 else Vector2i(0, 1)
+	return j
+
+func _corner(j: Vector2i, came: int, going: int) -> Vector2i:
+	var up := came if came % 2 == 0 else going
+	var along := going if came % 2 == 0 else came
+	return Vector2i(j.x * PITCH.x + _lane(up), j.y * PITCH.y + _lane(along))
+
+func _tiles(corners: Array) -> Array:
+	var out: Array = [corners[0]]
+	for i in range(1, corners.size()):
+		var c: Vector2i = corners[i - 1]
+		var way := Vector2i(signi(corners[i].x - c.x), signi(corners[i].y - c.y))
+		while c != corners[i]:
+			c += way
+			out.append(c)
+	return out
+
+
+func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGenerator, district: int) -> void:
 	var id := lots.size()
 	var y: int = row.y
 	for ty in range(y, y + DEPTH):
@@ -137,7 +316,7 @@ func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGene
 		if absi(tx - door.x) >= 2 and rng.randf() < 0.6:
 			tiles[tx + fy * W] = WINDOW
 	tiles[door.x + door.y * W] = DOOR
-	var lot := {"id": id, "kind": kind, "rect": Rect2i(x, y, w, DEPTH), "door": door,
+	var lot := {"id": id, "kind": kind, "district": district, "rect": Rect2i(x, y, w, DEPTH), "door": door,
 		"front": door + Vector2i(0, row.front),
 		"address": "%d %s Street" % [x * 2 + (1 if row.front == 1 else 2), row.street]}
 	if kind != "home":
@@ -157,16 +336,26 @@ func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGene
 	lots.append(lot)
 
 
+## Every kind of building this size of city must have.
+func kinds_wanted() -> Array:
+	var out: Array = BUSINESSES + ["home"]
+	if size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
+	return out
+
+
 ## Every fault that would make this district unplayable. Run after everything is placed, cars included.
 func problems() -> Array:
 	var out := []
 	var have := {}
 	for l in lots:
 		have[l.kind] = true
-	for k in BUSINESSES + ["home"]:
+	for k in kinds_wanted():
 		if not have.has(k):
 			out.append("no " + k)
 	if lots.is_empty(): return out
+	for d in districts:
+		for k in EVERYWHERE + ["home"]:
+			if not lots.any(func(l): return l.district == d.id and l.kind == k): out.append("no %s in district %d" % [k, d.id])
 	var seen := PackedByteArray()
 	seen.resize(W * H)
 	var start: Vector2i = block_rect(0).position
@@ -288,8 +477,16 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_used, "decoration"])
 	var theme: String = THEMES[posmod(seed_used, 3)]
-	var out := {"format": "im-map", "version": 1, "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
-		"blocks": [], "roads": [], "water": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
+	var naming := RandomNumberGenerator.new()   # its own numbers, so a name never moves a tree
+	naming.seed = hash([seed_used, "name"])
+	var ends: Array = CITY_NAMES[1]
+	city_name = ends[naming.randi_range(0, ends.size() - 1)]
+	if naming.randf() < 0.5: city_name = CITY_NAMES[0][naming.randi_range(0, 5)] + " " + city_name
+	else: city_name += " " + CITY_NAMES[2][naming.randi_range(0, 4)]
+	var out := {"format": "im-map", "version": 1, "city": city_name, "districts": districts.map(func(d): return {"id": d.id, "name": d.name, "kind": d.kind,
+			"theme": theme if size == "small" else CHARACTER[d.kind].theme, "rect": [d.rect.position.x * M, d.rect.position.y * M, d.rect.size.x * M, d.rect.size.y * M]}),
+		 "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
+		"blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
 		"tiles": {"w": W, "h": H, "metres": M, "data": Array(tiles), "key": ["outside", "wall", "window", "door", "floor", "road", "crossing", "grass", "solid"]}}
 	if theme == "port":
 		out.water = [0.0, H * M, W * M, 26.0]
@@ -302,6 +499,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 		out.blocks.append({"rect": [b.position.x * M, b.position.y * M, b.size.x * M, b.size.y * M], "kind": "park" if park else "built"})
 	for l in lots: _place_out(l, places, out, M, rng)
 	_props_out(out, M, rng)
+	if size != "small": _yards_out(out, M, rng)
 	return out
 
 
@@ -314,12 +512,13 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 		points[spot[0]] = out.nodes.size()
 		out.nodes.append({"id": out.nodes.size(), "kind": spot[0], "pos": [(spot[1].x + 0.5) * M, (spot[1].y + 0.5) * M], "floor": 0, "place": -1 if spot[0] == "front" else l.id, "room": room_of(spot[1])})
 	var style: String = l.kind
-	var floors := 2
+	# A building is only as big as the people in it. A tower with one household would promise neighbours who do not exist.
+	var floors := 1
 	if l.kind == "home":
-		style = "flats" if rng.randf() < 0.42 else "house"
-		floors = rng.randi_range(3, 7) if style == "flats" else rng.randi_range(1, 2)
-	elif l.kind == "police": floors = 3
-	elif l.kind in ["grocery", "hardware", "diner"]: floors = rng.randi_range(1, 3)
+		style = "house"
+		floors = rng.randi_range(1, 2)
+	elif l.kind in ["police", "bank"]: floors = 2
+	elif FLOORS.has(l.kind): floors = rng.randi_range(FLOORS[l.kind][0], FLOORS[l.kind][1])
 	# Windows on the ground floor are the simulation's own. Those above are facade.
 	var windows := []
 	var wide := r.size.x
@@ -331,7 +530,8 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 			for i in wide if side % 2 == 0 else DEPTH:
 				if i % 2 == (1 if side % 2 == 0 else 0) and (side != 0 or i < wide): windows.append({"side": side, "floor": f, "bay": i, "width": 1.3, "room": -1})
 	var ids := [l.id * 2, l.id * 2 + 1] if shop else [l.id * 2]
-	out.places.append({"id": l.id, "kind": l.kind, "group": "home" if not shop else (l.kind if l.kind in ["bank", "bar", "police"] else "shop"), "style": style,
+	out.places.append({"id": l.id, "kind": l.kind, "group": "home" if not shop else (l.kind if l.kind in ["bank", "bar", "police"] else ("civic" if WIDE.has(l.kind) or l.kind in ["office", "newspaper", "firehouse"] else "shop")), "style": style,
+		"district": l.district, "theme": out.districts[l.district].theme,
 		"name": places[l.id].name if l.id < places.size() else l.address, "address": l.address,
 		"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M], "floors": floors, "facing": 2 if south else 0,
 		"door_node": points.front, "door_x": ((l.door.x + 0.5) - (r.position.x + r.size.x / 2.0)) * M * (1 if south else -1),
@@ -349,20 +549,33 @@ func _place_out(l: Dictionary, places: Array, out: Dictionary, M: float, rng: Ra
 				out.doors.append({"a": l.id * 2, "b": l.id * 2 + 1, "floor": 0, "kind": "door", "pos": [(x + 0.5) * M, (y + 0.5) * M]})
 
 
+## Wide gaps between buildings become little gardens. People may still cut across them.
+func _yards_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
+	for i in COLS * ROWS:
+		var b := block_rect(i)
+		if tile(b.position + Vector2i(1, 1)) == GRASS: continue
+		for top: int in [b.position.y + 1, b.end.y - 1 - DEPTH]:
+			var row := lots.filter(func(l): return l.rect.position.y == top and b.encloses(l.rect))
+			row.sort_custom(func(p, q): return p.rect.position.x < q.rect.position.x)
+			var from := b.position.x + 1
+			for l in row + [null]:
+				var to: int = l.rect.position.x if l else b.end.x - 1
+				if to - from >= 4:
+					var r := Rect2i(from, top, to - from, DEPTH).grow(-1) if to - from > 5 else Rect2i(from, top + 1, to - from, DEPTH - 2)
+					out.yards.append({"rect": [r.position.x * M, r.position.y * M, r.size.x * M, r.size.y * M]})
+					for x in range(r.position.x + 1, r.end.x, 2):   # on tile corners, so nobody walks through a trunk
+						for y in range(r.position.y + 1, r.end.y, 2):
+							if rng.randf() < 0.5: out.props.append({"kind": "tree", "pos": [x * M, y * M], "facing": 0, "variant": rng.randi_range(0, 999)})
+				if l: from = l.rect.end.x
+
+
 func _props_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
 	var add := func(kind: String, x: float, y: float, facing: int) -> void:
 		out.props.append({"kind": kind, "pos": [x * M, y * M], "facing": facing, "variant": rng.randi_range(0, 999)})
-	# Cars exactly where the solid tiles are.
-	for y in H:
-		for x in W:
-			if tile(Vector2i(x, y)) != SOLID or place_at[x + y * W] >= 0: continue
-			var kerb := tile(Vector2i(x, y - 1)) in [ROAD, OUT] if y > 0 else true
-			if inside(Vector2i(x + 1, y)) and tile(Vector2i(x + 1, y)) == SOLID and tile(Vector2i(x - 1, y)) != SOLID and kerb and tile(Vector2i(x, y + 1)) != SOLID:
-				add.call("car", x + 1.0, y + 0.5, 0 if rng.randf() < 0.5 else 2)
-			elif inside(Vector2i(x, y + 1)) and tile(Vector2i(x, y + 1)) == SOLID and tile(Vector2i(x, y - 1)) != SOLID and tile(Vector2i(x + 1, y)) != SOLID and tile(Vector2i(x - 1, y)) != SOLID:
-				add.call("car", x + 0.5, y + 1.0, 1 if rng.randf() < 0.5 else 3)
 	for i in COLS * ROWS:
 		var b := block_rect(i)
+		var from: int = out.props.size()
+		var near := lots.filter(func(l): return b.encloses(l.rect))
 		var park := tile(b.position + Vector2i(1, 1)) == GRASS
 		# Trees and lamps along the kerb, on tile corners.
 		for side in 4:
@@ -376,7 +589,7 @@ func _props_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
 				if side % 2 == 0 and not lamp:   # keep trees from hiding front doors
 					var x: int = b.position.x + at
 					var hides := false
-					for l in lots:
+					for l in near:
 						if absi(l.door.x - x) < 3 and l.front.y == (b.position.y if side == 0 else b.end.y - 1): hides = true
 					if hides: continue
 				var p: Vector2 = [Vector2(at, inset), Vector2(length_x(b) - inset, at), Vector2(at, b.size.y - inset), Vector2(inset, at)][side]
@@ -388,16 +601,15 @@ func _props_out(out: Dictionary, M: float, rng: RandomNumberGenerator) -> void:
 				var x := rng.randi_range(b.position.x + 2, b.end.x - 2)
 				var y := rng.randi_range(b.position.y + 2, b.end.y - 2)
 				var clear := absi(x - c.x) > 1 and absi(y - c.y) > 1 and Vector2(x - c.x, y - c.y).length() > 4.5
-				for q in out.props:
+				for k in range(from, out.props.size()):   # only this block's props can be near
+					var q: Dictionary = out.props[k]
 					if absf(q.pos[0] - x * M) + absf(q.pos[1] - y * M) < 3.9: clear = false
 				if clear: add.call("tree", x, y, 0)
 			for q in [[-3, -3, 0], [4, -3, 0], [-3, 4, 2], [4, 4, 2]]: add.call("bench", c.x + q[0], c.y + q[1], q[2])
 		else:
 			for t in 7:
 				var x := rng.randi_range(b.position.x + 2, b.end.x - 2)
-				add.call("dumpster" if t < 3 else "crate", x, b.position.y + 9.0 + (0.32 if t % 2 else 2 - 0.32), 0)
-	if not out.water.is_empty():
-		for i in 9: add.call("container", rng.randf_range(4, W - 4), H + rng.randf_range(1.6, 3.0), 0)
+				if t < 3: add.call("dumpster", x, b.position.y + 9.0 + (0.32 if t % 2 else 2 - 0.32), 0)
 
 
 static func length_x(b: Rect2i) -> float: return b.size.x
@@ -405,7 +617,8 @@ static func length_x(b: Rect2i) -> float: return b.size.x
 
 ## A plain-text picture of the district, for the log.
 func picture() -> String:
-	const MARK := {"home": "h", "bank": "$", "bar": "b", "police": "P", "grocery": "g", "diner": "d", "clinic": "+", "pawnshop": "w", "hardware": "t"}
+	const MARK := {"home": "h", "bank": "$", "bar": "b", "police": "P", "grocery": "g", "diner": "d", "clinic": "+", "pawnshop": "w", "hardware": "t",
+		"lab": "L", "newspaper": "N", "hospital": "H", "firehouse": "F", "school": "s", "factory": "f", "office": "O", "cityhall": "C"}
 	var s := ""
 	for y in H:
 		for x in W:
