@@ -185,7 +185,7 @@ func chores(p) -> bool:
 			if w.guests.day_out(p, true):          # somebody has to fetch the bricks
 				it.trip = w.day()
 				return true
-		if it.boss != p.id or it.signed >= 0 or it.get("tried", -1) == w.day() or w.tick - it.t < 12 * HOUR or not it.trapped.is_empty() or not w.is_open(it.bank) or w.hour() > 16.5: continue
+		if it.boss != p.id or it.signed >= 0 or it.get("tried", -1) == w.day() or w.day() < it.get("refused", -9) + 7 or w.tick - it.t < 12 * HOUR or not it.trapped.is_empty() or not w.is_open(it.bank) or w.hour() > 16.5: continue
 		it.tried = w.day()
 		w.go(p, "ask_rebuild", w.map.floor_tile(it.bank, false, w.rng), 20 * MIN, {"at": it.ev})
 		return true
@@ -294,7 +294,9 @@ func finish(p, a: Dictionary) -> bool:
 			var staff: Array = w.staff_in(it.bank).filter(func(id): return w.people[id].role != "bank guard" and id != p.id)
 			if staff.is_empty(): continue
 			if w.places[it.bank].cash >= 3 * RESERVE: _signed(it, [p.id, staff[0]])
-			else: w.event("bank_wont_build", [p.id, staff[0]], it.bank, [it.ev, w.places[it.bank].loss_ev], {"place": it.place})
+			else:
+				it.refused = w.day()           # they come back in a week
+				w.event("bank_wont_build", [p.id, staff[0]], it.bank, [it.ev, w.places[it.bank].loss_ev], {"place": it.place})
 		return true
 	for it in w.fallen:
 		if it.ev == a.at:

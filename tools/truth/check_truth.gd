@@ -23,7 +23,7 @@ func _initialize() -> void:
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
-	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready", "groans", "collapse", "suspect_says", "brings_paper", "bank_borrows", "job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt", "threat", "shark_loan"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready", "groans", "collapse", "city_borrows", "escapes", "new_cell", "slips_away", "taken_back", "suspect_says", "brings_paper", "bank_borrows", "job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt", "threat", "shark_loan"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
@@ -63,11 +63,15 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 	if not w.start(s, opt.size, int(opt.tall) > 0):
 		w.close()
 		return
+	var last_fall := -9
 	for d in opt.days:
 		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
 			if opt.gifts in [1, 2, 3] and i % (w.DAY / 6) == w.DAY / 12: _gift(w, s)
+			if opt.gifts == 5 and i % (w.DAY / 4) == 0 and d >= last_fall + 5 and w.people.any(func(p): return p.status in ["held", "jailed"] and w.map.place_of(p.pos) >= 0 and w.map.lots[w.map.place_of(p.pos)].kind == "police"):
+				last_fall = d
+				_knock_down(w, 0, "police")
 			if opt.gifts == 4 and i == (w.DAY / 2 if d / 8 % 2 == 1 else w.DAY / 8) and d % 8 == 1: _knock_down(w, d / 8)
 			if i == 0: t.meals += absi(w.meals_missing())
 			if i % 180 == 0: w.sample_acts()
@@ -212,10 +216,12 @@ func _everyday(w, r: RandomNumberGenerator) -> void:
 		w.habits.gift(p.id, fits[r.randi_range(0, fits.size() - 1)], strong, ["profit", "rule"][r.randi_range(0, 1)] if p.plan >= 0 else ["protect", "protect", "revenge", "profit"][r.randi_range(0, 3)])
 
 
+## With --gifts 5 it is a police station with somebody in its cells, at most every five days.
 ## With --gifts 4: somebody breaks the outer walls of a home until it comes down, on day 2 and every eight days after that, by turns at 3 at night and at noon.
-func _knock_down(w, nth: int) -> void:
+func _knock_down(w, nth: int, only := "") -> void:
 	var kinds := ["home", "diner", "grocery", "hardware", "bar", "pawnshop", "clinic", "bank", "police"]
-	var homes: Array = w.map.lots.filter(func(x): return x.kind == ("flats" if int(opt.tall) > 0 and nth == 0 else kinds[(nth + w.seed_used) % kinds.size()]) and not x.has("tower") and not w.collapse.is_down(x.id))
+	var homes: Array = w.map.lots.filter(func(x): return x.kind == ("flats" if int(opt.tall) > 0 and nth == 0 and only == "" else kinds[(nth + w.seed_used) % kinds.size()] if only == "" else only) and not x.has("tower") and not w.collapse.is_down(x.id))
+	if only != "": homes = homes.filter(func(x): return w.people.any(func(p): return p.status in ["held", "jailed"] and w.map.place_of(p.pos) == x.id))
 	if homes.is_empty(): return
 	var l: Dictionary = homes[nth % homes.size()]
 	var by = w.people.filter(func(p): return p.status == "free" and p.plan < 0 and not p.visitor and p.home != l.id and w.map.place_of(p.pos) < 0 and not p.act.has("car"))
