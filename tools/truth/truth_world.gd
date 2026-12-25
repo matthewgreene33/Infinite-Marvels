@@ -423,8 +423,8 @@ func step() -> void:
 		var v: Person = people[e.who[2 if e.kind == "judgment" else 1]]
 		if e.kind == "city_covers" or e.d.get("how", "") == "pays":
 			var from := ["c", 0] if e.kind == "city_covers" else ["p", v.id]
-			if not paid.any(func(x): return x[0] == e.t and x[1] == from and x[2] == r[2].payer and x[3] == e.d.amt): note(e.kind + ": 'pays', but that money never moved", r[1])
-		elif not debts.any(func(x): return x.who == v.id and x.to == r[2].payer and r[1] in x.why): note(e.kind + ": owes it, but there is no such debt", r[1])
+			if not _shares(r[2], e.d.amt).all(func(q): return q[0] == from or paid.any(func(x): return x[0] == e.t and x[1] == from and x[2] == q[0] and x[3] == q[1])): note(e.kind + ": 'pays', but that money never moved", r[1])
+		elif not _shares(r[2], e.d.amt).all(func(q): return debts.any(func(x): return x.who == v.id and x.to == q[0] and r[1] in x.why)): note(e.kind + ": owes it, but there is no such debt", r[1])
 	owed = owed.filter(func(r): return tick < r[0])
 	paid = paid.filter(func(r): return tick - r[0] < 5)
 	for r in movers:
@@ -643,7 +643,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				for x in events: if x.kind == "got_supplies" and x.id < asked and c.evs.has(x.causes[0]):
 					cost += x.d.amt
 					purses[x.d.payer] = true
-				if purses.size() > 1 and kind in ["demand", "judgment", "city_covers"] and not c.has("car") and not c.has("fell"): note(kind + ": two purses paid for the repair, and one gets it all back", id)
+				if purses.size() > 1 and c.get("shares", []).size() != purses.size() and kind in ["demand", "judgment", "city_covers"] and not c.has("car") and not c.has("fell"): note(kind + ": two purses paid for the repair, and one gets it all back", id)
 				if c.has("car"):        # what the owner is really out of pocket: the repair, or the car less its scrap
 					cost = 0
 					for x in events: if x.id < id and x.kind in ["car_mended", "car_scrapped"] and x.d.car == c.car and x.t >= events[c.evs[0]].t and cost == 0: cost = x.d.amt if x.kind == "car_mended" else 900 - x.d.got
@@ -1169,7 +1169,7 @@ func _ruins_after() -> void:
 		elif p.status != "trapped" and not (p.id in loose): cell_was.erase(p.id)
 	for p in people:
 		had_job[p.id] = [p.job, p.role]
-		if p.job >= 0 and collapse_down(p.job) and p.role not in ["officer", "detective"]: note("work: has a job in a heap of rubble", events.size() - 1)
+		if p.job >= 0 and p.status != "dead" and collapse_down(p.job) and p.role not in ["officer", "detective"]: note("work: has a job in a heap of rubble", events.size() - 1)
 	if get("fallen") != null and not get("fallen").is_empty():
 		for x in items: lay_at[x.id] = x.place
 	if get("fallen") == null: return
@@ -1290,3 +1290,8 @@ func _pays_for(from: Array, building: int, text: String) -> bool:
 func _one(k: Dictionary, id: String) -> Dictionary:
 	for other in k.get("more", []): if other.id == id: return other
 	return k
+
+
+## Everybody who paid for the damage gets their own part back: [[purse, dollars]].
+func _shares(c: Dictionary, amt: int) -> Array:
+	return c.shares if c.get("shares", []).size() > 1 else [[c.payer, amt]]
