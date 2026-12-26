@@ -1,0 +1,255 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "stars",
+ "space": "3d",
+ "duration": 1.5,
+ "palette": {
+  "core": "#fff2ff",
+  "primary": "#d98cff",
+  "secondary": "#8a35ff",
+  "accent": "#f2ccff",
+  "dark": "#1a0630"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "heart": {
+   "path": "res://powers/looks/pictures/heart.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "note": {
+   "path": "res://powers/looks/pictures/note.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "smoke": {
+   "path": "res://powers/looks/pictures/smoke.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "star": {
+   "path": "res://powers/looks/pictures/star.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "bubble": {
+   "path": "res://powers/looks/pictures/bubble.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "wish_star": {
+   "path": "res://powers/looks/pictures/wish_star.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "grit": {
+   "path": "res://powers/looks/pictures/grit.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "type": "burst",
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.06,
+    0,
+    0
+   ],
+   "radial": 1,
+   "speed": [
+    3.5,
+    7
+   ],
+   "drag": 2.5,
+   "attract": 1,
+   "attract_to": [
+    4,
+    0,
+    0
+   ],
+   "attract_power": 1.7,
+   "lifetime": [
+    0.42,
+    0.6
+   ],
+   "id": "comets",
+   "role": "trail",
+   "life": 0.6,
+   "rate": 14,
+   "seed": 5,
+   "ribbon": 0.24,
+   "ribbon_segments": 12,
+   "size": [
+    0.05,
+    0.08
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.4
+    ],
+    [
+     0.2,
+     1
+    ],
+    [
+     1,
+     0.8
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "$accent"
+    ],
+    [
+     0.4,
+     "$primary"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "emission": 2.0,
+   "backing": 0.9,
+   "keep_hue": true
+  },
+  {
+   "type": "burst",
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.06,
+    0,
+    0
+   ],
+   "radial": 1,
+   "speed": [
+    3.5,
+    7
+   ],
+   "drag": 2.5,
+   "attract": 1,
+   "attract_to": [
+    4,
+    0,
+    0
+   ],
+   "attract_power": 1.7,
+   "lifetime": [
+    0.55,
+    0.8
+   ],
+   "id": "fly",
+   "role": "core",
+   "life": 0.65,
+   "rate": 22,
+   "seed": 15,
+   "shape": "texture",
+   "texture": "wish_star",
+   "size": [
+    0.85,
+    1.25
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.3,
+     1
+    ],
+    [
+     1,
+     0.9
+    ]
+   ],
+   "color_random": [
+    [
+     0,
+     "$primary"
+    ],
+    [
+     0.5,
+     "$accent"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "color": "#ffffff",
+   "blend": "mix",
+   "emission": 1.15
+  },
+  {
+   "type": "burst",
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.06,
+    0,
+    0
+   ],
+   "radial": 1,
+   "speed": [
+    4,
+    9
+   ],
+   "drag": 2.5,
+   "attract": 0.9,
+   "attract_to": [
+    4,
+    0,
+    0
+   ],
+   "attract_power": 1.7,
+   "lifetime": [
+    0.45,
+    0.75
+   ],
+   "id": "glitter",
+   "role": "sparks",
+   "life": 0.6,
+   "rate": 26,
+   "seed": 8,
+   "shape": "texture",
+   "texture": "star",
+   "size": [
+    0.05,
+    0.1
+   ],
+   "flicker": 0.4,
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.5,
+     "$accent"
+    ],
+    [
+     1,
+     "$primary"
+    ]
+   ],
+   "emission": 2.4,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}

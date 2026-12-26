@@ -826,6 +826,8 @@ func _process(dt: float) -> void:
 	for f in _people.values():
 		var by: Figure = _people.get(int(f.seen.get("borne", -1)))
 		if by and f.visible: f.lie_in_arms(by)
+	for f in _people.values():
+		if f.seen.has("drags") and _people.has(f.seen.drags) and _people[f.seen.drags].visible: _people[f.seen.drags].drag_behind(f)
 
 
 func animate(t: float) -> void:

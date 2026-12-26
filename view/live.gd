@@ -115,6 +115,12 @@ func snapshot() -> Dictionary:
 		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
 		if p.bundle.get("n", 0) + p.bundle.get("old", 0) > 0: q.carry = "papers"
 		if not p.reams.is_empty() and p.act.get("k", "") == "stack_paper": q.carry = "reams"
+		if q.has("eyes"): q.toward = q.eyes
+		if q.act == "film": q.carry = "phone"
+		if q.act == "see_to":
+			var hurt: Vector2i = w.map.ground(w.people[p.act.of].pos)
+			q.toward = [(hurt.x + 0.5) * w.TILE_METRES, (hurt.y + 0.5) * w.TILE_METRES]
+		if q.act == "pull_away" and w.people[p.act.of].act.get("k", "") == "down": q.drags = p.act.of
 		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
 		if p.act.get("k", "") == "write_up" and p.path.is_empty():
 			for d in Furniture.desks(w, p.job):

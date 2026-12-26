@@ -149,6 +149,7 @@ func outside() -> void:
 		if p.kind == "greenhouse": main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0, p.rect[1] + p.rect[3] / 2), 55, (PI if int(p.facing) == 0 else 0.0) + 0.4, 0.55)
 ## Staged, to look at everybody's moves side by side.
 ## The busiest corner found in seed 1, medium.
+## The busiest corner found in seed 1, medium.
 func rush() -> void:
 	_until(8.2)
 	while main.live.w.hour() < 8.235: main.live.step_watched()
@@ -287,10 +288,12 @@ func _inside_tower(level: int) -> void:
 
 func cities() -> void: main.panel.show_cities()
 
-func poses() -> void:
+func poses() -> void: _line_up(["home", "stroll", "flee", "ask", "mend", "load", "haul", "holdup", "fight", "lurk", "down", "stroll"])
+func crowd() -> void: _line_up(["film", "duck", "see_to", "down", "watch", "go_to_hurt", "pull_away", "down", "film", "run_off", "take_cover", "duck"])
+
+func _line_up(acts: Array) -> void:
 	_until(14.0)
 	var s: Dictionary = main.live.snapshot()
-	var acts := ["home", "stroll", "flee", "ask", "mend", "load", "haul", "holdup", "fight", "lurk", "down", "stroll"]
 	for i in s.people.size():
 		var q: Dictionary = s.people[i]
 		if i >= acts.size():
@@ -300,15 +303,17 @@ func poses() -> void:
 		q.room = -1
 		q.hidden = acts[i] == "holdup"
 		if acts[i] == "haul": q.carry = "food"
-		q.pos = [90.0 + (i % 6) * 2.4, main.city.map.size[1] - 16.0 + (i / 6) * 3.2]
+		if acts[i] == "film": q.carry = "phone"
+		q.pos = [30.0 + (i % 6) * 2.4, main.city.map.size[1] - 8.5 + (i / 6) * 3.6]
 		q.erase("way")
 	main.city.apply_snapshot(s, false)
 	for q in s.people.slice(0, acts.size()):
-		if q.act in ["stroll", "flee", "haul"]: q.way = [[q.pos[0], q.pos[1]], [q.pos[0], q.pos[1] + 0.8]]
+		if q.act in ["stroll", "flee", "haul", "go_to_hurt", "pull_away", "run_off"]: q.way = [[q.pos[0], q.pos[1]], [q.pos[0], q.pos[1] + 0.8]]
+		if q.act == "pull_away": q.drags = s.people[7].id
 		main.city._people[q.id].rotation.y = 0.0
 	main.city.tick_seconds = 1.0
 	main.city.apply_snapshot(s, true)
-	main.cam.look(Vector3(96, 0, main.city.map.size[1] - 14.0), 13, 0.2, 0.55)
+	main.cam.look(Vector3(32.5, 0, main.city.map.size[1] - 6.0), 11, 0.2, 0.55)
 	main.cam._fly_to = Vector3.INF
 	main.city._people_scale = 1.0
 	for i in 25: main.city._process(0.025)
@@ -458,3 +463,44 @@ func newspaper() -> void:
 		main.city.open_places([int(p.id)])
 		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0.5, p.rect[1] + p.rect[3] / 2), 27, 0.35 + (PI if int(p.facing) == 0 else 0.0), 0.85)
 		break
+
+## Staged: starts a fight between two strong people where most others are out, in one city after another, until somebody does this near one. Then goes up to them.
+func _bystander(act: String, reach := 13.0) -> void:
+	var first: int = main.live.w.seed_used
+	for turn in 25:
+		main.open(first + turn, "medium")
+		main._close_panel()
+		main.live.halt_on = []
+		_until(8.25)
+		var w = main.live.w
+		var out: Array = w.people.filter(func(p): return p.status == "free" and p.car < 0 and p.plan < 0 and p.age > 16 and w.map.place_of(p.pos) < 0 and p.act.get("k", "") not in w.crowd.BUSY)
+		if out.size() < 4: continue
+		var most := func(p) -> int: return out.filter(func(o): return w.map.apart(p.pos, o.pos) < 14).size()
+		out.sort_custom(func(x, y): return most.call(x) > most.call(y))
+		var one = out[0]
+		var near: Array = out.slice(1).filter(func(o): return w.map.apart(one.pos, o.pos) < 14)
+		if near.is_empty(): continue
+		for p in [one, near[0]]: w.habits.gift(p.id, "force_blast" if turn % 2 else "strength", 75)
+		w.brawl.start(one, near[0], [0], "grudge")
+		for i in 200:
+			w.step()
+			var found: Array = w.people.filter(func(p): return p.act.get("k", "") == act and p.status == "free" and w.map.room_of(p.pos) < 0 and (act == "pull_away") != p.path.is_empty())
+			if found.is_empty(): continue
+			main.live.speed = 0.2
+			main.city.apply_snapshot(main.live.snapshot(), false)
+			for n in 40:
+				if n % 5 == 0 and act == "pull_away":
+					w.step()
+					main.city.apply_snapshot(main.live.snapshot(), true)
+				main.city._process(0.05)
+			print(act, " day ", w.day() + 1, " ", found[0].name, " with ", w.people.filter(func(o): return o.act.get("k", "") in w.crowd.CROWD).map(func(o): return o.act.k))
+			main.cam.look(main.city.person_pos(found[0].id), reach, 0.6, 0.55)
+			main.cam._fly_to = Vector3.INF
+			main.city._process(0.05)
+			return
+	print("nobody did ", act)
+
+func films() -> void: await _bystander("film")
+func ducks() -> void: await _bystander("duck")
+func sees_to() -> void: await _bystander("see_to")
+func drags() -> void: await _bystander("pull_away")

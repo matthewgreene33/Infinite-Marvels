@@ -41,13 +41,14 @@ func show_one(e: Dictionary, people: Dictionary) -> void:
 		"uses_power":
 			var what: String = e.d.effect
 			_sign(a, what)
-			if what in ["undying", "random_power"]: _close_around(a, ["#fff6d0", "#ffd86a", "#ffffff"], 80)
+			if what in ["undying", "random_power"]: show.play("shine", _middle(a), 50.0, Vector3.ZERO, _middle.bind(a), ["#ffd86a", "#e0a030", "#fff6d0"])
 			elif what == "make_thing": show.play("appear", a.position + a.basis.z * 0.6 + Vector3.UP * 1.3, 0.3 * e.d.strength)
 			elif what == "mend_thing" and e.d.has("at"): _flow(a, _spot(e.d.at) + Vector3.UP * 0.7, ["#c8a878", "#a88458", "#e8d0a8"])
 			if PASSES.has(what):
 				var p: Array = PASSES[what]
 				_pass([a, b][p[0]], [a, b][p[1]], p[2])
-			elif what in ["hide", "hide_others", "portal", "invisible"] and a.visible: show.play("vanish", a.position + Vector3.UP, e.d.get("strength", 50))
+			elif what == "portal" and a.visible: show.resize_to(show.play("portal", a.position + a.basis.z * 0.9, 50.0, -a.basis.x), 0.8 + 0.004 * e.d.get("strength", 50))
+			elif what in ["hide", "hide_others", "invisible"] and a.visible: show.play("vanish", a.position + Vector3.UP, e.d.get("strength", 50))
 
 
 ## Somebody used a power on something in the street or in a house, and `changes` says what it really did. If that is nothing, only they move.
@@ -73,13 +74,13 @@ func show_use(e: Dictionary, people: Dictionary) -> void:
 		elif b and b != a and PASSES.has(what):
 			var p: Array = PASSES[what]
 			_pass([a, b][p[0]], [a, b][p[1]], p[2])
-		elif b == a and what in ["heal", "cure"]: _close_around(a, PASSES.heal[2], 60)
+		elif b == a and what in ["heal", "cure"]: show.play("coil", _middle(a), strong, Vector3.ZERO, _middle.bind(a), PowerShow.in_order(PASSES.heal[2]))
 
 
 ## Their first power, the moment it wakes: it goes round them once, in its own colour.
 func wakes(who: Figure, colour: Color) -> void:
 	who.act_out("chest", SECONDS)
-	_close_around(who, ["#" + colour.to_html(false), "#" + colour.lightened(0.4).to_html(false)], 90)
+	if who.visible: show.play("coil", _middle(who), 60.0, Vector3.ZERO, _middle.bind(who), [colour.to_html(false), colour.darkened(0.35).to_html(false), colour.lightened(0.5).to_html(false)])
 
 
 func _sign(who: Figure, what: String) -> void:
@@ -118,7 +119,16 @@ func _pass(from: Figure, to: Figure, colours: Array) -> void:
 	_flow(from, to, colours)
 
 
-func _flow(from: Variant, to: Variant, colours: Array) -> void: _streams.append([PowerStream.make(show, 40, Vector3.ONE * 0.1, colours, 0.35), from, to, 0.0])
+func _flow(from: Variant, to: Variant, colours: Array) -> void:
+	var dark: bool = Color(colours[0]).get_luminance() < 0.05
+	if dark:
+		show.home("dark_comets", _chest(from), _chest(to), 50.0, PowerShow.in_order(colours))
+		if to is Figure: show.play("dark_coil", _middle(to), 40.0, Vector3.ZERO, _middle.bind(to), PowerShow.in_order(colours))
+	else: show.pass_over(_chest(from), _chest(to), 50.0, colours, _middle.bind(to) if to is Figure else Callable())
+
+
+## Somebody can be gone from the street while something still turns around them.
+static func _middle(x: Variant) -> Vector3: return x.position + Vector3.UP * 0.95 * x.scale.y if is_instance_valid(x) else Vector3.DOWN * 50.0
 
 
 static func _chest(x: Variant) -> Vector3: return x if x is Vector3 else x.position + Vector3.UP * 1.25 * x.scale.y
@@ -135,8 +145,5 @@ func tick(dt: float) -> void:
 			s[0].off()
 			_streams.erase(s)
 			continue
-		if s[1] is Figure and s[2] is Figure and s[1] == s[2]:
-			var u: float = s[3] / SECONDS
-			s[0].wrap(s[1].position, 1.85 * s[1].scale.y, smoothstep(0.0, 0.3, u), smoothstep(0.65, 1.0, u), dt)
-			continue
-		s[0].flow(_chest(s[1]), _chest(s[2]), minf(s[3] * 5.0, 1.0) * clampf((SECONDS - s[3]) * 3.0, 0.0, 1.0), dt)
+		var u: float = s[3] / SECONDS
+		s[0].wrap(s[1].position, 1.85 * s[1].scale.y, smoothstep(0.0, 0.3, u), smoothstep(0.65, 1.0, u), dt)

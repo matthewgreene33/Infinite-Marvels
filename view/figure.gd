@@ -159,6 +159,12 @@ func lie_in_arms(of: Figure) -> void:
 	_body.position = Vector3.ZERO
 
 
+## Dragged along the ground by the shoulders, head first.
+func drag_behind(of: Figure) -> void:
+	rotation.y = of.rotation.y + PI
+	position = of.position - Vector3(0, 0, 2.15).rotated(Vector3.UP, of.rotation.y) * of.scale
+
+
 ## Plays one move of a fight. "hurt" and "missed" are what the other person shows.
 func play(move: String) -> void:
 	_move = move
@@ -206,6 +212,11 @@ func _carry(what: String) -> void:
 	_crate = null
 	if what == "": return
 	var g := Mesher.new()
+	if what == "phone":
+		g.box(Vector3(-0.2, 1.72, 0.42), Vector3(0.2, 0.11, 0.03), Color("#1d2430"), 1.0, 0.0, true)
+		g.box(Vector3(-0.2, 1.72, 0.4), Vector3(0.17, 0.085, 0.01), Color("#9fd8ff"), 1.0, 0.0, true)
+		_crate = g.instance(self, "Crate")
+		return
 	if what == "papers":
 		g.box(Vector3(0, 1.08, 0.42), Vector3(0.46, 0.3, 0.36), Color("#efe9da"), 1.0, 0.0, true)
 		g.box(Vector3(0, 1.08, 0.42), Vector3(0.48, 0.32, 0.05), Color("#7a5a44"), 1.0, 0.0, true)      # the string round them
@@ -257,9 +268,9 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 # --- moving the body ---
 
-const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
+const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop", "duck", "go_to_hurt"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk", "ask_station", "ask_shop_news", "ask_news"]
-const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
+const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear", "see_to"]
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
 const SIGNS := ["ear", "shade", "temple", "touch", "reach", "raise", "chest"]
 const LIFTS := ["load", "hand_in", "fetch_things"]
@@ -270,7 +281,8 @@ const FASTEST := 2.4         # rounds a second. When time runs fast the feet wou
 
 ## Which recorded move shows what they are doing, and what the arms do instead of following it.
 func _choose(walking: bool, lying: bool) -> Array:
-	var arms := "carry" if _load != "" and not lying else ""
+	var arms := "" if _load == "" or lying else "film" if _load == "phone" else "carry"
+	if walking and _act == "pull_away": return ["Walk_Loop", "drag"]
 	if lying: return ["Idle_Loop", "down"]
 	if _move_left > 0.0 and _move in SIGNS and aloft == false:
 		if _move == "touch" and not walking: return ["Fixing_Kneeling", ""]
@@ -287,6 +299,7 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if seen.has("chair"): return ["Sitting_Idle_Loop", "desk"]
 	if _act == "print": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
+	if _act == "duck": return ["Fixing_Kneeling", "cover"]
 	if _act in ["lurk", "take_cover"]: return ["Crouch_Idle_Loop", ""]
 	return ["Idle_Loop", arms]
 
@@ -365,11 +378,12 @@ func _pose(move: String, n: int, arms: String) -> Array:
 	if arms == "grass": _on_the_ground(p)
 	elif arms != "":
 		for i in 2:
-			if arms in ["point", "ear", "shade", "reach"] and i == 0: continue
+			if arms in ["point", "ear", "shade", "reach", "film"] and i == 0: continue
 			var s := 1.0 if i == 0 else -1.0
 			var way: Array = {"carry": [Vector3(0.0, -0.8, 0.5), Vector3(-0.1 * s, 0.15, 1)], "ear": [Vector3(0.95 * s, 0.05, 0.3), Vector3(-0.12 * s, 0.95, 0.1)], "shade": [Vector3(0.25 * s, 0.1, 1), Vector3(-0.35 * s, 0.9, 0.9)],
 				"temple": [Vector3(0.7 * s, 0.0, 0.75), Vector3(-0.1 * s, 1, 0.05)], "reach": [Vector3(0.05 * s, -0.15, 1), Vector3(0, 0.1, 1)],
 				"raise": [Vector3(0.6 * s, 0.55, 0.4), Vector3(0.1 * s, 1, 0.25)], "chest": [Vector3(0.45 * s, -0.75, 0.45), Vector3(-0.8 * s, 0.35, 0.35)], "up": [Vector3(0.6 * s, 0.7, 0.2), Vector3(-0.1 * s, 1, 0.1)],
+				"film": [Vector3(0.15 * s, -0.1, 1), Vector3(-0.1 * s, 1, 0.35)], "cover": [Vector3(0.6 * s, 0.45, 0.75), Vector3(-0.85 * s, 0.75, 0.1)], "drag": [Vector3(0.1 * s, -0.9, -0.35), Vector3(-0.1 * s, -0.8, -0.6)],
 				"point": [Vector3(0, -0.1, 1), Vector3(0, 0.05, 1)], "desk": [Vector3(0.1 * s, -0.75, 0.6), Vector3(-0.2 * s, 0.0, 1)], "down": [Vector3(0.15 * s, -1, 0), Vector3(0.05 * s, -1, 0.1)]}[arms]
 			p[Fighter.EL_L + i] = p[Fighter.SH_L + i] + way[0].normalized() * Fighter.ARM
 			p[Fighter.HA_L + i] = p[Fighter.EL_L + i] + way[1].normalized() * Fighter.ARM

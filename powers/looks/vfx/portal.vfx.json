@@ -1,0 +1,656 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "portal",
+ "space": "3d",
+ "duration": 1.8,
+ "palette": {
+  "core": "#fbefff",
+  "primary": "#c77dff",
+  "secondary": "#7b2cff",
+  "accent": "#ffb8f0",
+  "dark": "#14052e"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "void",
+   "type": "sprite",
+   "role": "core",
+   "billboard": false,
+   "position": [
+    0,
+    1.1,
+    -0.02
+   ],
+   "size": {
+    "curve": [
+     [
+      0,
+      0.05
+     ],
+     [
+      0.18,
+      2.09
+     ],
+     [
+      0.8,
+      2.09
+     ],
+     [
+      1,
+      0.02
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "disc",
+      "op": "shape",
+      "shape": "circle",
+      "radius": 0.86,
+      "softness": 0.12
+     },
+     {
+      "id": "a",
+      "op": "math",
+      "fn": "multiply",
+      "a": "disc",
+      "b": 0.85
+     }
+    ],
+    "color": "$dark",
+    "alpha": "a",
+    "blend": "mix",
+    "emission": 1
+   },
+   "start": 0.0,
+   "life": 1.5
+  },
+  {
+   "id": "haze",
+   "type": "distortion",
+   "role": "distortion",
+   "billboard": false,
+   "position": [
+    0,
+    1.1,
+    -0.01
+   ],
+   "size": {
+    "curve": [
+     [
+      0,
+      0.05
+     ],
+     [
+      0.18,
+      2.2
+     ],
+     [
+      0.8,
+      2.2
+     ],
+     [
+      1,
+      0.02
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "mode": "wobble",
+   "amount": 0.012,
+   "material": {
+    "nodes": [
+     {
+      "id": "p",
+      "op": "polar"
+     },
+     {
+      "id": "swirl",
+      "op": "noise",
+      "uv": "p",
+      "scale": [
+       4,
+       3
+      ],
+      "speed": [
+       0.1,
+       -0.5
+      ],
+      "octaves": 2
+     },
+     {
+      "id": "disc",
+      "op": "shape",
+      "shape": "circle",
+      "radius": 0.85,
+      "softness": 0.3
+     },
+     {
+      "id": "a",
+      "op": "math",
+      "fn": "multiply",
+      "a": "swirl",
+      "b": "disc"
+     }
+    ]
+   },
+   "start": 0.0,
+   "life": 1.5
+  },
+  {
+   "id": "swirl",
+   "type": "sprite",
+   "role": "core",
+   "billboard": false,
+   "position": [
+    0,
+    1.1,
+    0
+   ],
+   "size": {
+    "curve": [
+     [
+      0,
+      0.05
+     ],
+     [
+      0.18,
+      2.09
+     ],
+     [
+      0.8,
+      2.09
+     ],
+     [
+      1,
+      0.02
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "p",
+      "op": "polar"
+     },
+     {
+      "id": "bend",
+      "op": "math",
+      "fn": "multiply",
+      "a": "p.y",
+      "b": 0.7
+     },
+     {
+      "id": "twist",
+      "op": "math",
+      "fn": "add",
+      "a": "p.x",
+      "b": "bend"
+     },
+     {
+      "id": "spiral_uv",
+      "op": "combine",
+      "x": "twist",
+      "y": "p.y"
+     },
+     {
+      "id": "arms_a",
+      "op": "noise",
+      "uv": "spiral_uv",
+      "scale": [
+       4,
+       3
+      ],
+      "speed": [
+       0.15,
+       -0.45
+      ],
+      "octaves": 3,
+      "seed": 2
+     },
+     {
+      "id": "turned",
+      "op": "uv_transform",
+      "rotate": 180
+     },
+     {
+      "id": "q",
+      "op": "polar",
+      "uv": "turned"
+     },
+     {
+      "id": "twist_b",
+      "op": "math",
+      "fn": "add",
+      "a": "q.x",
+      "b": "bend"
+     },
+     {
+      "id": "spiral_b",
+      "op": "combine",
+      "x": "twist_b",
+      "y": "p.y"
+     },
+     {
+      "id": "arms_b",
+      "op": "noise",
+      "uv": "spiral_b",
+      "scale": [
+       4,
+       3
+      ],
+      "speed": [
+       0.15,
+       -0.45
+      ],
+      "octaves": 3,
+      "seed": 2
+     },
+     {
+      "id": "two_x",
+      "op": "math",
+      "fn": "multiply",
+      "a": "p.x",
+      "b": 2,
+      "comment": "w = 1 - |2 angle - 1|: 0 on the first copy's seam (angle 0 and 1), 1 on the second's (angle 0.5)."
+     },
+     {
+      "id": "centered",
+      "op": "math",
+      "fn": "subtract",
+      "a": "two_x",
+      "b": 1
+     },
+     {
+      "id": "flipped",
+      "op": "math",
+      "fn": "subtract",
+      "a": 0,
+      "b": "centered"
+     },
+     {
+      "id": "dist",
+      "op": "math",
+      "fn": "max",
+      "a": "centered",
+      "b": "flipped"
+     },
+     {
+      "id": "w",
+      "op": "math",
+      "fn": "subtract",
+      "a": 1,
+      "b": "dist"
+     },
+     {
+      "id": "pick",
+      "op": "remap",
+      "in": "w",
+      "from": [
+       0.3,
+       0.7
+      ],
+      "to": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": "arms",
+      "op": "mix",
+      "a": "arms_b",
+      "b": "arms_a",
+      "t": "pick"
+     },
+     {
+      "id": "arms_sharp",
+      "op": "remap",
+      "in": "arms",
+      "from": [
+       0.3,
+       0.68
+      ],
+      "to": [
+       0,
+       1
+      ],
+      "power": 1.4,
+      "comment": "Mixing two noises narrows their spread, so the window is narrower than for one."
+     },
+     {
+      "id": "disc",
+      "op": "shape",
+      "shape": "circle",
+      "radius": 0.84,
+      "softness": 0.08
+     },
+     {
+      "id": "depth",
+      "op": "remap",
+      "in": "p.y",
+      "from": [
+       0.1,
+       0.84
+      ],
+      "to": [
+       0.15,
+       1.0
+      ],
+      "power": 1.5
+     },
+     {
+      "id": "inside",
+      "op": "math",
+      "fn": "multiply",
+      "a": "disc",
+      "b": "depth"
+     },
+     {
+      "id": "heat",
+      "op": "math",
+      "fn": "multiply",
+      "a": "arms_sharp",
+      "b": "inside"
+     },
+     {
+      "id": "ramp",
+      "op": "gradient_map",
+      "in": "heat",
+      "gradient": [
+       [
+        0,
+        "$dark"
+       ],
+       [
+        0.35,
+        "$secondary"
+       ],
+       [
+        0.75,
+        "$primary"
+       ],
+       [
+        1,
+        "$core"
+       ]
+      ]
+     }
+    ],
+    "color": "ramp",
+    "alpha": "heat",
+    "emission": 2.4,
+    "backing": 0.6
+   },
+   "start": 0.0,
+   "life": 1.5
+  },
+  {
+   "id": "rim_glow",
+   "type": "sprite",
+   "role": "glow",
+   "billboard": false,
+   "position": [
+    0,
+    1.1,
+    -0.03
+   ],
+   "size": {
+    "curve": [
+     [
+      0,
+      0.05
+     ],
+     [
+      0.18,
+      2.64
+     ],
+     [
+      0.8,
+      2.64
+     ],
+     [
+      1,
+      0.02
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "halo",
+      "op": "shape",
+      "shape": "ring",
+      "radius": 0.74,
+      "thickness": 0.12,
+      "softness": 0.2
+     }
+    ],
+    "color": "$secondary",
+    "alpha": "halo",
+    "emission": 1.6,
+    "backing": 0.9,
+    "keep_hue": true
+   },
+   "opacity": {
+    "curve": [
+     [
+      0,
+      0.5
+     ],
+     [
+      0.5,
+      0.7
+     ],
+     [
+      1,
+      0.5
+     ]
+    ],
+    "ease": "in_out"
+   },
+   "start": 0.0,
+   "life": 1.5
+  },
+  {
+   "id": "inflow",
+   "type": "burst",
+   "role": "sparks",
+   "rate": 30,
+   "prewarm": false,
+   "position": [
+    0,
+    1.1,
+    0
+   ],
+   "rotation": [
+    90,
+    0,
+    0
+   ],
+   "emit_shape": "ring",
+   "emit_size": [
+    1.5,
+    0,
+    0
+   ],
+   "radial": 1,
+   "speed": [
+    -1.5,
+    -0.9
+   ],
+   "spread": 0.05,
+   "lifetime": [
+    0.5,
+    0.75
+   ],
+   "size": [
+    0.015,
+    0.03
+   ],
+   "stretch": 0.06,
+   "shape": "spark",
+   "size_over_life": [
+    [
+     0,
+     0.5
+    ],
+    [
+     0.4,
+     1
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0
+    ],
+    [
+     0.3,
+     1
+    ],
+    [
+     0.8,
+     0.8
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "emission": 4,
+   "color": [
+    [
+     0,
+     "$secondary"
+    ],
+    [
+     0.5,
+     "$primary"
+    ],
+    [
+     1,
+     "$accent"
+    ]
+   ],
+   "seed": 71,
+   "start": 0.0,
+   "life": 1.5,
+   "backing": 0.9,
+   "keep_hue": true
+  },
+  {
+   "id": "motes",
+   "type": "burst",
+   "role": "ambient",
+   "rate": 8,
+   "prewarm": false,
+   "position": [
+    0,
+    0.05,
+    0
+   ],
+   "emit_shape": "ring",
+   "emit_size": [
+    1.15,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    1,
+    0
+   ],
+   "spread": 0.1,
+   "speed": [
+    0.15,
+    0.35
+   ],
+   "gravity": 0.15,
+   "lifetime": [
+    1.2,
+    2.0
+   ],
+   "turbulence": 0.15,
+   "flicker": 0.4,
+   "size": [
+    0.015,
+    0.03
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.5
+    ],
+    [
+     0.3,
+     1
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0
+    ],
+    [
+     0.25,
+     1
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "shape": "dot",
+   "emission": 4,
+   "color": [
+    [
+     0,
+     "$accent"
+    ],
+    [
+     0.5,
+     "$primary"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "seed": 72,
+   "start": 0.0,
+   "life": 1.5,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}
