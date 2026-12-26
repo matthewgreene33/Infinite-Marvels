@@ -1510,7 +1510,20 @@ func _ground_slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_show.play("thump", from, strong * 0.6)
 		_noise.play("heavy", 0.0, 0.7)
 	_bring_walls_down(e, from)
-	if not e.d.hit:              # off to the side before it gets there
+	if not e.d.hit and e.d.get("escape", "") == "jumped":      # up as the wave passes under them
+		_busy[foe.id] = true
+		await _wait(maxf(PowerQuake.reaches(from, foe.root) - 0.22, 0.0))
+		foe.pose({"drop": 0.3, "lean": 0.2, "stance": 0.5, "l": Vector3(0.5, 0.5, 0.1), "r": Vector3(-0.5, 0.5, 0.1)}, 20.0)
+		var floor_up := _storey(_at[foe.id])
+		var up := 0.0
+		while up < 0.6:
+			up += await _ticked
+			_raise(foe, floor_up + 1.5 * sin(minf(up / 0.6, 1.0) * PI))
+		_goal_up[foe.id] = 0.0
+		_busy.erase(foe.id)
+	elif not e.d.hit and e.d.get("escape", "") in ["above", "short", "phased"]:
+		await _wait(0.6)         # it goes under them, past them or stops short
+	elif not e.d.hit:              # off to the side before it gets there
 		_busy[foe.id] = true
 		var side := foe.ahead().cross(Vector3.UP) * (1.0 if _luck.randf() < 0.5 else -1.0)
 		_run_to(foe.id, _floor_at(foe.root + side * 1.5, _spot(foe.id)), 0.35, true)
