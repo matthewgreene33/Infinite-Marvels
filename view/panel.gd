@@ -400,10 +400,11 @@ func show_give(id: int) -> void:
 		_row("Back to %s" % p.name, TINT.other, show_person.bind(id))
 		return
 	_note("How strong?")
-	var line := HFlowContainer.new()
+	var line := HBoxContainer.new()
 	for s in STRENGTHS:
 		var b := Button.new()
-		b.text = "%s %d" % [s[1], s[0]]
+		b.text = "%s\n%d" % [s[1], s[0]]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 54)
 		b.focus_mode = Control.FOCUS_NONE
 		style_button(b, s[0] == strength)
