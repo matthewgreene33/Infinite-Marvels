@@ -40,8 +40,8 @@ var drives := true           # false while the viewer moves the camera by hand
 var _noise := Noises.new()
 var _slow := 1.0
 var _slowed := 1.0           # _slow, reached smoothly
-var _tempo := 0.84           # how fast this moment plays, from sim/brawl.gd pace()
-var _tempo_goal := 0.84
+var _tempo := 1.0           # how fast this moment plays, from sim/brawl.gd pace()
+var _tempo_goal := 1.0
 var _freeze := 0.0
 var _clinch := -1            # who is being held
 var _busy := {}              # people whose pose a blow is using
@@ -432,10 +432,7 @@ func _run() -> void:
 		var track: Array = f.track.duplicate()     # something else may step the city while this waits
 		for i in track.size():
 			var beat: int = last - track.size() + 1 + i
-			var began := _clock
 			await _show_beat(track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
-			# A second of a fight takes a second to watch. Only the very fast get through more than that.
-			await _wait(0.75 - (_clock - began))
 		if not f.on: break
 	await _wait(0.9)
 	if "talk" in main and main.talk: await main.talk.closing(self)
@@ -462,7 +459,7 @@ func _show_beat(track: Array, events: Array) -> void:
 		_at[ids[i]] = to
 	_open_doors()
 	if events.is_empty():
-		await _wait(0.7 if runs else 0.6)
+		await _wait(0.55 if runs else 0.35)
 		return
 	if runs: await _wait(0.4 if touch.is_empty() else 0.25)
 	for i in events.size():

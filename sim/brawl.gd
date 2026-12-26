@@ -43,9 +43,9 @@ func quick(p) -> float:
 	return clampf(float(w.powers.state.get("fast", {}).get(p.id, 0.0)) / 100.0, 0.0, 1.0)
 
 
-## How fast somebody moves in a fight, for whoever draws it. Around 0.84 is an ordinary person, and only super speed gets past 0.95.
+## How fast somebody moves in a fight, for whoever draws it. Around 1 is an ordinary person, and only super speed gets past 1.1.
 func pace(p) -> float:
-	return clampf(0.86 + 0.1 * (skill(p) - 0.4) - 0.05 * weight(p) - 0.12 * p.injury / 90.0, 0.68, 0.95) + 0.9 * quick(p)
+	return clampf(1.02 + 0.1 * (skill(p) - 0.4) - 0.05 * weight(p) - 0.12 * p.injury / 90.0, 0.85, 1.1) + 0.9 * quick(p)
 
 
 ## 0 is an ordinary person and 100 is the strongest anybody gets.
