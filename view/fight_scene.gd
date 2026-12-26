@@ -3017,7 +3017,7 @@ func _hidden_from(eye: Vector3) -> float:
 		var steps := ceili(chest.distance_to(eye) / 0.8)
 		for b in _blocks:
 			var top: float = b[1] if b[2] not in main.opened else 3.4      # its roof is off, and its walls still stand
-			if b[2] in main.opened and b[0].has_point(Vector2(chest.x, chest.z)): continue
+			if b[2] in main.opened and b[0].grow(-1.5).has_point(Vector2(chest.x, chest.z)): continue      # really inside it, not just beside it
 			for k in range(1, steps):
 				var at := chest.lerp(eye, float(k) / steps)
 				if at.y < top and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)):
