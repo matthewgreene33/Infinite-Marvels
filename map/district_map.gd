@@ -16,7 +16,7 @@ const BLOCK_H := DEPTH * 2 + 4
 enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID, RUBBLE }
 const COST := {ROAD: 5.0, GRASS: 1.4, RUBBLE: 12.0}
 
-const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware"]
+const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware", "firehouse"]
 const MAKERS := ["greenhouse", "workshop"]        # where food is grown and worn things are mended
 const STREETS := ["Alder", "Mercer", "Juniper", "Foundry", "Quarry", "Harbor", "Lantern", "Tanner", "Orchard", "Cooper"]
 const THEMES := ["port", "lab_boom", "old_town"]
@@ -24,7 +24,7 @@ const THEMES := ["port", "lab_boom", "old_town"]
 ## In bigger cities every district has these, and its character decides the rest.
 const EVERYWHERE := ["police", "bar", "grocery", "diner"] + MAKERS   # one greenhouse feeds about 30 people
 const CHARACTER := {
-	"downtown": {"kinds": ["bank", "newspaper", "office", "office", "cityhall"], "homes": 12, "theme": "lab_boom"},
+	"downtown": {"kinds": ["bank", "newspaper", "office", "firehouse", "cityhall"], "homes": 12, "theme": "lab_boom"},
 	"science": {"kinds": ["lab", "school", "clinic", "hardware"], "homes": 14, "theme": "lab_boom"},
 	"harbor": {"kinds": ["factory", "firehouse", "garage", "hardware"], "homes": 14, "theme": "port"},
 	"old_quarter": {"kinds": ["hospital", "bank", "pawnshop", "office"], "homes": 14, "theme": "old_town"},
@@ -95,13 +95,11 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	_shuffle(names, rng)
 	_plan_districts(rng)
 	for d in districts:
-		if size == "small":
-			if not _fill_district(d, BUSINESSES + MAKERS, homes, names, rng): return false
-			continue
-		var kinds: Array = EVERYWHERE + CHARACTER[d.kind].kinds
+		var small: bool = size == "small"
+		var kinds: Array = BUSINESSES + MAKERS if small else EVERYWHERE + CHARACTER[d.kind].kinds
 		var done := false
-		for i in 60:
-			if _fill_district(d, kinds, CHARACTER[d.kind].homes, names, rng):
+		for i in 60:       # a small town has hardly any room to spare, so a bad shuffle is dealt again
+			if _fill_district(d, kinds, homes if small else CHARACTER[d.kind].homes, names, rng):
 				done = true
 				break
 		if not done: return false

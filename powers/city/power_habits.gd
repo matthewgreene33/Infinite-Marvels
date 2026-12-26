@@ -279,7 +279,7 @@ func _wake(who: int, push: String, decision: Dictionary, source: String, cause: 
 	var p: Object = w.people[who]
 	if w.rng.randf() < float(rules.known_share) and _wake_known(who, push, decision, source, cause):
 		return
-	var fixed := {"source": source}
+	var fixed := {"source": source if PowerParts.data().sources.has(source) else "lab_accident"}  # a hard hit is not a kind of origin
 	if rules.suits.has(decision.choice):
 		var cell: String = PowerParts.pick(w.rng, rules.suits[decision.choice])
 		fixed.merge({"verb": cell.get_slice(".", 0), "target": cell.get_slice(".", 1)})

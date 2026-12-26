@@ -7,7 +7,7 @@ extends RefCounted
 
 const MIN := 12
 ## What it takes, and the price.
-const NEEDS := {"wall": ["bricks", 320], "window": ["window glass", 110], "": ["timber", 90]}
+const NEEDS := {"wall": ["bricks", 320], "window": ["window glass", 110], "wiring": ["cable", 120], "": ["timber", 90]}
 ## How hard a body has to hit it, in kg m/s, and how much of that it takes. Brick gives way to a throw of about 20 to 30 on the strength scale.
 const HOLDS := {"wall": [1450.0, 500.0], "window": [450.0, 150.0], "table": [600.0, 200.0], "desk": [700.0, 250.0], "school desk": [450.0, 150.0], "chair": [350.0, 100.0],
 	"shelf": [650.0, 250.0], "booth": [900.0, 250.0], "bench": [700.0, 250.0], "counter": [1000.0, 400.0], "back bar": [900.0, 350.0], "kitchen counter": [1000.0, 400.0],
@@ -51,7 +51,7 @@ func told(b: Dictionary, who: Array, blow: int, beat: int) -> void:
 ## Whose job it is: the people who live there, or work there.
 func chores(p) -> bool:
 	for b in w.smashed:
-		if b.place != p.home and b.place != p.job and not p.visitor: continue
+		if b.place != p.home and b.place != p.job and not p.visitor or not w.fires.is_empty() and w.fire.on_fire(b.place): continue
 		if p.visitor and w.map.path(p.pos, _beside(b)).is_empty(): continue
 		if b.part >= 0:
 			_go_mend(p, b, 90 * MIN)
@@ -72,7 +72,7 @@ func _needs(b: Dictionary) -> Array: return NEEDS.get(b.what, NEEDS[""])
 func _payer(b: Dictionary) -> Array:
 	match w.places[b.place].kind:
 		"home", "flats": return [["l", w.nearest("bank", w.places[b.place].front)], "bank"]
-		"police": return [["c", 0], "city"]
+		"police", "firehouse": return [["c", 0], "city"]
 	return [["l", b.place], "till"]
 
 
@@ -132,10 +132,11 @@ func _mend(p, b: Dictionary) -> void:
 	var at := Vector2i(b.at[0], b.at[1])
 	if w.map.place_of(p.pos) != b.place: return
 	if p.visitor and w.outside.state != "here": return        # time to go home. Somebody who lives here can finish it
-	if b.n < 0 and w.people.any(func(q): return q.status != "away" and q.buried < 0 and (q.pos == at or at in q.path)):     # not with somebody in the gap
+	if b.n == -1 and w.people.any(func(q): return q.status != "away" and q.buried < 0 and (q.pos == at or at in q.path)):     # not with somebody in the gap
 		_go_mend(p, b, 10 * MIN)
 		return
 	w.smashed.erase(b)
-	if b.n < 0: w.map.change(at, b.was)
+	if b.n == -1: w.map.change(at, b.was)
+	w.fire.mended(b)
 	w.items[b.item].kind = w.items[b.item].kind.replace("paid-for", "fitted")
 	w.event("mended", [p.id], b.place, [b.part, b.ev], {"what": b.what, "at": b.at, "days": w.day() - w.events[b.ev].t / w.DAY})

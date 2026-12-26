@@ -55,12 +55,13 @@ static func colours(person: int, q: Dictionary) -> Dictionary:
 	person = q.look.get("as", person)     # somebody in another's shape
 	var hero: bool = q.get("persona", -1) >= 0 or role == "hero"
 	var cop: bool = role == "officer" and not hero
+	var fire: bool = role in ["firefighter", "fire captain"] and not hero
 	return {
 		hero = hero, cop = cop, guard = role == "guard" and not hero,
 		skin = Color(SKIN[hash([person, 3]) % 5]).lerp(Color("#93b06a"), 0.6 if q.get("ill", false) else 0.0),
-		coat = Palettes.POLICE.darkened(0.15) if cop else Color(COATS.get(q.look.coat, "#8b909c")),
-		legs = Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
-		hair = Color(HAIR[hash([person, 5]) % 5]),
+		coat = Palettes.POLICE.darkened(0.15) if cop else Color("#d0a12c") if fire else Color(COATS.get(q.look.coat, "#8b909c")),
+		legs = Color("#2b2a26") if fire else Color("#1f2a44") if cop else Color(["#36405a", "#5a4a42", "#23262e", "#6f7a8a"][hash([person, 4]) % 4]),
+		hair = Color("#cf2f22") if fire else Color(HAIR[hash([person, 5]) % 5]),      # a helmet
 		long_hair = hash([person, 6]) % 2 == 0,
 		medic = role in ["doctor", "nurse"],
 		tall = {"short": 0.9, "tall": 1.12}.get(q.look.height, 1.0),
@@ -262,7 +263,7 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 # --- moving the body ---
 
-const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop", "duck", "go_to_hurt", "step_in"]
+const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop", "to_fire", "flee_fire", "duck", "go_to_hurt", "step_in"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk", "ask_station", "ask_shop_news", "ask_news"]
 const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear", "see_to"]
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
@@ -292,6 +293,7 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if seen.has("chair"): return ["Sitting_Idle_Loop", "desk"]
 	if _act == "print": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
+	if _act == "fight_fire": return ["Idle_Loop", "hose"]
 	if _act == "film": return ["Idle_Loop", "phone"]
 	if _act == "pull_away": return ["Rope_Pull", ""]
 	if _act == "watch":        # nobody watches a fight like a statue
@@ -380,7 +382,7 @@ func _pose(move: String, n: int, arms: String) -> Array:
 			var way: Array = {"carry": [Vector3(0.0, -0.8, 0.5), Vector3(-0.1 * s, 0.15, 1)], "ear": [Vector3(0.95 * s, 0.05, 0.3), Vector3(-0.12 * s, 0.95, 0.1)], "shade": [Vector3(0.25 * s, 0.1, 1), Vector3(-0.35 * s, 0.9, 0.9)],
 				"temple": [Vector3(0.7 * s, 0.0, 0.75), Vector3(-0.1 * s, 1, 0.05)], "reach": [Vector3(0.05 * s, -0.15, 1), Vector3(0, 0.1, 1)],
 				"raise": [Vector3(0.6 * s, 0.55, 0.4), Vector3(0.1 * s, 1, 0.25)], "chest": [Vector3(0.45 * s, -0.75, 0.45), Vector3(-0.8 * s, 0.35, 0.35)], "up": [Vector3(0.6 * s, 0.7, 0.2), Vector3(-0.1 * s, 1, 0.1)],
-				"phone": [Vector3(0.1, -0.35, 1), Vector3(0.12, 0.75, 0.75)], "gasp": [Vector3(0.75 * s, -0.35, 0.5), Vector3(-0.55 * s, 0.85, 0.3)],
+				"hose": [Vector3(0.15 * s, -0.55, 0.8), Vector3(-0.2 * s, -0.05, 1)], "phone": [Vector3(0.1, -0.35, 1), Vector3(0.12, 0.75, 0.75)], "gasp": [Vector3(0.75 * s, -0.35, 0.5), Vector3(-0.55 * s, 0.85, 0.3)],
 				"point": [Vector3(0, -0.1, 1), Vector3(0, 0.05, 1)], "desk": [Vector3(0.1 * s, -0.75, 0.6), Vector3(-0.2 * s, 0.0, 1)], "down": [Vector3(0.15 * s, -1, 0), Vector3(0.05 * s, -1, 0.1)]}[arms]
 			p[Fighter.EL_L + i] = p[Fighter.SH_L + i] + way[0].normalized() * Fighter.ARM
 			p[Fighter.HA_L + i] = p[Fighter.EL_L + i] + way[1].normalized() * Fighter.ARM

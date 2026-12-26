@@ -506,7 +506,13 @@ func _run() -> void:
 	add_child(_pools)
 	main.say(f.start)          # why it starts comes before the first blow, not after it
 	await _wait(1.6)
-	if "talk" in main and main.talk: await main.talk.opening(self)
+	if "talk" in main and main.SPOKEN: await main.talk.opening(self)
+	# Somebody who stepped in the moment it began did so before there was anything to draw it with.
+	for id in range(f.start, main.live.w.events.size()):
+		var early: Dictionary = main.live.w.events[id]
+		if early.kind == "fight_move" and early.d.what == "help" and mine(early) and not log.has(id) and early.d.get("beat", 0) == 0:
+			_enter_helper(early.d.who)
+			log.append(id)
 	while true:
 		var fresh: Array = main.fight_tick()
 		if f.has("group"):
@@ -541,7 +547,7 @@ func _run() -> void:
 			await _show_beat(track, fresh.filter(func(e): return e.d.get("beat", last) == beat))
 		if not group.any(func(g): return g.on): break
 	await _wait(0.9)
-	if "talk" in main and main.talk: await main.talk.closing(self)
+	if "talk" in main and main.SPOKEN: await main.talk.closing(self)
 	_leave()
 
 
@@ -662,7 +668,7 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 func _perform(e: Dictionary) -> void:
 	log.append(e.id)
 	showing = e
-	if "talk" in main and main.talk: main.talk.heard(e)
+	if "talk" in main and main.SPOKEN: main.talk.heard(e)
 	if e.d.has("look") and cast.has(e.who[0]): _name_power(cast[e.who[0]], e.d.look.power)
 	match e.kind:
 		"blow": await _exchange(e)
