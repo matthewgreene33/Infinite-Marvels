@@ -64,7 +64,7 @@ func _go() -> void:
 				if main.ring:
 					for id in [ring.f.a, ring.f.b]: off_by[id] = Vector2(ring.cast[id].middle().x - ring._tile(ring._at[id]).x, ring.cast[id].middle().z - ring._tile(ring._at[id]).z).length()
 				if i % 40 == 0: await process_frame
-			if not ring.worst_of.is_empty(): print("  limbs still in: ", ring.worst_of)
+			if is_instance_valid(ring) and not ring.worst_of.is_empty(): print("  limbs still in: ", ring.worst_of)
 			var f: Dictionary = main.ring.f if main.ring else {}
 			if not f.is_empty():
 				bad += 1

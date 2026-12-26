@@ -136,11 +136,11 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	var counter := ""
 	var dodge := ""
 	if able:
-		if might >= 70.0 and w.rng.randf() < 0.6: counter = "catch"
-		elif might >= 45.0 and w.rng.randf() < 0.65: counter = "punch" if w.rng.randf() < 0.55 else "smash"
-		elif w.rng.randf() < clampf(0.45 + 0.4 * w.brawl.skill(foe) + w.habits.fight.slips(foe), 0.2, 0.9):
+		if might >= 70.0: counter = "catch"
+		elif might >= 45.0: counter = "punch" if w.rng.randf() < 0.55 else "smash"          # which they go for is theirs to choose
+		else:          # everybody else tries to be somewhere else, and whether they are is up to where the car comes down
 			var under := _under(me, foe, hands, v)
-			if under.x >= 0 and w.rng.randf() < 0.45:
+			if under.x >= 0 and w.brawl.skill(foe) >= 0.45:
 				dodge = "under"
 				foe.pos = under
 			else:

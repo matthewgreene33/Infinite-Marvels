@@ -1567,6 +1567,7 @@ func _any_touch(act: String) -> void:
 	await wait(0.3)
 	touch.go(true, foe.middle())
 	each = touch.tick
+	if "fog" in calls or "illusion" in calls: show.bank(hands(me), func() -> Vector3: return Vector3(foe.root.x, FLOOR, foe.root.z), s)
 	await wait(0.4)
 	var takes: Array = calls.filter(func(c): return PowerTouch.TAKEN.has(c))
 	if not takes.is_empty(): touch.landed([takes[0]])

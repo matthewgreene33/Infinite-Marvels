@@ -119,6 +119,9 @@ func step() -> void:
 	for f in due:
 		f.track = []
 		f.bars = []
+		if f.has("group"):          # nor is anybody still going where a finished part of it last had them
+			for g in w.fights:
+				if not g.on and g.get("group", -1) == f.group: g.track = []
 	for i in BEATS:
 		for f in due:
 			if not f.on: continue
@@ -129,6 +132,10 @@ func step() -> void:
 			f.track.append([a_at(f.a), a_at(f.b), a_at(f.help) if f.help >= 0 else []])
 			if f.get("flew", false):      # from the first flight on, height in metres is the third number
 				for who in 2: f.track[-1][who].append(w.powers.state.up.get([f.a, f.b][who], 0.0))
+	var groups := {}
+	for f in due:
+		if f.has("group"): groups[f.group] = true
+	for g in groups: _pile_in(g)
 
 
 ## Somebody else goes for the same person. `first` is the fight they are joining, and the one gone for is its second.
@@ -138,18 +145,60 @@ func join(first: Dictionary, a, causes: Array, over: String, tool := -1) -> void
 	w.fights[-1].group = first.id
 
 
+## Two sides go for each other, pair by pair, all of it one fight. `sides` is two lists of people of the same length.
+func clash_of(sides: Array, causes: Array, over: String) -> Array:
+	var first := {}
+	for i in sides[0].size():
+		start(sides[0][i], sides[1][i], causes, over)
+		var f: Dictionary = w.fights[-1]
+		if first.is_empty():
+			first = f
+			f.sides = [sides[0].map(func(p): return p.id), sides[1].map(func(p): return p.id)]
+		f.group = first.id
+	return w.fights.filter(func(g): return g.get("group", -1) == first.id)
+
+
+## Whoever has put their own one down goes to help a teammate who is still at it.
+func _pile_in(group: int) -> void:
+	var first: Dictionary = w.fights[group]
+	if not first.has("sides"): return
+	var all: Array = w.fights.filter(func(g): return g.get("group", -1) == group)
+	var on: Array = all.filter(func(g): return g.on)
+	for side in 2:
+		for id: int in first.sides[side]:
+			var p = w.people[id]
+			if p.status != "free" or p.act.get("k", "") == "down" or on.any(func(g): return id in [g.a, g.b]): continue
+			var theirs: Array = all.filter(func(g): return id in [g.a, g.b])
+			var last: Dictionary = theirs[-1]
+			if w.events[last.last].kind != "fight" or w.events[last.last].d.winner != id: continue          # only the one who won goes on
+			var foes: Array = first.sides[1 - side].filter(func(other): return on.any(func(g): return other in [g.a, g.b]))
+			if foes.is_empty(): continue
+			foes.sort_custom(func(x, y): return (w.people[x].pos - p.pos).length_squared() < (w.people[y].pos - p.pos).length_squared())
+			start(p, w.people[foes[0]], [last.last], last.over)
+			var g: Dictionary = w.fights[-1]
+			g.group = group
+			for h: Dictionary in all: g.beat = maxi(g.beat, h.beat)          # one clock for all of it
+			if last.has("stam"):          # as winded as the last one left them
+				g.stam[id] = last.stam[id]
+				g.power[id] = last.power[id]
+			on.append(g)
+
+
 ## One person in several fights has one body: what one takes out of it is gone from them all.
 func _one_body(f: Dictionary) -> void:
 	for g in w.fights:
 		if g.on and g.id != f.id and g.get("group", -1) == f.group and g.has("stam"):
-			g.stam[f.b] = f.stam[f.b]
-			g.power[f.b] = f.power[f.b]
-			g.used[f.b] = f.used.get(f.b, -9)
+			for id in [f.a, f.b]:
+				if id in [g.a, g.b]:
+					g.stam[id] = f.stam[id]
+					g.power[id] = f.power[id]
+					g.used[id] = f.used.get(id, -9)
 
 
 ## Whether it is their moment in this one of several. Ordinary speed is one of them a second; the very fast get to more.
 func _turns_to(f: Dictionary, p) -> bool:
-	var all: Array = w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group)
+	var all: Array = w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group and p.id in [g.a, g.b])
+	if all.size() < 2: return true
 	if all.any(func(g): return g.floor == p.id or g.held == p.id): return f.floor == p.id or f.held == p.id
 	var at: int = all.find(f)
 	return posmod(at - f.beat, all.size()) < 1 + int(quick(p) * 4.0)
@@ -177,7 +226,7 @@ func _sent_flying(f: Dictionary, p, since: int) -> bool:
 ## Whether they get themselves out of the way of a lunge, a grab or a dive: they start to move when they have seen it,
 ## and it either still reaches where they have got to or it does not. Somebody flat, held or reeling stays where they are.
 func gets_clear(f: Dictionary, me, foe, takes: float, move := "grab") -> bool:
-	if w.rng.randf() < w.habits.fight.slips(foe): return true
+	if slipped(f, foe): return true
 	var guard := {}
 	if f.floor != foe.id and f.held != foe.id and f.wait.get(foe.id, 0) == 0:
 		var sees: float = maxf(0.1, 0.34 - 0.2 * skill(foe) - 0.1 * quick(foe) + (0.1 if Pools.spent(f, foe.id) else 0.0))
@@ -185,6 +234,40 @@ func gets_clear(f: Dictionary, me, foe, takes: float, move := "grab") -> bool:
 	var reach: float = Hitbox.MOVES[move].reach
 	var blow := {"at": 0.0, "takes": takes, "move": move, "aim": reach, "aside": w.rng.randfn(0.0, 0.08 * (1.3 - clampf(skill(me), 0.0, 1.0)))}
 	return Hitbox.play(blow, {}, guard, reach - 0.08).what != "hit"
+
+
+## Whether a power takes them out of the way of what would otherwise reach them: passing through it, not being quite
+## where they seem, fortune. No roll. They do it for as long as they have the Power to pay, and the surer the power the
+## less each time costs. Somebody flat or held cannot. Speed is not counted here: it is how soon and how far they move.
+func slipped(f: Dictionary, p) -> bool:
+	var share: float = w.habits.fight.slips(p)
+	if share <= 0.01 or f.floor == p.id or f.held == p.id: return false
+	var cost: float = 6.0 + 30.0 * (1.0 - share)
+	if f.get("power", {}).has(p.id):
+		if f.power_full.get(p.id, 0.0) <= 0.0:          # nothing but the knack: it draws on their wind
+			if Pools.stamina(f, p.id) < cost: return false
+			Pools.use(f, p.id, cost)
+			return true
+		if f.power[p.id] < cost: return false
+		f.power[p.id] -= cost
+		f.used[p.id] = f.beat
+	return true
+
+
+## How much goes into a contest of holding on and getting loose: muscle, practice, weight and what wind is left.
+func grip(f: Dictionary, p) -> float:
+	var all: float = 1.0 + strength(p) / 12.0 + 0.8 * skill(p) + 0.25 * (weight(p) + 1.0)
+	return all * (0.6 if Pools.spent(f, p.id) else 1.0)
+
+
+## A second of working at a hold. True once enough has gone into it, which the stronger one manages sooner.
+func worked(f: Dictionary, me, foe, against := 1.0) -> bool:
+	var at: Dictionary = f.get_or_add("loose", {})
+	var mine := grip(f, me)
+	at[me.id] = at.get(me.id, 0.0) + mine / (mine + grip(f, foe) * against)
+	if at[me.id] < 1.0: return false
+	at[me.id] = 0.0
+	return true
 
 
 var passed := [0.0, 1.2]          # where the last thing sent went, see on_target
@@ -204,7 +287,7 @@ func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float)
 		moved += maxf(flies - sees, 0.0) * (1.6 + 6.0 * quick(foe)) * (1.0 if w.rng.randf() < 0.5 else -1.0)
 	# Where it goes past them, to the side of their middle and off the ground, so that it can be drawn there.
 	passed = [snappedf(off.x - moved, 0.01), snappedf(1.2 + off.y, 0.01)]
-	if w.rng.randf() < w.habits.fight.slips(foe):
+	if slipped(f, foe):
 		passed[0] = 0.7 if off.x >= 0.0 else -0.7
 		return ""
 	return Hitbox.shot(off, moved, size)
@@ -214,7 +297,9 @@ func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float)
 func _broken_off(f: Dictionary) -> bool:
 	var a = w.people[f.a]
 	var b = w.people[f.b]
-	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < pow(w.habits.fight.reach(f), 2):
+	var far: float = w.habits.fight.reach(f)
+	if f.has("group") and w.fights[f.group].has("sides"): far *= 3.0          # with friends still in it, they come back for more
+	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < far * far:
 		return false
 	var last: Dictionary = w.events[f.last]
 	if busy(a) and busy(b) and last.kind == "blow" and last.d.has("out"):      # one of them is down in the street, the other still up there
@@ -248,7 +333,7 @@ func _beat(f: Dictionary) -> void:
 	for me in order:
 		if not f.on: return
 		if _sent_flying(f, me, stood[3]): continue
-		if f.has("group") and me.id == f.b and not _turns_to(f, me): continue
+		if f.has("group") and not _turns_to(f, me): continue
 		if f.wait[me.id] > 0:
 			f.wait[me.id] -= 1
 			if f.wait[me.id] == 0 and f.floor == me.id and f.pin == 0:
@@ -301,7 +386,9 @@ func _decide(f: Dictionary, me, foe) -> bool:
 		if f.held == foe.id:
 			_walk(f, me, foe.pos, _pace(me), true)
 			return false
-		var free: bool = w.rng.randf() < 0.12 + 0.1 * strength(me) / 30.0
+		f.stuck = f.get("stuck", 0.0) + 0.12 + 0.1 * strength(me) / 30.0
+		var free: bool = f.stuck >= 1.0
+		if free: f.stuck = 0.0
 		if free: f.held = -1
 		_blow(f, me, foe, "break_free", free, "", 0, true)
 		return true
@@ -567,6 +654,9 @@ func _shout(f: Dictionary, me) -> void:
 
 
 func _comes(f: Dictionary, p) -> void:
+	if not f.on:          # it finished in the same second, so there is nothing to step into
+		f.help = -1
+		return
 	f.help = p.id
 	w.stop(p)
 	w.things.get_out(p)
@@ -641,7 +731,7 @@ func _swing_thing(f: Dictionary, me, foe, hurl: bool) -> bool:
 	if hit: _wound(f, me, foe, move, w.rng.randi_range(kind[0], kind[1]), "", "", {"thing": t.kind, "broke": let_go and kind[2] and (hit or hurl), "lost": let_go})
 	else:
 		_blow(f, me, foe, move, false, "", 0, true, "", "", {"thing": t.kind, "broke": let_go and kind[2] and (hit or hurl), "lost": let_go})
-		if hurl: _stray(f, me, foe, 0.05, "")
+		if hurl: _stray(f, me, foe, "")
 	_enough(f, me, foe)
 	return true
 
@@ -795,7 +885,7 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 				b.at = two.at
 				guard = {}
 		var met: Dictionary = Hitbox.play(one, two, guard, apart)
-		if w.rng.randf() < w.habits.fight.slips(to): met = {"what": "miss", "who": 0}          # a power that takes them out of the way
+		if met.what != "miss" and slipped(f, to): met = {"what": "miss", "who": 0}          # it reaches them and a power takes them out of its way
 		if met.what == "met":
 			var more_mine := _weight(by, mine, f)
 			var more_theirs := _weight(to, theirs, f)
@@ -864,13 +954,19 @@ func _defence(p, coming: Dictionary, at: float, react: float) -> Dictionary:
 	return {"kind": kind, "at": at + react * w.rng.randf_range(0.5, 1.1) - 0.1}
 
 
+## How much of themselves is behind a blow, from 0 to 1: what wind they have left. A tired arm sends nobody as far.
+func behind(f: Dictionary, p) -> float:
+	var full: float = f.get("stam_full", {}).get(p.id, 0.0)
+	return clampf(Pools.stamina(f, p.id) / full, 0.0, 1.0) if full > 0.0 else 0.5
+
+
 ## The blow met a guard or nothing: written down, and what it did to their nerve.
 func _stopped(f: Dictionary, me, foe, how: String, tool: String, more: Dictionary) -> void:
 	if how == "dodge":
 		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
-		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
+		_stray(f, me, foe, tool)
 		return
-	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# Arms take the half of it, and strong ones more than that.
 	var v := maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / float(Push.KG[foe.build])
 	var d := more.duplicate()
@@ -945,7 +1041,7 @@ func _turned_round(f: Dictionary, by, to) -> bool:
 func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 	var how := "dodge"
 	var winded: bool = Pools.spent(f, foe.id)          # too tired to get their arms up in time, more often than not
-	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# Arms and legs take the half of it, and strong ones more than that.
 	force.v = maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / Push.KG[foe.build]
 	if tool == "" and _ready(f, foe) and w.habits.fight.flying.level(me, foe):
@@ -956,7 +1052,7 @@ func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 		elif force.v < 6.0 and r < hands + {"trained": 0.55, "masked": 0.35, "brawler": 0.5, "plain": 0.4, "scared": 0.5}[style(foe)] * (0.5 if winded else 1.0): how = "block"
 	if how == "dodge":
 		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
-		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
+		_stray(f, me, foe, tool)
 		return how if _ready(f, foe) else ""
 	var d := more.duplicate()
 	if how == "block": d.merge(_slide(f, me, foe, force.v))
@@ -1061,7 +1157,7 @@ func _wrestle(f: Dictionary, me, foe) -> bool:
 		_enough(f, me, foe)
 		return true
 	var r: float = w.rng.randf()
-	var good: bool = w.rng.randf() < clampf(0.62 + 0.6 * (skill(me) - skill(foe)) + 0.12 * (weight(me) - weight(foe)), 0.2, 0.92)
+	var good: bool = grip(f, me) * 1.35 >= grip(f, foe)          # they already have hold of them
 	if r < 0.3: _hurl_body(f, me, foe, "slam", good)
 	elif r < 0.5: _hurl_body(f, me, foe, "throw", good)
 	elif r < 0.72:
@@ -1076,13 +1172,12 @@ func _wrestle(f: Dictionary, me, foe) -> bool:
 func _struggle(f: Dictionary, me, foe) -> bool:
 	f.n += 1
 	var r: float = w.rng.randf()
-	var edge: float = 0.4 + 0.6 * (skill(me) - skill(foe)) + 0.15 * (weight(me) - weight(foe)) - (0.1 if f.pin > 0 else 0.0)
-	var good: bool = w.rng.randf() < clampf(edge, 0.12, 0.8)
+	var good: bool = worked(f, me, foe, 2.0 if f.pin > 0 else 1.4)
 	if f.heart[me.id] <= 0.0 and w.rng.randf() < 0.4:
 		_blow(f, me, foe, "surrender", true, "", 0, true)
 		_end(f, foe.id, "gave_up")
 		return true
-	if r < 0.4:
+	if r < 0.4 or good and skill(me) > skill(foe) + 0.15:
 		if good:
 			f.held = foe.id
 			f.heart[me.id] += 0.08
@@ -1097,7 +1192,7 @@ func _struggle(f: Dictionary, me, foe) -> bool:
 			f.floor = -1
 		_blow(f, me, foe, "break_free", good, "", 0, true)
 		if good: _step_round(f, me, foe, true)
-	elif good: _wound(f, me, foe, "strike", maxi(2, _punch(me, "") - 3), "")
+	elif good or grip(f, me) >= grip(f, foe): _wound(f, me, foe, "strike", maxi(2, _punch(me, "") - 3), "")          # room enough to hit back from where they are
 	else: _blow(f, me, foe, "break_free", false, "", 0, true)
 	_enough(f, me, foe)
 	return true
@@ -1149,7 +1244,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	var through := []
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
-	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# A quick jab does not have the whole body behind it. That matters most to those who could knock down a wall.
 	if more.has("effort"):
 		force.v = snappedf(minf(force.v * more.effort, 2.2), 0.01)      # it stings and rocks them; the launch comes later
@@ -1353,8 +1448,8 @@ func _over_the_edge(foe, at: Vector2, way: Vector2, v: float, gone: float, out: 
 
 
 ## Whoever is standing too close.
-## A bullet that missed goes on. It hits somebody else only if they are standing where it goes.
-func _in_the_way(f: Dictionary, me, foe, side: float) -> void:
+## A shot that missed goes on. It hits somebody else only if they are standing where it goes.
+func _in_the_way(f: Dictionary, me, foe, side: float, tool := "pistol", as_far := 8.0) -> void:
 	var from: Vector2 = Vector2(me.pos)
 	var ahead: Vector2 = (Vector2(foe.pos) - from).normalized()
 	var ray: Vector2 = (Vector2(foe.pos) + Vector2(-ahead.y, ahead.x) * side / w.TILE_METRES - from).normalized()
@@ -1364,20 +1459,15 @@ func _in_the_way(f: Dictionary, me, foe, side: float) -> void:
 		if p.id == me.id or p.id == foe.id or p.status != "free" or w.asleep(p) or w.map.room_of(p.pos) != w.map.room_of(foe.pos): continue
 		var rel: Vector2 = Vector2(p.pos) - from
 		var along: float = rel.dot(ray)
-		if along <= 0.0 or along > 8.0 or along >= near or absf(rel.cross(ray)) * w.TILE_METRES > 0.25: continue
+		if along <= 0.0 or along > as_far or along >= near or absf(rel.cross(ray)) * w.TILE_METRES > 0.25: continue
 		near = along
 		who = p
-	if who != null: _struck_by_stray(f, me, foe, who, "pistol")
+	if who != null: _struck_by_stray(f, me, foe, who, tool)
 
 
-func _stray(f: Dictionary, me, foe, chance: float, tool: String) -> void:
-	for p in w.people:
-		if p.id == me.id or p.id == foe.id or p.status != "free" or w.map.room_of(p.pos) != w.map.room_of(foe.pos):
-			continue
-		if (p.pos - foe.pos).length_squared() > (25 if tool == "pistol" else 2) or w.asleep(p) or w.rng.randf() > chance:
-			continue
-		_struck_by_stray(f, me, foe, p, tool)
-		return
+## A fist, blade or thrown thing that missed carries on a little way. Whoever stands right there, on its line, gets it.
+func _stray(f: Dictionary, me, foe, tool: String) -> void:
+	_in_the_way(f, me, foe, 0.0, tool, Vector2(foe.pos - me.pos).length() + 0.6)
 
 
 func _struck_by_stray(f: Dictionary, me, foe, p, tool: String) -> void:

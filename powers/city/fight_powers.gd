@@ -59,7 +59,7 @@ func extra_tiles(p: Object) -> int:
 
 ## The share of blows that miss someone because they are too fast, or know how to not be there.
 func slips(p: Object) -> float:
-	var open: float = (1.0 - 0.45 * w.brawl.quick(p)) * (1.0 - _value(p, "dodge"))
+	var open: float = 1.0 - _value(p, "dodge")
 	for f: Dictionary in w.fights:
 		if f.on and p.id in [f.a, f.b]:
 			open *= 1.0 - tricks.slips(f, p, w.people[f.b if p.id == f.a else f.a])
@@ -210,12 +210,13 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if fills(use) and not met.has("share"):
 		var fit: bool = foe.id != f.floor and foe.id != f.held and Pools.stamina(f, foe.id) >= 10.0
 		if stomp(use) and flying.up(foe) >= 1.0: escape = "above"
-		elif w.rng.randf() < _value(foe, "dodge"): escape = "phased"
-		elif fit and w.rng.randf() < 0.75 * w.brawl.quick(foe): escape = "dashed"
-		elif fit and stomp(use) and w.rng.randf() < 0.45 * w.brawl.skill(foe): escape = "jumped"
+		elif _value(foe, "dodge") > 0.0 and w.brawl.slipped(f, foe): escape = "phased"
+		elif fit and w.brawl.quick(foe) >= 0.5: escape = "dashed"          # fast enough to be out of it before it fills
+		elif fit and stomp(use) and w.brawl.skill(foe) >= 0.6: escape = "jumped"          # they read the wind-up
 		elif far > area_reach(k.strength): escape = "short"
 		hit = escape == ""
 		if escape == "jumped": Pools.use(f, foe.id, 6.0)
+		if escape == "dashed": Pools.use(f, foe.id, 10.0)
 		if hit and stomp(use): harm = maxf(harm, 4.0 + 0.08 * k.strength)
 	var from: Vector2i = me.pos
 	var at: Vector2i = foe.pos
@@ -226,6 +227,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
 	if escape != "": more.escape = escape
+	if not met.has("share"): more.pass = w.brawl.passed.duplicate()          # where it went past them or into them, for whoever draws it
+	if not hit and escape == "" and not met.has("share"): more.size = snappedf(size, 0.01)     # how thick it was, for a clean miss
 	if met.has("share"):
 		more.clash = met.ev
 	if hit and "ignite" in did and tricks.keeps_out(foe, "ignite") < 1.0:
@@ -313,7 +316,7 @@ func _past(f: Dictionary, from: Vector2i, aim: Vector2i, far: int, push: float) 
 ## Whoever stands where it lands.
 func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: float, ev: int, tiles: int, push: float) -> void:
 	for p: Object in w.people:
-		if p.id in [me.id, foe.id] or flying.up(foe) > 2.0 or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or w.rng.randf() < slips(p):
+		if p.id in [me.id, foe.id] or flying.up(foe) > 2.0 or p.status != "free" or w.brawl._far_from(p, at) > tiles or w.map.between(p.pos, at).x > 0 or _value(p, "dodge") >= 0.5:          # one who can pass through things is not caught by it
 			continue
 		if p.act.has("car") and w.cars[p.car].driver == p.id:
 			w.cars[p.car].dents += 1      # the car takes it, not the one inside
@@ -326,7 +329,7 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 		var force := _force(push * 0.6, p)  # less than the one it was meant for gets
 		var gone := {}
 		if force.v > 0.0:
-			w.stop(p)
+			if not w.brawl.busy(p): w.stop(p)          # somebody in a fight of their own stays in it
 			gone = w.brawl._push(f, me, p, force)
 			if gone.has("out"):
 				dmg = int(minf(dmg + flying.fall_harm(gone.fell) / habits.known.tough(p.id), 90.0))

@@ -150,6 +150,7 @@ func between(effect: String, from: Vector3, to: Vector3, strength: float) -> Nod
 
 
 func tick(dt: float) -> void:
+	_roll(dt)
 	_fade_ghosts(dt)
 	_move_things(dt)
 	for w in _later: w[0] -= dt
@@ -181,6 +182,67 @@ func stop(p: Node3D) -> void:
 
 
 # --- things that fly ---
+
+var _banks: Array = []       # [puffs, from, where its heart is, seconds gone, done]
+
+## A bank of fog: it rolls from the hand to somebody, or to a spot, closes over it, turns round it and thins away.
+## Stronger makes it wider, taller and thicker. Soft wisps that always face the viewer read as fog and not as balls.
+func bank(from: Vector3, heart: Callable, strength: float) -> Signal:
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.45, Color(1, 1, 1, 0.7))
+	var soft := GradientTexture2D.new()
+	soft.gradient = fade
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(1.6, 1.2)
+	var wide := 0.55 + 0.006 * strength
+	var count := roundi(34.0 + 0.6 * strength)
+	var puffs := []
+	for i in count:
+		var low: bool = i >= count * 4 / 7      # thicker round the feet, so the rest of them still shows
+		var paint := StandardMaterial3D.new()
+		paint.albedo_texture = soft
+		paint.albedo_color = Color(Color("#e8edf0") if i % 2 == 0 else Color("#c3ced6"), 0.6 if low else 0.34)
+		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		paint.billboard_keep_scale = true
+		var puff := MeshInstance3D.new()
+		puff.mesh = sheet
+		puff.material_override = paint
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(puff)
+		puff.position = from
+		puffs.append([puff, randf() * TAU, randf_range(0.3, 3.0) * wide, randf_range(0.1, 0.6) if low else randf_range(0.5, 2.3) * wide, randf_range(0.9, 1.8) * wide])
+	var b := [puffs, from, heart, 0.0, _Done.new()]
+	_banks.append(b)
+	return b[4].done
+
+
+class _Done extends RefCounted:
+	signal done
+
+
+func _roll(dt: float) -> void:
+	for b: Array in _banks.duplicate():
+		b[3] += dt
+		var t: float = b[3]
+		var there := smoothstep(0.0, 0.7, t)
+		var gone := smoothstep(2.8, 3.6, t)
+		for p in b[0]:
+			var turn: float = p[1] + t * 0.7 / p[2]
+			var goal: Vector3 = b[2].call() + Vector3(sin(turn) * p[2], p[3], cos(turn) * p[2])
+			p[0].position = b[1].lerp(goal, there)
+			p[0].scale = Vector3.ONE * p[4] * lerpf(0.3, 1.0, there) * maxf(1.0 - gone, 0.01)
+		if t >= 3.6:
+			for p in b[0]: p[0].queue_free()
+			_banks.erase(b)
+			b[4].done.emit()
+
 
 var _things: Array = []      # [node, from, to, seconds, gone, spin, size before, size after]
 
