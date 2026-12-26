@@ -184,7 +184,7 @@ func line(e: Dictionary) -> String:
 		"pulls_away": return "%s drags %s out of the way." % [a, b]
 		"helped_up": return "%s stays with %s and helps them up." % [a, b]
 		"sells_film": return "%s sells %s a picture of %s for $%d." % [a, b, _news(d), d.amt]
-		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
+		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer will go into the fire." if d.get("burning", false) else " No officer is free to come."]
 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
 		"day_out" when d.get("errand", false): return "%s drives over to %s for %s." % [a, d.town, d.get("for", "bricks")]
 		"day_out": return "%s %s to %s for the day and spends %s there." % [a, "walks out of the city and over" if d.get("on_foot", false) else "drives over", d.town, money(d.spent)]

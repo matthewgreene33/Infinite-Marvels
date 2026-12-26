@@ -354,9 +354,10 @@ func _pulled(f: Dictionary) -> void:
 
 func _call(p, f: Dictionary) -> void:
 	var best = null
+	var burning: bool = w.fire.on_fire(w.map.place_of(w.people[f.b].pos))     # nobody is sent into a fire
 	for o in w.police.on_duty():
-		if o.act.get("k", "") not in BUSY and (best == null or w.things._far(o.pos, p.pos) < w.things._far(best.pos, p.pos)): best = o
-	var ev: int = w.event("fight_call", [p.id], w.map.place_of(p.pos), [f.scary, f.start], {"sent": best != null})
+		if not burning and o.act.get("k", "") not in BUSY and (best == null or w.things._far(o.pos, p.pos) < w.things._far(best.pos, p.pos)): best = o
+	var ev: int = w.event("fight_call", [p.id], w.map.place_of(p.pos), [f.scary, f.start], {"sent": best != null, "burning": burning})
 	if best != null: _go_to(best, f, ev)
 
 
