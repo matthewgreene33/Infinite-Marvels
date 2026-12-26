@@ -1,0 +1,414 @@
+# Getting every power to work in the city
+
+Made by `python3 tools/count_powers.py . --write`. A use counts when everything it calls really changes the city, and never before.
+
+- **Powers with at least one working use:** 392 of 392
+- **Uses that work:** 1665 of 1665
+- **Powers with every use working:** 392
+
+## To carry on from here
+
+1. Every use has its effects. A new one goes in `city/`. `DOES` and `IN_FIGHTS` in `city/known_powers.gd` say what is built.
+2. Lines that the simulation itself needs go in a patch beside them. `city/HOW_TO_CONNECT.md` says which.
+3. Run `tests/run_city_tests.gd`, `tests/check_tricks.gd` and 30-day cities with `tools/check_sim.gd`, both as shipped and with powers made common.
+4. Run this again, then `tools/make_city_list.gd` for `data/city_powers.json`.
+
+## What to build next, in order
+
+| Effect | What it does | Powers with something working after it | Uses |
+|---|---|---|---|
+
+## Every power
+
+- **A new power every day** (random_power): 4 of 4
+- **Acid** (acid): 4 of 4
+- **Adapting** (adapt): 4 of 4
+- **Alien body** (alien_body): 4 of 4
+- **All powers** (all_power): 4 of 4
+- **All the elements** (all_elements): 4 of 4
+- **Angel** (angel): 4 of 4
+- **Animal partner** (beast_partner): 4 of 4
+- **Animal senses** (senses): 5 of 5
+- **Any vehicle** (vehicles): 4 of 4
+- **Bargains** (bargains): 4 of 4
+- **Beast inside** (inner_beast): 4 of 4
+- **Being born again** (reborn): 4 of 4
+- **Being everywhere** (everywhere): 4 of 4
+- **Being forgotten** (forgettable): 4 of 4
+- **Being seen elsewhere** (send_image): 4 of 4
+- **Bending like no one can** (contort): 4 of 4
+- **Bending space** (bend_space): 4 of 4
+- **Best a person can be** (peak_human): 4 of 4
+- **Blessings** (blessings): 4 of 4
+- **Blood control** (blood): 4 of 4
+- **Blowing up like a balloon** (inflate): 4 of 4
+- **Body of crystal** (body_crystal): 4 of 4
+- **Body of electricity** (body_lightning): 4 of 4
+- **Body of fire** (body_fire): 4 of 4
+- **Body of ice** (body_ice): 4 of 4
+- **Body of insects** (body_swarm): 4 of 4
+- **Body of junk** (body_junk): 4 of 4
+- **Body of light** (body_light): 4 of 4
+- **Body of paper** (body_paper): 4 of 4
+- **Body of sand** (body_sand): 4 of 4
+- **Body of shadow** (body_shadow): 4 of 4
+- **Body of smoke or gas** (body_smoke): 4 of 4
+- **Body of stone** (body_stone): 4 of 4
+- **Body of water** (body_water): 4 of 4
+- **Body of wood** (body_wood): 4 of 4
+- **Bone control** (bones): 4 of 4
+- **Born leader** (leader): 5 of 5
+- **Bouncing** (bouncy): 4 of 4
+- **Breathing fire** (breath_weapon): 4 of 4
+- **Breathing under water** (water_breath): 4 of 4
+- **Bringing out the worst** (corrupt): 4 of 4
+- **Bringing peace** (calm_touch): 4 of 4
+- **Bringing people back** (back_to_life): 4 of 4
+- **Bringing things to life** (alive_things): 4 of 4
+- **Bubbles** (bubbles): 4 of 4
+- **Building anything** (gear_sense): 4 of 4
+- **Calling armor** (summon_armor): 4 of 4
+- **Calling helpers** (summon): 4 of 4
+- **Cards** (cards): 4 of 4
+- **Cartoon body** (cartoon): 4 of 4
+- **Cause and effect** (cause): 4 of 4
+- **Causing fear** (fear): 5 of 5
+- **Causing pain** (pain): 4 of 4
+- **Chains** (chains): 4 of 4
+- **Changing age** (age): 4 of 4
+- **Changing density** (density): 4 of 4
+- **Changing feelings** (emotions): 5 of 5
+- **Changing memories** (memories): 4 of 4
+- **Changing reality** (reality): 4 of 4
+- **Charging objects** (charge_things): 5 of 5
+- **Charm** (charm_people): 4 of 4
+- **Charming scent** (scent_charm): 4 of 4
+- **Claws** (claws): 5 of 5
+- **Clay** (clay): 4 of 4
+- **Cleansing** (cleanse): 4 of 4
+- **Cloth and thread** (threads): 4 of 4
+- **Cocoon** (cocoon): 4 of 4
+- **Cold cannot hurt** (coldproof): 4 of 4
+- **Color** (colors): 4 of 4
+- **Coming apart** (detach): 4 of 4
+- **Commanding animals** (animals): 5 of 5
+- **Commanding voice** (command_voice): 4 of 4
+- **Confusing people** (confusion): 4 of 4
+- **Copying objects** (copy_things): 4 of 4
+- **Copying powers** (copy_power): 4 of 4
+- **Copying voices** (voice_copy): 4 of 4
+- **Crushing from far away** (crushing): 4 of 4
+- **Crystal** (crystal): 4 of 4
+- **Curses** (curses): 4 of 4
+- **Cutting from far away** (cutting): 4 of 4
+- **Dance** (dance): 4 of 4
+- **Danger sense** (danger): 5 of 5
+- **Darkness** (shadow): 5 of 5
+- **Deadly touch** (death_touch): 4 of 4
+- **Demon** (demon): 4 of 4
+- **Despair** (despair): 4 of 4
+- **Digging** (like_mole): 4 of 4
+- **Disasters** (disaster): 4 of 4
+- **Doing many things at once** (many_minds): 4 of 4
+- **Doll magic** (doll): 4 of 4
+- **Doors and locks** (doors): 4 of 4
+- **Dragon** (dragon): 4 of 4
+- **Draining life** (drain_life): 4 of 4
+- **Drawings come alive** (drawings): 4 of 4
+- **Dreams** (dreams): 5 of 5
+- **Driving out spirits** (drive_out): 4 of 4
+- **Dust and ash** (ash): 4 of 4
+- **Earth and stone** (earth): 6 of 6
+- **Eating anything** (eat_all): 4 of 4
+- **Edges and limits** (limits): 4 of 4
+- **Electricity cannot hurt** (shockproof): 4 of 4
+- **Endless energy** (stamina): 4 of 4
+- **Energy blasts** (force_blast): 5 of 5
+- **Erasing** (erase): 4 of 4
+- **Escaping anything** (escape): 4 of 4
+- **Every language** (languages): 4 of 4
+- **Evolving** (evolve): 4 of 4
+- **Exploding and coming back** (explode_self): 4 of 4
+- **Explosions** (explosions): 4 of 4
+- **Extra arms** (many_arms): 4 of 4
+- **Fairy** (fairy): 4 of 4
+- **Falling safely** (float_fall): 4 of 4
+- **Fast healing** (regrow): 5 of 5
+- **Fate** (fate): 4 of 4
+- **Feeding on attacks** (attack_soak): 4 of 4
+- **Feeling life** (life_sense): 4 of 4
+- **Feeling no pain** (no_pain): 4 of 4
+- **Feeling what others feel** (empathy): 4 of 4
+- **Finding anything** (find_things): 4 of 4
+- **Finding the way by sound** (echo_sense): 4 of 4
+- **Finding weak spots** (weak_points): 4 of 4
+- **Fire** (fire): 6 of 6
+- **Fire cannot hurt** (fireproof): 4 of 4
+- **Fireworks** (fireworks): 4 of 4
+- **Flight** (flight): 6 of 6
+- **Fog** (fog): 4 of 4
+- **Food** (food): 4 of 4
+- **Force fields** (force_field): 6 of 6
+- **Fortune telling** (fortune): 4 of 4
+- **Friction** (friction): 4 of 4
+- **Garbage** (garbage): 4 of 4
+- **Genie** (genie): 4 of 4
+- **Getting on people's nerves** (taunt): 4 of 4
+- **Ghost** (ghost): 5 of 5
+- **Giant robot** (giant_robot): 4 of 4
+- **Giving courage** (courage): 4 of 4
+- **Giving knowledge** (teach): 4 of 4
+- **Giving powers** (give_power): 4 of 4
+- **Glass** (glass): 4 of 4
+- **Glowing** (glow): 4 of 4
+- **Going flat** (flat_body): 4 of 4
+- **Gold and money** (gold): 4 of 4
+- **Granting wishes** (wishes): 4 of 4
+- **Grasping tail** (tail): 4 of 4
+- **Gravity** (gravity): 5 of 5
+- **Growing huge** (giant): 5 of 5
+- **Growing muscle** (muscles): 4 of 4
+- **Guarded mind** (mind_shield): 4 of 4
+- **Guardian spirit** (big_spirit): 5 of 5
+- **Guns in the body** (body_guns): 4 of 4
+- **Hacking** (hacking): 5 of 5
+- **Hard to hurt** (tough): 5 of 5
+- **Healing touch** (heal_touch): 5 of 5
+- **Heat** (heat): 4 of 4
+- **Heat beams** (heat_eyes): 5 of 5
+- **Hidden pocket** (hidden_pocket): 4 of 4
+- **Horns and tusks** (horns): 4 of 4
+- **Hunger** (hunger): 4 of 4
+- **Hypnosis** (hypnosis): 5 of 5
+- **Ice** (cold): 6 of 6
+- **Illusions** (illusions): 5 of 5
+- **Ink** (ink): 4 of 4
+- **Inner energy** (life_energy): 4 of 4
+- **Invisibility** (invisible): 5 of 5
+- **Joining things together** (join_things): 4 of 4
+- **Joining together** (merge): 4 of 4
+- **Karma** (karma): 4 of 4
+- **Knowing everything** (all_knowing): 4 of 4
+- **Knowing lies** (lie_sense): 4 of 4
+- **Laughter** (laughter): 4 of 4
+- **Lava** (lava): 4 of 4
+- **Learning by watching** (fast_learner): 4 of 4
+- **Leaving the body** (spirit_walk): 5 of 5
+- **Light** (light): 5 of 5
+- **Lightning** (lightning): 6 of 6
+- **Like a bat** (like_bat): 4 of 4
+- **Like a bear** (like_bear): 4 of 4
+- **Like a bee** (like_bee): 4 of 4
+- **Like a beetle** (like_beetle): 4 of 4
+- **Like a bird** (like_bird): 4 of 4
+- **Like a cat** (like_cat): 4 of 4
+- **Like a crab** (like_crab): 4 of 4
+- **Like a crocodile** (like_crocodile): 4 of 4
+- **Like a dinosaur** (like_dinosaur): 4 of 4
+- **Like a frog** (like_frog): 4 of 4
+- **Like a hedgehog or porcupine** (like_hedgehog): 4 of 4
+- **Like a horse** (like_horse): 4 of 4
+- **Like a kangaroo** (like_kangaroo): 4 of 4
+- **Like a lizard** (like_lizard): 4 of 4
+- **Like a mantis** (like_mantis): 4 of 4
+- **Like a moth or butterfly** (like_moth): 4 of 4
+- **Like a scorpion** (like_scorpion): 4 of 4
+- **Like a shark or fish** (like_shark): 4 of 4
+- **Like a snake** (like_snake): 4 of 4
+- **Like a spider** (like_spider): 5 of 5
+- **Like a squirrel or rat** (like_squirrel): 4 of 4
+- **Like a turtle** (like_turtle): 4 of 4
+- **Like a wolf or dog** (like_dog): 4 of 4
+- **Like an ant** (like_ant): 4 of 4
+- **Like an ape** (like_ape): 4 of 4
+- **Like an electric eel** (like_eel): 4 of 4
+- **Like an elephant or rhino** (like_elephant): 4 of 4
+- **Like an octopus** (like_octopus): 4 of 4
+- **Linked lives** (life_link): 4 of 4
+- **Living forever** (immortal): 5 of 5
+- **Living hair** (hair): 4 of 4
+- **Living inside machines** (body_digital): 4 of 4
+- **Living skeleton** (skeleton): 4 of 4
+- **Living tattoos** (tattoos): 4 of 4
+- **Long tongue** (tongue): 4 of 4
+- **Looking through others' eyes** (shared_eyes): 4 of 4
+- **Love** (love): 4 of 4
+- **Luck** (luck): 5 of 5
+- **Machine body** (robot_body): 4 of 4
+- **Made up worlds** (game_world): 4 of 4
+- **Magic** (spells): 5 of 5
+- **Magic cannot hurt** (magicproof): 4 of 4
+- **Magic fire** (strange_fire): 4 of 4
+- **Magnetism** (magnet): 6 of 6
+- **Making doubles** (doubles): 5 of 5
+- **Making life** (make_life): 4 of 4
+- **Making people tell the truth** (truth): 4 of 4
+- **Making powers stronger** (boost): 4 of 4
+- **Making things** (make_matter): 5 of 5
+- **Making things grow** (grow_things): 4 of 4
+- **Making things sharp or blunt** (sharpen): 4 of 4
+- **Making things stick** (sticky): 4 of 4
+- **Making weapons** (make_weapons): 4 of 4
+- **Many heads** (many_heads): 4 of 4
+- **Master detective** (detective): 5 of 5
+- **Master doctor** (medic): 4 of 4
+- **Master hunter** (hunter): 4 of 4
+- **Master of blades** (sword_master): 4 of 4
+- **Master of fighting** (battle_mind): 4 of 4
+- **Master of lies** (liar): 4 of 4
+- **Master of stealth** (silent): 4 of 4
+- **Melting things** (melt): 4 of 4
+- **Mermaid** (mermaid): 4 of 4
+- **Metal skin** (metal_skin): 5 of 5
+- **Mighty bite** (bite): 4 of 4
+- **Mind blast** (mind_blast): 4 of 4
+- **Mind control** (mind_control): 5 of 5
+- **Mind reading** (mind_read): 6 of 6
+- **Miracles** (miracles): 4 of 4
+- **Mirrors** (mirrors): 4 of 4
+- **Mixing powers** (many_powers): 4 of 4
+- **Moonlight** (moon): 4 of 4
+- **Movement energy** (momentum): 4 of 4
+- **Moving things by thought** (telekinesis): 6 of 6
+- **Mud** (mud): 4 of 4
+- **Mummy** (mummy): 4 of 4
+- **Mushrooms and mold** (mushrooms): 4 of 4
+- **Names** (true_names): 4 of 4
+- **Nature** (nature): 4 of 4
+- **Needing nothing** (needs_nothing): 4 of 4
+- **Never lost** (direction): 4 of 4
+- **Never missing** (perfect_aim): 4 of 4
+- **Numbers** (numbers): 4 of 4
+- **Oil and grease** (oil): 4 of 4
+- **One mind, many bodies** (hive): 4 of 4
+- **Opening portals** (portals): 5 of 5
+- **Order and chaos** (order_chaos): 4 of 4
+- **Paint** (paint): 4 of 4
+- **Paper** (paper): 4 of 4
+- **Perfect memory** (perfect_memory): 4 of 4
+- **Phoenix** (phoenix): 4 of 4
+- **Pictures of light** (holograms): 4 of 4
+- **Plants** (plants): 6 of 6
+- **Plasma and lasers** (plasma): 4 of 4
+- **Plastic and rubber** (plastic): 4 of 4
+- **Poison** (poison_touch): 5 of 5
+- **Poison cannot hurt** (poisonproof): 4 of 4
+- **Possession** (possession): 5 of 5
+- **Potions** (potions): 4 of 4
+- **Power at a price** (sacrifice): 4 of 4
+- **Power from belief** (belief): 4 of 4
+- **Power of a god** (godlike): 4 of 4
+- **Power of the stars** (star_power): 4 of 4
+- **Pressure** (pressure): 4 of 4
+- **Puppets** (puppets): 4 of 4
+- **Pushing and pulling** (push_pull): 4 of 4
+- **Putting people to sleep** (sleep_touch): 4 of 4
+- **Radiation** (radiation): 4 of 4
+- **Radio waves** (radio): 4 of 4
+- **Raising the dead** (wake_dead): 4 of 4
+- **Reading objects** (touch_history): 4 of 4
+- **Reaper** (reaper): 4 of 4
+- **Repairing** (repair): 4 of 4
+- **Repeating time** (time_loop): 4 of 4
+- **Rocket flight** (jets): 4 of 4
+- **Rules of nature** (physics): 4 of 4
+- **Rumors** (rumors): 4 of 4
+- **Runes and symbols** (signs): 4 of 4
+- **Sand** (sand): 4 of 4
+- **Sea monster** (sea_monster): 4 of 4
+- **Sealing things away** (sealing): 4 of 4
+- **Seasons** (seasons): 4 of 4
+- **Seeing all around** (all_around): 4 of 4
+- **Seeing auras** (aura_sight): 4 of 4
+- **Seeing distant places** (far_seeing): 4 of 4
+- **Seeing far** (far_sight): 4 of 4
+- **Seeing heat** (heat_sight): 4 of 4
+- **Seeing the future** (future): 5 of 5
+- **Seeing the past** (see_past): 4 of 4
+- **Seeing tiny things** (tiny_sight): 4 of 4
+- **Sending away** (banish): 4 of 4
+- **Sensing powers** (sense_power): 4 of 4
+- **Shapes of light and force** (constructs): 6 of 6
+- **Shapeshifting** (shapeshift): 5 of 5
+- **Shaping bodies** (flesh): 4 of 4
+- **Shaping metal** (metal_shape): 4 of 4
+- **Shedding skin** (shed_skin): 4 of 4
+- **Shrinking** (tiny): 5 of 5
+- **Shrinking others** (shrink_things): 4 of 4
+- **Sickness** (sickness): 4 of 4
+- **Slime** (slime): 4 of 4
+- **Smoke** (smoke_cloud): 4 of 4
+- **Soaking up energy** (absorb_energy): 4 of 4
+- **Song** (song): 4 of 4
+- **Sonic scream** (scream): 5 of 5
+- **Souls** (soul): 4 of 4
+- **Sound** (sound): 5 of 5
+- **Speeding things up** (haste_others): 4 of 4
+- **Spikes** (spikes): 5 of 5
+- **Spinning** (spinning): 4 of 4
+- **Stealing powers** (drain): 5 of 5
+- **Steam** (steam): 4 of 4
+- **Sticky lines** (lines): 6 of 6
+- **Stopping people** (freeze_body): 4 of 4
+- **Stories come alive** (stories): 4 of 4
+- **Strength from anger** (angry_strength): 4 of 4
+- **Stretching** (stretch): 5 of 5
+- **Strong at home** (own_ground): 4 of 4
+- **Stronger form** (power_form): 5 of 5
+- **Stunning looks** (beauty): 4 of 4
+- **Sunlight** (sun): 4 of 4
+- **Super agility** (agility): 4 of 4
+- **Super breath** (strong_breath): 5 of 5
+- **Super hearing** (super_hearing): 5 of 5
+- **Super intelligence** (super_smart): 5 of 5
+- **Super jump** (jump): 5 of 5
+- **Super reflexes** (reflexes): 4 of 4
+- **Super speed** (speed): 6 of 6
+- **Super strength** (strength): 7 of 7
+- **Super swimming** (swimmer): 4 of 4
+- **Super touch and taste** (taste_touch): 4 of 4
+- **Swallowing anything** (swallow): 4 of 4
+- **Swapping bodies** (body_swap): 4 of 4
+- **Swarm of tiny machines** (nanobots): 4 of 4
+- **Switching powers off** (block_power): 5 of 5
+- **Taking knowledge** (take_knowledge): 4 of 4
+- **Taking others' pain** (take_wounds): 4 of 4
+- **Taking senses** (take_senses): 4 of 4
+- **Talking to machines** (machines): 5 of 5
+- **Talking to the dead** (talk_dead): 4 of 4
+- **Teleporting** (teleport): 6 of 6
+- **Tentacles** (tentacles): 4 of 4
+- **Terrible smell** (stench): 4 of 4
+- **The void** (void): 4 of 4
+- **Thinking very fast** (quick_thinking): 4 of 4
+- **Time** (time): 5 of 5
+- **Time travel** (time_travel): 4 of 4
+- **Toys and games** (toys): 4 of 4
+- **Trading places** (swap_places): 4 of 4
+- **Trading powers** (swap_powers): 4 of 4
+- **Trapping minds** (trap_spirit): 4 of 4
+- **Traps** (trap_maker): 4 of 4
+- **Travel by wire** (wire_travel): 4 of 4
+- **Travel to other worlds** (other_worlds): 4 of 4
+- **Turning attacks around** (turn_back): 4 of 4
+- **Turning body parts into weapons** (sharp_body): 4 of 4
+- **Turning others** (infect): 4 of 4
+- **Turning people to stone** (gorgon): 4 of 4
+- **Turning things into other things** (transmute): 5 of 5
+- **Turning things to dust** (dust_touch): 4 of 4
+- **Unstoppable** (unstoppable): 5 of 5
+- **Vampire** (vampire): 5 of 5
+- **Vibrations** (shaking): 4 of 4
+- **Walking dead** (undead): 4 of 4
+- **Walking on water or air** (water_walk): 4 of 4
+- **Walking through walls** (phase): 5 of 5
+- **Wall crawling** (climb): 5 of 5
+- **Water** (water): 6 of 6
+- **Weapons of thought** (mind_weapon): 4 of 4
+- **Weather** (weather): 6 of 6
+- **Werewolf** (werewolf): 4 of 4
+- **Wind and air** (wind): 6 of 6
+- **Wings** (wings): 5 of 5
+- **Words come true** (word_power): 4 of 4
+- **Wrapped in flame** (burning_body): 4 of 4
+- **X-ray sight** (see_through): 5 of 5

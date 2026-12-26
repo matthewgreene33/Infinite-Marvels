@@ -20,6 +20,28 @@ static func rank_info(rank: int) -> Dictionary:
 	return data().ranks[str(rank)]
 
 
+## How strong a power is on the 0 to 100 scale that force/ also uses. Practice raises it inside its rank.
+static func strength(p: Dictionary) -> float:
+	var rules: Dictionary = data().strength
+	var band: Array = rules.bands[str(p.rank)]
+	var need: Array = data().limits.practice_to_rank
+	var from := float(need[p.rank])
+	var to := float(need[p.rank + 1]) if p.rank + 1 < need.size() else float(rules.practice_at_top)
+	return lerpf(band[0], band[1], clampf((p.practice - from) / (to - from), 0.0, 1.0))
+
+
+## "throw" or "blast" for a power that sends people flying, or "" for one that does not.
+static func hit_kind(p: Dictionary) -> String:
+	return data().strength.hits.get(p.verb + "." + p.target, "")
+
+
+## How many times tougher than an ordinary person this power makes its user while it is on.
+static func toughness(p: Dictionary) -> float:
+	if p.verb + "." + p.target not in data().strength.toughens:
+		return 1.0
+	return pow(float(data().strength.toughest), strength(p) / 100.0)
+
+
 ## Picks a key. table is {key: {weight: n}} or {key: n}.
 static func pick_weighted(rng: RandomNumberGenerator, table: Dictionary) -> String:
 	var total := 0.0

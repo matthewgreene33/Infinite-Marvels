@@ -25,18 +25,19 @@ func out(p) -> bool:
 ## The police have just told these people that nobody will be caught.
 func failed_by_police(told: Array, cold_ev: int, plan: Dictionary) -> void:
 	for x in w.personas:
-		if x.active:
+		if x.active and w.events[x.ev].kind == "mask_up":     # one at a time, beside those who have a power
 			return
 	for id in told:
 		var p = w.people[id]
-		if p.persona >= 0 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0 or p.status != "free":
+		if p.visitor or p.persona >= 0 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0 or p.status != "free":
 			continue
 		var wrong := -1
 		var push := 0.0
 		for i in range(plan.crime_ev, w.events.size()):
 			var e: Dictionary = w.events[i]
 			var hit := 0.0
-			if e.kind == "fight" and e.d.over == "robbery" and e.d.loser == id: hit = 0.35
+			if e.kind == "death" and e.who[0] in plan.get("killed", []) and w.death.close(p, w.people[e.who[0]]): hit = 0.4
+			elif e.kind == "fight" and e.d.over == "robbery" and e.d.loser == id: hit = 0.35
 			elif e.kind == "loot" and (e.d.clerk == id or w.places[e.place].owner == id) and e.id == plan.loot_ev: hit = 0.22
 			elif e.kind in ["quit", "laid_off", "fired_rumor"] and e.who[0] == id: hit = 0.25
 			elif e.kind == "discovered" and e.who[0] == id: hit = 0.1
@@ -62,9 +63,11 @@ func decide(p) -> bool:
 	var x: Dictionary = w.personas[p.persona]
 	var h: float = w.hour()
 	if not x.active:
-		return false
+		if p.hidden:              # it is over, but they still have to get home
+			w.go(p, "unmask", w.places[p.home].safe, 2)
+		return p.hidden
 	if p.hidden:
-		if x.nights >= 14 or h > 4.6 and h < 20.0 or p.injury > 35.0 or p.energy < 14.0:
+		if x.nights >= 14 or h > 4.6 and h < 20.0 or p.injury > 35.0 or p.energy < 14.0 or p.hunger > 85.0:
 			w.go(p, "unmask", w.places[p.home].safe, 2)
 			return true
 		x.nights += 1
@@ -75,11 +78,11 @@ func decide(p) -> bool:
 		if not hit.is_empty() and w.rng.randf() < 0.6:
 			spot = w.places[hit[w.rng.randi_range(0, hit.size() - 1)]].front
 		elif w.rng.randf() < 0.7:
-			spot = w.places[w.first_of(["bar", "grocery", "diner", "hardware", "pawnshop"][w.rng.randi_range(0, 4)])].front
+			spot = w.places[w.nearest(["bar", "grocery", "diner", "hardware", "pawnshop"][w.rng.randi_range(0, 4)], p.pos)].front
 		w.go(p, "prowl", spot, w.rng.randi_range(8, 16) * MIN)
 		return true
 	var tonight: int = w.day() if h > 12.0 else w.day() - 1
-	if (h < 23.6 and h > 3.2) or x.last_night >= tonight or p.energy < 36.0 or p.injury > 22.0 or w.life.until_shift(p) < 6 * HOUR or w.map.place_of(p.pos) != p.home:
+	if (h < 23.6 and h > 3.2) or x.last_night >= tonight or w.sky.kind == "storm" or p.energy < 36.0 or p.hunger > 55.0 or p.injury > 22.0 or w.life.until_shift(p) < 6 * HOUR or w.map.place_of(p.pos) != p.home:
 		return false
 	x.last_night = tonight + (1 if w.rng.randf() < 0.2 else 0)
 	x.nights = 0
@@ -107,8 +110,8 @@ func _unmask(p) -> void:
 	p.hidden = false
 	if p.injury < 12.0:
 		return
-	for q in w.people:         # someone at home may be awake to see them limp in
-		if q.id != p.id and q.home == p.home and q.status == "free" and w.map.place_of(q.pos) == p.home and (not w.asleep(q) or w.rng.randf() < 0.35):
+	for q in w.people:         # someone at home who is awake sees them limp in
+		if q.id != p.id and q.home == p.home and q.status == "free" and w.map.place_of(q.pos) == p.home and not w.asleep(q):
 			suspect(q, p, w.personas[p.persona], p.hurt_ev if p.hurt_ev >= 0 else w.personas[p.persona].ev, "home")
 
 
@@ -116,6 +119,7 @@ func _unmask(p) -> void:
 
 func heard(p, at: Vector2i) -> void:
 	p.path = w.map.path(p.pos, at)
+	w.things.get_out(p)
 	p.act = {"k": "swoop", "until": w.tick + 6 * MIN}
 	p.next = w.NEVER
 	busy = true
@@ -153,33 +157,55 @@ func step() -> void:
 
 
 func _stop_them(v, r, plan: Dictionary) -> void:
-	var x: Dictionary = w.personas[v.persona]
-	var here: int = w.map.place_of(r.pos)
-	var ev: int = w.life.fight(v, r, [plan.crime_ev, x.ev], here, "stop", "", 0.25)
-	x.deeds.append(ev)
-	v.last_done = w.tick
 	w.stop(v)
+	var x: Dictionary = w.personas[v.persona]
+	w.brawl.start(v, r, [plan.crime_ev, x.ev], "stop", {"plan": plan.id, "was": r.act.get("k", "flee")}, plan.tool if plan.tool >= 0 and w.items[plan.tool].holder == r.id else -1)
+
+
+func after_stop(v, r, after: Dictionary, ev: int) -> void:
+	var x: Dictionary = w.personas[v.persona]
+	var plan: Dictionary = w.plans[after.plan]
+	x.deeds.append(ev)
 	_sighted(v, x, ev, r)
+	if r.status == "dead":
+		_too_far(v, x, r)
 	if w.events[ev].d.winner != v.id:
+		if r.status == "free" and r.act.is_empty() and r.plan == plan.id:
+			if plan.step == "act":
+				w.crime._send(r, r.pos, "rob", 4)
+				r.next = w.NEVER
+			else:
+				w.crime._send(r, w.places[r.home].safe, "flee", 4)
 		return
-	plan.down.append(r.id)
+	if r.id not in plan.down: plan.down.append(r.id)
 	plan.end_ev = ev
 	for it in w.items:
 		if it.holder == r.id and it.kind == "bag of cash":
 			w.give(it, -1, plan.target, ev)
 	if plan.step == "act":
 		w.crime._run(plan)
-	r.path = []
-	r.act = {"k": "down", "dur": 1}
-	r.next = w.tick + 45 * MIN
-	var call: int = w.event("anon_call", [v.id, r.id], here, [ev], {})
+	if r.status == "free":
+		r.path = []
+		r.act = {"k": "down", "dur": 1}
+		r.next = w.tick + 45 * MIN
+	var call: int = w.event("anon_call", [v.id, r.id], w.map.place_of(r.pos), [ev], {"dead": r.status == "dead"})
 	w.police.dispatch(plan, call, r.pos)
+
+
+## They never meant to kill anyone.
+func _too_far(v, x: Dictionary, r) -> void:
+	if v.status == "dead" or not x.active:
+		return
+	x.active = false
+	w.event("mask_down", [v.id, r.id], w.map.place_of(v.pos), [r.died_ev, x.ev], {"why": "killed", "name": x.name})
 
 
 ## People see a mask, not a face. The first to talk about it gives it a name.
 func _sighted(v, x: Dictionary, ev: int, r) -> void:
-	var saw: Array = w.events[ev].seen.filter(func(id): return id != v.id)
-	if r != null and r.id not in saw:
+	if v.status == "dead":
+		return
+	var saw: Array = w.events[ev].seen.filter(func(id): return id != v.id and w.people[id].status != "dead")
+	if r != null and r.id not in saw and r.status != "dead":
 		saw.append(r.id)
 	if x.name == "" and not saw.is_empty():
 		x.name = NAMES[x.coat][w.rng.randi_range(0, 1)]
@@ -221,36 +247,45 @@ func _call_on(p, a: Dictionary) -> void:
 	var x: Dictionary = w.personas[p.persona]
 	var q = w.people[a.who]
 	var plan: Dictionary = w.plans[a.crime]
-	if q.status != "free" or not w.reached(p, q):
+	if q.status != "free" or not w.reached(p, q) or w.brawl.busy(q):
 		return
 	x.visited.append(q.id)
 	var guilty: bool = q.id in plan.crew
 	var here: int = w.map.place_of(q.pos)
-	var ev: int = w.event("mask_visit", [p.id, q.id], here, [a.ev, x.ev], {"guilty": guilty, "target": plan.target})
+	var ev: int = w.event("mask_visit", [p.id, q.id], here, [a.ev, x.ev], {"guilty": guilty, "target": plan.target, "victim": plan.killed[0] if plan.mode == "killing" else -1})
 	w.stop(q)
-	var bag: Dictionary = {}
-	for it in w.items:
-		if it.id == plan.bag and it.place == q.home and it.cash > 0:
-			bag = it
-	var beaten := false
 	if guilty and q.nerve > 0.42 or not guilty and p.temper > 0.5 and p.sharp < 0.75:
-		var f: int = w.life.fight(p, q, [ev], here, "visit", "", 0.2)
-		_sighted(p, x, f, q)
-		beaten = w.events[f].d.winner == p.id
-		q.grudges.append({"who": -1, "mask": x.id, "place": -1, "ev": f, "heat": 0.4 + 0.5 * q.temper, "done": false})
-		for b in q.beliefs:
-			if b.get("mask", -1) == x.id: _learned(q, p, b)
-		if not guilty:
-			x.wrongs.append({"who": q.id, "crime": plan.id, "ev": f})
-		ev = f
-	else:
-		beaten = guilty
-		if not guilty:
-			w.event("believed", [p.id, q.id], here, [ev], {})
-		_sighted(p, x, ev, q)
-	if beaten and not bag.is_empty() and p.injury < 60.0:
-		w.give(bag, p.id, -1, w.event("gave_back", [q.id, p.id], here, [ev, plan.loot_ev], {"amt": bag.cash}))
-		w.go(p, "deliver", w.places[plan.target].front, 2, {"item": bag.id, "place": plan.target, "ev": w.events.size() - 1})
+		w.brawl.start(p, q, [ev], "visit", {"plan": plan.id, "guilty": guilty})
+		return
+	if not guilty:
+		w.event("believed", [p.id, q.id], here, [ev], {})
+	_sighted(p, x, ev, q)
+	if guilty:
+		_take_back(p, q, plan, ev)
+
+
+func after_visit(p, q, after: Dictionary, ev: int) -> void:
+	var x: Dictionary = w.personas[p.persona]
+	var plan: Dictionary = w.plans[after.plan]
+	if p.status == "dead":
+		return
+	_sighted(p, x, ev, q)
+	if q.status == "dead":
+		_too_far(p, x, q)
+		return
+	if not after.guilty:
+		x.wrongs.append({"who": q.id, "crime": plan.id, "ev": ev})
+	if w.events[ev].d.winner == p.id:
+		_take_back(p, q, plan, ev)
+
+
+func _take_back(p, q, plan: Dictionary, ev: int) -> void:
+	for bag in w.items:
+		if bag.id == plan.bag and bag.place == q.home and bag.cash > 0 and p.injury < 60.0 and w.map.place_of(q.pos) == q.home and w.reached(p, q):
+			var back: int = w.event("gave_back", [q.id, p.id], w.map.place_of(q.pos), [ev, plan.loot_ev], {"amt": bag.cash})
+			w.give(bag, p.id, -1, back)
+			w.go(p, "deliver", w.places[plan.target].front, 2, {"item": bag.id, "place": plan.target, "ev": back})
+			return
 
 
 func _deliver(p, a: Dictionary) -> void:

@@ -1,0 +1,79 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "card_glow",
+ "space": "3d",
+ "duration": 0.9,
+ "palette": {
+  "core": "#fff4ff",
+  "primary": "#ff62d8",
+  "secondary": "#b01fd0",
+  "accent": "#ffc4f4",
+  "dark": "#2a0430"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "trail",
+   "type": "burst",
+   "role": "sparks",
+   "life": 0.6,
+   "rate": 120,
+   "direction": [
+    -1,
+    0,
+    0
+   ],
+   "spread": 0.2,
+   "speed": [
+    0.5,
+    2
+   ],
+   "gravity": 0,
+   "drag": 2,
+   "lifetime": [
+    0.2,
+    0.4
+   ],
+   "size": [
+    0.025,
+    0.05
+   ],
+   "stretch": 0.03,
+   "shape": "spark",
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     0.4,
+     "$primary"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "emission": 3,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}

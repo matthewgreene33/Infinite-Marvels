@@ -41,7 +41,7 @@ func mingle(p, here: int) -> void:
 
 ## Nobody saw a face, but this person thinks they know anyway.
 func _guess(p, b: Dictionary, here: int) -> void:
-	if b.crime < 0 or b.source != "saw" or w.plans[b.crime].get("guesses", 0) >= 2 or b.get("guessed", false) or b.looks.size() < 2 or w.rng.randf() > 0.13 - 0.1 * p.sharp:
+	if p.role in ["officer", "detective"] or b.crime < 0 or b.source != "saw" or w.plans[b.crime].get("guesses", 0) >= 2 or b.get("guessed", false) or b.looks.size() < 2 or w.rng.randf() > 0.13 - 0.1 * p.sharp:
 		return
 	b.guessed = true
 	for id in p.rel:
@@ -50,7 +50,7 @@ func _guess(p, b: Dictionary, here: int) -> void:
 			continue
 		var fits := true
 		for k in b.looks:
-			fits = fits and x.get(k) == b.looks[k]
+			fits = fits and (w.brawl.has_mark(x, "leg") if k == "limp" else x.get(k) == b.looks[k])
 		if fits:
 			w.plans[b.crime].guesses = w.plans[b.crime].get("guesses", 0) + 1
 			b.who = id
@@ -85,6 +85,8 @@ func _tell(p, q, b: Dictionary, here: int) -> bool:
 		if said < 3:
 			c.rec_ev = w.event("rumor", [p.id, q.id, b.who], here, [c.rec_ev], {"crime": b.crime, "mask": mask, "right": (b.who in w.plans[b.crime].crew) if mask < 0 else w.personas[mask].wearer == b.who, "doubt": warm > 60.0})
 		_weigh(q, c)
+		if b.crime >= 0:
+			w.death.learned(q, b.who, b.crime, c.rec_ev)
 	q.beliefs.append(c)
 	return true
 
@@ -118,11 +120,12 @@ func _deflect(p, q, here: int) -> bool:
 		if worst < 0:
 			continue
 		plan.deflected = true
-		var ev: int = w.event("lie", [p.id, q.id, worst], here, [plan.crime_ev], {"target": plan.target})
+		var ev: int = w.event("lie", [p.id, q.id, worst], here, [plan.crime_ev], {"target": plan.target, "victim": plan.killed[0] if plan.mode == "killing" else -1})
 		var b := {"ev": plan.crime_ev, "crime": plan.id, "of": worst, "who": worst, "sure": 0.6, "source": "told", "by": p.id, "near": 0, "looks": {}, "rec_ev": ev}
 		q.beliefs.append(b)
 		q.rel[worst] = q.rel.get(worst, 0.0) - 12.0
 		_weigh(q, b)
+		w.death.learned(q, worst, plan.id, ev)
 		return true
 	return false
 

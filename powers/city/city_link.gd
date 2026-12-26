@@ -73,3 +73,13 @@ func lost_item(_from: int, _item: int) -> void:
 func _missing(what: String) -> int:
 	push_error("CityLink.%s is not connected to the city yet" % what)
 	return -1
+
+
+## Whether this person could nod off where they are now.
+func can_fall_asleep(_person: Object) -> bool:
+	return false
+
+
+## Put them to sleep for this many ticks. Only called when can_fall_asleep() said yes.
+func fell_asleep(_person: Object, _ticks: int, _event_id: int) -> void:
+	_missing("fell_asleep")

@@ -8,7 +8,7 @@ var _checks := 0
 func _init() -> void:
 	for test: String in ["_every_mix_does_something", "_generated_powers_are_valid", "_same_seed_same_power",
 			"_costs_run_out", "_flaws_stop_powers", "_powers_have_limits", "_reach", "_growth", "_objects_can_be_stolen",
-			"_borrowed_effects_end", "_names", "_choices"]:
+			"_borrowed_effects_end", "_names", "_choices", "_strength_scale"]:
 		var before := _failed
 		call(test)
 		print("%s %s" % ["ok  " if _failed == before else "FAIL", test.trim_prefix("_").replace("_", " ")])
@@ -229,7 +229,29 @@ func _choices() -> void:
 		_check(count.get(choice, 0) > 240, "almost nobody picks %s" % choice)
 	_check(count.carry_on > 4000, "most people should carry on")
 	for push: String in d.pushes:
+		if d.pushes[push].adds.is_empty():
+			continue  # nothing happened to them, so there is nothing to be led by
 		_check(count[push].size() >= 3, "%s always leads the same way" % push)
 	for cell: String in d.cells:
 		for choice: String in d.schemes:
 			_check(d.cells[cell].uses.any(func(u: String) -> bool: return d.schemes[choice].has(u)), "%s has no use for %s" % [cell, choice])
+
+
+## Shared with force/: more practice or a higher rank is never weaker, and it stays between 10 and 100.
+func _strength_scale() -> void:
+	var before := 0.0
+	for rank in range(1, 5):
+		for practice in [0, 12, 40, 120, 240, 999]:
+			if practice < int(PowerParts.data().limits.practice_to_rank[rank]):
+				continue
+			var p := _plain("break", "self", "touch", rank)
+			p.practice = practice
+			var now := PowerParts.strength(p)
+			_check(now >= 10.0 and now <= 100.0, "rank %d practice %d has strength %.1f" % [rank, practice, now])
+			_check(now >= PowerParts.strength(_plain("break", "self", "touch", rank)), "practice made rank %d weaker" % rank)
+			before = maxf(before, now)
+	_check(PowerParts.strength(_plain("break", "self", "touch")) == 10.0 and before == 100.0, "the scale does not run from 10 to 100")
+	_check(PowerParts.hit_kind(_plain("break", "self", "touch")) == "throw" and PowerParts.hit_kind(_plain("sense", "fire", "touch")) == "", "wrong kind of hit")
+	var tough := _plain("shield", "self", "touch", 4)
+	tough.practice = 240
+	_check(is_equal_approx(PowerParts.toughness(tough), 60.0) and PowerParts.toughness(_plain("break", "self", "touch")) == 1.0, "wrong toughness")

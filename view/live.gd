@@ -5,19 +5,25 @@ extends RefCounted
 const World := preload("res://sim/world.gd")
 const Story := preload("res://sim/story.gd")
 
+const Furniture := preload("res://sim/furniture.gd")
 var w: World
 var story: Story
 var speed := 1.0             # ticks per second
+var halt_on := []             # kinds of event that end a fast run at once, so the viewer can see them
+var shown_broken := {}       # events of things the viewer has already seen break
+var waits := false           # a fight scene still has to show what happened in this tick
 var _left := 0.0
+var _jumped := []             # moved by a power, not on foot
 var _way := {}               # person id -> tiles walked during the last tick
 
 
-func start(s: int) -> bool:
+func start(s: int, size := "small", tall := false) -> bool:
 	if w: w.close()
 	w = World.new()
-	if not w.start(s): return false
+	if not w.start(s, size, tall): return false
 	story = Story.new(w)
 	_left = 0.0
+	shown_broken.clear()
 	_way.clear()
 	return true
 
@@ -30,23 +36,33 @@ func advance(dt: float, budget_ms := 11) -> int:
 	var t0 := Time.get_ticks_msec()
 	while _left >= 1.0:
 		_left -= 1.0
-		if speed <= 12.0: _step_watched()
+		var known: int = w.events.size()
+		if speed <= 12.0: step_watched()
 		else: w.step()
 		n += 1
+		if not halt_on.is_empty() and w.events.slice(known).any(func(e): return e.kind in halt_on):
+			_left = 0.0
+			break
 		if n % 8 == 0 and Time.get_ticks_msec() - t0 > budget_ms:
 			_left = 0.0
 			break
 	return n
 
 
-func _step_watched() -> void:
+func step_watched() -> void:
 	var before := {}
 	for p in w.people: before[p.id] = [p.pos, p.path.slice(0, 8)]
+	var known: int = w.events.size()
 	w.step()
 	_way.clear()
+	_jumped = []
+	var power: bool = w.events.slice(known).any(func(e): return e.kind == "power")
 	for p in w.people:
-		if before[p.id][0] == p.pos: continue
+		if not before.has(p.id) or before[p.id][0] == p.pos: continue
 		var i: int = before[p.id][1].find(p.pos)
+		if i < 0 and power:
+			_jumped.append(p.id)
+			continue
 		_way[p.id] = before[p.id][1].slice(0, i + 1) if i >= 0 else w.map.path(before[p.id][0], p.pos).slice(0, 12)
 
 
@@ -55,18 +71,111 @@ func run_to(tick: int) -> void:
 	_way.clear()
 
 
+## A tile as the view knows it: the spot on the ground under it, and the floor.
+func over_ground(t: Array) -> Array:
+	var c := Vector2i(t[0], t[1])
+	var under: Vector2i = w.map.ground(c)
+	return [under.x, under.y, w.map.level(c)]
+
+
+## How much of the clearing or the building is done, 0 to 1 in steps you can see, the loads of bricks waiting to be laid,
+## and how many things that people owned were dug out and not fetched yet.
+func site(it: Dictionary) -> Array:
+	if it.signed < 0: return [0.0, 0, 0]
+	var walls: float = it.was.filter(func(t): return t[2] == w.map.WALL).size() * w.ruins.BUILD
+	if it.state == "heap":
+		var all: float = it.was.filter(func(t): return t[2] not in [w.map.WALL, w.map.WINDOW]).size() * w.ruins.CLEAR
+		return [snappedf(clampf(1.0 - it.left / all, 0.0, 1.0), 0.05), 0, 0]
+	var share: float = float(it.got) / it.need - it.left / walls
+	return [snappedf(clampf(share, 0.0, 1.0), 0.05), ceili(it.left / walls * it.need), w.items.filter(func(x): return x.owner[0] == "p" and w.ruins._lies(x, it, x.owner[1])).size()]
+
+
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
+	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
+	if waits:
+		s.held = w.fallen.filter(func(it): return it.t == w.tick).map(func(it): return it.place)
+		for id in s.held: s.damage.erase(id)
+	for b in w.smashed:
+		if b.t < w.tick or shown_broken.has(b.ev): continue
+		if b.n < 0: s.damage[b.place].erase(b.at)
+		else: s.wrecks[b.place].erase([b.room, b.n])
+	s.sites = {}
+	for it in w.fallen:          # the heap shrinks and the walls grow with the hours put in
+		if not s.damage.has(it.place): continue
+		s.damage[it.place] = 2 if it.state == "heap" else 3
+		s.sites[it.place] = site(it)
+	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
+		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
 	for q in s.people:
 		var p = w.people[q.id]
-		q.role = p.role
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
+		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
+		if w.items.any(func(x): return x.holder == p.id and x.has("dug")): q.carry = "things"
+		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
+		if p.bundle.get("n", 0) + p.bundle.get("old", 0) > 0: q.carry = "papers"
+		if not p.reams.is_empty() and p.act.get("k", "") == "stack_paper": q.carry = "reams"
+		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
+		if p.act.get("k", "") == "write_up" and p.path.is_empty():
+			for d in Furniture.desks(w, p.job):
+				if d.tile == p.pos: q.chair = [d.chair.x, d.chair.y, d.desk.x, d.desk.y]
+		q.jumped = q.id in _jumped
+		if q.act in ["dig", "clear", "build"]:           # with their face to the heap
+			for it in w.fallen:
+				if it.ev != p.act.at: continue
+				var heap: Rect2i = w.map.whole(it.place)
+				var at: Vector2i = p.pos.clamp(heap.position, heap.end - Vector2i.ONE)
+				q.toward = [(at.x + 0.5) * w.TILE_METRES, (at.y + 0.5) * w.TILE_METRES]
 		if _way.has(q.id) and not _way[q.id].is_empty():
-			q.way = _way[q.id].map(func(c): return [(c.x + 0.5) * w.TILE_METRES, (c.y + 0.5) * w.TILE_METRES])
+			q.way = _way[q.id].map(func(c):
+				var at: Vector2i = w.map.ground(c)
+				return [(at.x + 0.5) * w.TILE_METRES, (at.y + 0.5) * w.TILE_METRES, w.map.level(c) * Geo.FLOOR_H + float(q.get("high", 0.0))])
+	# Windows light up only where somebody is awake inside.
+	s.lit = {}
+	for q in s.people:
+		if q.room >= 0 and q.status == "free" and not q.act in ["sleep", "dead", "down"]: s.lit[q.room / 2] = true
+	# A parked car fills both tiles of its spot. While driving it is wherever it has got to.
+	for c in s.get("cars", []):
+		if c.driver >= 0 or c.spot < 0: continue
+		var at: Dictionary = w.map.spots[c.spot]
+		c.pos = [(at.tile.x + at.tile2.x + 1) * w.TILE_METRES / 2.0, (at.tile.y + at.tile2.y + 1) * w.TILE_METRES / 2.0]
+	s.goods = {}   # what is really inside each place
+	for l in w.places:
+		var has := {}
+		if l.food > 0: has.food = ceili(l.food / 10.0)
+		if l.papers.get("n", 0) > 0: has.papers = l.papers.n
+		if l.sheets > 0: has.sheets = l.sheets
+		if l.old_papers > 0: has.old_papers = l.old_papers
+		if not l.beds.is_empty(): has.beds = l.beds.map(func(b): return b[0])
+		if not has.is_empty(): s.goods[l.id] = has
+	for it in w.items:
+		if it.holder < 0 and it.place >= 0 and it.owner[0] == "l" and it.owner[1] == it.place:
+			if not s.goods.has(it.place): s.goods[it.place] = {}
+			if not s.goods[it.place].has("stock"): s.goods[it.place].stock = []
+			s.goods[it.place].stock.append(it.kind)
+	s.zones = zones()
+	for q in s.people:
+		if w.powers.state.ill.has(q.id): q.ill = true
+		if w.powers.state.stuck.get(q.id, {}).get("kind", "") in ["empty", "death"] and q.status == "free": q.act = "down"   # nobody is in there
+		if w.powers.state.carried.has(q.id): q.borne = w.powers.state.carried[q.id].by
 	s.tape = []
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)
 	return s
+
+
+## Places and barriers that a power keeps up at the moment, in metres.
+func zones() -> Array:
+	var out := []
+	var m: float = w.TILE_METRES
+	for z in w.powers.state.zones:
+		var by: Dictionary = w.events[z.ev].d
+		if z.kind == "silent" or w.events[z.ev].kind == "blow" and w.events[z.ev].t >= w.tick and not shown_broken.has(z.ev): continue      # the fight has not got to it yet
+		out.append({"ev": z.ev, "kind": z.kind, "at": [(z.at[0] + 0.5) * m, (z.at[1] + 0.5) * m], "r": z.r * m, "known": by.get("known", ""), "strength": by.get("strength", 50)})
+	for b in w.powers.state.barriers:
+		var by: Dictionary = w.events[b.ev].d
+		out.append({"ev": b.ev, "kind": b.kind, "tiles": b.tiles.map(func(t): return [(t.at[0] + 0.5) * m, (t.at[1] + 0.5) * m]), "known": by.get("known", ""), "strength": by.get("strength", 50)})
+	return out
 
 
 ## The robbery happening now, or about to. Empty when the streets are calm.
@@ -74,6 +183,13 @@ func crime_now() -> Dictionary:
 	for q in w.plans:
 		if q.step in ["act", "flee", "gather"]: return q
 		if q.step == "wait" and q.go_at - w.tick < 40: return q
+	return {}
+
+
+## The fight going on now. Empty when there is none.
+func fight_now() -> Dictionary:
+	for f in w.fights:
+		if f.on: return f
 	return {}
 
 
@@ -106,6 +222,36 @@ func next_crime(days := 25) -> int:
 			if q.step == "act" and not known.has(q.id): found = copy.tick
 	copy.close()
 	return found
+
+
+## What a power lets this person do, such as "pull metal through the air".
+## Everything somebody can do by a power, as [words, the event it came from].
+func gifts(id: int) -> Array:
+	var out := []
+	if w.powers.state.known.has(id):   # one from the catalog, with the uses they have found so far
+		for k: Dictionary in KnownPowers.each(w.powers.state.known[id]):
+			var uses: Array = w.habits.known.uses_of(k.id, k.strength).map(func(u): return u.name)
+			out.append(["Has " + KnownPowers.words({"known": k.id, "strength": k.strength, "uses": uses}), k.ev])
+	for i in w.powers.powers_of(id):
+		var power: Dictionary = w.powers.state.powers[i]
+		if not power.has("known"): out.append(["Can " + can(id, power), power.from_event])
+	return out
+
+
+func can(id: int, power: Dictionary) -> String:
+	return PowerParts.data().short[power.verb + "." + power.target].replace("%s", ["her", "his", "their"][w.people[id].pro])
+
+
+## An awakening has no effect of its own, so it is drawn as a ring in the colours of the new power.
+func first_glow(e: Dictionary) -> Dictionary:
+	var at: Vector2i = w.people[e.who[0]].pos
+	var fx := {color = "#4fe0d0", effect = "", shape = "aura", verb = "", rank = 1, from = [at.x, at.y], to = []}
+	if e.d.has("known"): return fx
+	for power in w.powers.state.powers:
+		if power.from_event == e.id:
+			fx.color = PowerParts.data().hex[power.look.color]
+			fx.effect = power.look.effect
+	return fx
 
 
 ## The events that led to this one, oldest first, ending with the event itself.
