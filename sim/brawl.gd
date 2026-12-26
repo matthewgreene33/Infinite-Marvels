@@ -177,7 +177,7 @@ func _sent_flying(f: Dictionary, p, since: int) -> bool:
 ## Whether they get themselves out of the way of a lunge, a grab or a dive: they start to move when they have seen it,
 ## and it either still reaches where they have got to or it does not. Somebody flat, held or reeling stays where they are.
 func gets_clear(f: Dictionary, me, foe, takes: float, move := "grab") -> bool:
-	if w.rng.randf() < w.habits.fight.slips(foe): return true
+	if slipped(f, foe): return true
 	var guard := {}
 	if f.floor != foe.id and f.held != foe.id and f.wait.get(foe.id, 0) == 0:
 		var sees: float = maxf(0.1, 0.34 - 0.2 * skill(foe) - 0.1 * quick(foe) + (0.1 if Pools.spent(f, foe.id) else 0.0))
@@ -185,6 +185,40 @@ func gets_clear(f: Dictionary, me, foe, takes: float, move := "grab") -> bool:
 	var reach: float = Hitbox.MOVES[move].reach
 	var blow := {"at": 0.0, "takes": takes, "move": move, "aim": reach, "aside": w.rng.randfn(0.0, 0.08 * (1.3 - clampf(skill(me), 0.0, 1.0)))}
 	return Hitbox.play(blow, {}, guard, reach - 0.08).what != "hit"
+
+
+## Whether a power takes them out of the way of what would otherwise reach them: passing through it, not being quite
+## where they seem, fortune. No roll. They do it for as long as they have the Power to pay, and the surer the power the
+## less each time costs. Somebody flat or held cannot. Speed is not counted here: it is how soon and how far they move.
+func slipped(f: Dictionary, p) -> bool:
+	var share: float = w.habits.fight.slips(p)
+	if share <= 0.01 or f.floor == p.id or f.held == p.id: return false
+	var cost: float = 6.0 + 30.0 * (1.0 - share)
+	if f.get("power", {}).has(p.id):
+		if f.power_full.get(p.id, 0.0) <= 0.0:          # nothing but the knack: it draws on their wind
+			if Pools.stamina(f, p.id) < cost: return false
+			Pools.use(f, p.id, cost)
+			return true
+		if f.power[p.id] < cost: return false
+		f.power[p.id] -= cost
+		f.used[p.id] = f.beat
+	return true
+
+
+## How much goes into a contest of holding on and getting loose: muscle, practice, weight and what wind is left.
+func grip(f: Dictionary, p) -> float:
+	var all: float = 1.0 + strength(p) / 12.0 + 0.8 * skill(p) + 0.25 * (weight(p) + 1.0)
+	return all * (0.6 if Pools.spent(f, p.id) else 1.0)
+
+
+## A second of working at a hold. True once enough has gone into it, which the stronger one manages sooner.
+func worked(f: Dictionary, me, foe, against := 1.0) -> bool:
+	var at: Dictionary = f.get_or_add("loose", {})
+	var mine := grip(f, me)
+	at[me.id] = at.get(me.id, 0.0) + mine / (mine + grip(f, foe) * against)
+	if at[me.id] < 1.0: return false
+	at[me.id] = 0.0
+	return true
 
 
 var passed := [0.0, 1.2]          # where the last thing sent went, see on_target
@@ -204,7 +238,7 @@ func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float)
 		moved += maxf(flies - sees, 0.0) * (1.6 + 6.0 * quick(foe)) * (1.0 if w.rng.randf() < 0.5 else -1.0)
 	# Where it goes past them, to the side of their middle and off the ground, so that it can be drawn there.
 	passed = [snappedf(off.x - moved, 0.01), snappedf(1.2 + off.y, 0.01)]
-	if w.rng.randf() < w.habits.fight.slips(foe):
+	if slipped(f, foe):
 		passed[0] = 0.7 if off.x >= 0.0 else -0.7
 		return ""
 	return Hitbox.shot(off, moved, size)
@@ -301,7 +335,9 @@ func _decide(f: Dictionary, me, foe) -> bool:
 		if f.held == foe.id:
 			_walk(f, me, foe.pos, _pace(me), true)
 			return false
-		var free: bool = w.rng.randf() < 0.12 + 0.1 * strength(me) / 30.0
+		f.stuck = f.get("stuck", 0.0) + 0.12 + 0.1 * strength(me) / 30.0
+		var free: bool = f.stuck >= 1.0
+		if free: f.stuck = 0.0
 		if free: f.held = -1
 		_blow(f, me, foe, "break_free", free, "", 0, true)
 		return true
@@ -795,7 +831,7 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 				b.at = two.at
 				guard = {}
 		var met: Dictionary = Hitbox.play(one, two, guard, apart)
-		if w.rng.randf() < w.habits.fight.slips(to): met = {"what": "miss", "who": 0}          # a power that takes them out of the way
+		if met.what != "miss" and slipped(f, to): met = {"what": "miss", "who": 0}          # it reaches them and a power takes them out of its way
 		if met.what == "met":
 			var more_mine := _weight(by, mine, f)
 			var more_theirs := _weight(to, theirs, f)
@@ -1061,7 +1097,7 @@ func _wrestle(f: Dictionary, me, foe) -> bool:
 		_enough(f, me, foe)
 		return true
 	var r: float = w.rng.randf()
-	var good: bool = w.rng.randf() < clampf(0.62 + 0.6 * (skill(me) - skill(foe)) + 0.12 * (weight(me) - weight(foe)), 0.2, 0.92)
+	var good: bool = grip(f, me) * 1.35 >= grip(f, foe)          # they already have hold of them
 	if r < 0.3: _hurl_body(f, me, foe, "slam", good)
 	elif r < 0.5: _hurl_body(f, me, foe, "throw", good)
 	elif r < 0.72:
@@ -1076,13 +1112,12 @@ func _wrestle(f: Dictionary, me, foe) -> bool:
 func _struggle(f: Dictionary, me, foe) -> bool:
 	f.n += 1
 	var r: float = w.rng.randf()
-	var edge: float = 0.4 + 0.6 * (skill(me) - skill(foe)) + 0.15 * (weight(me) - weight(foe)) - (0.1 if f.pin > 0 else 0.0)
-	var good: bool = w.rng.randf() < clampf(edge, 0.12, 0.8)
+	var good: bool = worked(f, me, foe, 2.0 if f.pin > 0 else 1.4)
 	if f.heart[me.id] <= 0.0 and w.rng.randf() < 0.4:
 		_blow(f, me, foe, "surrender", true, "", 0, true)
 		_end(f, foe.id, "gave_up")
 		return true
-	if r < 0.4:
+	if r < 0.4 or good and skill(me) > skill(foe) + 0.15:
 		if good:
 			f.held = foe.id
 			f.heart[me.id] += 0.08
@@ -1097,7 +1132,7 @@ func _struggle(f: Dictionary, me, foe) -> bool:
 			f.floor = -1
 		_blow(f, me, foe, "break_free", good, "", 0, true)
 		if good: _step_round(f, me, foe, true)
-	elif good: _wound(f, me, foe, "strike", maxi(2, _punch(me, "") - 3), "")
+	elif good or grip(f, me) >= grip(f, foe): _wound(f, me, foe, "strike", maxi(2, _punch(me, "") - 3), "")          # room enough to hit back from where they are
 	else: _blow(f, me, foe, "break_free", false, "", 0, true)
 	_enough(f, me, foe)
 	return true

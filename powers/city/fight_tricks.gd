@@ -466,7 +466,7 @@ func helper_strikes(f: Dictionary, me: Object, foe: Object) -> void:
 	var k := KnownPowers.by(fight._known(me), "helper")
 	var more := {"known": k.id, "power": ["helper"], "look": KnownPowers.look(k.id, k.strength, "helper", me.pos, [[foe.pos.x, foe.pos.y]])}
 	f.n += 1
-	if w.rng.randf() < 0.45 + its / 300.0 - fight.slips(foe) * 0.5:
+	if w.brawl.on_target(f, me, foe, 0.05, 0.12 + its / 400.0, 12.0) != "":
 		w.brawl._wound(f, me, foe, "power", fight._held_back(me, foe, (3.0 + its * 0.22) * w.rng.randf_range(0.6, 1.2)), "", "", more.merged({"force": fight._force(its * 6.0, foe)}))
 	else:
 		w.brawl._blow(f, me, foe, "power", false, "", 0, false, "", "", more)
