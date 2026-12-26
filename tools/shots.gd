@@ -29,6 +29,30 @@ func _snap(folder: String, shot: String) -> void:
 
 func powers() -> void: main.panel.show_powers()
 
+func _ordinary() -> int:
+	for p in main.live.w.people:
+		if p.status == "free" and not p.visitor and not main.live.w.powers.state.known.has(p.id) and not main.live.w.powers.state.roles.has(p.id): return p.id
+	return 0
+
+func pick() -> void: main.panel.show_above()
+
+func everybody() -> void: main.panel.show_people()
+
+func ask() -> void: main.panel.show_person(_ordinary())
+
+func give() -> void:
+	main.panel.strength = 60
+	main.panel.show_give(_ordinary())
+
+func kind() -> void: main.panel.show_kind(_ordinary(), "well known")
+
+func given() -> void:
+	var who := _ordinary()
+	main.panel.give(who, "flight")
+	for i in 20: main.tick_view(0.05)
+	print(main.live.story.line(main.live.w.events[-1]), " | ", main.live.w.powers.state.roles[who].choice)
+	print(main.live.gifts(who))
+
 ## How a new city opens: the hero, then the villain.
 func intro() -> void:
 	for i in 60:

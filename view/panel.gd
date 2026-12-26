@@ -161,10 +161,11 @@ func show_event(id: int) -> void:
 	go_to.emit(e.place, -1 if e.place >= 0 or e.who.is_empty() else e.who[0])
 
 
-func show_person(id: int) -> void:
+func show_person(id: int, said := "") -> void:
 	var w := live.w
 	var p = w.people[id]
 	_start(p.name)
+	if said != "": _note(said, TINT.above, 21)
 	_note(live.story.about(id).split(". ", true, 1)[1], INK)
 	var now: String = DOING.get(p.act.get("k", ""), "between things")
 	if p.act.get("k", "") == "gather" and w.crime.plan_of(p).get("crew", []).size() < 2: now = "waiting near the place they mean to rob"
@@ -181,7 +182,9 @@ func show_person(id: int) -> void:
 		var x: Dictionary = w.personas[p.persona]
 		_row("Secretly %s%s" % [x.name if x.name != "" else "a masked vigilante, still without a name", "" if x.active else ", retired"], TINT.mask, show_event.bind(x.ev))
 	for g in live.gifts(id): _row(g[0], TINT.power, show_event.bind(g[1]))
-	if p.status not in ["dead", "away"]: _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
+	if p.status not in ["dead", "away"]:
+		_row("Give a power", TINT.power, show_give.bind(id), true)
+		_row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
 	if not p.load.is_empty():
 		var what: String = "%d meals" % p.load.food if p.load.food > 0 else ", ".join(p.load.things.map(func(i): return w.items[i].kind))
 		_row("Carrying %s to %s" % [what, w.places[p.load.to].name], TINT.money, show_place.bind(p.load.to))
@@ -194,9 +197,9 @@ func show_person(id: int) -> void:
 		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet.",
 			scrapped = "It has been taken apart.", lifted = "Somebody's power has put it across the street.",
 			bent = "The workshop has been asked to repair it." if c.has("job") else "Somebody threw it, and it is badly bent." if c.has("rest") else "It is badly bent.", wrecked = "It is a wreck, and the workshop has been asked to clear it." if c.has("job") else "It is a wreck.", away = "It is out of town."}.get(c.state, "")
-		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
-		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
-		else: _note(said)
+		var car_line := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
+		if c.ev >= 0 and c.state != "fine": _row(car_line, TINT.money, show_event.bind(c.ev))
+		else: _note(car_line)
 	var home_trouble: Dictionary = {} if p.get("visitor") else w.places[p.home].broken
 	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "A pipe has burst at home"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
 	_note("Lives %s. Has %s." % ["in the next town" if p.get("visitor") else "at " + w.places[p.home].address, live.story.money(p.cash)] + (" Hurt." if p.injury > 25 else "") + (" Arrested %s." % ("once" if p.record == 1 else "%d times" % p.record) if p.record > 0 else ""))
@@ -281,15 +284,26 @@ const SKIES := [["clear", "Clear sky", "Everyone sees and hears as far as they c
 func show_above(said := "") -> void:
 	_start("From above")
 	if said != "": _note(said, TINT.above, 21)
+	_row("Choose anyone in the city\nGive them a power or send them a dream", TINT.above, show_people, true)
 	_note("Change the sky for 12 hours. People react to it in their own way.")
 	for s in SKIES:
 		var on: bool = live.w.sky.kind == s[0]
 		_row("%s%s\n%s" % [s[1], ", now" if on else "", s[2]], TINT.above, func():
 			live.w.above.weather(s[0], 12)
 			show_above(), on)
-	_note("Send a dream", INK, 22)
+	_note("Send a dream or give a power", INK, 22)
 	_note("Pick a person here, or tap anyone in the city.")
 	for p in _worth_a_dream(): _row(p[1], TINT.above, show_dreams.bind(p[0]))
+
+
+## Everybody who is in the city, by name, so nobody has to be caught with a fingertip.
+func show_people() -> void:
+	var w := live.w
+	_start("Everybody")
+	_row("Back", TINT.other, show_above)
+	var all: Array = w.people.filter(func(p): return p.status not in ["dead", "away"])
+	all.sort_custom(func(a, b): return a.name < b.name)
+	for p in all: _row(p.name, TINT.other, show_person.bind(p.id))
 
 
 ## The people a dream could matter to most right now.
@@ -346,6 +360,87 @@ func _dream_row(id: int, text: String, tells: String, about: Dictionary) -> void
 	_row(text, TINT.above, func():
 		if live.w.above.dream(id, tells, about): show_above("%s will dream it when %s next wakes." % [live.w.people[id].name, live.story.he(id)])
 		else: show_above("That dream could not be sent."))
+
+
+const STRENGTHS := [[15, "Weak"], [35, "Fair"], [60, "Strong"], [85, "Huge"], [100, "Utmost"]]
+const WELL_KNOWN := "well known"
+var strength := 35
+
+
+## Any power in the catalog, at any strength, straight from above. What they do with it is up to them.
+func show_give(id: int) -> void:
+	var w := live.w
+	var p = w.people[id]
+	_start("A power for %s" % p.name)
+	var held: Array = _held(id)
+	if not held.is_empty():
+		_note("Has " + ", ".join(held.map(func(h): return "%s, %d out of 100" % [KnownPowers.name_of(h.id), h.strength])) + ".", INK)
+	if held.size() >= KnownPowers.MOST:
+		_note("That is as many as one person can hold.")
+		_row("Back to %s" % p.name, TINT.other, show_person.bind(id))
+		return
+	_note("How strong?")
+	var line := HFlowContainer.new()
+	for s in STRENGTHS:
+		var b := Button.new()
+		b.text = "%s %d" % [s[1], s[0]]
+		b.custom_minimum_size = Vector2(0, 54)
+		b.focus_mode = Control.FOCUS_NONE
+		style_button(b, s[0] == strength)
+		if s[0] == strength:
+			for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, BACK)
+		b.pressed.connect(func():
+			strength = s[0]
+			show_give(id))
+		line.add_child(b)
+	body.add_child(line)
+	_note("Which kind?")
+	var groups := {WELL_KNOWN: 0}
+	for power in EffectWorld.catalog().values():
+		groups[power.group] = 0
+	for g in groups: _row(live.story.cap(g), TINT.power, show_kind.bind(id, g))
+
+
+func _held(id: int) -> Array:
+	return KnownPowers.each(live.w.powers.state.known.get(id, {}))
+
+
+func show_kind(id: int, group: String) -> void:
+	var w := live.w
+	var all: Dictionary = EffectWorld.catalog()
+	_start("%s, %d out of 100" % [live.story.cap(group), strength])
+	_row("Back", TINT.other, show_give.bind(id))
+	_note("Tap one to give it to %s." % w.people[id].name)
+	var held: Array = _held(id).map(func(h): return h.id)
+	var fits: Array = all.keys().filter(func(k): return (all[k].fame == 1 if group == WELL_KNOWN else all[k].group == group) and k not in held)
+	fits.sort_custom(func(a, b): return [all[a].fame, all[a].name] < [all[b].fame, all[b].name])
+	var none := true
+	for k in fits:
+		var uses: Array = w.habits.known.uses_of(k, strength)
+		if uses.is_empty(): continue          # nothing it could do in this city at this strength
+		none = false
+		_row("%s\n%s" % [all[k].name, ", ".join(uses.map(func(u): return u.name))], TINT.power, give.bind(id, k))
+	if none: _note("None of these can do anything yet at this strength.")
+
+
+## What they want to do with it comes from who they are, as it does when a power wakes by itself.
+func give(id: int, power: String) -> void:
+	var w := live.w
+	var p = w.people[id]
+	if p.status in ["dead", "away"]:
+		show_person(id, "That cannot reach %s now." % p.name)
+		return
+	var ev: int
+	if _held(id).is_empty():
+		var role: Dictionary = w.powers.state.roles.get(id, {})
+		ev = w.habits.gift(id, power, strength, role.choice if not role.is_empty() else OriginMaker.choose(p, "always").choice)
+	else:
+		ev = w.habits.gift_more(id, power, strength)
+	if ev < 0:
+		show_person(id, "That power could not be given.")
+		return
+	var want: String = WANTS.get(w.powers.state.roles.get(id, {}).get("choice", ""), "")
+	show_person(id, "%s now has %s.%s" % [p.name, KnownPowers.name_of(power), " %s." % want if want != "" else ""])
 
 
 const SIZES := [["small", "Small", "One district, about 30 people. The best choice for a phone."],
