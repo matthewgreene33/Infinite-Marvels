@@ -229,7 +229,7 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		return bind
 	var baton := carried(me, "shock baton")
 	if not baton.is_empty() and w.brawl._near(me, foe):     # it has to touch
-		var hit: bool = w.rng.randf() < float(_rules().baton_hits)
+		var hit: bool = not w.brawl.gets_clear(f, me, foe, 0.26)
 		var shock := _used(f, me, foe, baton, "shock", hit)
 		if hit:
 			# Hurts and frightens, but never kills: it stops short of what a body cannot take.

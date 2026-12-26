@@ -517,7 +517,7 @@ func leap(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	f.speed = minf(5.0 + gap * 0.8, FightPowers.braked(k.strength))
 	f.n += 1
 	var more := {"known": k.id, "power": ["leap"], "look": KnownPowers.look(k.id, k.strength, "leap", from, [[me.pos.x, me.pos.y]])}
-	var hit: bool = w.rng.randf() < clampf(0.6 + 0.5 * (w.brawl.skill(me) - w.brawl.skill(foe)), 0.2, 0.9) * (1.0 - fight.slips(foe))
+	var hit: bool = not w.brawl.gets_clear(f, me, foe, 0.3)
 	if hit:
 		w.brawl._wound(f, me, foe, "strike", w.brawl._punch(me, ""), "", "", more)
 	else:

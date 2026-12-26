@@ -172,6 +172,25 @@ func _sent_flying(f: Dictionary, p, since: int) -> bool:
 	return e.kind == "blow" and e.who.size() > 1 and e.who[1] == p.id and e.d.hit and e.d.get("metres", 0.0) >= 1.0
 
 
+# ---- where a blow or a throw goes, against where the other one is
+
+## Whether they get themselves out of the way in time: how long the attack takes to arrive against how long they need
+## to see it. Somebody flat, held or still reeling cannot. A power that carries them out of the way needs no time.
+func gets_clear(f: Dictionary, me, foe, takes: float) -> bool:
+	if w.rng.randf() < w.habits.fight.slips(foe): return true
+	if f.floor == foe.id or f.held == foe.id or f.wait.get(foe.id, 0) > 0: return false
+	var sees: float = maxf(0.1, 0.34 - 0.2 * skill(foe) - 0.1 * quick(foe) + (0.1 if Pools.spent(f, foe.id) else 0.0))
+	return takes * (1.0 + 0.8 * (skill(foe) - skill(me))) >= sees * w.rng.randf_range(0.8, 2.0)
+
+
+## Something sent through the air, aimed where they are heading. It hits if where it goes and where they are overlap:
+## `strays` is the spread of the arm or barrel for each metre, `wide` how far off the middle of them it still catches.
+func on_target(f: Dictionary, me, foe, strays: float, wide: float) -> bool:
+	var metres: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
+	var off: float = w.rng.randfn(0.0, strays * (1.3 - clampf(skill(me), 0.0, 1.0))) * metres + w.rng.randfn(0.0, 0.08 * f.ran.get(foe.id, 0.0))
+	return absf(off) < wide and w.rng.randf() >= w.habits.fight.slips(foe)
+
+
 ## One of them was pulled out of it: arrested, moved, or told to run.
 func _broken_off(f: Dictionary) -> bool:
 	var a = w.people[f.a]
@@ -497,7 +516,7 @@ func _give_chase(f: Dictionary, me, foe) -> bool:
 	# Close enough to bring them down.
 	f.n += 1
 	f.run = -1
-	if w.rng.randf() < clampf(0.5 + 0.5 * (skill(me) - skill(foe)) + 0.12 * weight(me), 0.2, 0.85) * (1.0 - w.habits.fight.slips(foe)):
+	if not gets_clear(f, me, foe, 0.26 + 0.05 * weight(me)):
 		f.held = foe.id
 		f.pin = 1
 		_floored(f, foe, _wound(f, me, foe, "tackle", w.rng.randi_range(2, 6), ""), 1)
@@ -591,8 +610,7 @@ func _swing_thing(f: Dictionary, me, foe, hurl: bool) -> bool:
 	var kind: Array = Things.KINDS[t.kind]
 	f.n += 1
 	var move := "hurl" if hurl else "smash"
-	var odds: float = (0.6 - 0.06 * _far(me, foe) if hurl else 0.52) + 0.5 * (skill(me) - skill(foe))
-	var hit: bool = w.rng.randf() < clampf(odds, 0.15, 0.85)
+	var hit: bool = on_target(f, me, foe, 0.13, 0.55) if hurl else not gets_clear(f, me, foe, 0.3)
 	var let_go: bool = hurl or hit and (kind[2] or w.rng.randf() < 0.5) or not hit and w.rng.randf() < 0.2
 	if let_go:
 		t.by = -1
@@ -686,8 +704,7 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 	if move == "strike":
 		_trade(f, me, foe, tool)
 		return true
-	var odds: float = 0.55 + 0.6 * (skill(me) - skill(foe))
-	var hit: bool = w.rng.randf() < clampf(odds, 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+	var hit: bool = not gets_clear(f, me, foe, 0.28)
 	match move:
 		"disarm":
 			if hit:

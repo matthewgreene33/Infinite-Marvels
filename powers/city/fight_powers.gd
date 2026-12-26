@@ -201,8 +201,13 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if f.held >= 0:  # nobody keeps their grip through this
 		f.held = -1
 		f.pin = 0
-	var odds: float = clampf(0.72 + 0.4 * (me.sharp - 0.5) - 0.015 * far - me.injury / 250.0, 0.15, 0.95) * (1.0 - slips(foe))
-	var hit: bool = w.rng.randf() < odds or met.has("share")
+	# It goes where it was aimed. A shaky aim strays further the further it has to go, a runner is harder to lead, and it
+	# hits if what was sent and the body it was sent at overlap. Super speed or a power like phasing gets out of its way.
+	var metres: float = far * w.TILE_METRES
+	var off: float = w.rng.randfn(0.0, clampf(0.075 - 0.05 * (me.sharp - 0.5) + me.injury / 2000.0, 0.03, 0.12)) * metres + w.rng.randfn(0.0, 0.08 * f.ran.get(foe.id, 0.0))
+	var wide: float = 0.3 + 0.35 * k.strength / 100.0          # how far from the line of it a body is still caught
+	var gone: bool = w.rng.randf() < slips(foe)
+	var hit: bool = absf(off) < 0.3 + wide and not gone or met.has("share")
 	# What fills the space between them is not dodged by luck. It takes being above it, a jump, real speed or passing through it.
 	var escape := ""
 	if fills(use) and not met.has("share"):
@@ -378,9 +383,8 @@ func _rush(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		if not f.on or not w.brawl._near(me, foe):
 			break
 		f.n += 1
-		var odds: float = clampf(0.55 + 0.6 * (w.brawl.skill(me) - w.brawl.skill(foe)) + 0.3 * w.brawl.quick(me), 0.12, 0.95) * (1.0 - slips(foe))
 		var more := {"known": k.id, "power": ["speed"], "flurry": i, "look": KnownPowers.look(k.id, k.strength, "speed", from, [[me.pos.x, me.pos.y]])}
-		if w.rng.randf() < odds:
+		if not w.brawl.gets_clear(f, me, foe, 0.24 - 0.16 * w.brawl.quick(me)):
 			landed = w.brawl._wound(f, me, foe, "strike", w.brawl._punch(me, ""), "", "", more)
 		else:
 			w.brawl._blow(f, me, foe, "strike", false, "", 0, true, "", "", more)
