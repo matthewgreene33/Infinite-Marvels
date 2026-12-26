@@ -11,6 +11,9 @@ func _go() -> void:
 	var a := Array(OS.get_cmdline_user_args()).filter(func(q): return q != "--tall")
 	var tall := "--tall" in OS.get_cmdline_user_args()      # only fights upstairs, in apartment buildings
 	var off := 0.0
+	var deepest := 0.0
+	var through := 0
+	var frames := 0
 	var hits := {}       # move -> gaps
 	var misses := {}
 	var bad := 0
@@ -51,11 +54,17 @@ func _go() -> void:
 				if tall and main.ring:
 					for id in [ring.f.a, ring.f.b]: off = maxf(off, absf(ring.cast[id].root.y - ring._spot(id).y) if not ring.cast[id].ragdoll else 0.0)
 				if main.ring == null: break
+				if main.ring: ring.overlap = 0.0
 				main.tick_view(1.0 / FPS)
+				if main.ring:
+					frames += 1
+					deepest = maxf(deepest, ring.overlap)
+					through += int(ring.overlap > 0.03)
 				main.cam.move(1.0 / FPS)
 				if main.ring:
 					for id in [ring.f.a, ring.f.b]: off_by[id] = Vector2(ring.cast[id].middle().x - ring._tile(ring._at[id]).x, ring.cast[id].middle().z - ring._tile(ring._at[id]).z).length()
 				if i % 40 == 0: await process_frame
+			if not ring.worst_of.is_empty(): print("  limbs still in: ", ring.worst_of)
 			var f: Dictionary = main.ring.f if main.ring else {}
 			if not f.is_empty():
 				bad += 1
@@ -75,9 +84,12 @@ func _go() -> void:
 			for t in got:
 				var to: Dictionary = hits if t[2] else misses
 				to[t[0]] = to.get(t[0], []) + [t[1]]
-				if t[2] and t[1] > 0.0 or not t[2] and t[1] <= 0.0: bad += 1
+				if t[2] and t[1] > 0.0 or not t[2] and t[1] <= 0.0:
+					bad += 1
+					print("touch wrong: ", t)
 		main.queue_free()
 		await process_frame
+	print("overlap: deepest %.3f m, %d of %d frames over 3 cm" % [deepest, through, frames])
 	for q in [["lands", hits], ["misses", misses]]:
 		for move in q[1]:
 			var g: Array = q[1][move]

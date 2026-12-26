@@ -313,12 +313,64 @@ func _animate(dt: float) -> void:
 			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-6.0 * dt))
 		g.advance(dt * (_rates[id][0] if _rates.has(id) and _clock < _rates[id][1] else 1.0))
 		_shoved(g)
+	_keep_apart()
 	_draw_sizes(dt)
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = _head_of(id) + Vector3.UP * (0.55 * maxf(_sizes[id].now if _sizes.has(id) else 1.0, 1.0))
 		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
+
+
+const APART := 0.46          # metres between the middles of two bodies, at the closest
+var worst_of := {}
+var overlap := 0.0           # the deepest any fist, foot or body has been inside another, for the check
+
+
+## Nothing passes through anybody. Bodies push each other off, and a fist or foot stops at what it meets, which is
+## where the hit is.
+func _keep_apart() -> void:
+	var here: Array = cast.values()
+	for i in here.size():
+		for k in range(i + 1, here.size()):
+			var a: Fighter = here[i]
+			var b: Fighter = here[k]
+			if a.ragdoll or b.ragdoll or _sizes.has(a.id) or _sizes.has(b.id): continue
+			var between := (b.middle() - a.middle()) * Vector3(1, 0, 1)
+			var way := between.normalized() if between.length() > 0.001 else a.ahead()
+			# Heads and trunks: how far in the worst of them is, which a lean can do with the hips well apart.
+			var deep := APART - between.length() if absf(b.middle().y - a.middle().y) <= 0.7 else 0.0
+			for at in [Fighter.HEAD, Fighter.CHEST, Fighter.PELVIS]:
+				deep = maxf(deep, b.depth(a.pts[at]) + 0.08)
+				deep = maxf(deep, a.depth(b.pts[at]) + 0.08)
+			if deep <= 0.0: continue
+			a.shift(-way * deep * 0.5)
+			b.shift(way * deep * 0.5)
+	for a: Fighter in here:
+		if a.ragdoll or _sizes.has(a.id): continue
+		for b: Fighter in here:
+			if a != b and not _sizes.has(b.id): a.stop_at(b)
+		a.draw()
+	# What folding the limb could not clear (the hip or shoulder was already too close) moves the whole of them back.
+	for again in 4:
+		for a: Fighter in here:
+			if a.ragdoll or _sizes.has(a.id): continue
+			for b: Fighter in here:
+				if a == b or _sizes.has(b.id) or b.middle().distance_to(a.middle()) > 2.6: continue
+				var worst := 0.0
+				for limb in Fighter.LIMBS: worst = maxf(worst, b.depth(a.pts[limb[0]]))
+				if worst > 0.02:
+					a.shift(-((b.middle() - a.middle()) * Vector3(1, 0, 1)).normalized() * minf(worst, 0.2))
+					a.stop_at(b)
+					a.draw()
+	for a: Fighter in here:
+		if a.ragdoll or _sizes.has(a.id): continue
+		for b: Fighter in here:
+			if a == b or _sizes.has(b.id) or b.middle().distance_to(a.middle()) > 2.6: continue
+			for limb in Fighter.LIMBS:
+				var deep := b.depth(a.pts[limb[0]])
+				overlap = maxf(overlap, deep)
+				if deep > 0.03: worst_of[limb[0]] = worst_of.get(limb[0], 0) + 1
 
 
 ## People who are huge or tiny are drawn again at their real size, and whoever hits really gets a hand to the other.
@@ -515,7 +567,7 @@ func _show_beat(track: Array, events: Array) -> void:
 ## Runs along the way the simulation would walk it, so nobody cuts through a wall.
 func _go(id: int, to: Vector2i) -> bool:
 	if _goal_up.get(id, 0.0) > 0.5:          # straight through the air
-		var there: Vector3 = _tile(to) + Vector3.UP * _alt[id]
+		var there: Vector3 = _tile(to) + Vector3.UP * _alt.get(id, _goal_up[id])
 		var gap: float = cast[id].root.distance_to(there)
 		_run_to(id, there, clampf(gap / 14.0, 0.6, 1.2))
 		return gap > 1.2
