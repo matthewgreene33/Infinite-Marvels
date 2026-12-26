@@ -243,7 +243,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (fire.finish(p, a) or fire_crew.finish(p, a) or collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
+	if not (above.finish(p, a) or fire.finish(p, a) or fire_crew.finish(p, a) or collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)

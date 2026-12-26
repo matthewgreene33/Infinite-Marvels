@@ -14,7 +14,7 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"marked", "mask_down", "mask_named", "mask_up", "mask_visit", "moved_in", "named", "no_show", "overdue", "owned_up", "panicked", "pawned", "plan", "postponed", "power",
 	"put_together", "questioned", "quit", "recognised", "recovered", "refused_job", "released", "rent_short", "rumor", "says_innocent", "search_hit", "shark_loan", "short_pay",
 	"shortchanged", "sold_vial", "solved", "split", "stalled", "stays_away", "suspects_mask", "teamed_up", "threat", "tipped", "took_serum", "took_vial", "treated", "unmasked",
-	"weather", "written_off",
+	"weather", "written_off", "thought", "dropped_in",
 	"turned", "acts_wrong", "came_to", "power_grew", "bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 	"broke_down", "burst", "fixed", "drives_again", "docked", "repossessed", "garnished", "vault_short", "found_casing", "wake",
 	"crop_lost", "sold_out", "worn_out", "food_relief", "told_of_mask", "called_hero", "hero_no_more", "stronger", "healed_fast",
@@ -203,6 +203,8 @@ func _used_power(id: int, was: Dictionary) -> void:
 			if d.heard != e.who.size() - 2 or e.who.slice(2).any(func(q): return not people[q].beliefs.any(func(b): return b.crime >= 0 and b.who == e.who[1] and _scene(plans[b.crime]) == d.target)): bad = "nobody heard it"
 			elif not plan.is_empty() and d.right != (e.who[1] in plan.crew): bad = "wrong about whether it is a lie"
 		"dream": if not was.asleep or not get("dreams").has(o.id) and not events.slice(id).any(func(q): return q.kind == "dream" and q.who[0] == o.id): bad = "they were not asleep, or dreamed nothing"
+		"thought": if was.asleep or x.status in ["dead", "away"] or not d.sent: bad = "asleep or gone, and cannot have had it"
+		"dropped_in": if events[e.causes[0]].kind != "thought" or events[e.causes[0]].who != e.who or x.status != "free" or o.status != "free" or x.pos.distance_to(o.pos) > 4.0: bad = "nobody sent them, or they are not together"
 		"confess": if plan.is_empty() or o.id not in plan.crew: bad = "nothing on their conscience"
 		"change_past":
 			if places[d.target].cash != was.till + d.get("amt", 0) or d.get("amt", 0) != plan.get("loot", 0): bad = "the money did not all go back"

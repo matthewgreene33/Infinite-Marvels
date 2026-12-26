@@ -46,6 +46,18 @@ func give() -> void:
 
 func kind() -> void: main.panel.show_kind(_ordinary(), "well known")
 
+func mind() -> void: main.panel.show_mind(_ordinary(), "thought")
+
+## Plants a thought and runs two game minutes.
+func thought() -> void:
+	var w = main.live.w
+	var who := _ordinary()
+	var friend: int = w.people[who].rel.keys().filter(func(q): return w.people[who].rel[q] > 15 and q != who)[0]
+	var ev: int = w.above.thought(who, "see", {"who": friend})
+	for i in 60: main.tick_view(0.05)
+	main.panel.show_person(who, main.live.story.line(w.events[ev]) if ev >= 0 else "not sent")
+	print(ev, " ", w.people[who].act.get("k", ""), " ", main.live.story.line(w.events[ev]) if ev >= 0 else "")
+
 func given() -> void:
 	var who := _ordinary()
 	main.panel.give(who, "flight")
@@ -104,7 +116,7 @@ func dream() -> void:
 	main.live.run_to(main.live.next_crime() + 720 * 8)
 	_until(12.0)
 	for p in main.live.w.people:
-		if p.role == "detective": main.panel.show_dreams(p.id)
+		if p.role == "detective": main.panel.show_mind(p.id, "dream")
 
 func _sky(kind: String, hour: float) -> void:
 	_until(hour)

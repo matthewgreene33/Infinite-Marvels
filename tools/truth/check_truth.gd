@@ -68,6 +68,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
+			if opt.above > 0 and i % (w.DAY / 6) == w.DAY / 12: _think(w, s)
 			if opt.gifts in [1, 2, 3] and i % (w.DAY / 6) == w.DAY / 12: _gift(w, s)
 			if opt.gifts == 5 and i % (w.DAY / 4) == 0 and d >= last_fall + 5 and w.people.any(func(p): return p.status in ["held", "jailed"] and w.map.place_of(p.pos) >= 0 and w.map.lots[w.map.place_of(p.pos)].kind == "police"):
 				last_fall = d
@@ -129,6 +130,23 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 
 
 ## With --above 1: dreams every night and odd weather, on dice of its own.
+## With --above 1: thoughts for whoever can take one, six times a day, on its own dice.
+func _think(w, s: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = s * 77777 + w.tick
+	var sent := 0
+	for n in 30:
+		if sent == 6: break
+		var who: int = r.randi_range(0, w.people.size() - 1)
+		var about := {"who": r.randi_range(0, w.people.size() - 1), "place": r.randi_range(0, w.places.size() - 1)}
+		var tells: String = w.above.THOUGHTS[r.randi_range(0, w.above.THOUGHTS.size() - 1)]
+		if tells in ["guilt", "danger", "go"]: about.erase("who")
+		if tells == "who":
+			if w.plans.is_empty(): continue
+			about.crime = r.randi_range(0, w.plans.size() - 1)
+		if w.above.thought(who, tells, about) >= 0: sent += 1
+
+
 func _nudge(w, s: int) -> void:
 	if opt.above == 0: return
 	var r := RandomNumberGenerator.new()

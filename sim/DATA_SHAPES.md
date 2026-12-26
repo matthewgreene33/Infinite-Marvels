@@ -244,3 +244,7 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 - **Fire:** every half minute a burning tile may take its neighbours and, rarely, jump two or three tiles to the next building. Rain and storms slow it, heat speeds it. A burned-out wall or window is smashed: billed to whoever lit it, mended like any other, and able to bring the house down. Stock and food burn once 12 tiles are alight.
 - **Fire service:** a station (`firehouse`) with a captain; small towns add volunteers (`person.volunteer`), bigger ones paid firefighters. Acts `to_fire` (running), `fight_fire` (spraying, up to 9 tiles), `flee_fire`, `keep_back`.
 - **Events:** `fire_starts` {at}, `burnt` {what, at}, `eaten` {what, at}, `fire_out_in` {how "doused" | "rain" | "burned out" | "frozen", tiles}, `stock_burned`, `scorched` {dmg}, `flees_fire`, `iced`, `soaked`, `acid_bites` {at, r}, `wiring_blown`, `zapped` {dmg}, `fire_call`, `fire_turnout` {to, called_in}, `fire_arrives`, `rescued`. A death in a fire has d.over "blaze".
+
+## Added with thoughts (sim/above.gd)
+
+`world.above.thought(person, tells, about)` returns the event id or -1. `world.above.can_think(person)` says whether to offer it: awake, not fighting, hurt down or at a fire, and no thought in the last two hours. `tells`: "who" {crime, who}, "danger" {place}, "peace" {who}, "anger" {who}, "guilt" {}, "see" {who}, "go" {place}. Event `thought` has d.heeded and d.sent; `dropped_in` follows a "see" thought when they find each other. New acts: `find_them`, `head_to`.
