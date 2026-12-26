@@ -1286,7 +1286,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	var landed: Vector3 = foe.root
 	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
-	if effects.any(func(x: String) -> bool: return x in ["fog", "illusion"]): _swallow(me, foe, landed, e.d.hit, look.strength)
+	if "fog" in effects or look.power == "fog": _swallow(me, foe, landed, e.d.hit, look.strength)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1

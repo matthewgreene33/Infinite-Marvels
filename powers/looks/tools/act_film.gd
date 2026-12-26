@@ -1373,14 +1373,14 @@ func _grows() -> void:
 	walk(foe, Vector3.RIGHT * maxf(0.62 * far - 1.7, 0.0), 0.5)
 	focus = func(): return Vector3(me.root.x + 0.35 * big.now, FLOOR + 0.95 * big.now, me.root.z)
 	reach = 5.5
-	turn = PI / 2 - 0.5
+	turn = PI / 2 - 0.12
 	await wait(0.4)
 	me.pose(PowerPoses.CROUCH, 8.0)
 	await wait(0.35)
 	big.to(far, 1.1)
 	me.pose(PowerPoses.CHEST_OUT.merged({"nod": 0.35}), 4.0)
 	foe.pose(PowerPoses.SCARED.merged({"nod": -0.5}), 5.0)
-	reach = 3.4 + 3.0 * far
+	reach = 4.4 + 3.6 * far
 	tilt = 0.02
 	show.play("step_dust", me.root, s)
 	await wait(1.5)
@@ -1567,7 +1567,7 @@ func _any_touch(act: String) -> void:
 	await wait(0.3)
 	touch.go(true, foe.middle())
 	each = touch.tick
-	if "fog" in calls or "illusion" in calls: show.bank(hands(me), func() -> Vector3: return Vector3(foe.root.x, FLOOR, foe.root.z), s)
+	if "fog" in calls or act == "fog": show.bank(hands(me), func() -> Vector3: return Vector3(foe.root.x, FLOOR, foe.root.z), s)
 	await wait(0.4)
 	var takes: Array = calls.filter(func(c): return PowerTouch.TAKEN.has(c))
 	if not takes.is_empty(): touch.landed([takes[0]])
