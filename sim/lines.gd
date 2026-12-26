@@ -81,7 +81,7 @@ const POOLS := {
 	"flee.me": ["I'm out of here!", "scared|No no no no no!", "cold|Another time.", "hot|This isn't over!"], "flee.foe": ["Get back here!", "over_stop|You can't outrun me!", "law_me|Suspect is running!", "cold|Run, then.", "over_debt|I know where you live[, {foe}]!", "warm|Just stop running!", "mask_me|There's nowhere to go!"],
 	"lift.me": ["Going up.", "cold|Look down.", "hot|Let's see you fight up HERE!", "warm|Hold still, or we both fall."], "lift.foe": ["Put me down! PUT ME DOWN!", "scared|Don't let go! Don't let go!", "hot|You'd better not drop me!"],
 	"fly.foe": ["You can FLY?", "Oh, come on. That's not fair.", "scared|That's not possible...", "hot|Get down here and fight!"], "fly.crowd": ["Look! Up there!", "Somebody's flying! Look!", "scared|That's... that's a person up there."],
-	"car.me": ["hot|TRY AND STOP THIS!", "cold|I did warn you."], "car.foe": ["No. No no no!"], "car.owner": ["MY CAR!", "That's my car! THAT'S MY CAR!"], "car.crowd": ["They just threw a CAR!", "Did you see that?! A whole car!", "scared|Run! Everybody run!"],
+	"car.me": ["hot|TRY AND STOP THIS!"], "car.foe": ["No. No no no!"], "car.owner": ["MY CAR!", "That's my car! THAT'S MY CAR!"], "car.crowd": ["They just threw a CAR!", "Did you see that?! A whole car!", "scared|Run! Everybody run!"],
 	"swing.me": ["Catch this!", "You leave me no choice!", "cold|This will do.", "warm|Don't make me swing this!", "scared|Get back! I'll use this {thing}!"], "swing.foe": ["Put that down!", "hot|Enough!"],
 
 	# powers, seen for the first time by the one on the other end
