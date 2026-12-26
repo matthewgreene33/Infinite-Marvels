@@ -72,7 +72,7 @@ func said(e: Dictionary) -> Array:
 		"broken_up": _say(out, e, w.people[e.who[0]], w.people[e.who[1]], "broken_up", {}, 3)
 		"smashed":
 			var owner: int = w.places[e.place].owner if e.place >= 0 else -1
-			if owner >= 0 and owner in w.events[e.causes[0]].seen and owner not in e.who and _hear(e, owner): _say(out, e, w.people[owner], null, "smashed.owner", {}, 2)
+			if owner >= 0 and owner in w.events[e.causes[0]].seen and owner not in e.who and _hear(e, owner) and (e.who.is_empty() or w.can_see(w.people[owner], w.people[e.who[0]].pos)): _say(out, e, w.people[owner], null, "smashed.owner", {}, 2)
 		"holdup", "loot", "stalled", "interrupted": _of_robbery(out, e)
 		"unmasked", "groans", "collapse":
 			var who = _onlooker(e, w.people[e.who[0]].pos if not e.who.is_empty() else w.places[e.place].front, e.who)
