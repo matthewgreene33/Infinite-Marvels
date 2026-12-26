@@ -365,6 +365,15 @@ func _look(k: Dictionary, use: Dictionary, did: Array, from: Vector2i, at: Vecto
 	return out
 
 
+static func name_of_power(id: String) -> String:
+	var n: String = KnownPowers.name_of(id).to_lower()
+	return n if n.ends_with("power") or n.ends_with("powers") else n + " power"
+
+
+static func _plain(does: String) -> String:
+	return (does.left(1).to_lower() + does.substr(1)).trim_suffix(".")
+
+
 ## For the city's story: a blow whose move is "power", and what a shot that missed broke.
 static func tell(e: Dictionary, name: String, other: String, place: String) -> String:
 	if e.kind == "smashed" and e.d.get("shaken", false):
@@ -376,12 +385,17 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 		if "leap" in e.d.power:
 			return "%s leaps at %s and %s." % [name, other, "misses" if not e.d.hit else ("sends them back %s" % CityPowers.feet(e.d.metres) if e.d.get("metres", 0.0) >= 2.0 else "hits them")]
 		return "%s swings at %s in a blur, and misses." % [name, other]
-	var what := "\"%s\"" % EffectWorld.catalog()[e.d.known].uses[e.d.look.use].name
+	# Which power it is, what the use is called and what it does: the name alone says too little.
+	var use: Dictionary = EffectWorld.catalog()[e.d.known].uses[e.d.look.use]
+	var what := "%s, \"%s\" (%s)" % [name_of_power(e.d.known), use.name, _plain(use.does)]
+	var lost: bool = e.d.power.any(func(x: String) -> bool: return x in ["fog", "illusion"])
 	if not e.d.hit:
-		return "%s uses %s on %s and misses." % [name, what, other]
+		return "%s uses %s, on %s and misses.%s" % [name, what, other, " %s is not fooled." % other if lost else ""]
 	var burns := " %s's clothes catch fire." % other if e.d.get("alight", false) else ""
 	if e.d.dmg == 0 and e.d.get("metres", 0.0) < 2.0:
-		return "%s uses %s on %s.%s" % [name, what, other, burns + FightTricks.also(e, name, other)]
+		var did := burns + FightTricks.also(e, name, other)
+		if lost: did = " %s loses all sense of direction.%s" % [other, did.replace(" It makes %s see things." % other, "")]
+		return "%s uses %s, on %s.%s" % [name, what, other, did]
 	if e.d.get("metres", 0.0) >= 2.0:
 		return "%s hits %s with %s and throws them %s.%s" % [name, other, what, CityPowers.feet(e.d.metres), burns + FightTricks.also(e, name, other)]
 	return "%s hits %s with %s.%s" % [name, other, what, burns + FightTricks.also(e, name, other)]

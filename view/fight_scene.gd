@@ -501,6 +501,10 @@ func _open_doors() -> void:
 		if _goal_up.get(id, 0.0) > 0.5: continue       # over it, not in it
 		var at: int = main.live.w.map.place_of(_at[id])
 		if at >= 0 and at not in want: want.append(at)
+		if at < 0:      # a greenhouse counts as out of doors, but its walls still hide whoever lands in it
+			var here: Vector3 = cast[id].middle()
+			for p in main.city.map.places:
+				if p.style == "greenhouse" and Geo.rect(p.rect).has_point(Vector2(here.x, here.z)) and int(p.id) not in want: want.append(int(p.id))
 	want.sort()
 	var levels := {}
 	for id in [f.a, f.b]:
@@ -1154,6 +1158,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	var landed: Vector3 = foe.root
 	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
+	if effects.any(func(x: String) -> bool: return x in ["fog", "illusion"]): _swallow(me, foe, landed, e.d.hit)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
@@ -1198,6 +1203,66 @@ func _takes(e: Dictionary) -> String:
 			for did in e.d.look.did: if did.effect in ["sleep", "paralyze"]: return did.effect
 		elif PowerTouch.TAKEN.has(what): return what
 	return ""
+
+
+## Fog, and tricks of the eye: it rolls from the hand that sent it and closes over them. Somebody it takes turns
+## about inside it, feeling for the way. Somebody it misses is left standing clear of it.
+func _swallow(me: Fighter, foe: Fighter, at: Vector3, took: bool) -> void:
+	# Soft round wisps that always face the viewer: overlapping, they read as fog and not as balls.
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.45, Color(1, 1, 1, 0.7))
+	var soft := GradientTexture2D.new()
+	soft.gradient = fade
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(1.6, 1.2)
+	var from: Vector3 = me.pts[Fighter.HA_L]
+	var puffs := []
+	for i in 70:
+		var paint := StandardMaterial3D.new()
+		paint.albedo_texture = soft
+		paint.albedo_color = Color(Color("#e8edf0") if i % 2 == 0 else Color("#c3ced6"), 0.34 if i < 40 else 0.6)
+		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		paint.billboard_keep_scale = true
+		var puff := MeshInstance3D.new()
+		puff.mesh = sheet
+		puff.material_override = paint
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(puff)
+		puff.position = from
+		var low: bool = i >= 40      # thicker round the feet, so the rest of them still shows
+		puffs.append([puff, _luck.randf() * TAU, _luck.randf_range(0.3, 3.0), _luck.randf_range(0.1, 0.6) if low else _luck.randf_range(0.5, 2.3), _luck.randf_range(0.9, 1.8)])
+	if took:
+		_busy[foe.id] = true
+		_daze(foe)
+	var t := 0.0
+	while t < 3.6:
+		t += await _ticked
+		var heart: Vector3 = foe.middle() * Vector3(1, 0, 1) + Vector3.UP * foe.root.y if took else at
+		var there := smoothstep(0.0, 0.7, t)
+		var gone := smoothstep(2.8, 3.6, t)
+		for p in puffs:
+			var turn: float = p[1] + t * 0.7 / p[2]
+			var goal: Vector3 = heart + Vector3(sin(turn) * p[2], p[3], cos(turn) * p[2])
+			p[0].position = from.lerp(goal, there)
+			p[0].scale = Vector3.ONE * p[4] * lerpf(0.3, 1.0, there) * maxf(1.0 - gone, 0.01)
+	for p in puffs: p[0].queue_free()
+
+
+func _daze(who: Fighter) -> void:
+	var was := who.heading
+	await _wait(0.5)
+	for turn in [1.3, -1.6, 2.4, 0.0]:
+		if who.ragdoll: return
+		who.heading = was + turn
+		who.pose({"l": Vector3(0.2, 0.55, 0.28), "r": Vector3(-0.3, 0.1, 0.55), "lean": 0.18, "drop": 0.18, "side": 0.2 * signf(turn), "stance": 0.42}, 9.0)
+		await _wait(0.55)
 
 
 ## Claws, blades and teeth, at arm's length.
