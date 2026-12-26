@@ -524,6 +524,7 @@ func _helped(f: Dictionary) -> bool:
 # ---- loose things
 
 func _reach_for(f: Dictionary, me, foe) -> bool:
+	if strength(me) >= 20.0: return false      # nobody who can throw a car picks up a crate
 	var keen: float = {"scared": 0.75, "brawler": 0.6, "plain": 0.5, "masked": 0.35, "trained": 0.12}[style(me)] - 0.35 * me.honesty * float(f.hurt[me.id] < 5.0)
 	if w.rng.randf() > keen: return false
 	var best := -1
@@ -636,7 +637,7 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 	if charge and tool == "": move = "strike" if r < 0.6 else ("shove" if r < 0.8 else "takedown")
 	elif against != "" and tool == "" and r < 0.3 + 0.2 * me.nerve: move = "disarm"
 	elif law and r < 0.55: move = "clinch"
-	elif tool == "" and r < {"trained": 0.4, "masked": 0.35, "brawler": 0.32, "plain": 0.24, "scared": 0.12}[how] + 0.12 * weight(me): move = "clinch"
+	elif tool == "" and r < {"trained": 0.4, "masked": 0.35, "brawler": 0.32, "plain": 0.24, "scared": 0.12}[how] * (0.3 if strength(me) >= 20.0 else 1.0) + 0.12 * weight(me): move = "clinch"      # the very strong would rather hit
 	elif tool == "" and weight(me) >= weight(foe) and r > 0.9: move = "throw"
 	elif tool == "" and r > 0.84: move = "shove"
 	if move == "strike":

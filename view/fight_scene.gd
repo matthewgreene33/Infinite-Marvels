@@ -501,10 +501,6 @@ func _open_doors() -> void:
 		if _goal_up.get(id, 0.0) > 0.5: continue       # over it, not in it
 		var at: int = main.live.w.map.place_of(_at[id])
 		if at >= 0 and at not in want: want.append(at)
-		if at < 0:      # a greenhouse counts as out of doors, but its walls still hide whoever lands in it
-			var here: Vector3 = cast[id].middle()
-			for p in main.city.map.places:
-				if p.style == "greenhouse" and Geo.rect(p.rect).has_point(Vector2(here.x, here.z)) and int(p.id) not in want: want.append(int(p.id))
 	want.sort()
 	var levels := {}
 	for id in [f.a, f.b]:

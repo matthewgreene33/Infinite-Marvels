@@ -196,6 +196,7 @@ func _show_caption() -> void:
 	caption.set_meta("event", id)
 	(caption.get_parent().get_theme_stylebox("panel") as StyleBoxFlat).border_color = InfoPanel.tint_of(live.w.events[id].kind)
 	caption_left = 3.0 + clampf(caption.text.length() * 0.035, 1.6, 4.0)   # the last 3 seconds may be cut short
+	if ring: caption_left = minf(caption_left, 4.0)      # a fight moves on, and so do its lines
 
 
 # --- the director ---

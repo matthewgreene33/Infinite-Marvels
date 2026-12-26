@@ -324,13 +324,16 @@ func burn() -> void:
 				if f.on and f.wait.has(person):
 					f.wait[person] = maxi(f.wait[person], 3)
 					on.rolled = true
-		if w.people.any(func(o: Object) -> bool: return _of(o.id).get("does", {}).has("quench") and o.status == "free" and not w.asleep(o) and w.can_see(o, p.pos) and w.rng.randf() < EffectWorld.value_at("quench", by(_of(o.id), "quench").strength)):
-			on.quenched = true
+		for o: Object in w.people:
+			if _of(o.id).get("does", {}).has("quench") and o.status == "free" and not w.asleep(o) and w.can_see(o, p.pos) and w.rng.randf() < EffectWorld.value_at("quench", by(_of(o.id), "quench").strength):
+				on.quenched = true
+				on.quencher = o.id
+				break
 		var wet: bool = w.sky.kind in ["rain", "storm"] and w.map.place_of(p.pos) < 0
 		if p.status == "dead" or on.has("quenched") or w.rng.randf() < 0.3 + 0.3 * p.sharp + (0.2 if on.get("rolled", false) else 0.0) + (0.25 if wet else 0.0):
 			powers.state.burning.erase(person)
 			if p.status != "dead":
-				w.event("fire_out", [person, on.by], w.map.place_of(p.pos), [on.ev], {"dmg": on.dmg, "ticks": w.tick - on.since + 1, "rain": wet, "quenched": on.has("quenched"), "rolled": on.get("rolled", false)})
+				w.event("fire_out", [person, on.by], w.map.place_of(p.pos), [on.ev], {"dmg": on.dmg, "ticks": w.tick - on.since + 1, "rain": wet, "quenched": on.has("quenched"), "quencher": on.get("quencher", -1), "rolled": on.get("rolled", false)})
 
 
 ## Metres a second that somebody else's power adds.

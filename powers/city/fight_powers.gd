@@ -162,6 +162,9 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	# Within arm's reach, somebody strong would rather hit them.
 	if w.rng.randf() > (0.75 if far > 1.5 else 0.12 if w.brawl.strength(me) >= 20.0 else 0.35):
 		return {}
+	# Somebody with a use that hurts does not spend the fight on one that only lights things.
+	var hurting := uses.filter(func(u: Dictionary) -> bool: return u.calls != ["ignite"])
+	if not hurting.is_empty(): uses = hurting
 	var use: Dictionary = uses[-1] if uses.size() == 1 or w.rng.randf() < 0.5 else uses[w.rng.randi_range(0, uses.size() - 2)]
 	var harm := 0.0
 	var push := 0.0

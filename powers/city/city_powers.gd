@@ -235,7 +235,9 @@ func tell(event_id: int) -> String:
 		"fire_out":
 			var how: String = "%s drops and rolls until" % name if ev.d.get("rolled", false) else "At last"
 			if ev.d.get("quenched", false):
-				return "Somebody's power puts out the flames on %s's clothes." % name
+				var by_who: int = ev.d.get("quencher", -1)
+				if by_who == ev.who[0]: return "%s's own power puts out the flames on their clothes." % name
+				return "%s puts out the flames on %s's clothes with a power." % [link.world.people[by_who].name, name]
 			return "%s the flames on %s clothes are out%s." % [how, _his(link.world.people[ev.who[0]]) if ev.d.get("rolled", false) else name + "'s", ", and the rain helps" if ev.d.rain else ""]
 		"healed_fast":
 			return "%s's wounds have closed far too fast. That is %s." % [name, KnownPowers.name_of(ev.d.known)]

@@ -4,6 +4,7 @@ extends SceneTree
 ## Scenes: day, crime, mask, why, power, fight, pushes, strong, mend
 
 const FPS := 30.0
+var _base: PackedByteArray
 var main: Node3D
 
 func _init() -> void: _go.call_deferred()
@@ -79,8 +80,12 @@ func fight() -> void:
 ## A power can be several, joined with a plus. After the weather, <name>:<colour> twice puts both of them in a mask and a cape,
 ## and a last number gives another take of the same fight.
 func powers() -> void:
+	var takes := OS.get_environment("SCOUT")
 	_set_down()
 	var w = main.live.w
+	if takes != "":
+		_scout(int(takes))
+		return
 	for i in 60:
 		if main.ring: break
 		await _roll(0.05)
@@ -146,14 +151,23 @@ func _set_down() -> void:
 	var w = main.live.w
 	main.bar.visible = false
 	while w.day() < int(a[2]) or w.hour() < float(a[3]): w.step()
-	var saved := OS.get_environment("FILM_STATE")          # a city saved by a scout, so the fight is the one it saw
-	if saved != "":
-		w.load_state(FileAccess.get_file_as_bytes(saved))
-		main.city.apply_snapshot(main.live.snapshot(), false)
 	main.waiting = []
 	main.live.speed = 1.0
 	if a.size() > 11: w.above.weather(a[11], 24)
-	var spot := Vector2i(int(a[4]), int(a[5]))
+	# Every take, scouted or filmed, starts from a city saved and loaded again, so both play out alike.
+	_base = w.save_state()
+	_stage(Vector2i(int(a[4]), int(a[5])), int(a[14]) if a.size() > 14 else 0)
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	main._set_auto(true)
+	main.story_time = w.events.size() - 1
+
+
+## Puts the two down at a spot and starts their fight. The same spot and take give the same fight.
+func _stage(spot: Vector2i, take: int) -> void:
+	var a := OS.get_cmdline_user_args()
+	var w = main.live.w
+	w.load_state(_base)
+	w.rng.seed = 7919 + take
 	var able: Array = w.people.filter(func(p): return p.status == "free" and p.role not in ["officer", "detective"] and p.plan < 0 and p.injury < 5.0 and p.persona < 0 and p.age >= 18 and p.act.get("car", -1) < 0)
 	able.sort_custom(func(p, q): return (p.pos - spot).length_squared() < (q.pos - spot).length_squared())
 	print("day ", w.day(), " hour ", w.hour(), " ", able.slice(0, 2).map(func(p): return [p.name, p.pos]))
@@ -169,12 +183,52 @@ func _set_down() -> void:
 				var to: Vector2i = spot + d * far
 				if i == 1 and able[i].pos == spot and w.map.inside(to) and w.map.walkable(to) and w.map.between(spot, to).x == 0 and w.things.car_on(to) < 0: able[i].pos = to
 		able[i].energy = 90.0
-	if a.size() > 14: w.rng.seed = int(a[14])          # another take
 	w.brawl.start(able[0], able[1], [gift], "grudge")
 	w.wake = 0
-	main.city.apply_snapshot(main.live.snapshot(), false)
-	main._set_auto(true)
-	main.story_time = w.events.size() - 1
+
+
+## Plays takes outside many buildings without drawing them, and says what each fight came to. SCOUT is how many takes.
+func _scout(takes: int) -> void:
+	var w = main.live.w
+	for kind in ["diner", "grocery", "bar", "bank", "clinic", "cityhall", "hardware", "pawnshop", "school", "newspaper"]:
+		var id: int = w.first_of(kind)
+		if id < 0: continue
+		for take in takes:
+			_stage(w.places[id].front, take)
+			_report(kind, w.places[id].front, take)
+
+
+func _report(kind: String, spot: Vector2i, take: int) -> void:
+	var w = main.live.w
+	var f: Dictionary = w.fights[-1]
+	for i in 80:
+		if not f.on: break
+		w.step()
+	var seen := {}
+	var ways := ""
+	var last := -1
+	var turns := 0
+	var far := 0
+	var cars := 0
+	var smashed := 0
+	var crowd := 0
+	var how := ""
+	for e in w.events:
+		if e.kind == "fight" and e.who == [f.a, f.b]: how = e.d.how
+		if f.start not in e.causes and not e.causes.any(func(c): return f.start in w.events[c].causes): continue
+		cars += int(e.kind == "car_thrown")
+		smashed += int(e.kind == "smashed")
+		crowd += int(e.kind == "bystander")
+		if e.kind != "blow": continue
+		var k: String = e.d.move + ("" if e.d.hit else "!")
+		seen[k] = seen.get(k, 0) + 1
+		if e.d.hit and e.d.dmg > 0:
+			turns += int(last >= 0 and last != e.who[0])
+			last = e.who[0]
+		far += int(e.d.get("metres", 0.0) >= 4.0)
+		ways += ("a" if e.who[0] == f.a else "b") + e.d.move + ("" if e.d.hit else "-") + (str(int(e.d.metres)) if e.d.get("metres", 0.0) >= 2.0 else "") + " "
+	var score: int = 4 * mini(turns, 8) + 3 * mini(far, 8) + 10 * mini(cars, 2) + 3 * mini(smashed, 8) + mini(crowd, 8) + 2 * seen.size() - 3 * seen.get("pin", 0) - 2 * seen.get("clinch", 0) - maxi(f.beat - 45, 0) - maxi(20 - f.beat, 0) * 2 + (25 if how in ["down", "dead"] else -10)
+	print("SCOUT %d | %s %d %d take %d beats %d %s cars %d smashed %d | %s" % [score, kind, spot.x, spot.y, take, f.beat, how, cars, smashed, ways])
 
 
 ## Puts a mask, a coat and a name on somebody, as the city does for those who go out at night.
