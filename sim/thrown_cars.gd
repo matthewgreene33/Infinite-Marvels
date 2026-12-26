@@ -307,7 +307,7 @@ func _add(old: Array, new: Array) -> Array:
 func _hurt(f: Dictionary, me, p, how: Array, ev: int, car: int) -> void:
 	var v: float = how[0]
 	var tough: float = w.habits.known.tough(p.id)
-	var dmg := int(minf(v * v * w.rng.randf_range(0.5, 0.9) / tough, 90.0))
+	var dmg := int(minf(v * v * w.rng.randf_range(0.5, 0.9) / tough / w.habits.fight.sturdy(p), 90.0))
 	var from: Vector2i = p.pos
 	var go := v * 0.8
 	for i in int(Push.metres_for(go) / w.TILE_METRES):

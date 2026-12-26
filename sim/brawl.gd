@@ -689,10 +689,11 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 		tool = _armed(f, by)
 		var more := {} if i == 0 else {"after": f.last}
 		if w.rng.randf() < clampf(_odds(by, to) + luck, 0.05, 0.95):
+			if strength(by) >= 15.0 and f.speed < 4.0 and w.rng.randf() < 0.66: more.effort = snappedf(w.rng.randf_range(0.25, 0.5), 0.01)
 			_wound(f, by, to, "strike", _punch(by, tool), tool, "", more)
 			_enough(f, by, to)
 			f.speed = 0.0          # the run went into the first one
-			if not f.on or f.floor == to.id or not _near(by, to) or w.rng.randf() > 0.4 + 0.5 * (skill(by) - skill(to)) + 0.15 * by.temper: return
+			if not f.on or f.floor == to.id or not _near(by, to) or w.rng.randf() > 0.4 + 0.5 * (skill(by) - skill(to)) + 0.15 * by.temper + 0.2 * float(more.has("effort")): return
 			luck = -0.05          # they are ready for the next one
 			continue
 		var how := _stop_it(f, by, to, tool, more)
@@ -931,6 +932,11 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
 	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	# A quick jab does not have the whole body behind it. That matters most to those who could knock down a wall.
+	if more.has("effort"):
+		force.v = snappedf(force.v * more.effort, 0.01)
+		force.metres = snappedf(Push.metres_for(force.v), 0.01)
+		force.down = force.v >= Push.OFF_FEET
 	if move in ["strike", "shove", "smash"] and strength(foe) > 0.0:      # legs that strong hold their ground for longer
 		force.v = snappedf(maxf(force.v - 0.3 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)) / Push.KG[foe.build], 0.0), 0.01)
 		force.metres = snappedf(Push.metres_for(force.v), 0.01)

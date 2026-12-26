@@ -76,7 +76,8 @@ func fight() -> void:
 
 ## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
 ## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large] [weather sent from above]
-## A power can be several, joined with a plus. After the weather, <name>:<colour> twice puts both of them in a mask and a cape.
+## A power can be several, joined with a plus. After the weather, <name>:<colour> twice puts both of them in a mask and a cape,
+## and a last number gives another take of the same fight.
 func powers() -> void:
 	_set_down()
 	var w = main.live.w
@@ -164,6 +165,7 @@ func _set_down() -> void:
 				var to: Vector2i = spot + d * far
 				if i == 1 and able[i].pos == spot and w.map.inside(to) and w.map.walkable(to) and w.map.between(spot, to).x == 0 and w.things.car_on(to) < 0: able[i].pos = to
 		able[i].energy = 90.0
+	if a.size() > 14: w.rng.seed = int(a[14])          # another take
 	w.brawl.start(able[0], able[1], [gift], "grudge")
 	w.wake = 0
 	main.city.apply_snapshot(main.live.snapshot(), false)
