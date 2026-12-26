@@ -728,7 +728,7 @@ func _swing_thing(f: Dictionary, me, foe, hurl: bool) -> bool:
 	if hit: _wound(f, me, foe, move, w.rng.randi_range(kind[0], kind[1]), "", "", {"thing": t.kind, "broke": let_go and kind[2] and (hit or hurl), "lost": let_go})
 	else:
 		_blow(f, me, foe, move, false, "", 0, true, "", "", {"thing": t.kind, "broke": let_go and kind[2] and (hit or hurl), "lost": let_go})
-		if hurl: _stray(f, me, foe, 0.05, "")
+		if hurl: _stray(f, me, foe, "")
 	_enough(f, me, foe)
 	return true
 
@@ -961,7 +961,7 @@ func behind(f: Dictionary, p) -> float:
 func _stopped(f: Dictionary, me, foe, how: String, tool: String, more: Dictionary) -> void:
 	if how == "dodge":
 		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
-		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
+		_stray(f, me, foe, tool)
 		return
 	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# Arms take the half of it, and strong ones more than that.
@@ -1049,7 +1049,7 @@ func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 		elif force.v < 6.0 and r < hands + {"trained": 0.55, "masked": 0.35, "brawler": 0.5, "plain": 0.4, "scared": 0.5}[style(foe)] * (0.5 if winded else 1.0): how = "block"
 	if how == "dodge":
 		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
-		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
+		_stray(f, me, foe, tool)
 		return how if _ready(f, foe) else ""
 	var d := more.duplicate()
 	if how == "block": d.merge(_slide(f, me, foe, force.v))
@@ -1445,8 +1445,8 @@ func _over_the_edge(foe, at: Vector2, way: Vector2, v: float, gone: float, out: 
 
 
 ## Whoever is standing too close.
-## A bullet that missed goes on. It hits somebody else only if they are standing where it goes.
-func _in_the_way(f: Dictionary, me, foe, side: float) -> void:
+## A shot that missed goes on. It hits somebody else only if they are standing where it goes.
+func _in_the_way(f: Dictionary, me, foe, side: float, tool := "pistol", as_far := 8.0) -> void:
 	var from: Vector2 = Vector2(me.pos)
 	var ahead: Vector2 = (Vector2(foe.pos) - from).normalized()
 	var ray: Vector2 = (Vector2(foe.pos) + Vector2(-ahead.y, ahead.x) * side / w.TILE_METRES - from).normalized()
@@ -1456,20 +1456,15 @@ func _in_the_way(f: Dictionary, me, foe, side: float) -> void:
 		if p.id == me.id or p.id == foe.id or p.status != "free" or w.asleep(p) or w.map.room_of(p.pos) != w.map.room_of(foe.pos): continue
 		var rel: Vector2 = Vector2(p.pos) - from
 		var along: float = rel.dot(ray)
-		if along <= 0.0 or along > 8.0 or along >= near or absf(rel.cross(ray)) * w.TILE_METRES > 0.25: continue
+		if along <= 0.0 or along > as_far or along >= near or absf(rel.cross(ray)) * w.TILE_METRES > 0.25: continue
 		near = along
 		who = p
-	if who != null: _struck_by_stray(f, me, foe, who, "pistol")
+	if who != null: _struck_by_stray(f, me, foe, who, tool)
 
 
-func _stray(f: Dictionary, me, foe, chance: float, tool: String) -> void:
-	for p in w.people:
-		if p.id == me.id or p.id == foe.id or p.status != "free" or w.map.room_of(p.pos) != w.map.room_of(foe.pos):
-			continue
-		if (p.pos - foe.pos).length_squared() > (25 if tool == "pistol" else 2) or w.asleep(p) or w.rng.randf() > chance:
-			continue
-		_struck_by_stray(f, me, foe, p, tool)
-		return
+## A fist, blade or thrown thing that missed carries on a little way. Whoever stands right there, on its line, gets it.
+func _stray(f: Dictionary, me, foe, tool: String) -> void:
+	_in_the_way(f, me, foe, 0.0, tool, Vector2(foe.pos - me.pos).length() + 0.6)
 
 
 func _struck_by_stray(f: Dictionary, me, foe, p, tool: String) -> void:

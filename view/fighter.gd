@@ -443,11 +443,11 @@ func stop_at(other: Fighter) -> void:
 		# round to whichever side is clear.
 		var line := _along(from, mid, end, last) - from
 		var far := clampf(line.length(), absf(half - lower) + 0.01, half + lower - 0.001)
-		var dir := line.normalized()
+		var dir := line.normalized() if line.length() > 0.001 else (end - from).normalized() if end.distance_to(from) > 0.001 else Vector3.DOWN
 		var along := (half * half - lower * lower + far * far) / (2.0 * far)
 		var bend := mid - from
 		bend = (bend - dir * bend.dot(dir)).normalized()
-		if bend == Vector3.ZERO: bend = dir.cross(Vector3.RIGHT).normalized()
+		if bend.length() < 0.5: bend = dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.UP).normalized()
 		var out := sqrt(maxf(half * half - along * along, 0.0))
 		var best := Vector3.ZERO
 		var least := INF
