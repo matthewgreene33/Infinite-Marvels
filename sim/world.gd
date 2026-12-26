@@ -22,6 +22,8 @@ const Posts := preload("res://sim/posts.gd")
 const Collapse := preload("res://sim/collapse.gd")
 const Things := preload("res://sim/things.gd")
 const Goods := preload("res://sim/goods.gd")
+const Fire := preload("res://sim/fire.gd")
+const Brigade := preload("res://sim/brigade.gd")
 const Crowd := preload("res://sim/crowd.gd")
 const Thrown := preload("res://sim/thrown_cars.gd")
 const Claims := preload("res://sim/claims.gd")
@@ -61,6 +63,10 @@ var outside := {}            # the next town and who it can spare, see outside.g
 var touched := {}            # loose things a fight broke or moved: where each began -> {kind, at, gone}
 var groaning: Array = []     # buildings about to come down, see collapse.gd
 var fallen: Array = []       # and those that have
+var fires := {}              # burning tiles, see fire.gd
+var charred := {}            # tiles with nothing left to burn -> place
+var marks: Array = []        # ice, water and acid left by powers
+var brigade := {"called": {}}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
 var food := {"start": 0, "grown": 0, "eaten": 0, "spoiled": 0}     # every meal, counted
 var city := 0                # the city budget: taxes in; police wages, benefits and the cemetery out
@@ -88,6 +94,8 @@ var collapse: Collapse
 var things: Things
 var goods
 var crowd
+var fire
+var fire_crew
 var thrown
 var court
 var aid
@@ -116,6 +124,8 @@ func _init() -> void:
 	things = Things.new(self)
 	goods = Goods.new(self)
 	crowd = Crowd.new(self)
+	fire = Fire.new(self)
+	fire_crew = Brigade.new(self)
 	thrown = Thrown.new(self)
 	court = Claims.new(self)
 	aid = Outside.new(self)
@@ -145,6 +155,8 @@ func close() -> void:
 	things.w = null
 	goods.w = null
 	crowd.w = null
+	fire.w = null
+	fire_crew.w = null
 	court.w = null
 	aid.w = null
 	guests.w = null
@@ -183,6 +195,7 @@ func step() -> void:
 		else: things.strike(soon.pop_front())
 	if tick % DAY == 0:
 		life.midnight()
+		fire.midnight()
 	elif tick == sky.until and sky.sent:
 		above.step()
 	elif tick < wake:
@@ -195,9 +208,11 @@ func step() -> void:
 	mask.step()
 	brawl.step()
 	crowd.step()
+	fire.step()
+	fire_crew.step()
 	habits.step()
 	wake = tick + 1
-	if not crime.live and not police.chasing and not mask.busy and not brawl.any():
+	if not crime.live and not police.chasing and not mask.busy and not brawl.any() and not fire.live():
 		wake = maxi(tick + 1, mini(crime.due, habits.due))
 		for p in people:
 			if p.next < wake:
@@ -228,7 +243,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
+	if not (fire.finish(p, a) or fire_crew.finish(p, a) or collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -246,6 +261,11 @@ func decide(p: Person) -> void:
 
 ## Start an action: walk to a tile, then spend `dur` ticks there.
 func go(p: Person, kind: String, to: Vector2i, dur: int, extra := {}, speed := 3) -> void:
+	if not fires.is_empty() and kind not in ["flee_fire", "to_fire"] and fire.on_fire(map.place_of(to)):      # nobody walks into a fire
+		p.act = {"k": "keep_back", "dur": 1}
+		p.path = []
+		p.next = tick + 5 * MIN
+		return
 	p.act = {"k": kind, "dur": dur, "speed": speed}
 	p.act.merge(extra, true)
 	things.get_out(p)
@@ -278,6 +298,7 @@ func move(p: Person, tiles: int) -> void:
 	if tiles > 1 and not p.marks.is_empty() and brawl.has_mark(p, "leg"):
 		tiles -= 1
 	tiles = habits.life.pace(p, tiles) if not p.act.has("car") else tiles
+	if tiles > 2 and not marks.is_empty() and not p.act.has("car") and fire.marked("ice", p.pos): tiles = 2      # nobody runs on ice
 	if p.act.has("car"):
 		things.roll(p, tiles)
 	else:
@@ -527,6 +548,7 @@ func inside(place: int) -> Array:
 
 
 func is_open(place: int) -> bool:
+	if not fires.is_empty() and place >= 0 and fire.on_fire(place): return false
 	var l: Place = places[place]
 	if not fallen.is_empty() and collapse.is_down(place): return false
 	var h := hour()
@@ -566,7 +588,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "fires", "charred", "marks", "brigade", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -648,6 +670,7 @@ func snapshot() -> Dictionary:
 	var holes := {}              # place id -> the wall tiles that are gone
 	var wrecks := {}             # place id -> [[room, number of the piece]]
 	for b in smashed:
+		if b.n == -2: continue          # wiring: nothing to see on the walls
 		if b.n < 0: holes.get_or_add(b.place, []).append(b.at)
 		else: wrecks.get_or_add(b.place, []).append([b.room, b.n])
 	for q in fallen: holes[q.place] = 2       # the whole building
@@ -656,4 +679,8 @@ func snapshot() -> Dictionary:
 		if c.state in ["away", "scrapped"]: continue      # out of town, or gone for good
 		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
-	return {"tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "groaning": groaning.map(func(g): return g.place), "wrecks": wrecks, "alerts": al}
+	var fl := []
+	for f in fires.values(): fl.append({"pos": _metres(Vector2i(f.at[0], f.at[1])), "place": f.place, "left": f.left})
+	var mk := marks.map(func(m): return {"kind": m.kind, "pos": _metres(Vector2i(m.at[0], m.at[1])), "r": m.r * TILE_METRES, "place": m.place})
+	var dead: Array = smashed.filter(func(b): return b.n == -2).map(func(b): return b.place)
+	return {"fires": fl, "marks": mk, "no_power": dead, "tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "groaning": groaning.map(func(g): return g.place), "wrecks": wrecks, "alerts": al}

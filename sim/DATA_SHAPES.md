@@ -236,3 +236,11 @@ Rule: if nothing real is behind it, it is not in the city. Wherever this section
 ## Added with a city that can borrow (based on law-falls 469de68)
 
 - When building has brought the city's budget below $1,500, a bank with at least $6,000 lends it money. `world.city_owes` is {to (bank), left, rate, ev}, or empty. It is paid back every week the city can afford it. Event city_borrows [clerk] {amt}, place is the bank.
+
+## Added with fire and powers that change buildings (sim/fire.gd, sim/brigade.gd)
+
+- **Snapshot:** `fires` [{pos [x, z] metres, place, left}] is one entry for every burning tile (`left` is half minutes of fuel). `marks` [{kind "ice" | "wet" | "acid", pos, r (metres), place}] lie on the ground or a wall. `no_power` [place id] are buildings with burnt-out wiring: draw them dark. Walls a fire or acid has eaten are ordinary holes in `damage`.
+- **What lights it:** a shot whose power has `ignite`. `freeze` leaves ice (nobody runs on it) and puts fire out, `flood` or `rain` leave water, `quench` puts fire out, `shock` burns out wiring and runs through water to whoever stands in it, `acid` eats a wall after two minutes. No robbery fight changes a building.
+- **Fire:** every half minute a burning tile may take its neighbours and, rarely, jump two or three tiles to the next building. Rain and storms slow it, heat speeds it. A burned-out wall or window is smashed: billed to whoever lit it, mended like any other, and able to bring the house down. Stock and food burn once 12 tiles are alight.
+- **Fire service:** a station (`firehouse`) with a captain; small towns add volunteers (`person.volunteer`), bigger ones paid firefighters. Acts `to_fire` (running), `fight_fire` (spraying, up to 9 tiles), `flee_fire`, `keep_back`.
+- **Events:** `fire_starts` {at}, `burnt` {what, at}, `eaten` {what, at}, `fire_out_in` {how "doused" | "rain" | "burned out" | "frozen", tiles}, `stock_burned`, `scorched` {dmg}, `flees_fire`, `iced`, `soaked`, `acid_bites` {at, r}, `wiring_blown`, `zapped` {dmg}, `fire_call`, `fire_turnout` {to, called_in}, `fire_arrives`, `rescued`. A death in a fire has d.over "blaze".

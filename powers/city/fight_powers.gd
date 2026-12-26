@@ -211,6 +211,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	for b: Dictionary in broke:
 		w.walls.told(b, [me.id], ev, f.beat)  # the one it missed had no part in this
 		w.events[b.ev].d.power = k.id
+	if f.over != "robbery":  # fire, frost, water, current and acid stay where they land
+		w.fire.shot(did, k.id, at, k.strength, me.id, ev)
 	# Everything this shot really met, for whoever draws it. People standing by are added below.
 	w.events[ev].d.struck = {"people": [foe.id] if hit else [], "broke": broke.map(func(b: Dictionary) -> Dictionary: return {"what": b.what, "at": b.at})}
 	_heard(ev, me.pos, 24 + int(k.strength / 3.0))

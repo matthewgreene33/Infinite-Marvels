@@ -92,5 +92,6 @@ var reams := {}              # {to, n, amt, ev}: paper for the press, on its way
 var out_day := 0             # when they will next feel like a day in the next town
 var visitor := false         # from the next town, see outside.gd. Status "away" while they are there
 var films := []              # {fight (its first event), ev, sold}: what is on their phone
+var volunteer := false        # turns out for a fire when the station calls
 var shut := {}               # shop -> until when they will not try it again, because nobody served them
 var scraps := 0              # fights they have been in; experience counts

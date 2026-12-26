@@ -7,7 +7,7 @@ const DAY := 17280
 
 const MEAL := 9              # a meal's worth of groceries
 const TAX := 75
-const FLOAT := {"bank": 9000, "bar": 1300, "police": 0, "grocery": 1500, "diner": 1050, "clinic": 1200, "pawnshop": 2600, "hardware": 1100, "greenhouse": 1200, "workshop": 900, "newspaper": 3000}
+const FLOAT := {"bank": 9000, "bar": 1300, "police": 0, "firehouse": 0, "grocery": 1500, "diner": 1050, "clinic": 1200, "pawnshop": 2600, "hardware": 1100, "greenhouse": 1200, "workshop": 900, "newspaper": 3000}
 
 var w
 
@@ -795,7 +795,7 @@ func _owner_pays_in(l) -> void:
 
 func _payday(p) -> void:
 	var l = w.places[p.job]
-	var from := ["c", 0] if l.kind in ["police", "clinic"] else ["l", l.id]
+	var from := ["c", 0] if l.kind in ["police", "clinic", "firehouse"] else ["l", l.id]
 	# A shop with a thin till pays what it can, not what it promised.
 	var due: int = p.wage if from[0] == "c" else mini(p.wage, maxi(0, l.cash - w.goods.to_restock(l)) / maxi(1, w.people.reduce(func(n, q): return n + int(q.job == l.id and q.worked > 2 * HOUR), 0)))
 	var thin: bool = mini(due, w.balance(from)) * 2 < p.wage

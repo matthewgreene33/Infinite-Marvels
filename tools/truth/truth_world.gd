@@ -18,7 +18,7 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"turned", "acts_wrong", "came_to", "power_grew", "bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 	"broke_down", "burst", "fixed", "drives_again", "docked", "repossessed", "garnished", "vault_short", "found_casing", "wake",
 	"crop_lost", "sold_out", "worn_out", "food_relief", "told_of_mask", "called_hero", "hero_no_more", "stronger", "healed_fast",
-	"fight_move", "smashed", "got_supplies", "mended", "gift", "has_power", "second_power", "power_surge",
+	"fight_move", "smashed", "burnt", "eaten", "wiring_blown", "fire_starts", "fire_out_in", "stock_burned", "scorched", "flees_fire", "iced", "soaked", "acid_bites", "zapped", "fire_call", "fire_turnout", "fire_arrives", "rescued", "got_supplies", "mended", "gift", "has_power", "second_power", "power_surge",
 	"react", "filmed", "pulls_away", "helped_up", "sells_film", "fight_call", "fight_law", "brake", "car_hit",
 	"asks_damage", "demand", "judgment", "city_covers", "claim_dropped",
 	"visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out",
@@ -691,7 +691,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				if kind != "claim_dropped" and not c.has("car") and not (c.has("bank") and asker.job == c.bank) and not (c.has("boss") and asker.id == c.boss and places[c.place].owner == c.boss) and asker.home != c.place and asker.job != c.place: note(kind + ": has nothing to do with the place", id)
 				match kind:
 					"asks_damage":
-						if d.how != "silent" and not (c.evs if not c.has("fell") else events.filter(func(y): return y.kind == "smashed" and y.place == c.place and y.id < c.fell).map(func(y): return y.id)).any(func(x): return who[1] in (events[x].seen if c.has("car") else smash_seen.get(x, []) + (events[x].seen if c.has("fell") else []))): note("asks_damage: names or describes somebody they did not see", id)
+						if d.how != "silent" and not (c.evs if not c.has("fell") else events.filter(func(y): return y.kind in ["smashed", "burnt", "eaten"] and y.place == c.place and y.id < c.fell).map(func(y): return y.id)).any(func(x): return who[1] in (events[x].seen if c.has("car") else smash_seen.get(x, []) + (events[x].seen if c.has("fell") else []))): note("asks_damage: names or describes somebody they did not see", id)
 						if d.how in ["names", "face"] and c.hidden: note("asks_damage: names somebody who wore a mask", id)
 					"demand":
 						if d.right != (who[1] == c.did): note("demand: 'right' is wrong", id)
@@ -837,7 +837,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 						if x > r.position.x and x < r.end.x - 1 and y > r.position.y and y < r.end.y - 1: continue
 						if map.tile(Vector2i(x, y)) == map.RUBBLE: broken += 1
 						elif map.tile(Vector2i(x, y)) in [map.WALL, map.WINDOW]: stood += 1
-			for b in events: if b.kind == "smashed" and b.id == causes[0] and events[b.causes[0]].who.has(who[0]): by_them = true
+			for b in events: if b.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and b.id == causes[0] and events[b.causes[0]].who.has(who[0]): by_them = true
 			if broken * get("collapse").floors(place).size() < stood * 0.2: note("groans: 'broken too much', and most of it is whole", id)
 			if not by_them: note("groans: blames somebody who broke nothing there", id)
 			fells.append([tick + 10 * MIN, id])
@@ -1012,7 +1012,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				fetched[q] = id
 			if who.size() < 2: note("taken_home: takes nobody", id)
 		"asked_outside":
-			var there := events.filter(func(x): return x.kind == "smashed" and tick - x.t < 8 * DAY).size()
+			var there := events.filter(func(x): return x.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and tick - x.t < 8 * DAY).size()
 			if d.found > there: note("asked_outside: counted more than there was", id)
 			if people[who[0]].role not in ["officer", "detective"] or place < 0 or place != police.desk(people[who[0]].pos): note("asked_outside: not an officer at a phone", id)
 			if d.why == "money" and get("city") >= 1500 + 360: note("asked_outside: 'the city cannot pay', but it could", id)
@@ -1151,6 +1151,34 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if d.what in ["wall", "window"] and map.tile(at) != map.RUBBLE: note("smashed: the wall still stands", id)
 			smashes.append([tick + 1, id])
 			smash_seen[id] = who_sees(at) + who_sees(people[who[0]].pos)
+		"burnt", "eaten":
+			var at := Vector2i(d.at[0], d.at[1])
+			if map.tile(at) != map.RUBBLE: note(kind + ": the wall still stands", id)
+			smash_seen[id] = who_sees(at) + who_sees(people[who[0]].pos)
+		"wiring_blown":
+			smash_seen[id] = who_sees(Vector2i(d.at[0], d.at[1])) + who_sees(people[who[0]].pos)
+			if not get("smashed").any(func(x): return x.what == "wiring" and x.place == place) or places[place].alarm: note("wiring_blown: the alarm still works", id)
+		"fire_starts":
+			if map.place_of(Vector2i(d.at[0], d.at[1])) != place or events[causes[0]].kind != "blow": note("fire_starts: nothing lit it", id)
+		"fire_out_in":
+			if get("fires").values().any(func(x): return x.place == place): note("fire_out_in: it is still burning", id)
+			if d.how == "rain" and get("sky").kind not in ["rain", "storm"]: note("fire_out_in: there is no rain", id)
+		"stock_burned":
+			if places[place].food != 0 or places[place].pantry != 0: note("stock_burned: the food is still there", id)
+		"scorched", "flees_fire":
+			if map.place_of(people[who[0]].pos) != place or not get("fires").values().any(func(x): return x.place == place): note(kind + ": not in a burning building", id)
+		"fire_call":
+			if asleep(people[who[0]]) or not get("fires").values().any(func(x): return x.place == place): note("fire_call: asleep, or nothing is burning", id)
+		"fire_turnout":
+			if people[who[0]].role not in ["firefighter", "fire captain"] and not people[who[0]].volunteer: note("fire_turnout: not with the fire service", id)
+		"fire_arrives":
+			if (people[who[0]].pos - places[place].front).length_squared() > 4: note("fire_arrives: not there", id)
+		"rescued":
+			if people[who[1]].pos != places[place].front: note("rescued: still inside", id)
+		"zapped":
+			if d.dmg < 0: note("zapped: no harm", id)
+		"iced", "soaked", "acid_bites":
+			if not get("marks").is_empty() and not get("marks").any(func(x): return x.ev == id): pass
 		"got_supplies":
 			if map.place_of(people[who[0]].pos) != place or who[1] not in staff_in(place): note("got_supplies: not at the shop, or nobody there to sell it", id)
 			if not items.any(func(x): return x.kind == "paid-for " + d.label and x.owner == ["l", d.place]): note("got_supplies: nothing left the shelf", id)

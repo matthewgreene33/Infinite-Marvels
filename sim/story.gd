@@ -162,6 +162,23 @@ func line(e: Dictionary) -> String:
 		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
+		"fire_call": return "%s calls the fire station about %s." % [a, pl]
+		"fire_turnout": return "%s leaves for the fire%s." % [a, ", called in on a day off" if d.called_in else ""]
+		"fire_arrives": return "%s gets to %s with a hose." % [a, pl]
+		"rescued": return "%s carries %s out of the fire." % [a, b]
+		"fire_starts": return "A fire starts in %s." % pl
+		"fire_spreads": return "The fire jumps across to %s." % pl
+		"burnt": return "The fire burns through a %s at %s." % [d.what, pl]
+		"eaten": return "Acid eats through a %s at %s." % [d.what, pl]
+		"fire_out_in": return "The fire at %s %s." % [pl, {"rain": "is put out by the rain", "burned out": "burns itself out", "doused": "is drenched and goes out", "frozen": "is frozen out"}[d.how]]
+		"stock_burned": return "What was kept in %s burns with it." % pl
+		"scorched": return "%s is burned in the fire." % a
+		"flees_fire": return "%s gets out of the fire." % a
+		"iced": return "%s freezes the ground there solid." % a
+		"soaked": return "%s leaves water standing there." % a
+		"acid_bites": return "%s's acid starts eating into %s." % [a, pl]
+		"wiring_blown": return "%s's current burns out the wiring at %s. The lights and the alarm are dead." % [a, pl]
+		"zapped": return "%s is standing in water when %s's current runs through it." % [a, b]
 		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen.", "duck": "%s gets down behind a parked car." if d.at != d.from else "%s drops to the ground.", "film": "%s holds up a phone and films it.", "help": "%s goes to help " + n(e.who[-1]) + ".", "step_in": "%s goes to break it up."}[d.how] % a + (" %s screams." % a if d.loud else "")
 		"filmed": return "%s has %d seconds of the fight on their phone." % [a, d.secs]
 		"pulls_away": return "%s drags %s out of the way." % [a, b]
@@ -433,6 +450,7 @@ func _how_killed(e: Dictionary, d: Dictionary, b: String, them: String) -> Strin
 	if tool != "": return tool
 	var c: Dictionary = w.events[e.causes[0]] if not e.causes.is_empty() else {"kind": "", "d": {}}
 	if d.over == "fire": return "%s set %s on fire." % [b, them]
+	if d.over == "blaze": return "The fire %s started killed %s." % [b, them]
 	if c.d.get("fall", 0.0) > 0.0: return "It was the fall, in the fight with %s." % b
 	if c.d.has("power"): return "%s's power did it." % b
 	if c.d.get("thing", "") is String and c.d.get("thing", "") != "": return "%s hit %s with a %s." % [b, them, c.d.thing]

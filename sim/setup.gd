@@ -24,11 +24,12 @@ const SHOPS := {
 	"hardware": [[8, 18], 700, false, [["hardware store owner", 8, 17, [6], 105], ["hardware clerk", 9, 18, [1], 76]]],
 	"greenhouse": [[7, 18], 900, false, [["head grower", 7, 15, [6], 100], ["grower", 9, 17, [2], 85], ["carrier", 10, 18, [0], 85]]],
 	"newspaper": [[7, 22], 3500, false, [["editor", 9, 15, [6], 62], ["reporter", 8, 13, [5], 46], ["reporter", 13, 18, [0], 46], ["printer", 18, 22, [6], 34], ["newspaper seller", 8, 12, [0], 34]]],
-	"workshop": [[8, 13], 800, false, [["mender", 8, 13, [0, 6], 55]]]}
+	"workshop": [[8, 13], 800, false, [["mender", 8, 13, [0, 6], 55]]],
+	"firehouse": [[0, 24], 0, false, [["fire captain", 9, 18, [6], 120], ["firefighter", 6, 14, [], 100], ["firefighter", 14, 22, [], 100], ["firefighter", 22, 30, [], 105]]]}
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
 ## What stands on the shelves on the first day. After that, only what people hand in and the workshop mends comes back.
 ## Bricks, glass and timber are not restocked: once sold they are gone.
-const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10, "smoke pellets": 3},
+const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10, "smoke pellets": 3, "cable": 6},
 	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4, "shock baton": 2, "armored vest": 2},
 	"clinic": {"field kit": 4}}
 const EMPTY := {"cityhall": "city hall", "office": "office building"}
@@ -36,7 +37,8 @@ const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Unio
 	"police": ["the police station"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
 	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"],
 	"greenhouse": ["the Glasshouse", "Second Leaf Greenhouse"], "newspaper": ["the Harbor Lantern", "the Morning Ledger", "the Street Courier"],
-	"workshop": ["Good As New Repairs", "the Mending Room"]}
+	"workshop": ["Good As New Repairs", "the Mending Room"],
+	"firehouse": ["the fire station"]}
 
 
 func fill(w) -> bool:
@@ -74,7 +76,7 @@ func fill(w) -> bool:
 			l.close = s[0][1]
 			l.cash = s[1]
 			l.alarm = s[2]
-			for j in s[3]:
+			for j in (s[3].slice(0, 1) if small and l.kind == "firehouse" else s[3]):       # a small town has a captain and volunteers
 				w.slots.append({"place": l.id, "role": j[0], "shift": Vector2i(j[1], j[2]), "off": j[3], "wage": j[4]})
 	w.map._shuffle(homes, rng)
 	var last := LAST.duplicate()
@@ -146,6 +148,10 @@ func fill(w) -> bool:
 	for p in w.people:
 		if rng.randf() < 0.45:
 			w.new_item(_pick(KEEPSAKES, rng), ["p", p.id], p.id, -1)
+	var brave: Array = w.people.filter(func(q): return q.role not in ["officer", "detective", "fire captain", "doctor"] and q.age < 55)
+	brave.sort_custom(func(a, b): return a.nerve + a.loyalty > b.nerve + b.loyalty)
+	for q in brave.slice(0, maxi(3, w.people.size() / 10) if small else w.people.size() / 40):
+		q.volunteer = true
 	w.things.hand_out_cars()
 	w.beat.hand_out()
 	for l in w.places:
@@ -178,6 +184,7 @@ static func _shop_name(w, l, lot: Dictionary, rng: RandomNumberGenerator) -> Str
 	var where: String = w.map.districts[lot.district].name
 	if l.kind == "police": return "the %s police station" % where.trim_prefix("the ")
 	if l.kind == "clinic": return "the %s clinic" % where.trim_prefix("the ")
+	if l.kind == "firehouse": return "the %s fire station" % where.trim_prefix("the ")
 	var free: Array = PLACE_NAMES[l.kind].filter(func(n): return not w.places.any(func(x): return x.name == n))
 	return _pick(free, rng) if not free.is_empty() else "the %s %s" % [where.trim_prefix("the "), {"hardware": "hardware store", "workshop": "repair shop"}.get(l.kind, l.kind)]
 
