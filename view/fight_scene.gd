@@ -85,6 +85,9 @@ var _lead := -1              # who shot last
 var _behind := false         # the camera is behind them, because the two are far apart
 var _aside := 0.38           # and this much to one side
 var _clear := 0.0            # metres in front of the camera kept free of trees
+var _shot_age := 0.0
+var _shot_len := 4.0
+var _orbit := 1.0
 var _held_view := 0.0        # seconds since the camera last chose a new side
 var _pull := 3.0             # how closely the camera keeps up
 var _drift := {}             # how fast each part of the camera is moving
@@ -3027,6 +3030,35 @@ func _choose_view(at_once: bool) -> void:
 		_drift.clear()
 
 
+## A new shot from beside the two of them, mostly from low down, that nothing stands in the way of.
+func _cut_to_side(mid: Vector3, line: float) -> void:
+	_shot_age = 0.0
+	_held_view = 0.0
+	_shot_len = _luck.randf_range(3.6, 5.6)
+	_orbit = -_orbit
+	_find_blocks(mid)
+	var best := -INF
+	var turn := _turn
+	var tilt := _tilt
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.07, 0.18, 0.34, 0.6]:
+			var moved := absf(angle_difference(t, _turn))
+			var score: float = absf(sin(t - line)) * 2.2 - up * 0.8 - _in_the_way(mid, t, up) * 5.0 + (1.0 if moved > 0.8 and moved < 2.4 else 0.0) + _luck.randf() * 0.5
+			if score > best:
+				best = score
+				turn = t
+				tilt = up
+	_turn = turn
+	_tilt = tilt
+	if drives:
+		main.cam.turn = turn
+		main.cam.tilt = tilt
+		main.cam.focus = mid
+		main.cam.zoom_to(_reach_for_two() * 1.14)
+		_drift.clear()
+
+
 ## A throw is seen from low down, a little to the side and past the one it is meant for, so the car comes towards
 ## whoever watches. One clean cut at most.
 func _beside_throw(from: Vector3, to: Vector3) -> void:
@@ -3123,12 +3155,17 @@ func _film(dt: float) -> void:
 	_held_view += dt
 	var far := with < 0 and not _clash_view and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0) and (_wings.is_empty() or absf(a.y - b.y) < 4.0)
 	if far: mid = _look_past(_lead, not _behind)
-	elif with < 0 and not _clash_view and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
+	elif with < 0 and not _clash_view and _chase == null:
+		# Cut like a film does: a new side every few seconds, sooner if one of them is standing in front of the other.
+		_shot_age += dt
+		var line := atan2(b.x - a.x, b.z - a.z)
+		if _behind or _shot_age > _shot_len or _shot_age > 1.6 and (absf(sin(_turn - line)) < 0.45 or _in_the_way(mid, _turn, _tilt) > 0.0): _cut_to_side(mid, line)
+		_turn += 0.11 * _orbit * dt      # the camera is always slowly going somewhere
 	_behind = far
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if with < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if with < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, _follow_reach(with) * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if with < 0 else 3.0, dt))
+	cam.zoom_to(_ease("reach", cam.reach, _follow_reach(with) * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two() * lerpf(1.14, 0.9, clampf(_shot_age / _shot_len, 0.0, 1.0)), 1.8 if with < 0 else 3.0, dt))
 	cam.fov = _ease("fov", cam.fov, 30.0 if _close > 0.0 else 45.0 if _rush > 0.0 else 38.0, 5.0 if _rush > 0.0 else 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
@@ -3165,7 +3202,7 @@ func _reach_for_two() -> float:
 	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
 	var high := absf(_over(cast[f.a]) - _over(cast[f.b]))
 	if not _wings.is_empty(): return clampf(5.5 + apart * 0.95, 8.0, 21.0)
-	return clampf(5.6 + apart + high * 0.7, 6.6, 14.0 if apart < 9.0 and high < 2.0 else 34.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
+	return clampf(4.4 + apart * 0.95 + high * 0.7, 5.6, 14.0 if apart < 9.0 and high < 2.0 else 34.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
 
 
 ## Far apart, the camera stands behind the one who shoots and looks past them at the other.
