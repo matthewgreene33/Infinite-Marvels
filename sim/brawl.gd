@@ -67,7 +67,7 @@ func has_mark(p, part: String) -> bool:
 
 ## How they carry themselves in a fight. For whoever draws it: it changes no odds.
 func style(p) -> String:
-	if p.role in ["officer", "bank guard", "detective"]: return "trained"
+	if p.role in ["officer", "bank guard", "detective"] or w.powers.state.get("trained", {}).has(p.id): return "trained"
 	if p.persona >= 0 and p.hidden: return "masked"
 	if p.scraps >= 3 or p.record > 0 or p.role in ["bartender", "bar owner"]: return "brawler"
 	return "scared" if p.nerve < 0.4 else "plain"
@@ -115,18 +115,44 @@ func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 
 
 func step() -> void:
-	for f in w.fights:
-		if f.on and w.tick >= f.next:
-			f.track = []
-			f.bars = []
-			for i in BEATS:
-				if not f.on: break
-				_beat(f)
-				Pools.rest(f)
-				if f.has("stam"): f.bars.append(Pools.shown(f))
-				f.track.append([a_at(f.a), a_at(f.b), a_at(f.help) if f.help >= 0 else []])
-				if f.get("flew", false):      # from the first flight on, height in metres is the third number
-					for who in 2: f.track[-1][who].append(w.powers.state.up.get([f.a, f.b][who], 0.0))
+	var due: Array = w.fights.filter(func(f): return f.on and w.tick >= f.next)
+	for f in due:
+		f.track = []
+		f.bars = []
+	for i in BEATS:
+		for f in due:
+			if not f.on: continue
+			_beat(f)
+			Pools.rest(f)
+			if f.has("group"): _one_body(f)
+			if f.has("stam"): f.bars.append(Pools.shown(f))
+			f.track.append([a_at(f.a), a_at(f.b), a_at(f.help) if f.help >= 0 else []])
+			if f.get("flew", false):      # from the first flight on, height in metres is the third number
+				for who in 2: f.track[-1][who].append(w.powers.state.up.get([f.a, f.b][who], 0.0))
+
+
+## Somebody else goes for the same person. `first` is the fight they are joining, and the one gone for is its second.
+func join(first: Dictionary, a, causes: Array, over: String, tool := -1) -> void:
+	start(a, w.people[first.b], causes, over, {}, tool)
+	first.group = first.id
+	w.fights[-1].group = first.id
+
+
+## One person in several fights has one body: what one takes out of it is gone from them all.
+func _one_body(f: Dictionary) -> void:
+	for g in w.fights:
+		if g.on and g.id != f.id and g.get("group", -1) == f.group and g.has("stam"):
+			g.stam[f.b] = f.stam[f.b]
+			g.power[f.b] = f.power[f.b]
+			g.used[f.b] = f.used.get(f.b, -9)
+
+
+## Whether it is their moment in this one of several. Ordinary speed is one of them a second; the very fast get to more.
+func _turns_to(f: Dictionary, p) -> bool:
+	var all: Array = w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group)
+	if all.any(func(g): return g.floor == p.id or g.held == p.id): return f.floor == p.id or f.held == p.id
+	var at: int = all.find(f)
+	return posmod(at - f.beat, all.size()) < 1 + int(quick(p) * 4.0)
 
 
 func a_at(id: int) -> Array:
@@ -184,6 +210,7 @@ func _beat(f: Dictionary) -> void:
 	for me in order:
 		if not f.on: return
 		if _sent_flying(f, me, stood[3]): continue
+		if f.has("group") and me.id == f.b and not _turns_to(f, me): continue
 		if f.wait[me.id] > 0:
 			f.wait[me.id] -= 1
 			if f.wait[me.id] == 0 and f.floor == me.id and f.pin == 0:
@@ -596,7 +623,11 @@ func _aim(f: Dictionary, me, foe) -> bool:
 		_walk(f, me, foe.pos, 2, true)
 		return false
 	f.wait[me.id] = 3
-	var hit: bool = w.rng.randf() < clampf(0.62 + 0.5 * (skill(me) - skill(foe)) - 0.05 * _far(me, foe), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+	# Where the barrel points against where they are: a shaky hand is off by more the further it is, and a runner is harder to lead.
+	var metres: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
+	var off: float = w.rng.randfn(0.0, 0.085 * (1.3 - skill(me))) * metres + w.rng.randfn(0.0, 0.06 * f.ran[foe.id])
+	var gone: bool = w.rng.randf() < maxf(0.85 * quick(foe), w.habits.fight.slips(foe))          # out of the way of the muzzle before it fires
+	var hit: bool = absf(off) < 0.35 and not gone
 	# Most people with a gun do not want to fire it.
 	var gun: Dictionary = w.items[f.tool]
 	var empty: bool = gun.get("charge", 1) <= 0
@@ -1269,7 +1300,7 @@ func _end(f: Dictionary, winner: int, how: String) -> void:
 	var a = w.people[f.a]
 	var b = w.people[f.b]
 	for p in [a, b]:
-		if busy(p):
+		if busy(p) and not w.fights.any(func(g): return g.on and p.id in [g.a, g.b]):      # still in it with somebody else
 			w.stop(p)
 			p.last_done = w.tick
 	var loser: int = -1 if winner < 0 else (f.b if winner == f.a else f.a)

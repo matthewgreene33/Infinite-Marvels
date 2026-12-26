@@ -148,13 +148,13 @@ func _tell() -> void:
 		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
 		if e.kind == "collapse" and live.speed <= 12.0: waiting = []       # nothing else matters now
 		if e.kind == "moves_in" and e.t == live.w.tick and live.speed <= 12.0 and live.w.events[e.causes[0]].kind == "collapse": continue      # all of them at once: the panel lists them
-		if e.kind == "fight_move" or ring and ring.f.start == i: continue
+		if e.kind == "fight_move" or ring and ring.group.any(func(g): return g.start == i): continue
 		if e.kind == "blow":
-			if ring and ring.f.start in e.causes: continue   # the scene shows it and says it when it lands
+			if ring and ring.mine(e): continue   # the scene shows it and says it when it lands
 			if live.speed <= 12.0: city.show_blow(e)
 			if e.d.small: continue
 		if ring and _in_ring(e): continue
-		if ring and ring.f.start in e.causes and e.kind in ["react", "brake", "fight_call", "fight_law"] and not _on_screen(e.who[0]): continue
+		if ring and ring.mine(e) and e.kind in ["react", "brake", "fight_call", "fight_law"] and not _on_screen(e.who[0]): continue
 		var tint := InfoPanel.tint_of(e.kind)
 		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
@@ -174,7 +174,7 @@ func _let_talk(e: Dictionary) -> void:
 	if live.speed > 12.0 or e.t < live.w.tick - 1: return
 	if ring == null:
 		if e.kind not in ["fight_start", "blow", "fight_move", "fight", "bystander", "broken_up", "car_thrown"]: talk.around(e, [])
-	elif not (e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown"]): talk.around(e, ring.log)
+	elif not (e.kind == "fight" and ring.group.any(func(g): return e.who == [g.a, g.b]) or ring.mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown"]): talk.around(e, ring.log)
 
 
 ## How much of the bottom of the screen the caption and the buttons take.
@@ -267,7 +267,7 @@ func fight_tick() -> Array:
 
 
 func _in_ring(e: Dictionary) -> bool:
-	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and (e.d.has("car") or e.causes.any(func(c): return ring.f.start in live.w.events[c].causes))   # the blow says it, when it lands
+	return e.kind == "fight" and ring.group.any(func(g): return e.who == [g.a, g.b]) or ring.mine(e) and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and (e.d.has("car") or e.causes.any(func(c): return ring.f.start in live.w.events[c].causes))   # the blow says it, when it lands
 
 
 ## Puts an event in the caption now, because the viewer is looking at it.

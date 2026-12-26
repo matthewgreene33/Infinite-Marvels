@@ -171,10 +171,13 @@ func _stage(spot: Vector2i, take: int) -> void:
 	var able: Array = w.people.filter(func(p): return p.status == "free" and p.role not in ["officer", "detective"] and p.plan < 0 and p.injury < 5.0 and p.persona < 0 and p.age >= 18 and p.act.get("car", -1) < 0)
 	able.sort_custom(func(p, q): return (p.pos - spot).length_squared() < (q.pos - spot).length_squared())
 	print("day ", w.day(), " hour ", w.hour(), " ", able.slice(0, 2).map(func(p): return [p.name, p.pos]))
-	var gift := _gifts(able[0].id, a[6], int(a[7]))
-	_gifts(able[1].id, a[8], int(a[9]))
+	var squad := int(OS.get_environment("SQUAD"))
+	var gift: int = _gifts(able[0].id, a[6], int(a[7])) if squad == 0 else -1
+	var other := _gifts(able[1].id, a[8], int(a[9]))
+	if squad > 0: gift = other
 	if a.size() > 13:          # names and colours for two who wear a mask, such as Ember:c0392b
-		for i in 2: _mask(able[i], a[12 + i].get_slice(":", 0), a[12 + i].get_slice(":", 1))
+		for i in 2:
+			if squad == 0 or i == 1: _mask(able[i], a[12 + i].get_slice(":", 0), a[12 + i].get_slice(":", 1))
 	for i in 2:
 		w.stop(able[i])
 		able[i].pos = spot
@@ -183,8 +186,43 @@ func _stage(spot: Vector2i, take: int) -> void:
 				var to: Vector2i = spot + d * far
 				if i == 1 and able[i].pos == spot and w.map.inside(to) and w.map.walkable(to) and w.map.between(spot, to).x == 0 and w.things.car_on(to) < 0: able[i].pos = to
 		able[i].energy = 90.0
-	w.brawl.start(able[0], able[1], [gift], "grudge")
+	if squad > 0: _squad(able, squad, gift)
+	else: w.brawl.start(able[0], able[1], [gift], "grudge")
 	w.wake = 0
+
+
+## Armed officers around the first one, who is the second fighter named, with their powers and training. They are
+## townspeople handed a badge and a pistol for the film.
+func _squad(able: Array, count: int, gift: int) -> void:
+	var w = main.live.w
+	var hero = able[1]
+	w.powers.state.get_or_add("trained", {})[hero.id] = true
+	var cops: Array = [able[0]] + able.slice(2, count + 1)
+	var spots := [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(3, 2), Vector2i(-3, 2), Vector2i(2, -2), Vector2i(-2, -2), Vector2i(0, 3), Vector2i(5, 1)]
+	hero.nerve = 1.0
+	hero.temper = 0.8
+	var first := {}
+	for p in cops:
+		w.stop(p)
+		p.role = "officer"
+		p.temper = 1.0
+		p.honesty = 0.0
+		p.nerve = 0.9
+		for d in spots:
+			var at: Vector2i = hero.pos + d
+			if w.map.inside(at) and w.map.walkable(at) and w.map.place_of(at) < 0 and w.map.between(hero.pos, at).x == 0:
+				p.pos = at
+				spots.erase(d)
+				break
+		var mine: Dictionary = w._new_item("pistol", p.id, -1, -1) if w.has_method("_new_item") else {}
+		if mine.is_empty():
+			mine = {"id": w.items.size(), "kind": "pistol", "holder": p.id, "place": -1, "owner": p.id, "cash": 0, "history": []}
+			w.items.append(mine)
+		mine.charge = 12
+		if first.is_empty():
+			w.brawl.start(p, hero, [gift], "grudge", {}, mine.id)
+			first = w.fights[-1]
+		else: w.brawl.join(first, p, [gift], "grudge", mine.id)
 
 
 ## Plays takes outside many buildings without drawing them, and says what each fight came to. SCOUT is how many takes.
@@ -200,6 +238,24 @@ func _scout(takes: int) -> void:
 
 func _report(kind: String, spot: Vector2i, take: int) -> void:
 	var w = main.live.w
+	if OS.get_environment("SQUAD") != "":
+		var squad: Array = w.fights.filter(func(g): return g.on and g.has("group"))
+		var steps := 0
+		while steps < 80 and squad.any(func(g): return g.on):
+			w.step()
+			steps += 1
+		var n := {}
+		for e in w.events:
+			if e.kind == "death": n.deaths = n.get("deaths", 0) + 1
+			if e.kind == "blow" and squad.any(func(g): return g.start in e.causes):
+				var k: String = e.d.move + ("" if e.d.hit else "!")
+				n[k] = n.get(k, 0) + 1
+		var beats := 0
+		for g in squad: beats = maxi(beats, g.beat)
+		var hero: int = squad[0].b
+		var ends := " ".join(squad.map(func(g): var end: Array = w.events.filter(func(e): return e.kind == "fight" and e.who == [g.a, g.b]); return "%s%s" % [end[-1].d.how if not end.is_empty() else "on", "" if end.is_empty() else ("/cop" if end[-1].d.winner == g.a else "/hero" if end[-1].d.winner == hero else "")]))
+		print("SCOUT %d | %s %d %d take %d beats %d | %s | hero inj %d | %s" % [beats, kind, spot.x, spot.y, take, beats, ends, w.people[hero].injury, n])
+		return
 	var f: Dictionary = w.fights[-1]
 	for i in 80:
 		if not f.on: break

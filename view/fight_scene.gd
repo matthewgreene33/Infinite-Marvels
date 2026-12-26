@@ -106,6 +106,13 @@ var _worn := {}              # id -> what a power really made of their body in t
 var _luck := RandomNumberGenerator.new()
 
 
+var group: Array = []          # the fights shown here: one, or several that share the person gone for
+
+
+## Whether something came out of one of the fights on screen.
+func mine(e: Dictionary) -> bool: return group.any(func(g): return g.start in e.causes)
+
+
 func begin(fight: Dictionary, from: Node) -> void:
 	f = fight
 	main = from
@@ -117,11 +124,16 @@ func begin(fight: Dictionary, from: Node) -> void:
 	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_trail)
 	var start: Dictionary = main.live.w.events[f.start]
-	for i in 2:
-		var id: int = [f.a, f.b][i]
-		styles[id] = start.d.styles[i] if start.d.has("styles") else "plain"
-		_cast(id)
-	if start.d.tool != "": cast[f.a].hold(start.d.tool)
+	group = [f]
+	if f.has("group"): group = main.live.w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group)
+	for g in group:
+		var began: Dictionary = main.live.w.events[g.start]
+		for i in 2:
+			var id: int = [g.a, g.b][i]
+			if cast.has(id): continue
+			styles[id] = began.d.styles[i] if began.d.has("styles") else "plain"
+			_cast(id)
+		if began.d.tool != "": cast[g.a].hold(began.d.tool)
 	for id in cast: cast[id].heading = _toward(cast[id], cast[_other(id)])
 	_lamp = OmniLight3D.new()       # so a fight at night can be seen
 	_lamp.omni_range = 11.0
@@ -431,15 +443,30 @@ func _run() -> void:
 	await _wait(1.6)
 	if "talk" in main and main.talk: await main.talk.opening(self)
 	while true:
-		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
+		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and group.any(func(g): return e.who == [g.a, g.b]) or mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and group.any(func(g): return e.who[1] in [g.a, g.b]) and mine(e))
 		var last: int = f.beat
-		var track: Array = f.track.duplicate()     # something else may step the city while this waits
+		for g in group: last = maxi(last, g.beat)
+		var tracks: Array = group.map(func(g): return g.track.duplicate())     # something else may step the city while this waits
 		var bars: Array = f.get("bars", []).duplicate()
-		for i in track.size():
-			var beat: int = last - track.size() + 1 + i
+		var beats := 0
+		for t in tracks: beats = maxi(beats, t.size())
+		for i in beats:
+			var beat: int = last - beats + 1 + i
 			if i < bars.size(): _pools.show_bars(bars[i])
-			await _show_beat(track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
-		if not f.on: break
+			# The others move first; the one they are all after is where the last of these fights left them.
+			var there: Array = []
+			for k in tracks.size():
+				if i >= tracks[k].size(): continue
+				if k > 0:
+					var who: int = group[k].a
+					var to := Vector2i(tracks[k][i][0][0], tracks[k][i][0][1])
+					if to != _at[who] and not cast[who].ragdoll: _go(who, to)
+					_at[who] = to
+				there = tracks[k][i][1]
+			var track: Array = tracks[0][i].duplicate() if i < tracks[0].size() else [f.track[-1][0] if not f.track.is_empty() else [_at[f.a].x, _at[f.a].y], there, []]
+			if not there.is_empty(): track[1] = there
+			await _show_beat(track, fresh.filter(func(e): return e.d.get("beat", last) == beat))
+		if not group.any(func(g): return g.on): break
 	await _wait(0.9)
 	if "talk" in main and main.talk: await main.talk.closing(self)
 	_leave()
@@ -471,6 +498,8 @@ func _show_beat(track: Array, events: Array) -> void:
 	if runs: await _wait(0.4 if touch.is_empty() else 0.25)
 	for i in events.size():
 		if _shown.has(events[i].id): continue
+		for g in group:
+			if g.start in events[i].causes: f = g
 		_next = events[i + 1] if i + 1 < events.size() and events[i + 1].kind == "blow" else {}
 		await _perform(events[i])
 	_next = {}
