@@ -210,7 +210,7 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if f.n - f.get("gear_used", {}).get(me.id, -9) < int(_rules().wait) or w.rng.randf() > float(_rules().use_chance):
 		return {}
 	var glove := carried(me, "magnet glove")
-	if not glove.is_empty() and f.tool >= 0 and w.items[f.tool].holder == foe.id:
+	if not glove.is_empty() and f.tool >= 0 and w.items[f.tool].holder == foe.id and _in_range(me, foe, 4):
 		var got: bool = w.rng.randf() < float(_rules().glove_hits)
 		var pull := _used(f, me, foe, glove, "pull", got, {"taken": w.items[f.tool].kind, "item": f.tool})
 		if got:
@@ -218,7 +218,7 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 			f.heart[foe.id] -= 0.3
 		return pull
 	var foam := carried(me, "foam gun")
-	if not foam.is_empty() and f.held != foe.id:
+	if not foam.is_empty() and f.held != foe.id and _in_range(me, foe, 6):
 		var stuck: bool = w.rng.randf() < float(_rules().foam_hits)
 		var bind := _used(f, me, foe, foam, "bind", stuck, {"beats": int(_rules().foam_beats) if stuck else 0})
 		if stuck:
@@ -228,7 +228,7 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 				w.brawl._end(f, me.id, "pinned")
 		return bind
 	var baton := carried(me, "shock baton")
-	if not baton.is_empty():
+	if not baton.is_empty() and w.brawl._near(me, foe):     # it has to touch
 		var hit: bool = w.rng.randf() < float(_rules().baton_hits)
 		var shock := _used(f, me, foe, baton, "shock", hit)
 		if hit:
@@ -241,6 +241,11 @@ func fight_move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 			f.heart[foe.id] -= 0.35
 		return shock
 	return {}
+
+
+## Close enough, with a clear line and at the same height.
+func _in_range(me: Object, foe: Object, tiles: int) -> bool:
+	return w.brawl._far(me, foe) <= tiles and habits.fight.flying.level(me, foe) and w.map.between(me.pos, foe.pos).x == 0
 
 
 ## Logs one use, spends a charge, and lets whoever sold the piece recognize it.
