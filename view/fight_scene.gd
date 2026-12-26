@@ -2823,7 +2823,7 @@ func _throw_car(e: Dictionary) -> void:
 		me.pose(PowerPoses.REACH_OUT, 8.0)
 		skin = _show.skin(car)
 		_show.play("lift_motes", car.position, mind.strength)
-	await _wait(0.45)
+	await _wait(0.2)
 	_noise.play("clang", -6.0, 0.5)
 	var from_at: Vector3 = car.transform * BentCar.BODY
 	var from_turn := car.quaternion.normalized()
@@ -2835,15 +2835,16 @@ func _throw_car(e: Dictionary) -> void:
 	var was := me.heading
 	if mind.is_empty(): me.pose({"drop": 0.12, "lean": -0.05, "stance": 0.5, "l": Vector3(0.42, 0.95, 0.05), "r": Vector3(-0.42, 0.95, 0.05)}, 7.0)
 	else: me.pose(PowerPoses.RAISE, 4.0)
+	_brace(foe, me)          # they see it go up, and do not stand there to watch
 	var t := 0.0
-	while t < 0.95:
+	while t < 0.55:
 		t += await _ticked
 		if skin: skin.set_shader_parameter("held", minf(t * 3.0, 1.0) * (0.55 + 0.1 * sin(t * 14.0)))
-		var u := smoothstep(0.0, 1.0, minf(t / 0.95, 1.0))
+		var u := smoothstep(0.0, 1.0, minf(t / 0.55, 1.0))
 		me.heading = lerp_angle(was, facing, u)
 		# Up first, then over their head.
 		car.place(Vector3(lerpf(from_at.x, up_at.x, u * u), lerpf(from_at.y, up_at.y, sin(u * PI / 2)), lerpf(from_at.z, up_at.z, u * u)), from_turn.slerp(up_turn, u))
-	await _wait(0.3)
+	await _wait(0.08)
 	me.pose({"drop": 0.2, "lean": 0.55, "stance": 0.6, "l": Vector3(0.25, 0.35, 0.8), "r": Vector3(-0.25, 0.35, 0.8)} if mind.is_empty() else PowerPoses.FLING, 26.0)
 	if skin: _show.plain(car)
 	_noise.play("swish", 2.0, 0.4)
@@ -2853,6 +2854,8 @@ func _throw_car(e: Dictionary) -> void:
 		if not _busy[foe.id]: _busy.erase(foe.id)
 		_run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.45, true)
 		_at[foe.id] = Vector2i(d.foe[1][0], d.foe[1][1])
+	if not foe.ragdoll and d.foe[0] == d.foe[1]:      # no getting clear: turn a shoulder to it and cover up
+		foe.pose({"drop": 0.4, "lean": -0.25, "twist": 0.6, "stance": 0.5, "l": Vector3(0.16, 0.78, 0.36), "r": Vector3(-0.16, 0.7, 0.42)}, 20.0)
 	var metal: Array = car.bends.duplicate(true)
 	var made: Array = d.bends.duplicate()
 	made.sort_custom(func(a, b): return a[7] < b[7])
@@ -2895,6 +2898,23 @@ func _throw_car(e: Dictionary) -> void:
 
 
 ## Somebody is under or in front of it.
+## Somebody watching a car come off the ground: backs off from it, low, with an arm up, ready to go either way.
+func _brace(who: Fighter, from: Fighter) -> void:
+	if who.ragdoll: return
+	_busy[who.id] = true
+	var away := ((who.root - from.root) * Vector3(1, 0, 1)).normalized()
+	who.pose({"drop": 0.24, "lean": -0.16, "stance": 0.48, "l": Vector3(0.2, 0.5, 0.4), "r": Vector3(-0.34, 0.1, 0.3)}, 16.0)
+	var went := 0.0
+	while went < 0.7 and not who.ragdoll:
+		var dt: float = await _ticked
+		went += dt
+		who.heading = lerp_angle(who.heading, _toward(who, from), 1.0 - exp(-10.0 * dt))
+		var next := who.root + away * 1.3 * dt
+		var tile := Vector2i(floori(next.x / 2.0), floori(next.z / 2.0))
+		if main.live.w.map.walkable(tile): who.shift(away * 1.3 * dt)      # never into a wall
+	_busy.erase(who.id)
+
+
 func _car_lands(e: Dictionary) -> void:
 	main.say(e.id)
 	_noise.play("heavy", 2.0, 0.6)
