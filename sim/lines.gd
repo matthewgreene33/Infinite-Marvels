@@ -115,7 +115,7 @@ const POOLS := {
 
 	"threat.a": ["You're late[, {foe}]. {amt}.", "{amt}. I won't ask nicely twice.", "cold|The {amt}[, {foe}]. Today.", "hot|Where is my {amt}?!", "warm|Just pay the {amt}[, {foe}]. Please don't make me come back."], "threat.b": ["I'll get it. I just need time.", "scared|I'll get it! I promise!", "hot|Get off my back!", "cold|I heard you.", "lostjob|I've got no job! Where am I supposed to get it?", "nothing|I don't have a dollar to my name."],
 	"cleaned_out.a": ["Empty your pockets.", "I'll take what you've got. All of it."], "cleaned_out.b": ["That's all I had...", "hot|You'll be sorry for this!"],
-	"shark_loan.a": ["I need {amt}. Nobody else will help me.", "scared|{amt}. Please."], "shark_loan.b": ["{amt}. In four days it's {owe}.", "cold|{owe}, in four days. Don't be late."],
+	"shark_loan.a": ["I need {amt}.", "scared|{amt}. Please."], "shark_loan.b": ["{amt}. In four days it's {owe}.", "cold|{owe}, in four days. Don't be late."],
 	"friend_loan.a": ["Can you lend me {amt}? I hate to ask.", "I'm short, {foe}. {amt}."], "friend_loan.b": ["Here. Take it.", "warm|Of course. That's what friends are for."],
 	"friend_refused.a": ["Can you lend me {amt}? I hate to ask.", "I'm in trouble, {foe}. I need {amt}."], "friend_refused.b": ["broke|I would, but I'm broke too.", "broke warm|I wish I could. I'm counting coins myself.", "owes|You still owe me from last time.", "rich|No. I'm sorry. No.", "rich cold|That's not my problem."],
 	"joined.a": ["{target}. You and me. Are you in?", "I need somebody for a job. {target}."], "joined.b": ["I'm in.", "scared|Okay. Okay. I'm in.", "broke|I'm broke. So yes.", "cold|Fine. But we do it right."],
