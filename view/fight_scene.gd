@@ -537,13 +537,13 @@ func _run() -> void:
 				if k > 0:
 					for side in 2:
 						var who: int = [group[k].a, group[k].b][side]
-						if who in [group[0].a, group[0].b]: continue
+						if i < tracks[0].size() and who in [group[0].a, group[0].b]: continue          # the first fight has them
 						var to := Vector2i(tracks[k][i][side][0], tracks[k][i][side][1])
 						if to != _at[who] and not cast[who].ragdoll: _go(who, to)
 						_at[who] = to
 				if group[k].b == group[0].b: there = tracks[k][i][1]
-			var track: Array = tracks[0][i].duplicate() if i < tracks[0].size() else [f.track[-1][0] if not f.track.is_empty() else [_at[f.a].x, _at[f.a].y], there, []]
-			if not there.is_empty(): track[1] = there
+			var track: Array = tracks[0][i].duplicate() if i < tracks[0].size() else [[], [], []]          # the first fight is over: the others have moved
+			if i < tracks[0].size() and not there.is_empty(): track[1] = there
 			await _show_beat(track, fresh.filter(func(e): return e.d.get("beat", last) == beat))
 		if not group.any(func(g): return g.on): break
 	await _wait(0.9)
@@ -584,6 +584,7 @@ func _show_beat(track: Array, events: Array) -> void:
 	_next = {}
 	# Nobody drifts away from where the simulation has them.
 	for i in 2:
+		if track[i].is_empty() or not cast.has(ids[i]): continue
 		_at[ids[i]] = Vector2i(track[i][0], track[i][1])
 		var g: Fighter = cast[ids[i]]
 		if track[i].size() > 2: _goal_up[ids[i]] = track[i][2]
@@ -741,6 +742,15 @@ func _moved(e: Dictionary) -> void:
 		"help": main.say(e.id)
 		"take_off", "climb", "land", "circle", "fly_off": await _rose(e, g)
 		"lift": await _lift(e, g, cast[e.who[1]])
+		"too_heavy":
+			_busy[g.id] = true
+			g.pose({"drop": 0.34, "lean": 0.5, "l": Vector3(0.2, -0.3, 0.5), "r": Vector3(-0.2, -0.3, 0.5), "nod": 0.2}, 18.0)
+			main.city.mark(cast[e.who[1]].pts[Fighter.HEAD] + Vector3.UP * 0.6, "TOO HEAVY", Color("#ffd75a"))
+			_noise.play("block", -2.0, 0.6)
+			await _wait(0.5)
+			_busy.erase(g.id)
+		"shockwave": await _quake_under(e, g)
+		"cover": main.say(e.id)
 		"swoop":
 			await _dive(e, g, cast[e.who[1]], false)
 			_goal_up[g.id] = maxf(e.d.get("from_up", 3.0) * 0.6, 2.0)
@@ -2556,8 +2566,24 @@ func _streaks(me: Fighter, from: Vector3) -> void:
 		_show.trail(from + off, me.pts[p], 0.08, 0.05, Color("#f2fbff"), 0.55)
 
 
+## Something far heavier than a person comes down: a ring along the ground as wide as it reaches, dust, the
+## picture shakes, and whoever it took off their feet goes over.
+func _quake_under(e: Dictionary, g: Fighter) -> void:
+	var at := Vector3(g.root.x, FLOOR + 0.05, g.root.z) if _alt.get(g.id, 0.0) < 0.5 else g.root
+	_shudder = maxf(_shudder, 0.05 * e.d.far)
+	_noise.play("slam", 3.0, 0.55)
+	_dust(at, 10 + int(e.d.far * 6.0))
+	for id in e.d.struck:
+		if not cast.has(id) or cast[id].ragdoll: continue
+		var way: Vector3 = ((cast[id].root - g.root) * Vector3(1, 0, 1)).normalized()
+		if id in e.d.floored: _knock_down(cast[id], way, 1.0, Fighter.PELVIS)
+		else: cast[id].jolt(Fighter.CHEST, way * 3.0 + Vector3.UP * 2.0)
+	_shock(at, Vector3.UP, 1.0, e.d.far / 2.4)
+	await _wait(0.35)
+
+
 ## A ring of pushed air that races outward from where a blow landed, square to the way it went.
-func _shock(at: Vector3, way: Vector3, big: float) -> void:
+func _shock(at: Vector3, way: Vector3, big: float, wide := 0.0) -> void:
 	var ring := MeshInstance3D.new()
 	var hoop := TorusMesh.new()
 	hoop.inner_radius = 0.94
@@ -2580,7 +2606,7 @@ func _shock(at: Vector3, way: Vector3, big: float) -> void:
 	while t < 0.4:
 		t += await _ticked
 		var u := minf(t / 0.4, 1.0)
-		ring.basis = flat * Basis.from_scale(Vector3(1, 0.35, 1) * minf(big, 1.4) * lerpf(0.3, 2.4, 1.0 - pow(1.0 - u, 3.0)))
+		ring.basis = flat * Basis.from_scale(Vector3(1, 0.35, 1) * (wide if wide > 0.0 else minf(big, 1.4)) * lerpf(0.3, 2.4, 1.0 - pow(1.0 - u, 3.0)))
 		paint.albedo_color.a = 0.55 * (1.0 - u) * (1.0 - u)
 	ring.queue_free()
 

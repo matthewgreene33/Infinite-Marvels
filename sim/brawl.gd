@@ -58,6 +58,104 @@ func weight(p) -> float:
 	return {"slim": 0.0, "medium": 0.5, "heavy": 1.0}[p.build]
 
 
+const DENSE := ["metal_skin", "body_stone", "body_crystal", "density"]     # a body made of something heavier than a body
+const SHOCKS := 150.0        # kg. Anybody this heavy who comes down hard shakes the ground
+
+
+## What there is to shift, in kg. Metal and stone are far heavier than flesh, and so is somebody grown huge.
+func mass(p) -> float:
+	var kg: float = Push.KG[p.build]
+	var known: Dictionary = w.powers.state.get("known", {}).get(p.id, {})
+	if KnownPowers.each(known).any(func(k): return k.id in DENSE): kg *= 2.8
+	for g: Dictionary in w.fights:
+		if not g.on or p.id not in [g.a, g.b]: continue
+		var grown: float = w.habits.fight.tricks.raised(g, p, "grow_self")
+		if grown > 0.0: kg *= pow(1.25 * pow(8.8, (grown - 1.0) / 99.0), 2.5)          # the size they are drawn at
+	return kg
+
+
+## The same push moves a heavier body less.
+func _heavier(force: Dictionary, p) -> void:
+	var share: float = float(Push.KG[p.build]) / mass(p)
+	if share >= 1.0: return
+	force.v = snappedf(force.v * share, 0.01)
+	force.metres = snappedf(Push.metres_for(force.v), 0.01)
+	force.down = force.down and force.v >= Push.OFF_FEET
+
+
+## A heavy body hitting the ground at `v` metres a second. Whoever stands close is thrown off their feet and
+## whatever is loose there breaks. The wider the harder and the heavier.
+func shockwave(f: Dictionary, p, ev: int, v: float) -> void:
+	var kg: float = mass(p)
+	if kg < SHOCKS or v < 5.0 or w.habits.fight.flying.up(p) > 1.0: return
+	var far: float = clampf(kg * v / 800.0, 1.5, 8.0)
+	var struck := []
+	var floored := []
+	for q in w.people:
+		var metres: float = Vector2(q.pos - p.pos).length() * w.TILE_METRES
+		if q.id == p.id or q.status == "dead" or metres > far or w.habits.fight.flying.up(q) > 1.0 or w.map.room_of(q.pos) != w.map.room_of(p.pos): continue
+		var share: float = 1.0 - metres / (far + 1.0)
+		var dmg := int(clampf(kg * v / 200.0, 3.0, 22.0) * share * minf(1.0, KG_OF_A_MAN / mass(q)))
+		struck.append(q.id)
+		q.injury = minf(90.0, q.injury + dmg)
+		for g: Dictionary in w.fights:
+			if not g.on or q.id not in [g.a, g.b] or g.a != q.id and g.b != q.id: continue
+			g.hurt[q.id] = g.hurt.get(q.id, 0.0) + dmg
+			if share > 0.35 and g.floor < 0 and g.held < 0 and mass(q) < SHOCKS:
+				g.floor = q.id
+				g.wait[q.id] = 1
+				floored.append(q.id)
+			break
+	for t in f.things:
+		if not t.gone and t.by < 0 and Vector2(t.at[0] - p.pos.x, t.at[1] - p.pos.y).length() * w.TILE_METRES <= far:
+			t.gone = true
+			Things.leave(w, t)
+	_note(f, p, "shockwave", {"by": p.id, "far": snappedf(far, 0.01), "struck": struck, "floored": floored})
+
+
+const KG_OF_A_MAN := 78.0
+
+
+## Somebody with their feet on the ground and somebody else overhead. They throw what they can, and if there is
+## nothing to throw they get a roof over their head, so that the other one has to come down.
+func _against_flier(f: Dictionary, me, foe) -> bool:
+	var inside: bool = w.map.place_of(me.pos) >= 0
+	var sees: bool = w.habits.fight.flying.sees(me, foe)
+	var got: int = f.arms[me.id]
+	if got >= 0 and sees and _far(me, foe) <= 9: return _swing_thing(f, me, foe, true)
+	if w.thrown.use(f, me, foe):
+		_enough(f, me, foe)
+		return true
+	var cover := _cover(me)
+	# The hurt and the careful go for a door first. So does anybody who has been at this a while.
+	var hide: bool = cover.x >= 0 and (f.hurt[me.id] >= 24.0 + 24.0 * me.nerve or w.rng.randf() < 0.3 - 0.2 * me.nerve)
+	if not inside and got < 0 and sees and not hide and _far(me, foe) <= 9:
+		if strength(me) >= 20.0:
+			f.things.append({"kind": "slab of paving", "at": a_at(me.id), "by": me.id, "gone": false, "home": "slab %d" % w.events.size()})
+			f.arms[me.id] = f.things.size() - 1
+			_note(f, me, "take", {"thing": "slab of paving", "to": a_at(me.id)})
+			return false
+		if _reach_for(f, me, foe, true): return false
+	if not inside and cover.x >= 0:
+		if f.get("hid", -1) != me.id:
+			f.hid = me.id
+			_note(f, me, "cover", {"to": [cover.x, cover.y]})
+		_walk(f, me, cover, _pace(me))
+	return false
+
+
+## The nearest way indoors, or (-1, -1) if there is none close.
+func _cover(me) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var near := 16.0
+	for l in w.places:
+		var far: float = Vector2(l.safe - me.pos).length()
+		if far < near and w.map.walkable(l.safe) and w.map.place_of(l.safe) >= 0 and not w.collapse.is_down(w.map.place_of(l.safe)):
+			near = far
+			best = l.safe
+	return best
+
+
 func has_mark(p, part: String) -> bool:
 	for m in p.marks:
 		if m.part == part and w.tick < m.until:
@@ -276,7 +374,8 @@ var passed := [0.0, 1.2]          # where the last thing sent went, see on_targe
 ## `strays` is how far the arm or barrel is out for each metre, `size` how thick the thing is. They move aside if they
 ## see it early enough, and only so far as there is time for.
 func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float) -> String:
-	var metres: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
+	var flying = w.habits.fight.flying
+	var metres: float = Vector2(Vector2(me.pos - foe.pos).length() * w.TILE_METRES, flying.up(me) - flying.up(foe)).length()
 	var flies: float = metres / speed
 	var spread: float = strays * (1.3 - clampf(skill(me), 0.0, 1.0)) * metres
 	var off := Vector2(w.rng.randfn(0.0, spread), w.rng.randfn(0.0, spread))
@@ -407,6 +506,9 @@ func _decide(f: Dictionary, me, foe) -> bool:
 		return false
 	if _armed(f, me) == "pistol":
 		return _aim(f, me, foe)
+	var flying = w.habits.fight.flying
+	if flying.up(foe) > 1.5 and flying.up(me) <= 0.0 and not flying.can(me):
+		return _against_flier(f, me, foe)
 	if not _near(me, foe):
 		if w.thrown.use(f, me, foe):
 			_enough(f, me, foe)
@@ -690,10 +792,10 @@ func _helped(f: Dictionary) -> bool:
 
 # ---- loose things
 
-func _reach_for(f: Dictionary, me, foe) -> bool:
-	if strength(me) >= 20.0: return false      # nobody who can throw a car picks up a crate
+func _reach_for(f: Dictionary, me, foe, overhead := false) -> bool:
+	if strength(me) >= 20.0 and not overhead: return false      # nobody who can throw a car picks up a crate
 	var keen: float = {"scared": 0.75, "brawler": 0.6, "plain": 0.5, "masked": 0.35, "trained": 0.12}[style(me)] - 0.35 * me.honesty * float(f.hurt[me.id] < 5.0)
-	if w.rng.randf() > keen: return false
+	if not overhead and w.rng.randf() > keen: return false
 	var best := -1
 	var near := 4
 	for i in f.things.size():
@@ -967,6 +1069,7 @@ func _stopped(f: Dictionary, me, foe, how: String, tool: String, more: Dictionar
 		_stray(f, me, foe, tool)
 		return
 	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
+	_heavier(force, foe)
 	# Arms take the half of it, and strong ones more than that.
 	var v := maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / float(Push.KG[foe.build])
 	var d := more.duplicate()
@@ -1042,6 +1145,7 @@ func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 	var how := "dodge"
 	var winded: bool = Pools.spent(f, foe.id)          # too tired to get their arms up in time, more often than not
 	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
+	_heavier(force, foe)
 	# Arms and legs take the half of it, and strong ones more than that.
 	force.v = maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / Push.KG[foe.build]
 	if tool == "" and _ready(f, foe) and w.habits.fight.flying.level(me, foe):
@@ -1245,6 +1349,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
 	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
+	_heavier(force, foe)
 	# A quick jab does not have the whole body behind it. That matters most to those who could knock down a wall.
 	if more.has("effort"):
 		force.v = snappedf(minf(force.v * more.effort, 2.2), 0.01)      # it stings and rocks them; the launch comes later

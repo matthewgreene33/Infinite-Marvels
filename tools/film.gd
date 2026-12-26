@@ -288,6 +288,9 @@ func _report(kind: String, spot: Vector2i, take: int) -> void:
 				n[k] = n.get(k, 0) + 1
 		var beats := 0
 		for g in squad: beats = maxi(beats, g.beat)
+		for e in w.events:          # what the ones on the ground did about the ones in the air
+			if e.kind == "fight_move" and (e.d.what in ["too_heavy", "shockwave", "cover", "lift"] or e.d.what == "take" and e.d.thing == "slab of paving"):
+				n[e.d.what] = n.get(e.d.what, 0) + 1
 		var hero: int = squad[0].b
 		var ends := " ".join(squad.map(func(g): var end: Array = w.events.filter(func(e): return e.kind == "fight" and e.who == [g.a, g.b]); return "%s%s" % [end[-1].d.how if not end.is_empty() else "on", "" if end.is_empty() else ("/cop" if end[-1].d.winner == g.a else "/hero" if end[-1].d.winner == hero else "")]))
 		print("SCOUT %d | %s %d %d take %d beats %d | %s | hero inj %d | %s" % [beats, kind, spot.x, spot.y, take, beats, ends, w.people[hero].injury, n])

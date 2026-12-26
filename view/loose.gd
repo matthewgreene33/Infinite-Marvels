@@ -24,6 +24,7 @@ static func shape(kind: String) -> Mesher:
 			g.box(Vector3(0, 0, 0.1), Vector3(0.05, 0.05, 0.34), Color("#2c2c30"), 1.0, 0.0, true)
 			g.drum(Vector3(0, 0, 0.42), 0.2, 0.2, 0.07, 10, Color("#3a3a40"))
 		"bin lid": g.drum(Vector3(0, 0, 0.2), 0.33, 0.33, 0.07, 10, steel)
+		"slab of paving": g.box(Vector3(0, 0, 0.3), Vector3(0.62, 0.18, 0.52), Color("#8d8f94"), 1.0, 0.0, true)
 		"crate": g.box(Vector3(0, 0, 0.34), Vector3(0.5, 0.46, 0.5), Color("#b98a55"), 1.0, 0.0, true)
 		"plank": g.box(Vector3(0, 0, 0.42), Vector3(0.14, 0.05, 1.2), Color("#c79a6b"), 1.0, 0.0, true)
 		"toolbox":
@@ -33,7 +34,7 @@ static func shape(kind: String) -> Mesher:
 
 
 static func colour(kind: String) -> Color:
-	return {"bottle": Color("#4fa07a"), "plate": Color("#f4f1e8"), "lamp": Color("#ffe2a0"), "tin": Color("#d64545")}.get(kind, Color("#b98a55"))
+	return {"bottle": Color("#4fa07a"), "plate": Color("#f4f1e8"), "lamp": Color("#ffe2a0"), "tin": Color("#d64545"), "slab of paving": Color("#8d8f94")}.get(kind, Color("#b98a55"))
 
 
 static func resting(kind: String) -> float:
