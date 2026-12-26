@@ -228,9 +228,7 @@ func _choices() -> void:
 	for choice: String in d.choices:
 		_check(count.get(choice, 0) > 240, "almost nobody picks %s" % choice)
 	_check(count.carry_on > 4000, "most people should carry on")
-	for push: String in d.pushes:
-		if d.pushes[push].adds.is_empty():
-			continue  # nothing happened to them, so there is nothing to be led by
+	for push: String in d.pushes.keys().filter(func(p: String) -> bool: return not d.pushes[p].adds.is_empty()):  # "always" adds no pressure
 		_check(count[push].size() >= 3, "%s always leads the same way" % push)
 	for cell: String in d.cells:
 		for choice: String in d.schemes:
