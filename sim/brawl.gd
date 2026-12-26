@@ -654,6 +654,9 @@ func _shout(f: Dictionary, me) -> void:
 
 
 func _comes(f: Dictionary, p) -> void:
+	if not f.on:          # it finished in the same second, so there is nothing to step into
+		f.help = -1
+		return
 	f.help = p.id
 	w.stop(p)
 	w.things.get_out(p)

@@ -380,7 +380,7 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 		"clash":
 			var apart: String = " Both are thrown back." if d.get("metres", 0.0) >= 0.9 and d.has("back") else ""
 			if d.with == "fists": return "%s and %s swing at the same moment, and their fists meet.%s" % [a, b, apart]
-			return "%s and %s fire at each other, and the two powers meet. %s" % [a, b, "Neither gives way." + apart if d.winner < 0 else "%s's is stronger." % n(d.winner)]
+			return "%s and %s fire at each other, and the two powers meet. %s" % [a, b, "Neither gives way." + apart if d.winner < 0 else "%s's gets through." % n(d.winner)]
 		"strike":
 			if d.has("finisher"): return "%s finishes a chain of %d with %s to %s's %s%s" % [a, d.chain + 1, "a huge kick" if d.get("limb", "") == "kick" else "a huge punch", b, on, ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
 			if d.get("limb", "") == "kick": return "%s kicks %s in the %s." % [a, b, on]
