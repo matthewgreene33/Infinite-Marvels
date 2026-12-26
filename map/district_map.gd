@@ -95,13 +95,11 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	_shuffle(names, rng)
 	_plan_districts(rng)
 	for d in districts:
-		if size == "small":
-			if not _fill_district(d, BUSINESSES + MAKERS, homes, names, rng): return false
-			continue
-		var kinds: Array = EVERYWHERE + CHARACTER[d.kind].kinds
+		var small: bool = size == "small"
+		var kinds: Array = BUSINESSES + MAKERS if small else EVERYWHERE + CHARACTER[d.kind].kinds
 		var done := false
-		for i in 60:
-			if _fill_district(d, kinds, CHARACTER[d.kind].homes, names, rng):
+		for i in 60:       # a small town has hardly any room to spare, so a bad shuffle is dealt again
+			if _fill_district(d, kinds, homes if small else CHARACTER[d.kind].homes, names, rng):
 				done = true
 				break
 		if not done: return false

@@ -72,7 +72,7 @@ func fell(it: Dictionary) -> void:
 			if c.did == it.by: saw.merge(c.saw)
 			if c.amt <= 0: c.step = "closed"
 	var v = w.people[it.by]
-	var evs: Array = w.events[it.ev].causes.filter(func(e): return w.events[e].kind in ["smashed", "burnt", "eaten"])
+	var evs: Array = w.events[it.ev].causes.filter(func(e): return w.events[e].kind in ["smashed", "burnt", "eaten", "wiring_blown"])
 	if evs.is_empty(): return
 	var start: int = w.events[w.events[evs[0]].causes[0]].causes[0]
 	var c := {"id": w.claims.size(), "fell": it.ev, "fight": start, "place": it.place, "did": v.id, "hidden": v.hidden, "mask": v.persona if v.hidden and v.plan < 0 else -1, "plan": v.plan, "saw": saw, "evs": evs, "amt": 0,

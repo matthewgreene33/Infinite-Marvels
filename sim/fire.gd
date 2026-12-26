@@ -123,10 +123,10 @@ func _shock(at: Vector2i, strength: float, by: int, blow: int) -> void:
 	if near >= 0 and w.rng.randf() < 0.2 + strength / 150.0 and w.walls.standing(near, "wiring", -2):
 		var l = w.places[near]
 		var b := {"what": "wiring", "place": near, "room": "wiring", "n": -2, "at": [l.counter.x, l.counter.y], "was": w.map.tile(l.counter), "ev": -1, "t": w.tick, "part": -1, "try": -1, "alarm": l.alarm}
+		l.alarm = false          # dead before anybody is told that it is
+		w.smashed.append(b)
 		b.ev = w.event("wiring_blown", [by], near, [blow], {"what": "wiring", "at": b.at})
 		w.events[b.ev].seen = w.who_sees(at)
-		l.alarm = false
-		w.smashed.append(b)
 		w.court.smashed(b, by, b.ev)
 		if w.rng.randf() < strength / 300.0: ignite(l.counter, by, blow, strength)
 

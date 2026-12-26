@@ -691,7 +691,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				if kind != "claim_dropped" and not c.has("car") and not (c.has("bank") and asker.job == c.bank) and not (c.has("boss") and asker.id == c.boss and places[c.place].owner == c.boss) and asker.home != c.place and asker.job != c.place: note(kind + ": has nothing to do with the place", id)
 				match kind:
 					"asks_damage":
-						if d.how != "silent" and not (c.evs if not c.has("fell") else events.filter(func(y): return y.kind in ["smashed", "burnt", "eaten"] and y.place == c.place and y.id < c.fell).map(func(y): return y.id)).any(func(x): return who[1] in (events[x].seen if c.has("car") else smash_seen.get(x, []) + (events[x].seen if c.has("fell") else []))): note("asks_damage: names or describes somebody they did not see", id)
+						if d.how != "silent" and not (c.evs if not c.has("fell") else events.filter(func(y): return y.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and y.place == c.place and y.id < c.fell).map(func(y): return y.id)).any(func(x): return who[1] in (events[x].seen if c.has("car") else smash_seen.get(x, []) + (events[x].seen if c.has("fell") else []))): note("asks_damage: names or describes somebody they did not see", id)
 						if d.how in ["names", "face"] and c.hidden: note("asks_damage: names somebody who wore a mask", id)
 					"demand":
 						if d.right != (who[1] == c.did): note("demand: 'right' is wrong", id)
