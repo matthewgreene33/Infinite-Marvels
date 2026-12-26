@@ -45,7 +45,7 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s powers/tests/run_city_tests.gd
     godot --headless --path . -s powers/tests/run_hero_tests.gd
     godot --headless --path . -s powers/tests/run_effect_tests.gd
-    godot --headless --path . -s powers/looks/tests/run_look_tests.gd
+    godot --headless --path . -s powers/looks/tests/run_show_tests.gd
     godot --headless --path . -s force/tests/run_tests.gd
     godot --headless --path . -s tools/check_fights.gd -- 1 5 10
     godot --headless --path . -s tools/check_midfight.gd -- --from 1 --to 5
@@ -59,6 +59,11 @@ Run from the top folder. Run the import once first, so Godot learns the class na
     godot --headless --path . -s tools/check_press.gd -- 1 4    # the newspaper: desks, press, bundles and copies
     godot --headless --path . -s tools/check_holes.gd -- 1 medium
     godot --headless --path . -s tools/check_guests.gd -- 3
+
+What people say out loud (`sim/voices.gd`, words in `sim/lines.gd`): does everybody only say what is so and what they know?
+
+    godot --headless --path . -s tools/check_voices.gd -- 4 4 14 small --gifts --fights
+    godot --headless --path . -s tools/check_voices.gd -- 23 23 14 small --fights
 
 How many people and cars are really out in the streets, hour by hour:
 
