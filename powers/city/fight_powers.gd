@@ -137,7 +137,22 @@ func _can_shoot(f: Dictionary, me: Object, foe: Object, k: Dictionary, active: A
 	var uses := _shots_of(k, active).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active and tricks.useful(f, me, foe, e)))
 	if far > (8.0 + k.strength * 0.25 if KnownPowers.from_afar(k.id) else 1.5):  # stopping time needs no aim and no reach
 		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls or "stretch" in u.calls and far <= _value(me, "stretch") * KnownPowers.TILES_PER_STREET)
-	return uses
+	# A stomp only reaches as far as the ground shakes.
+	uses = uses.filter(func(u: Dictionary) -> bool: return not stomp(u) or far <= area_reach(k.strength) and flying.up(foe) < 1.0)
+	return uses.filter(func(u: Dictionary) -> bool: return Pools.can_pay(f, me.id, k.id, u.at))      # enough left to do it
+
+
+## Whether it goes through the ground, and whether it fills a space, so there is nothing to aim.
+static func stomp(u: Dictionary) -> bool: return "quake" in u.calls and u.calls.all(func(e: String) -> bool: return e in ["strength", "quake", "leap", "grow_self", "speed", "tough", "rage", "panic"])
+
+
+static func fills(u: Dictionary) -> bool:
+	if stomp(u): return true
+	var does: String = u.does.to_lower()
+	return (does.contains("everyone") or does.contains("street") and not does.contains("across")) and u.calls.any(func(e: String) -> bool: return e in ["blast", "ignite", "storm", "throw", "wind", "quake", "flood"])
+
+
+static func area_reach(strength: float) -> float: return 1.5 + 0.045 * strength      # tiles
 
 
 func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
@@ -162,6 +177,9 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	# Within arm's reach, somebody strong would rather hit them.
 	if w.rng.randf() > (0.75 if far > 1.5 else 0.12 if w.brawl.strength(me) >= 20.0 else 0.35):
 		return {}
+	# Somebody with a use that hurts does not spend the fight on one that only lights things.
+	var hurting := uses.filter(func(u: Dictionary) -> bool: return u.calls != ["ignite"])
+	if not hurting.is_empty(): uses = hurting
 	var use: Dictionary = uses[-1] if uses.size() == 1 or w.rng.randf() < 0.5 else uses[w.rng.randi_range(0, uses.size() - 2)]
 	var harm := 0.0
 	var push := 0.0
@@ -170,7 +188,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		var value := EffectWorld.value_in(use, effect, k.strength)
 		harm += tricks.harm_of(effect, value, foe, k.strength)
 		push = maxf(push, KnownPowers.shot_push(effect, k.strength))
-	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
+	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 20.0)
+	Pools.pay(f, me.id, k.id, use.at)
 	ready[me.id] = f.beat + w.rng.randi_range(3, 6)
 	f.n += 1
 	var met := clashes.meet(f, me, foe, k, use, did)
@@ -182,8 +201,22 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	if f.held >= 0:  # nobody keeps their grip through this
 		f.held = -1
 		f.pin = 0
-	var odds: float = clampf(0.72 + 0.4 * (me.sharp - 0.5) - 0.015 * far - me.injury / 250.0, 0.15, 0.95) * (1.0 - slips(foe))
-	var hit: bool = w.rng.randf() < odds or met.has("share")
+	# It goes where it was aimed. A shaky aim strays further the further it has to go, a runner is harder to lead, and it
+	# hits if what was sent and the body it was sent at overlap. Super speed or a power like phasing gets out of its way.
+	var size: float = 0.12 + 0.35 * k.strength / 100.0          # how big what they send is
+	var hit: bool = w.brawl.on_target(f, me, foe, 0.035 - 0.02 * (me.sharp - 0.5) + me.injury / 4000.0, size, 30.0) != "" or met.has("share")
+	# What fills the space between them is not dodged by luck. It takes being above it, a jump, real speed or passing through it.
+	var escape := ""
+	if fills(use) and not met.has("share"):
+		var fit: bool = foe.id != f.floor and foe.id != f.held and Pools.stamina(f, foe.id) >= 10.0
+		if stomp(use) and flying.up(foe) >= 1.0: escape = "above"
+		elif w.rng.randf() < _value(foe, "dodge"): escape = "phased"
+		elif fit and w.rng.randf() < 0.75 * w.brawl.quick(foe): escape = "dashed"
+		elif fit and stomp(use) and w.rng.randf() < 0.45 * w.brawl.skill(foe): escape = "jumped"
+		elif far > area_reach(k.strength): escape = "short"
+		hit = escape == ""
+		if escape == "jumped": Pools.use(f, foe.id, 6.0)
+		if hit and stomp(use): harm = maxf(harm, 4.0 + 0.08 * k.strength)
 	var from: Vector2i = me.pos
 	var at: Vector2i = foe.pos
 	var broke: Array = []
@@ -192,6 +225,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		at = past.at
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
+	if escape != "": more.escape = escape
 	if met.has("share"):
 		more.clash = met.ev
 	if hit and "ignite" in did and tricks.keeps_out(foe, "ignite") < 1.0:
@@ -201,6 +235,9 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		ev = w.brawl._blow(f, me, foe, "power", true, "", 0, false, "", "", more)
 	elif hit:
 		more.force = _force(push, foe)
+		if stomp(use):          # the ground goes out from under them
+			var v: float = maxf(more.force.v, Push.OFF_FEET + 0.03 * k.strength)
+			more.force.merge({"v": snappedf(v, 0.01), "metres": snappedf(Push.metres_for(v), 0.01), "down": true}, true)
 		ev = w.brawl._wound(f, me, foe, "power", _held_back(me, foe, harm * w.rng.randf_range(0.8, 1.2)), "", "", more)
 	else:
 		ev = w.brawl._blow(f, me, foe, "power", false, "", 0, false, "", "", more)
@@ -345,9 +382,8 @@ func _rush(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		if not f.on or not w.brawl._near(me, foe):
 			break
 		f.n += 1
-		var odds: float = clampf(0.55 + 0.6 * (w.brawl.skill(me) - w.brawl.skill(foe)) + 0.3 * w.brawl.quick(me), 0.12, 0.95) * (1.0 - slips(foe))
 		var more := {"known": k.id, "power": ["speed"], "flurry": i, "look": KnownPowers.look(k.id, k.strength, "speed", from, [[me.pos.x, me.pos.y]])}
-		if w.rng.randf() < odds:
+		if not w.brawl.gets_clear(f, me, foe, 0.24 - 0.16 * w.brawl.quick(me)):
 			landed = w.brawl._wound(f, me, foe, "strike", w.brawl._punch(me, ""), "", "", more)
 		else:
 			w.brawl._blow(f, me, foe, "strike", false, "", 0, true, "", "", more)
@@ -391,6 +427,8 @@ static func tell(e: Dictionary, name: String, other: String, place: String) -> S
 	var use: Dictionary = EffectWorld.catalog()[e.d.known].uses[e.d.look.use]
 	var what := "%s, \"%s\" (%s)" % [name_of_power(e.d.known), use.name, _plain(use.does)]
 	var lost: bool = e.d.power.any(func(x: String) -> bool: return x in ["fog", "illusion"])
+	if e.d.has("escape"):
+		return "%s uses %s. %s" % [name, what, {"above": "%s is above it.", "jumped": "%s jumps over it.", "dashed": "%s is too fast and gets clear.", "phased": "It passes right through %s.", "short": "It stops short of %s."}[e.d.escape] % other]
 	if not e.d.hit:
 		return "%s uses %s, on %s and misses.%s" % [name, what, other, " %s is not fooled." % other if lost else ""]
 	var burns := " %s's clothes catch fire." % other if e.d.get("alight", false) else ""

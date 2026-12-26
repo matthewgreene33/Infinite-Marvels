@@ -233,7 +233,7 @@ func _dive(f: Dictionary, me: Object, foe: Object, k: Dictionary, to_grab := fal
 	me.pos = beside
 	_set_up(f, me, up(foe))
 	if to_grab and foe.status == "free":
-		var gets: bool = w.rng.randf() < clampf(0.6 + 0.5 * (w.brawl.skill(me) - w.brawl.skill(foe)), 0.15, 0.9) * (1.0 - fight.slips(foe))
+		var gets: bool = not w.brawl.gets_clear(f, me, foe, 0.28)
 		f.n += 1
 		if gets:
 			_lift(f, me, foe, k)
@@ -249,8 +249,7 @@ func _hit(f: Dictionary, me: Object, foe: Object, k: Dictionary, from: Vector2i,
 	f.n += 1
 	f.speed = minf(coming, FightPowers.braked(k.strength))
 	f.ran[me.id] = 0.0
-	var odds: float = clampf(0.6 + 0.6 * (w.brawl.skill(me) - w.brawl.skill(foe)) + 0.01 * f.speed, 0.15, 0.95) * (1.0 - fight.slips(foe))
-	var hit: bool = w.rng.randf() < odds
+	var hit: bool = not w.brawl.gets_clear(f, me, foe, maxf(0.34 - 0.006 * f.speed, 0.14))          # the faster they come, the less time
 	var more := {"known": k.id, "power": ["fly", "throw"] if ram else ["fly"], "dive": was > up(foe) + 1.0,
 			"look": KnownPowers.look(k.id, k.strength, "fly", from, [[me.pos.x, me.pos.y]])}
 	if was > 0.0:
