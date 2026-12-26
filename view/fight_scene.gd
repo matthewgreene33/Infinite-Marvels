@@ -128,14 +128,7 @@ func begin(fight: Dictionary, from: Node) -> void:
 	var start: Dictionary = main.live.w.events[f.start]
 	group = [f]
 	if f.has("group"): group = main.live.w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group)
-	for g in group:
-		var began: Dictionary = main.live.w.events[g.start]
-		for i in 2:
-			var id: int = [g.a, g.b][i]
-			if cast.has(id): continue
-			styles[id] = began.d.styles[i] if began.d.has("styles") else "plain"
-			_cast(id)
-		if began.d.tool != "": cast[g.a].hold(began.d.tool)
+	for g in group: _enter_fight(g)
 	for id in cast: cast[id].heading = _toward(cast[id], cast[_other(id)])
 	_lamp = OmniLight3D.new()       # so a fight at night can be seen
 	_lamp.omni_range = 11.0
@@ -157,6 +150,17 @@ func begin(fight: Dictionary, from: Node) -> void:
 			main.cam.zoom_to(BEHIND)
 	if drives: main.cam.zoom_to(main.cam.reach * 1.35)       # it draws in while they face each other
 	_run()
+
+
+## Everybody in one of the fights shown here gets a fighter to draw them with.
+func _enter_fight(g: Dictionary) -> void:
+	var began: Dictionary = main.live.w.events[g.start]
+	for i in 2:
+		var id: int = [g.a, g.b][i]
+		if cast.has(id): continue
+		styles[id] = began.d.styles[i] if began.d.has("styles") else "plain"
+		_cast(id)
+	if began.d.tool != "": cast[g.a].hold(began.d.tool)
 
 
 ## Shows a single blow between two people who are not in a fight. For the film of the force rule.
@@ -207,7 +211,14 @@ func _cast(id: int) -> Fighter:
 	return g
 
 
-func _other(id: int) -> int: return f.b if id == f.a else f.a
+func _other(id: int) -> int:
+	if id == f.a: return f.b
+	if id == f.b: return f.a
+	for i in range(group.size() - 1, -1, -1):
+		var g: Dictionary = group[i]
+		if id == g.a: return g.b
+		if id == g.b: return g.a
+	return f.a
 
 func _toward(a: Fighter, b: Fighter) -> float: return atan2(b.root.x - a.root.x, b.root.z - a.root.z)
 
@@ -497,7 +508,13 @@ func _run() -> void:
 	await _wait(1.6)
 	if "talk" in main and main.talk: await main.talk.opening(self)
 	while true:
-		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and group.any(func(g): return e.who == [g.a, g.b]) or mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and group.any(func(g): return e.who[1] in [g.a, g.b]) and mine(e))
+		var fresh: Array = main.fight_tick()
+		if f.has("group"):
+			for g in main.live.w.fights:
+				if g.get("group", -1) == group[0].group and not group.has(g):
+					group.append(g)
+					_enter_fight(g)
+		fresh = fresh.filter(func(e): return e.kind == "fight" and group.any(func(g): return e.who == [g.a, g.b]) or mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and group.any(func(g): return e.who[1] in [g.a, g.b]) and mine(e))
 		var last: int = f.beat
 		for g in group: last = maxi(last, g.beat)
 		var tracks: Array = group.map(func(g): return g.track.duplicate())     # something else may step the city while this waits
@@ -512,11 +529,13 @@ func _run() -> void:
 			for k in tracks.size():
 				if i >= tracks[k].size(): continue
 				if k > 0:
-					var who: int = group[k].a
-					var to := Vector2i(tracks[k][i][0][0], tracks[k][i][0][1])
-					if to != _at[who] and not cast[who].ragdoll: _go(who, to)
-					_at[who] = to
-				there = tracks[k][i][1]
+					for side in 2:
+						var who: int = [group[k].a, group[k].b][side]
+						if who in [group[0].a, group[0].b]: continue
+						var to := Vector2i(tracks[k][i][side][0], tracks[k][i][side][1])
+						if to != _at[who] and not cast[who].ragdoll: _go(who, to)
+						_at[who] = to
+				if group[k].b == group[0].b: there = tracks[k][i][1]
 			var track: Array = tracks[0][i].duplicate() if i < tracks[0].size() else [f.track[-1][0] if not f.track.is_empty() else [_at[f.a].x, _at[f.a].y], there, []]
 			if not there.is_empty(): track[1] = there
 			await _show_beat(track, fresh.filter(func(e): return e.d.get("beat", last) == beat))
@@ -533,7 +552,7 @@ func _show_beat(track: Array, events: Array) -> void:
 		if e.kind == "fight_move" and e.d.what == "help": _enter_helper(e.d.who)
 		if e.kind == "fight_move" and e.d.what == "pant" and cast.has(e.who[0]): _pant(cast[e.who[0]])
 	var runs := false
-	var ids := [f.a, f.b, _helper]
+	var ids := [group[0].a, group[0].b, _helper] if not group.is_empty() else [f.a, f.b, _helper]
 	for i in 3:
 		if ids[i] < 0 or track[i].is_empty() or not cast.has(ids[i]): continue
 		var to := Vector2i(track[i][0], track[i][1])
@@ -1252,7 +1271,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
-		if not e.d.hit: end = _judged(e, me, foe) if e.d.has("pass") else _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
+		if not e.d.hit: end = _judged(e, me, foe) if e.d.has("size") else _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
 		shot.fire(end)
 		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
