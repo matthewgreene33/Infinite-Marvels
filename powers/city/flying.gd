@@ -115,13 +115,17 @@ func move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		return _rise(f, me, k, "take_off") if not enough and not indoors and w.rng.randf() < 0.5 else {}
 	if tired or enough or indoors:
 		return _settle(f, me)
+	# Nobody keeps doing the same thing from up there. After two goes at them they come down and have it out on foot.
+	if _goes(f, me) >= 2 and foe.id != f.floor:
+		_memory(f).goes[me.id] = 0
+		return _settle(f, me)
 	if w.brawl._near(me, foe):
 		return _hit(f, me, foe, k, me.pos, 0.0)
 	var r: float = w.rng.randf()
 	if r < 0.2 and not fight._shots(me).is_empty():
 		return {}  # the shot comes next, from up here
 	if r < 0.75 and sees(me, foe):
-		return _dive(f, me, foe, k, k.does.has("carry") and up(foe) <= 0.0 and r > 0.55)
+		return _dive(f, me, foe, k, k.does.has("carry") and up(foe) <= 0.0 and r > 0.55 and not _carried(f, me, foe))
 	if r < 0.85 and high < ceiling(k.strength) - 1.0:
 		return _rise(f, me, k, "climb")
 	return _circle(f, me, foe, k)
@@ -246,6 +250,7 @@ func _dive(f: Dictionary, me: Object, foe: Object, k: Dictionary, to_grab := fal
 
 func _hit(f: Dictionary, me: Object, foe: Object, k: Dictionary, from: Vector2i, coming: float, was := -1.0) -> Dictionary:
 	var ram: bool = k.does.has("throw") and w.rng.randf() < 0.5
+	_memory(f).goes[me.id] = _goes(f, me) + 1
 	f.n += 1
 	f.speed = minf(coming, FightPowers.braked(k.strength))
 	f.ran[me.id] = 0.0
@@ -268,11 +273,26 @@ func _hit(f: Dictionary, me: Object, foe: Object, k: Dictionary, from: Vector2i,
 	w.brawl._enough(f, me, foe)
 	if not f.on:
 		return _did(hit, ev)
-	if hit and k.does.has("carry") and w.brawl._near(me, foe) and foe.status == "free" and me.energy > 25.0 and w.map.place_of(foe.pos) < 0 and w.rng.randf() < 0.45:
+	if hit and k.does.has("carry") and not _carried(f, me, foe) and w.brawl._near(me, foe) and foe.status == "free" and me.energy > 25.0 and w.map.place_of(foe.pos) < 0 and w.rng.randf() < 0.45:
 		_lift(f, me, foe, k)
 	elif w.rng.randf() < 0.6:
 		_rise(f, me, k, "climb")  # and up again, before the other one can answer
 	return _did(hit, ev)
+
+
+# --- what has been done already ---
+
+## Kept for the whole fight, however many are in it: who has carried whom, and how many goes running each has had.
+func _memory(f: Dictionary) -> Dictionary:
+	var first: Dictionary = w.fights[f.group] if f.has("group") else f
+	return first.get_or_add("aloft", {"carried": [], "goes": {}})
+
+
+func _goes(f: Dictionary, p: Object) -> int: return _memory(f).goes.get(p.id, 0)
+
+
+## Once is a shock. They do not get the same grip on the same person twice.
+func _carried(f: Dictionary, me: Object, foe: Object) -> bool: return [me.id, foe.id] in _memory(f).carried
 
 
 # --- picking somebody up ---
@@ -280,6 +300,7 @@ func _hit(f: Dictionary, me: Object, foe: Object, k: Dictionary, from: Vector2i,
 func _lift(f: Dictionary, me: Object, foe: Object, k: Dictionary) -> void:
 	var top := ceiling(k.strength) if fight._no_mercy(me) else minf(ceiling(k.strength), MERCY)
 	f.lift = {"by": me.id, "who": foe.id, "top": top, "beat": f.beat}
+	_memory(f).carried.append([me.id, foe.id])
 	me.pos = foe.pos
 	f.floor = -1
 	_together(f, me, foe, minf(top, maxf(up(me), up(foe)) + maxf(1.5, speed(k.strength) * 0.4)))

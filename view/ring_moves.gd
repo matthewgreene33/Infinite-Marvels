@@ -75,6 +75,12 @@ func drive_in(what: String, me: Fighter, foe: Fighter, point: int, part: String)
 		foe.shift((line[1] - met[1]).normalized() * minf(met[0] + 0.01, 0.12))
 		met = foe.gap_to(line)
 	me._clip_rate = 1.0
+	# Still short: the one striking covers the rest. Nothing counts from across a gap.
+	for i in 6:
+		if met[0] <= 0.0: break
+		var reach := me.striker(point)
+		me.shift((met[1] - reach[1]).normalized() * (met[0] + 0.02))
+		met = foe.gap_to(me.striker(point))
 	s.touches.append([what, met[0], true])
 	return met[1]
 

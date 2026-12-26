@@ -2086,12 +2086,21 @@ func _connect(e: Dictionary, me: Fighter, foe: Fighter, point: int, part: String
 			_moves.erase(me.id)
 			_going.erase(me.id)
 			me.root += way.normalized() * minf(5.0 * dt, way.length() - close)
+		# Somebody in the air, or well above or below them, has to get to their height as well.
+		var high := foe.middle().y - me.middle().y
+		if absf(high) > 0.6: me.root.y += clampf(high, -9.0 * dt, 9.0 * dt)
 		met = foe.gap_to(me.striker(point), part)
 	for i in 4:          # the last few centimetres, at full stretch
 		if met[0] <= 0.0: break
 		var line := me.striker(point)
 		foe.shift((line[1] - met[1]).normalized() * minf(met[0] + 0.01, 0.1))
 		met = foe.gap_to(line)
+	# Nothing counts from across a gap. Whatever is left, the one striking covers it, all of them.
+	for i in 6:
+		if met[0] <= 0.0: break
+		var reach := me.striker(point)
+		me.shift((met[1] - reach[1]).normalized() * (met[0] + 0.02))
+		met = foe.gap_to(me.striker(point))
 	touches.append([e.d.move, met[0], true])
 	return met[1]
 
