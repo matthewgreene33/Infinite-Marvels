@@ -326,7 +326,7 @@ func _others_near(f: Dictionary, me: Object, foe: Object, at: Vector2i, harm: fl
 		var force := _force(push * 0.6, p)  # less than the one it was meant for gets
 		var gone := {}
 		if force.v > 0.0:
-			w.stop(p)
+			if not w.brawl.busy(p): w.stop(p)          # somebody in a fight of their own stays in it
 			gone = w.brawl._push(f, me, p, force)
 			if gone.has("out"):
 				dmg = int(minf(dmg + flying.fall_harm(gone.fell) / habits.known.tough(p.id), 90.0))

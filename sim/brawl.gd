@@ -119,6 +119,9 @@ func step() -> void:
 	for f in due:
 		f.track = []
 		f.bars = []
+		if f.has("group"):          # nor is anybody still going where a finished part of it last had them
+			for g in w.fights:
+				if not g.on and g.get("group", -1) == f.group: g.track = []
 	for i in BEATS:
 		for f in due:
 			if not f.on: continue
@@ -129,6 +132,10 @@ func step() -> void:
 			f.track.append([a_at(f.a), a_at(f.b), a_at(f.help) if f.help >= 0 else []])
 			if f.get("flew", false):      # from the first flight on, height in metres is the third number
 				for who in 2: f.track[-1][who].append(w.powers.state.up.get([f.a, f.b][who], 0.0))
+	var groups := {}
+	for f in due:
+		if f.has("group"): groups[f.group] = true
+	for g in groups: _pile_in(g)
 
 
 ## Somebody else goes for the same person. `first` is the fight they are joining, and the one gone for is its second.
@@ -138,18 +145,60 @@ func join(first: Dictionary, a, causes: Array, over: String, tool := -1) -> void
 	w.fights[-1].group = first.id
 
 
+## Two sides go for each other, pair by pair, all of it one fight. `sides` is two lists of people of the same length.
+func clash_of(sides: Array, causes: Array, over: String) -> Array:
+	var first := {}
+	for i in sides[0].size():
+		start(sides[0][i], sides[1][i], causes, over)
+		var f: Dictionary = w.fights[-1]
+		if first.is_empty():
+			first = f
+			f.sides = [sides[0].map(func(p): return p.id), sides[1].map(func(p): return p.id)]
+		f.group = first.id
+	return w.fights.filter(func(g): return g.get("group", -1) == first.id)
+
+
+## Whoever has put their own one down goes to help a teammate who is still at it.
+func _pile_in(group: int) -> void:
+	var first: Dictionary = w.fights[group]
+	if not first.has("sides"): return
+	var all: Array = w.fights.filter(func(g): return g.get("group", -1) == group)
+	var on: Array = all.filter(func(g): return g.on)
+	for side in 2:
+		for id: int in first.sides[side]:
+			var p = w.people[id]
+			if p.status != "free" or p.act.get("k", "") == "down" or on.any(func(g): return id in [g.a, g.b]): continue
+			var theirs: Array = all.filter(func(g): return id in [g.a, g.b])
+			var last: Dictionary = theirs[-1]
+			if w.events[last.last].kind != "fight" or w.events[last.last].d.winner != id: continue          # only the one who won goes on
+			var foes: Array = first.sides[1 - side].filter(func(other): return on.any(func(g): return other in [g.a, g.b]))
+			if foes.is_empty(): continue
+			foes.sort_custom(func(x, y): return (w.people[x].pos - p.pos).length_squared() < (w.people[y].pos - p.pos).length_squared())
+			start(p, w.people[foes[0]], [last.last], last.over)
+			var g: Dictionary = w.fights[-1]
+			g.group = group
+			for h: Dictionary in all: g.beat = maxi(g.beat, h.beat)          # one clock for all of it
+			if last.has("stam"):          # as winded as the last one left them
+				g.stam[id] = last.stam[id]
+				g.power[id] = last.power[id]
+			on.append(g)
+
+
 ## One person in several fights has one body: what one takes out of it is gone from them all.
 func _one_body(f: Dictionary) -> void:
 	for g in w.fights:
 		if g.on and g.id != f.id and g.get("group", -1) == f.group and g.has("stam"):
-			g.stam[f.b] = f.stam[f.b]
-			g.power[f.b] = f.power[f.b]
-			g.used[f.b] = f.used.get(f.b, -9)
+			for id in [f.a, f.b]:
+				if id in [g.a, g.b]:
+					g.stam[id] = f.stam[id]
+					g.power[id] = f.power[id]
+					g.used[id] = f.used.get(id, -9)
 
 
 ## Whether it is their moment in this one of several. Ordinary speed is one of them a second; the very fast get to more.
 func _turns_to(f: Dictionary, p) -> bool:
-	var all: Array = w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group)
+	var all: Array = w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group and p.id in [g.a, g.b])
+	if all.size() < 2: return true
 	if all.any(func(g): return g.floor == p.id or g.held == p.id): return f.floor == p.id or f.held == p.id
 	var at: int = all.find(f)
 	return posmod(at - f.beat, all.size()) < 1 + int(quick(p) * 4.0)
@@ -248,7 +297,9 @@ func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float)
 func _broken_off(f: Dictionary) -> bool:
 	var a = w.people[f.a]
 	var b = w.people[f.b]
-	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < pow(w.habits.fight.reach(f), 2):
+	var far: float = w.habits.fight.reach(f)
+	if f.has("group") and w.fights[f.group].has("sides"): far *= 3.0          # with friends still in it, they come back for more
+	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < far * far:
 		return false
 	var last: Dictionary = w.events[f.last]
 	if busy(a) and busy(b) and last.kind == "blow" and last.d.has("out"):      # one of them is down in the street, the other still up there
@@ -282,7 +333,7 @@ func _beat(f: Dictionary) -> void:
 	for me in order:
 		if not f.on: return
 		if _sent_flying(f, me, stood[3]): continue
-		if f.has("group") and me.id == f.b and not _turns_to(f, me): continue
+		if f.has("group") and not _turns_to(f, me): continue
 		if f.wait[me.id] > 0:
 			f.wait[me.id] -= 1
 			if f.wait[me.id] == 0 and f.floor == me.id and f.pin == 0:
