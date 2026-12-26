@@ -274,7 +274,10 @@ recoloured("oil_hit", "water_hit", OIL, crown={"color": [[0, "$primary"], [1, "$
 LAVA = {"core": "#fff2b0", "primary": "#ff7a1a", "secondary": "#c22a0c", "accent": "#ffc24a", "dark": "#2a0a06"}
 matter("lava_jet", LAVA, {"alpha_over_life": [[0, 1], [0.85, 1], [1, 0]], "gravity": -6, "size": [0.55, 0.85], "color": [[0, "$core"], [0.3, "$accent"], [0.6, "$primary"], [1, "$secondary"]], "emission": 2.0},
        False, {"color": [[0, "$accent"], [0.6, "$primary"], [1, "#4a1a10"]], "size": [0.05, 0.12], "emission": 2.4})
-save("wind_jet", 1.3, EARTH, bends[::2] + [dust("swept", count=60, size=(0.5, 1.1), speed=(10, 18), color="#dcd6ca", position=[0.4, -1.0, 0], direction=[1, 0.12, 0], spread=0.2, radial=0, drag=1.3, emit_size=[0.4, 0, 0])])
+# you can't see wind, only what it carries: streaks of dust in the air, and dust along the road
+gusts = {"id": "gusts", "type": "burst", "role": "trail", "life": 0.7, "rate": 60, "seed": 17, "emit_shape": "sphere", "emit_size": [0.45, 0, 0], "direction": [1, 0.05, 0], "spread": 0.1, "speed": [11, 17], "drag": 1.0, "orbit": [-260, 260], "orbit_axis": [1, 0, 0],
+         "lifetime": [0.35, 0.55], "ribbon": 0.16, "ribbon_segments": 10, "size": [0.06, 0.14], "alpha_over_life": [[0, 0], [0.2, 0.75], [0.7, 0.6], [1, 0]], "color": "#f2efe6", "blend": "mix", "emission": 1.1}
+save("wind_jet", 1.3, EARTH, bends[::2] + [gusts, dust("swept", count=60, size=(0.5, 1.1), speed=(10, 18), color="#dcd6ca", position=[0.4, -1.0, 0], direction=[1, 0.12, 0], spread=0.2, radial=0, drag=1.3, emit_size=[0.4, 0, 0])])
 # what small hard things do when they land, by colour: gold, bullets, blades, playing cards
 for name, light, dark in [("gold_hit", "#fff2a8", "#e0a020"), ("paper_hit", "#ffffff", "#d8ccaa"), ("steel_hit", "#ffffff", "#93a3b2")]:
     save(name, 1.7, {**GLASS, "core": light, "primary": dark}, [{**splinters, "count": 18}])
@@ -293,4 +296,72 @@ for name, was in [("lick", "burning"), ("aura_lick", "aura")]:
     d["name"] = name
     d["layers"] = [l for l in d["layers"] if l["id"] in ("flame_main", "flame_left")]
     json.dump(d, open(OUT + name + ".vfx.json", "w"), indent=1)
+
+# --- magic that runs from one person to another, and what it does around the one it reaches ---
+# These are drawn in whatever colours a power has: PowerShow.play and home take them. The violet here is only a stand-in.
+# What homes starts at the hand, bows out and arrives where PowerShow.home sends it.
+PICTURES = {n: {"path": "res://powers/looks/pictures/%s.png" % n, "tiles": "none", "srgb": True} for n in ("heart", "note", "smoke", "star", "bubble", "wish_star", "grit")}
+PICTURES["puff"] = {"path": TEX + "smoke_puff_8x8.png", "tiles": "none"}
+def shape(name, seconds, *layers): save(name, seconds, MIND, copy.deepcopy(list(layers)), assets=PICTURES)
+FADE = [[0, 0], [0.12, 1], [0.75, 0.9], [1, 0]]
+homing = {"type": "burst", "emit_shape": "sphere", "emit_size": [0.06, 0, 0], "radial": 1, "speed": [3.5, 7], "drag": 2.5, "attract": 1, "attract_to": [4, 0, 0], "attract_power": 1.7, "lifetime": [0.42, 0.6]}
+comets = {**homing, "id": "comets", "role": "trail", "life": 0.6, "rate": 30, "seed": 5, "ribbon": 0.24, "ribbon_segments": 12, "size": [0.15, 0.26], "size_over_life": [[0, 0.4], [0.2, 1], [1, 0.8]],
+          "color": [[0, "$accent"], [0.4, "$primary"], [1, "$secondary"]], "emission": 2.0}
+heads = {**homing, "id": "heads", "role": "core", "life": 0.6, "rate": 30, "seed": 5, "shape": "dot", "size": [0.12, 0.2], "color": [[0, "$core"], [0.3, "$accent"], [1, "$primary"]], "emission": 1.7}
+glitter = {**homing, "id": "glitter", "role": "sparks", "life": 0.6, "rate": 70, "seed": 8, "speed": [4, 9], "lifetime": [0.45, 0.75], "attract": 0.9, "shape": "texture", "texture": "star", "size": [0.08, 0.16], "flicker": 0.4,
+           "color": [[0, "$core"], [0.5, "$accent"], [1, "$primary"]], "emission": 2.4}
+hand_glow = {"id": "light", "type": "light", "role": "light", "position": [0.3, 0.6, 0], "color": "$primary", "range": 4, "life": 0.8, "energy": {"curve": [[0, 0], [0.15, 0.9], [0.7, 0.6], [1, 0]]}}
+shape("comets", 1.35, hand_glow, comets, heads, glitter)
+MIX = {"blend": "mix", "emission": 1.0}
+wisp = {**homing, "id": "wisp", "role": "smoke", "life": 0.6, "rate": 60, "seed": 6, "lifetime": [0.45, 0.65], "shape": "texture", "texture": "smoke", "size": [0.4, 0.7], "size_over_life": [[0, 0.35], [0.5, 1], [1, 0.7]],
+        "alpha_over_life": [[0, 0], [0.15, 0.85], [0.8, 0.8], [1, 0]], "spin": [-160, 160], "color": [[0, "$primary"], [1, "$secondary"]], **MIX}
+shape("dark_comets", 1.35, wisp, {**comets, "ribbon": 0.28, "size": [0.14, 0.24], "color": [[0, "$secondary"], [1, "$dark"]], **MIX}, {**glitter, "rate": 26, "color": [[0, "$accent"], [1, "$primary"]], "emission": 1.6})
+roll = {**homing, "id": "roll", "role": "smoke", "life": 0.75, "rate": 70, "seed": 7, "speed": [1.5, 4], "attract": 0.92, "attract_power": 1.2, "lifetime": [0.6, 0.95], "shape": "texture", "texture": "smoke", "size": [1.0, 1.5],
+        "size_over_life": [[0, 0.2], [0.6, 0.9], [1, 1.25]], "alpha_over_life": [[0, 0], [0.12, 0.8], [0.7, 0.7], [1, 0]], "spin": [-60, 60], "color": [[0, "$accent"], [0.4, "$primary"], [1, "$secondary"]], **MIX}
+shape("cloud_roll", 1.75, roll)
+shape("cloud_stay", 2.0, {"id": "stay", "type": "burst", "role": "smoke", "life": 1.0, "rate": 34, "seed": 3, "emit_shape": "box", "emit_size": [0.45, 0.75, 0.45], "radial": 1, "speed": [0.2, 0.7], "gravity": 0.15, "orbit": [20, 60], "lifetime": [0.6, 0.95],
+      "shape": "texture", "texture": "smoke", "size": [0.8, 1.35], "size_over_life": [[0, 0.5], [1, 1.2]], "alpha_over_life": [[0, 0], [0.2, 0.6], [0.7, 0.5], [1, 0]], "spin": [-50, 50], "color_random": [[0, "$primary"], [0.5, "$accent"], [1, "$secondary"]], "color": "#ffffff", **MIX})
+coils = take("magic/buff_spirals_3d", "spiral", "spiral_back")
+for l, many, size in zip(coils, (16, 12), ([0.12, 0.18], [0.07, 0.1])):
+    l.update(rate=many, prewarm=False, life=0.9, position=[0, -0.95, 0], speed=[1.7, 2.3], lifetime=[0.75, 0.95], ribbon=0.32, size=size)
+    l["orbit"] = [round(o * 1.7) for o in l["orbit"]]
+motes = {"id": "motes", "type": "burst", "role": "ambient", "life": 0.9, "rate": 40, "seed": 33, "emit_shape": "box", "emit_size": [0.35, 0.8, 0.35], "direction": [0, 1, 0], "spread": 0.2, "speed": [0.3, 0.9], "lifetime": [0.5, 0.8],
+         "shape": "texture", "texture": "star", "size": [0.07, 0.14], "flicker": 0.4, "alpha_over_life": FADE, "color": [[0, "$core"], [0.5, "$accent"], [1, "$primary"]], "emission": 2.6}
+body_light = {"id": "light", "type": "light", "role": "light", "position": [0, 0.6, 0], "color": "$primary", "range": 3.5, "life": 1.4, "energy": {"curve": [[0, 0], [0.1, 1.0], [0.6, 0.6], [1, 0]]}}
+shape("coil", 1.9, body_light, *coils, motes)
+dark_coils = copy.deepcopy(coils)
+for l in dark_coils: l.update(color=[[0, "$secondary"], [1, "$dark"]], size=[round(s * 1.7, 3) for s in l["size"]], **MIX)
+shape("dark_coil", 1.9, *dark_coils, {"id": "smoke", "type": "burst", "role": "smoke", "life": 0.9, "rate": 24, "seed": 9, "emit_shape": "box", "emit_size": [0.3, 0.75, 0.3], "direction": [0, 1, 0], "spread": 0.2, "speed": [0.3, 0.9], "lifetime": [0.6, 0.9],
+      "shape": "texture", "texture": "smoke", "size": [0.45, 0.8], "spin": [-80, 80], "alpha_over_life": [[0, 0], [0.2, 0.7], [1, 0]], "color": [[0, "$primary"], [1, "$secondary"]], **MIX})
+light_from_above = take("magic/level_up_3d", "column", "streaks", "sparkles_down", shift=0.08)
+for l in light_from_above:
+    l["position"] = [0, l.get("position", [0, 0, 0])[1] - 0.95, 0]
+    if l["type"] == "mesh_shell": l.update(life=round(l["life"] * 1.4, 2), opacity=0.6)
+shape("shine", 1.9, body_light, *light_from_above)
+# bits that come off somebody and blow away from the one who does it, which is along +x
+crumbs = {"id": "crumbs", "type": "burst", "role": "debris", "life": 0.8, "rate": 230, "seed": 12, "emit_shape": "box", "emit_size": [0.22, 0.85, 0.28], "direction": [1, 0.35, 0], "spread": 0.35, "speed": [0.6, 2.6], "gravity": -1.2, "lifetime": [0.5, 0.9],
+          "size": [0.04, 0.11], "mesh": {"shape": "sphere", "radius": 1, "segments": 4}, "orient": "tumble", "spin": [100, 500], "shade": 0.6, "size_over_life": [[0, 1], [0.6, 1], [1, 0]], "color_random": [[0, "$primary"], [0.5, "$accent"], [1, "$secondary"]], "color": "#ffffff", **MIX}
+shape("crumble", 1.8, crumbs, {"id": "haze", "type": "burst", "role": "smoke", "life": 0.8, "rate": 22, "seed": 13, "emit_shape": "box", "emit_size": [0.25, 0.7, 0.25], "direction": [1, 0.3, 0], "spread": 0.3, "speed": [0.5, 1.6], "lifetime": [0.5, 0.9],
+      "shape": "texture", "texture": "smoke", "size": [0.5, 0.9], "alpha_over_life": [[0, 0], [0.2, 0.45], [1, 0]], "color": "$primary", **MIX})
+# grains in a hurry: sand, ash and rust
+grains = {**homing, "id": "grains", "role": "debris", "life": 0.8, "rate": 700, "seed": 14, "speed": [2, 5], "attract": 0.95, "attract_power": 1.3, "lifetime": [0.4, 0.65], "size": [0.04, 0.09], "stretch": 0.02, "orient": "velocity", "shape": "dot",
+          "color_random": [[0, "$primary"], [0.5, "$accent"], [1, "$secondary"]], "color": "#ffffff", **MIX}
+shape("grains", 1.5, grains, {**roll, "life": 0.7, "rate": 60, "size": [0.75, 1.15], "alpha_over_life": [[0, 0], [0.12, 0.75], [0.7, 0.65], [1, 0]]})
+def pictures(name, picture, size, **more):
+    fly = {**homing, "id": "fly", "role": "core", "life": 0.65, "rate": 22, "seed": 15, "lifetime": [0.55, 0.8], "shape": "texture", "texture": picture, "size": size, "size_over_life": [[0, 0.3], [0.3, 1], [1, 0.9]],
+           "color_random": [[0, "$primary"], [0.5, "$accent"], [1, "$secondary"]], "color": "#ffffff", "blend": "mix", "emission": 1.15, **more}
+    shape(name, 1.5, {**comets, "rate": 14, "size": [0.05, 0.08]}, fly, {**glitter, "rate": 26, "size": [0.05, 0.1]})
+pictures("hearts", "heart", [0.75, 1.15])
+pictures("notes", "note", [0.6, 0.9])
+pictures("stars", "wish_star", [0.85, 1.25])
+# round, thin and shiny, and they pop where they arrive
+shape("bubbles", 1.7, {**homing, "id": "skins", "role": "core", "life": 0.7, "rate": 40, "seed": 16, "speed": [2, 5], "attract": 0.93, "lifetime": [0.6, 0.95], "shape": "texture", "texture": "bubble", "size": [0.35, 0.85],
+      "size_over_life": [[0, 0.3], [0.4, 1], [1, 1.1]], "alpha_over_life": [[0, 0.9], [0.95, 0.9], [1, 0]], "color_random": [[0, "$primary"], [0.5, "$accent"], [1, "$secondary"]], "color": "#ffffff", "blend": "mix", "emission": 1.3})
+# a way to somewhere else: it stands up in front of them, is open for a moment and closes. It faces along x.
+gate = take("energy/portal_3d", "void", "haze", "swirl", "rim_glow", "inflow", "motes")
+for l in gate:
+    l["life"] = 1.5
+    if l["type"] == "burst": l["prewarm"] = False
+    else: l["size"] = {"curve": [[0, 0.05], [0.18, l["size"] * 1.1], [0.8, l["size"] * 1.1], [1, 0.02]], "ease": "in_out"}
+save("portal", 1.8, json.load(open(SRC + "energy/portal_3d.vfx.json"))["palette"], gate)
 print(len(os.listdir(OUT)), "effects")

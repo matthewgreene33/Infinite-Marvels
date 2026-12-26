@@ -1148,7 +1148,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.12 if not e.d.has("clash") else 0.02)
 	if not e.d.hit: past = _step_aside(me, foe, past)
 	await _wait(0.3 if not e.d.has("clash") else 0.05)      # it is on its way already
-	if _touch: me.pose(_touch.stance(), 14.0)
+	if _touch: _touch.act()
 	else: me.play("Spell_Simple_Shoot")
 	if _touch == null: me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.root
@@ -1606,13 +1606,8 @@ func _over_the_roofs(e: Dictionary, g: Fighter) -> void:
 
 ## Runs from one to the other for a moment.
 func _drain(from: Fighter, to: Fighter, colours: Array) -> void:
-	var stream := PowerStream.make(_show, 40, Vector3.ONE * 0.075, colours, 0.35)
-	var t := 0.0
-	while t < 1.3:
-		var g: float = await _ticked
-		t += g
-		stream.flow(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], minf(t * 5.0, 1.0) * clampf((1.3 - t) * 4.0, 0.0, 1.0), g)
-	stream.off()
+	_show.pass_over(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], 60.0, colours, to.middle)
+	await _wait(1.3)
 
 
 ## Out of a hold that did not last. Whoever is really caught stays in it.

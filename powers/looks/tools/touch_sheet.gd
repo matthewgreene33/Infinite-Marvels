@@ -41,7 +41,7 @@ func _go() -> void:
 		for use in catalog[power].uses:
 			for c in use.calls: if did == "" and PowerTouch.TAKEN.has(c): did = c
 		var t := PowerTouch.of(power, strength, show, who, foe)
-		who.pose(t.stance(), 14.0)
+		t.act()
 		for i in 45:
 			if i == 12: t.go(true, foe.middle())
 			if i == 24 and did != "": t.landed([did])

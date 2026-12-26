@@ -8,15 +8,25 @@ var node: MultiMeshInstance3D
 var _dice := RandomNumberGenerator.new()
 var _seeds: Array = []
 var clock := 0.0
+var _late := false           # one kind of several that go over together: they do not all start at once
+var _big := 1.0             # a ready-made model is one metre long
 
 
-static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glow := 0.0, round := false, wings := false) -> PowerStream:
+## A number of ready-made models, see things/CREDITS.md, `big` metres long. "cube" is a plain one.
+static func things(on: PowerShow, how_many: int, what: String, big: float, tints := [], turn := 0) -> PowerStream:
+	if what == "cube": return make(on, how_many, Vector3.ONE * big, tints, 0.0, false, false, null, turn)
+	return make(on, how_many, Vector3.ONE * big, tints if not tints.is_empty() else [Color.WHITE], 0.0, false, false, load("res://powers/looks/things/%s.res" % what), turn)
+
+
+static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glow := 0.0, round := false, wings := false, model: Mesh = null, turn := 0) -> PowerStream:
 	var s := PowerStream.new()
 	s.show = on
 	s.many = how_many
-	s._dice.seed = 9
-	var mesh: Mesh
-	if wings: mesh = _winged(box)
+	s._dice.seed = 9 + turn
+	if model: s._big = box.x
+	var mesh: Mesh = model
+	if model: pass
+	elif wings: mesh = _winged(box)
 	elif round:
 		mesh = SphereMesh.new()
 		mesh.radius = box.x * 0.5
@@ -31,7 +41,8 @@ static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glo
 	m.vertex_color_is_srgb = true
 	m.roughness = 0.9
 	if glow > 0.0: m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if wings:
+	if model: pass
+	elif wings:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.surface_set_material(0, m)
 	else: mesh.material = m
@@ -42,6 +53,7 @@ static func make(on: PowerShow, how_many: int, box: Vector3, colours: Array, glo
 	mm.instance_count = how_many
 	s.node = MultiMeshInstance3D.new()
 	s.node.multimesh = mm
+	if model: s.node.material_override = m
 	s.node.top_level = true
 	s.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.node.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
@@ -72,32 +84,23 @@ func off() -> void:
 
 
 func _mote(i: int, at: Vector3, big: float, turn := Vector3.ZERO) -> void:
-	node.multimesh.set_instance_transform(i, Transform3D(Basis.from_euler(turn).scaled(Vector3.ONE * maxf(big, 0.001)), at))
+	node.multimesh.set_instance_transform(i, Transform3D(Basis.from_euler(turn).scaled(Vector3.ONE * maxf(big * _big, 0.001)), at))
 
 
-## Runs from one place to another for as long as `share` is above 0. It bows out and gathers again at the end.
-func flow(from: Vector3, to: Vector3, share: float, dt: float) -> void:
+## Goes across once, turning over, one after the other. `far` is 1 when the first gets there. They are gone where they arrive.
+func cross(from: Vector3, to: Vector3, far: float, dt: float) -> void:
 	clock += dt
 	var way := (to - from).normalized()
 	var side := way.cross(Vector3.UP).normalized()
 	for i in many:
 		var r: Array = _seeds[i]
-		var u := fposmod(r[0] + clock * (0.9 + 0.5 * r[1]), 1.0)
-		var a: float = r[2] * TAU + u * 5.0
-		var out: float = sin(u * PI) * (0.12 + 0.2 * r[3])
-		_mote(i, from.lerp(to, u * u * (3.0 - 2.0 * u)) + (side * cos(a) + Vector3.UP * sin(a)) * out + Vector3.UP * 0.25 * sin(u * PI), share * (0.5 + 0.7 * r[3]) * sin(minf(u * 6.0, 1.0) * PI * 0.5) * minf((1.0 - u) * 7.0, 1.0), Vector3(a, a * 1.7, 0))
-
-
-## Settles over a spot from above, slowly, as wide as `r`, and goes no lower than `ground`.
-func fall(at: Vector3, r: float, ground: float, share: float, dt: float) -> void:
-	clock += dt
-	for i in many:
-		var q: Array = _seeds[i]
-		var u := fposmod(q[0] + clock * (0.55 + 0.35 * q[1]), 1.0)
-		var a: float = q[2] * TAU + clock * 1.6
-		var to := at + Vector3(cos(a) * r * q[3], -u * 1.9, sin(a) * r * q[3])
-		to.y = maxf(to.y, ground + 0.03)
-		_mote(i, to, share * (0.6 + 0.7 * q[1]) * minf(u * 6.0, 1.0) * minf((1.0 - u) * 4.0, 1.0), Vector3(a, clock * 2.0 + q[0] * 6.0, a * 0.5))
+		var u: float = far - 0.8 * r[0] * float(many > 1 or _late)
+		var a: float = r[2] * TAU
+		var out: float = sin(clampf(u, 0.0, 1.0) * PI) * (0.3 + 0.6 * r[3]) * (1.0 if many > 1 or _late else 0.35)
+		var spin: float = clock * (4.0 + 5.0 * r[1]) if many > 1 or _late else 0.0
+		var face := Vector3(0.0, atan2(way.x, way.z), 0.0)
+		_mote(i, from.lerp(to, clampf(u, 0.0, 1.0)) + (side * cos(a) + Vector3.UP * absf(sin(a))) * out + Vector3.UP * 0.3 * sin(clampf(u, 0.0, 1.0) * PI),
+			(0.75 + 0.5 * r[3] if many > 1 or _late else 1.0) * smoothstep(0.0, 0.2, u) * (1.0 - smoothstep(0.92, 1.12, u)), face + Vector3(spin * 0.7, spin, 0.0))
 
 
 ## Closes around a body from the ground up, turns with it, and falls off again. `on` and `gone` go from 0 to 1.
@@ -121,20 +124,9 @@ func swarm(from: Vector3, to: Vector3, far: float, r: float, share: float, dt: f
 		var u := smoothstep(0.0, 1.0, clampf(far * 1.4 - 0.4 * q[0], 0.0, 1.0))
 		var a: float = q[2] * TAU + clock * (3.5 + 2.5 * q[1])
 		var wide: float = r * (0.6 + 0.6 * q[3]) * lerpf(1.6, 1.0, u)
-		var big := maxf(share * (0.75 + 0.5 * q[0]), 0.001)
+		var big := maxf(share * (0.75 + 0.5 * q[0]) * _big, 0.001)
 		var at := from.lerp(to, u) + Vector3(cos(a) * wide, (q[1] - 0.4) * 1.2 + 0.12 * sin(clock * 5.0 + a), sin(a) * wide)
 		node.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, 0.35) * Basis.from_scale(Vector3(big, big * 1.6 * sin(clock * 21.0 + q[0] * 9.0) + 0.0001, big)), at))
-
-
-## A cloud that rolls over and closes around them. `far` is how much of the way it has come, `r` how wide it is there.
-func billow(from: Vector3, to: Vector3, far: float, r: float, share: float, dt: float) -> void:
-	clock += dt
-	for i in many:
-		var q: Array = _seeds[i]
-		var u := clampf(far * (1.5 - 0.5 * q[0]), 0.0, 1.0)
-		var wide := r * lerpf(0.15, 1.0, u)
-		var a: float = q[2] * TAU + clock * (0.8 + q[1])
-		_mote(i, from.lerp(to, u) + Vector3(cos(a) * wide * q[3], (q[1] - 0.45) * 1.3 * wide + 0.08 * sin(clock * 3.0 + a), sin(a) * wide * q[3]), share * lerpf(0.35, 1.0, u) * (0.6 + 0.6 * q[0]), Vector3(a, a * 0.6, 0))
 
 
 ## Leaves the body all over. how: "rise", "fall", "fly", "drip" or "buzz".
