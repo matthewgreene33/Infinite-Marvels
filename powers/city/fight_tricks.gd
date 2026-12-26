@@ -545,7 +545,7 @@ func answer(f: Dictionary, p: Object, ev: int) -> void:
 	if raised(f, p, "reflect") > 0.0:
 		back += e.d.dmg * raised(f, p, "reflect")
 	if guard(p, "spikes") > 0.0 and e.d.move not in ["power", "shoot", "hurl", "gadget"]:
-		back += guard(p, "spikes") * 100.0 * w.rng.randf_range(0.5, 1.0)
+		back += guard(p, "spikes") * 100.0 * w.rng.randf_range(0.5, 1.0) * (0.15 if e.d.has("effort") else 1.0)      # a quick jab barely touches them
 	back /= habits.known.tough(other.id)
 	if back < 1.0:
 		return

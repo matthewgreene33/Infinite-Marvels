@@ -226,8 +226,10 @@ func _report(kind: String, spot: Vector2i, take: int) -> void:
 			turns += int(last >= 0 and last != e.who[0])
 			last = e.who[0]
 		far += int(e.d.get("metres", 0.0) >= 4.0)
-		ways += ("a" if e.who[0] == f.a else "b") + e.d.move + ("" if e.d.hit else "-") + (str(int(e.d.metres)) if e.d.get("metres", 0.0) >= 2.0 else "") + " "
+		ways += ("a" if e.who[0] == f.a else "b") + ("FINISH" + str(e.d.chain) + " " if e.d.has("finisher") else "") + ("k." if e.d.get("limb", "") == "kick" else "q." if e.d.has("effort") else "") + e.d.move + ("" if e.d.hit else "-") + (str(int(e.d.metres)) if e.d.get("metres", 0.0) >= 2.0 else "") + (":%d" % e.d.dmg if e.d.dmg > 0 else "") + " "
+	if OS.get_environment("DBG") != "" and f.beat < 5: print("SCOUTDBG ", w.events.filter(func(e): return e.kind in ["fight", "fire_out", "death", "fight_move", "car_hit", "collapse"] and e.t >= w.tick - 2).map(func(e): return [e.kind, e.who, e.d]), " inj ", w.people[f.a].injury, " ", w.people[f.b].injury, " hurt ", f.hurt)
 	var score: int = 4 * mini(turns, 8) + 3 * mini(far, 8) + 10 * mini(cars, 2) + 3 * mini(smashed, 8) + mini(crowd, 8) + 2 * seen.size() - 3 * seen.get("pin", 0) - 2 * seen.get("clinch", 0) - maxi(f.beat - 45, 0) - maxi(20 - f.beat, 0) * 2 + (25 if how in ["down", "dead"] else -10)
+	ways += "[stam %d/%d power %d/%d]" % [f.stam[f.a], f.stam[f.b], f.power[f.a], f.power[f.b]]
 	print("SCOUT %d | %s %d %d take %d beats %d %s cars %d smashed %d | %s" % [score, kind, spot.x, spot.y, take, f.beat, how, cars, smashed, ways])
 
 

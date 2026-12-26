@@ -24,6 +24,10 @@ func _init(scene: FightScene) -> void:
 func pick(e: Dictionary, me: Fighter, hard: bool, fists_only := false) -> String:
 	if me.tool != "" or not FOR.has(e.d.part): return ""
 	var able: Array = FOR[e.d.part][1 if hard else 0]
+	# A chain says which it is: a quick kick is a kick, and everything else in it is a hand.
+	if e.d.has("effort") or e.d.has("finisher"):
+		if e.d.get("limb", "") == "kick": return ["front", "round", "side"][(hash(e.id) & 0xffff) % 3] if not e.d.has("finisher") else "spin"
+		return "over" if e.d.has("finisher") else ["jab", "cross", "hook"][(hash(e.id) & 0xffff) % 3]
 	# People who never learned to fight do not kick anybody in the head.
 	if fists_only or s.styles.get(me.id, "plain") in ["plain", "scared"]: able = able.filter(func(k): return k in FISTS)
 	if e.d.get("speed", 0.0) >= 4.0 or able.is_empty(): return "cross"
@@ -72,7 +76,8 @@ func drive_in(what: String, me: Fighter, foe: Fighter, point: int, part: String)
 ## One blow that lands.
 func strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, kind: String) -> void:
 	var chained: bool = e.d.has("after")
-	await swing(me, foe, kind, 0.2 if chained else 0.32 if hard else 0.26)
+	# Quick ones come quickly. The one that ends a chain is wound up where everybody can see it.
+	await swing(me, foe, kind, 0.46 if e.d.has("finisher") else 0.13 if e.d.has("effort") else 0.2 if chained else 0.32 if hard else 0.26)
 	var at := await drive_in("strike", me, foe, SWINGS[kind][2], e.d.part)
 	if hard: heavy(e, me, foe, at)
 	s._hit(e, me, foe, at, hard)

@@ -85,6 +85,7 @@ var _lead := -1              # who shot last
 var _behind := false         # the camera is behind them, because the two are far apart
 var _aside := 0.38           # and this much to one side
 var _clear := 0.0            # metres in front of the camera kept free of trees
+var _pools: PoolBars
 var _shot_age := 0.0
 var _shot_len := 4.0
 var _orbit := 1.0
@@ -423,6 +424,9 @@ func _stand_guard(g: Fighter) -> void:
 
 func _run() -> void:
 	main.waiting.erase(f.start)
+	_pools = PoolBars.new()
+	_pools.names = [main.live.w.people[f.a].name, main.live.w.people[f.b].name]
+	add_child(_pools)
 	main.say(f.start)          # why it starts comes before the first blow, not after it
 	await _wait(1.6)
 	if "talk" in main and main.talk: await main.talk.opening(self)
@@ -430,8 +434,10 @@ func _run() -> void:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
 		var track: Array = f.track.duplicate()     # something else may step the city while this waits
+		var bars: Array = f.get("bars", []).duplicate()
 		for i in track.size():
 			var beat: int = last - track.size() + 1 + i
+			if i < bars.size(): _pools.show_bars(bars[i])
 			await _show_beat(track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
 		if not f.on: break
 	await _wait(0.9)
@@ -444,6 +450,7 @@ func _show_beat(track: Array, events: Array) -> void:
 	var touch := events.filter(func(e): return e.kind == "blow" and e.d.move not in ["flee", "surrender"])
 	for e in events:
 		if e.kind == "fight_move" and e.d.what == "help": _enter_helper(e.d.who)
+		if e.kind == "fight_move" and e.d.what == "pant" and cast.has(e.who[0]): _pant(cast[e.who[0]])
 	var runs := false
 	var ids := [f.a, f.b, _helper]
 	for i in 3:
@@ -2969,6 +2976,7 @@ func _ending(e: Dictionary) -> void:
 
 ## Hands everybody back to the ordinary view, standing where the fight left them.
 func _leave() -> void:
+	if _pools: _pools.hide()
 	for id in cast:
 		var g: Fighter = cast[id]
 		g.get_node("Tag").queue_free()
@@ -3025,6 +3033,14 @@ func _choose_view(at_once: bool) -> void:
 		main.cam.turn = turn
 		main.cam.tilt = tilt
 		_drift.clear()
+
+
+## Down and blowing hard: the chest heaves where they lie or kneel.
+func _pant(who: Fighter) -> void:
+	for i in 5:
+		await _wait(0.45)
+		if who.ragdoll: continue
+		who.pose({"drop": 0.62 if i % 2 == 0 else 0.54, "lean": 0.5 if i % 2 == 0 else 0.34, "l": Vector3(0.22, -0.45, 0.35), "r": Vector3(-0.22, -0.45, 0.35), "stance": 0.3}, 8.0)
 
 
 ## A new shot from beside the two of them, mostly from low down, that nothing stands in the way of.

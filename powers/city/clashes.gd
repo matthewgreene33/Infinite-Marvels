@@ -28,7 +28,7 @@ func meet(f: Dictionary, me: Object, foe: Object, k: Dictionary, use: Dictionary
 	var active := fight._active(other)
 	var uses: Array = []
 	for part: Dictionary in KnownPowers.each(other):  # the last of theirs that can answer it is the one they use
-		var some := fight._shots_of(part, active).filter(func(u: Dictionary) -> bool: return _crosses(part, u.calls))
+		var some := fight._shots_of(part, active).filter(func(u: Dictionary) -> bool: return _crosses(part, u.calls) and Pools.can_pay(f, foe.id, part.id, u.at))
 		if not some.is_empty():
 			uses = some
 			other = part
@@ -36,7 +36,8 @@ func meet(f: Dictionary, me: Object, foe: Object, k: Dictionary, use: Dictionary
 		return {}
 	var answer: Dictionary = uses[-1]
 	var theirs: Array = answer.calls.filter(func(e: String) -> bool: return e in active)
-	foe.energy = maxf(0.0, foe.energy - EffectWorld.effort(other.strength) * 50.0)
+	foe.energy = maxf(0.0, foe.energy - EffectWorld.effort(other.strength) * 20.0)
+	Pools.pay(f, foe.id, other.id, answer.at)
 	ready[foe.id] = f.beat + w.rng.randi_range(2, 4)
 	f.n += 1
 	var mine: float = (k.strength + 5.0) * w.rng.randf_range(0.8, 1.2) * (1.0 - me.injury / 300.0)

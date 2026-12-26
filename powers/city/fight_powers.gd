@@ -137,7 +137,7 @@ func _can_shoot(f: Dictionary, me: Object, foe: Object, k: Dictionary, active: A
 	var uses := _shots_of(k, active).filter(func(u: Dictionary) -> bool: return u.calls.any(func(e: String) -> bool: return e in active and tricks.useful(f, me, foe, e)))
 	if far > (8.0 + k.strength * 0.25 if KnownPowers.from_afar(k.id) else 1.5):  # stopping time needs no aim and no reach
 		uses = uses.filter(func(u: Dictionary) -> bool: return far <= 60.0 and "stop_time" in u.calls or "stretch" in u.calls and far <= _value(me, "stretch") * KnownPowers.TILES_PER_STREET)
-	return uses
+	return uses.filter(func(u: Dictionary) -> bool: return Pools.can_pay(f, me.id, k.id, u.at))      # enough left to do it
 
 
 func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
@@ -173,7 +173,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		var value := EffectWorld.value_in(use, effect, k.strength)
 		harm += tricks.harm_of(effect, value, foe, k.strength)
 		push = maxf(push, KnownPowers.shot_push(effect, k.strength))
-	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 50.0)
+	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 20.0)
+	Pools.pay(f, me.id, k.id, use.at)
 	ready[me.id] = f.beat + w.rng.randi_range(3, 6)
 	f.n += 1
 	var met := clashes.meet(f, me, foe, k, use, did)

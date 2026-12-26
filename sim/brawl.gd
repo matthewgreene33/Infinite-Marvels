@@ -103,6 +103,7 @@ func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 		"wait": {a.id: 0, b.id: 0}, "floor": -1, "pin": 0, "run": -1, "goal": [], "lead": 0, "cornered": [], "shouted": [], "help": -1, "dash": {a.id: [], b.id: []},
 		"breath": {a.id: _wind(a), b.id: _wind(b)}, "things": [], "arms": {a.id: -1, b.id: -1}, "track": [], "ran": {a.id: 0.0, b.id: 0.0}, "speed": 0.0}
 	f.things = Things.near(w, b.pos, 7)
+	Pools.start(w, f)
 	w.fights.append(f)
 	for p in [a, b]:
 		w.things.get_out(p)       # nobody fights from behind a wheel
@@ -117,9 +118,12 @@ func step() -> void:
 	for f in w.fights:
 		if f.on and w.tick >= f.next:
 			f.track = []
+			f.bars = []
 			for i in BEATS:
 				if not f.on: break
 				_beat(f)
+				Pools.rest(f)
+				if f.has("stam"): f.bars.append(Pools.shown(f))
 				f.track.append([a_at(f.a), a_at(f.b), a_at(f.help) if f.help >= 0 else []])
 				if f.get("flew", false):      # from the first flight on, height in metres is the third number
 					for who in 2: f.track[-1][who].append(w.powers.state.up.get([f.a, f.b][who], 0.0))
@@ -176,6 +180,7 @@ func _beat(f: Dictionary) -> void:
 			f.wait[me.id] -= 1
 			if f.wait[me.id] == 0 and f.floor == me.id and f.pin == 0:
 				f.floor = -1
+				f.get("pant", []).erase(me.id)
 				_note(f, me, "up")
 				f.get_or_add("rose", {})[me.id] = f.beat          # and they come back angry
 				f.heart[me.id] += 0.12 * me.nerve
@@ -673,7 +678,7 @@ func _ready(f: Dictionary, p) -> bool:
 
 
 func _odds(me, foe) -> float:
-	return clampf(0.55 + 0.6 * (skill(me) - skill(foe)), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+	return clampf(0.55 + 0.6 * (skill(me) - skill(foe)) + 0.12 * (Pools.training(w, me) - Pools.training(w, foe)), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
 
 
 ## A second of real fighting. One swings, and whatever comes of it leads to the next: a punch that lands is followed by
@@ -685,18 +690,34 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 	var by = me
 	var to = foe
 	var luck: float = 0.18 if f.get("rose", {}).get(me.id, -9) >= f.beat - 4 else 0.0
-	for i in 4:
-		if i > 0: f.n += 1
+	var links := 0          # how many of this chain have landed
+	for i in 8:
+		if i > 0 and i % 2 == 0: f.n += 1
 		tool = _armed(f, by)
 		var more := {} if i == 0 else {"after": f.last}
-		if w.rng.randf() < clampf(_odds(by, to) + luck, 0.05, 0.95):
-			if strength(by) >= 15.0 and f.speed < 4.0 and w.rng.randf() < 0.66: more.effort = snappedf(w.rng.randf_range(0.25, 0.5), 0.01)
-			_wound(f, by, to, "strike", _punch(by, tool), tool, "", more)
+		var most := Pools.chain(w, by)
+		# Quick hands and feet while there is wind for them, then the big one that the rest were for.
+		var chained: bool = tool == "" and most >= 3
+		var finisher: bool = chained and links >= 2 and Pools.stamina(f, by.id) >= 16.0 and (i >= most - 1 or Pools.stamina(f, by.id) < Pools.SPENT + 8.0 or w.rng.randf() < 0.22)
+		if finisher:
+			more.finisher = true
+			more.chain = links
+		elif chained:
+			more.effort = snappedf(w.rng.randf_range(0.22, 0.38), 0.01)
+			if w.rng.randf() < 0.32: more.limb = "kick"
+		var sure := _odds(by, to) + luck - (0.18 if Pools.spent(f, by.id) else 0.0) + (0.2 if Pools.stamina(f, to.id) < 8.0 else 0.0)
+		if w.rng.randf() < clampf(sure, 0.05, 0.95):
+			_wound(f, by, to, "strike", maxi(2, roundi(_punch(by, tool) * (0.55 if more.has("effort") else 1.0))), tool, "", more)
 			_enough(f, by, to)
 			f.speed = 0.0          # the run went into the first one
-			if not f.on or f.floor == to.id or not _near(by, to) or w.rng.randf() > 0.4 + 0.5 * (skill(by) - skill(to)) + 0.15 * by.temper + 0.2 * float(more.has("effort")): return
-			luck = -0.05          # they are ready for the next one
+			links += 1
+			if not f.on or finisher or f.floor == to.id or not _near(by, to): return
+			if chained:
+				if links >= most or Pools.stamina(f, by.id) < 6.0: return      # out of breath
+			elif w.rng.randf() > 0.4 + 0.5 * (skill(by) - skill(to)) + 0.15 * by.temper: return
+			luck = -0.05 + (0.1 if chained else 0.0)          # ready for the next one, or not quick enough for it
 			continue
+		links = 0
 		var how := _stop_it(f, by, to, tool, more)
 		f.speed = 0.0
 		if how == "" or not f.on or not _near(by, to): return
@@ -722,6 +743,7 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 ## fist. Nobody blocks a blade, and nobody stops a fist that would go straight through them.
 func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 	var how := "dodge"
+	var winded: bool = Pools.spent(f, foe.id)          # too tired to get their arms up in time, more often than not
 	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
 	# Arms and legs take the half of it, and strong ones more than that.
 	force.v = maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / Push.KG[foe.build]
@@ -730,7 +752,7 @@ func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 		var hands := 0.12 + 0.3 * (skill(foe) - 0.4) + 0.004 * maxf(strength(foe) - strength(me), 0.0)
 		if strength(me) > strength(foe) + 12.0 or f.speed >= 4.0 or _armed(f, foe) != "": hands = 0.0
 		if r < hands: how = "catch"
-		elif force.v < 6.0 and r < hands + {"trained": 0.55, "masked": 0.35, "brawler": 0.5, "plain": 0.4, "scared": 0.5}[style(foe)]: how = "block"
+		elif force.v < 6.0 and r < hands + {"trained": 0.55, "masked": 0.35, "brawler": 0.5, "plain": 0.4, "scared": 0.5}[style(foe)] * (0.5 if winded else 1.0): how = "block"
 	if how == "dodge":
 		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
 		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
@@ -921,6 +943,18 @@ func _blow(f: Dictionary, me, foe, move: String, hit: bool, part: String, dmg: i
 	var d := {"move": move, "hit": hit, "part": part, "dmg": dmg, "tool": tool, "from": a_at(me.id), "to": a_at(foe.id), "small": small, "over": f.over,
 		"into": into, "beat": f.beat, "held": f.held, "pin": f.pin > 0}
 	d.merge(more, true)
+	# What it took out of them. Stopping a blow costs the one who stops it too.
+	match move:
+		"dodge":
+			Pools.use(f, me.id, 4.0)
+			Pools.use(f, foe.id, Pools.COSTS.strike)
+		"block", "catch":
+			Pools.use(f, me.id, Pools.KICK if d.get("limb", "") == "kick" else Pools.COSTS.strike)
+			Pools.use(f, foe.id, 3.0 if move == "block" else 4.0)
+		"strike":
+			Pools.use(f, me.id, Pools.FINISHER if d.has("finisher") else Pools.KICK if d.get("limb", "") == "kick" else Pools.COSTS.strike)
+		_:
+			Pools.use(f, me.id, Pools.COSTS.get(move, 0.0))
 	var ev: int = w.event("blow", [me.id, foe.id], w.map.place_of(foe.pos), [f.start, f.last], d)
 	w.events[ev].seen = w.events[f.start].seen.duplicate()
 	f.last = ev
@@ -935,16 +969,21 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
 	# A quick jab does not have the whole body behind it. That matters most to those who could knock down a wall.
 	if more.has("effort"):
-		force.v = snappedf(force.v * more.effort, 0.01)
+		force.v = snappedf(minf(force.v * more.effort, 2.2), 0.01)      # it stings and rocks them; the launch comes later
 		force.metres = snappedf(Push.metres_for(force.v), 0.01)
 		force.down = force.v >= Push.OFF_FEET
 	if move in ["strike", "shove", "smash"] and strength(foe) > 0.0:      # legs that strong hold their ground for longer
 		force.v = snappedf(maxf(force.v - 0.3 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)) / Push.KG[foe.build], 0.0), 0.01)
 		force.metres = snappedf(Push.metres_for(force.v), 0.01)
 		force.down = force.v >= Push.OFF_FEET
+	# Tired arms and legs hit softer. The blow a chain was building to has everything behind it.
+	if move in ["strike", "shove", "smash"] and not more.has("force"):
+		force.v = snappedf(force.v * (0.65 + 0.35 * Pools.stamina(f, me.id) / 100.0) * (1.25 if more.has("finisher") else 1.0), 0.01)
+		force.metres = snappedf(Push.metres_for(force.v), 0.01)
+		force.down = force.v >= Push.OFF_FEET
 	force.speed = f.speed
 	force.part = part
-	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))
+	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" or more.has("effort") else 1.7), 40.0))
 	if f.held < 0 or move in ["slam", "throw"]:
 		var gone: Dictionary = w.habits.fight.flying.fling(f, me, foe, force) if w.powers.state.up.has(foe.id) else _push(f, me, foe, force)
 		if gone.has("out"):          # out of the building, from an upper floor
@@ -969,14 +1008,19 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	dmg = int(ceilf(dmg / w.habits.fight.sturdy(foe)))
 	var lasting := dmg >= 11
 	var ev := _blow(f, me, foe, move, true, part, dmg, not lasting, tool, into, force)
+	# Being launched knocks the wind out of them, more for a harder landing.
+	if force.get("metres", 0.0) >= 2.0 or not through.is_empty():
+		var lost := roundi(10.0 + minf(30.0, force.get("metres", 0.0) * 1.5 + through.size() * 8.0))
+		w.events[ev].d.winded = lost
+		Pools.use(f, foe.id, lost)
 	for b in through: w.walls.told(b, [me.id, foe.id], ev, f.beat)
 	if w.habits.get("gear"): w.habits.gear.mark(f, foe, ev)
 	var fatal: bool = foe.injury + dmg >= 95.0 if move == "power" else _fatal(foe, dmg, part, tool)
 	foe.injury = minf(90.0, foe.injury + dmg)
 	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev
 	f.hurt[foe.id] += dmg
-	f.heart[foe.id] -= dmg / 60.0 + (0.12 if part == "head" else 0.0)
-	f.heart[me.id] += 0.03
+	f.heart[foe.id] -= dmg / (130.0 if more.has("effort") else 60.0) + (0.12 if part == "head" and not more.has("effort") else 0.0)
+	f.heart[me.id] += 0.01 if more.has("effort") else 0.03
 	if part == "arm" and lasting: _drop(f, foe)
 	if (dmg >= 14 or force.down) and f.floor < 0 and f.held < 0:       # off their feet
 		_floored(f, foe, ev, 2)
@@ -1000,6 +1044,11 @@ func _floored(f: Dictionary, p, ev: int, beats: int) -> void:
 	f.wait[p.id] = beats
 	w.events[ev].d.down = true
 	w.habits.fight.flying.knocked(f, p, ev)
+	# Short of wind, most stay down and pant. It comes back far faster, and leaves them open. The bold get up early.
+	if Pools.stamina(f, p.id) < 55.0 and not w.powers.state.up.has(p.id) and p.status == "free" and w.rng.randf() < 1.0 - 0.65 * p.nerve:
+		f.wait[p.id] = beats + 2
+		f.pant.append(p.id)
+		_note(f, p, "pant")
 
 
 ## Weapons kill. Fists almost never do, and then only someone already in a bad way.
