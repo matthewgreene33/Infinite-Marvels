@@ -2835,7 +2835,13 @@ func _throw_car(e: Dictionary) -> void:
 	var was := me.heading
 	if mind.is_empty(): me.pose({"drop": 0.12, "lean": -0.05, "stance": 0.5, "l": Vector3(0.42, 0.95, 0.05), "r": Vector3(-0.42, 0.95, 0.05)}, 7.0)
 	else: me.pose(PowerPoses.RAISE, 4.0)
-	_brace(foe, me)          # they see it go up, and do not stand there to watch
+	# Nobody stands there to watch it go up: they are already on the move, or setting their feet to meet it.
+	var goes: bool = d.foe[0] != d.foe[1]
+	var counter: String = d.get("counter", "")
+	if foe.ragdoll: foe.rise()
+	_busy[foe.id] = true
+	if goes: _run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.7, true)
+	else: _brace(foe, me, counter)
 	var t := 0.0
 	while t < 0.55:
 		t += await _ticked
@@ -2848,14 +2854,12 @@ func _throw_car(e: Dictionary) -> void:
 	me.pose({"drop": 0.2, "lean": 0.55, "stance": 0.6, "l": Vector3(0.25, 0.35, 0.8), "r": Vector3(-0.25, 0.35, 0.8)} if mind.is_empty() else PowerPoses.FLING, 26.0)
 	if skin: _show.plain(car)
 	_noise.play("swish", 2.0, 0.4)
-	if d.foe[0] != d.foe[1] and foe.ragdoll: foe.rise()     # they saw it coming
-	if not foe.ragdoll:
-		_busy[foe.id] = d.foe[0] != d.foe[1]
-		if not _busy[foe.id]: _busy.erase(foe.id)
-		_run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.45, true)
-		_at[foe.id] = Vector2i(d.foe[1][0], d.foe[1][1])
-	if not foe.ragdoll and d.foe[0] == d.foe[1]:      # no getting clear: turn a shoulder to it and cover up
-		foe.pose({"drop": 0.4, "lean": -0.25, "twist": 0.6, "stance": 0.5, "l": Vector3(0.16, 0.78, 0.36), "r": Vector3(-0.16, 0.7, 0.42)}, 20.0)
+	_at[foe.id] = Vector2i(d.foe[1][0], d.foe[1][1])
+	if goes:
+		if d.get("dodge", "") == "under": foe.pose({"drop": 0.6, "lean": 0.9, "stance": 0.4, "l": Vector3(0.25, 0.1, 0.6), "r": Vector3(-0.25, 0.1, 0.6)}, 16.0)
+		elif d.get("dodge", "") == "side": foe.pose({"drop": 0.35, "lean": 0.5, "side": 0.5, "l": Vector3(0.6, 0.4, 0.2), "r": Vector3(-0.4, 0.3, 0.3)}, 14.0)
+	var met: int = d.get("meet", -1)
+	var swung := false
 	var metal: Array = car.bends.duplicate(true)
 	var made: Array = d.bends.duplicate()
 	made.sort_custom(func(a, b): return a[7] < b[7])
@@ -2870,6 +2874,15 @@ func _throw_car(e: Dictionary) -> void:
 		var at := Vector3(p[0], p[1], p[2]).lerp(Vector3(q[0], q[1], q[2]), share)
 		car.place(at, Quaternion(p[3], p[4], p[5], p[6]).normalized().slerp(Quaternion(q[3], q[4], q[5], q[6]).normalized(), share))
 		var step := t * 120.0
+		if counter != "" and not swung and step >= met - 18:
+			swung = true
+			foe.pose(PowerPoses.FLING if counter == "punch" else {"drop": 0.35, "lean": 0.6, "stance": 0.6, "l": Vector3(0.25, 0.2, 0.7), "r": Vector3(-0.25, 0.2, 0.7)} if counter == "smash" else {"drop": 0.34, "lean": -0.2, "stance": 0.62, "l": Vector3(0.45, 0.55, 0.55), "r": Vector3(-0.45, 0.55, 0.55)}, 26.0)
+		if counter != "" and met >= 0 and step >= met:
+			var spot := foe.middle().lerp(car.transform * BentCar.BODY, 0.45)
+			_star(spot, 1.1, Color("#ffd75a"))
+			_dust(foe.root, 14)
+			_noise.play("crash", 2.0, 0.5 if counter == "catch" else 0.8)
+			met = -1
 		if t > 0.35 and car not in _solid: _solid.append(car)
 		var bent := false
 		while not made.is_empty() and made[0][7] <= step:
@@ -2894,25 +2907,19 @@ func _throw_car(e: Dictionary) -> void:
 	car.let_go()
 	await _wait(0.9)             # long enough to see what is left of it
 	_chase = null
+	_busy.erase(foe.id)
 	_busy.erase(me.id)
 
 
 ## Somebody is under or in front of it.
-## Somebody watching a car come off the ground: backs off from it, low, with an arm up, ready to go either way.
-func _brace(who: Fighter, from: Fighter) -> void:
-	if who.ragdoll: return
-	_busy[who.id] = true
-	var away := ((who.root - from.root) * Vector3(1, 0, 1)).normalized()
-	who.pose({"drop": 0.24, "lean": -0.16, "stance": 0.48, "l": Vector3(0.2, 0.5, 0.4), "r": Vector3(-0.34, 0.1, 0.3)}, 16.0)
-	var went := 0.0
-	while went < 0.7 and not who.ragdoll:
-		var dt: float = await _ticked
-		went += dt
-		who.heading = lerp_angle(who.heading, _toward(who, from), 1.0 - exp(-10.0 * dt))
-		var next := who.root + away * 1.3 * dt
-		var tile := Vector2i(floori(next.x / 2.0), floori(next.z / 2.0))
-		if main.live.w.map.walkable(tile): who.shift(away * 1.3 * dt)      # never into a wall
-	_busy.erase(who.id)
+## Somebody who is not getting out of its way: turned to it, feet set, hands up. Arms over their head if they cannot take it.
+func _brace(who: Fighter, from: Fighter, counter: String) -> void:
+	who.heading = _toward(who, from)
+	match counter:
+		"catch": who.pose({"drop": 0.26, "lean": 0.18, "stance": 0.6, "l": Vector3(0.42, 0.5, 0.5), "r": Vector3(-0.42, 0.5, 0.5)}, 12.0)
+		"punch": who.pose({"drop": 0.24, "lean": 0.1, "twist": -0.8, "stance": 0.62, "l": Vector3(0.2, 0.5, 0.4), "r": Vector3(-0.5, 0.4, -0.35)}, 12.0)
+		"smash": who.pose({"drop": 0.1, "lean": -0.25, "stance": 0.5, "l": Vector3(0.2, 1.0, -0.1), "r": Vector3(-0.2, 1.0, -0.1)}, 12.0)
+		_: who.pose({"drop": 0.4, "lean": -0.25, "twist": 0.6, "stance": 0.5, "l": Vector3(0.16, 0.78, 0.36), "r": Vector3(-0.16, 0.7, 0.42)}, 16.0)
 
 
 func _car_lands(e: Dictionary) -> void:

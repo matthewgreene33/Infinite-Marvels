@@ -52,6 +52,7 @@ func _init() -> void:
 					bad += 1
 					print("seed %d: %s ends up inside the car that hit them" % [s, w.people[e.who[0]].name])
 				if e.kind == "death": n.deaths += 1
+				if e.kind == "car_thrown": n[e.d.counter if e.d.counter != "" else "dodge " + e.d.dodge] = n.get(e.d.counter if e.d.counter != "" else "dodge " + e.d.dodge, 0) + 1
 				if e.kind == "blow" and e.d.get("into", "") in ["tree", "lamp post"]: n["people into posts"] += 1
 				if e.kind == "blow" and e.d.has("stop"):
 					var end := Vector2(e.d.stop[0], e.d.stop[1])

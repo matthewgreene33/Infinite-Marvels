@@ -33,6 +33,7 @@ var posts := Callable()               # (place) -> the trees and lamp posts clos
 var met := {}                         # what it hit of those -> how hard, in m/s
 var touch := Callable()               # (this) after every step
 var steps := 0
+var done := false            # somebody has hold of it
 var _inertia := Vector3(KG / 12.0 * (1.5 * 1.5 + 1.8 * 1.8), KG / 12.0 * (4.2 * 4.2 + 1.8 * 1.8), KG / 12.0 * (4.2 * 4.2 + 1.5 * 1.5))
 
 
@@ -46,14 +47,32 @@ func fly() -> float:
 		_step()
 		steps += 1
 		if steps % LOG == 0: _note()
+		if done: break
 		if steps % 60 == 0:           # leaning on something, it may tremble for ever
 			if at.distance_to(stood) < 0.12 and turn.angle_to(turned) < 0.12: break
 			stood = at
 			turned = turn
 		still = still + 1 if speed.length() < 0.25 and spin.length() < 0.35 and _touching() else 0
-	_settle()
+	if not done: _settle()
 	_note()
 	return steps * STEP
+
+
+## Caught: brought down gently from where they met it, onto its wheels, `side` metres further from them.
+func set_down(side: Vector3) -> void:
+	var from := at
+	var from_turn := turn.normalized()
+	var ahead: Vector3 = turn * Vector3.RIGHT
+	var rest := Vector3(at.x, WHEEL, at.z) + side
+	var flat := Quaternion(Vector3.UP, atan2(-ahead.z, ahead.x))
+	for k in range(1, 11):
+		var u := smoothstep(0.0, 1.0, k / 10.0)
+		at = from.lerp(rest, u)
+		turn = from_turn.slerp(flat, u)
+		steps += LOG
+		_note()
+	speed = Vector3.ZERO
+	spin = Vector3.ZERO
 
 
 func _note() -> void:
@@ -91,6 +110,14 @@ func _step() -> void:
 	if posts.is_valid():
 		for p in posts.call(at): _post(p)
 	if touch.is_valid(): touch.call(self)
+
+
+## A fist or a foot to the body work, from the side of `point`, pushing along `way`.
+func stove(point: Vector3, way: Vector3, deep: float) -> void:
+	var back := turn.inverse()
+	var q := (back * (point - at)).clamp(Vector3(-2.1, -0.32, -0.9), Vector3(2.1, 0.95, 0.9))
+	var d := back * way.normalized()
+	bends.append([snappedf(q.x, 0.01), snappedf(q.y, 0.01), snappedf(q.z, 0.01), snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.01), snappedf(deep, 0.01), steps])
 
 
 ## Something thin and upright can meet the body anywhere along its side, not only at the corners.

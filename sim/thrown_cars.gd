@@ -8,6 +8,7 @@ extends RefCounted
 const Body := preload("res://sim/car_body.gd")
 const Push := preload("res://sim/push.gd")
 const Walls := preload("res://sim/walls.gd")
+const Pools := preload("res://sim/pools.gd")
 const LIFTS := 30.0          # on the strength scale. Below this nobody gets a car off the ground.
 const ABOVE := 2.55          # metres. A car held overhead.
 const ROOF := 1.45           # how tall a car is that another one hits
@@ -121,6 +122,30 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	var b := Body.new()
 	var hands := _spot(me.pos) if mind.is_empty() else from
 	b.at = Vector3(hands.x, ABOVE, hands.z)
+	# They see it go up and do something about it. The strong meet it. Everybody else moves, and the throw follows them.
+	var was := a_at(foe.pos)
+	var might: float = w.brawl.strength(foe)
+	var able: bool = foe.id != f.floor and foe.id != f.held and f.wait[foe.id] <= 1 and Pools.stamina(f, foe.id) >= 10.0
+	var counter := ""
+	var dodge := ""
+	if able:
+		if might >= 70.0 and w.rng.randf() < 0.6: counter = "catch"
+		elif might >= 45.0 and w.rng.randf() < 0.65: counter = "punch" if w.rng.randf() < 0.55 else "smash"
+		elif w.rng.randf() < clampf(0.45 + 0.4 * w.brawl.skill(foe) + w.habits.fight.slips(foe), 0.2, 0.9):
+			var under := _under(me, foe, hands, v)
+			if under.x >= 0 and w.rng.randf() < 0.45:
+				dodge = "under"
+				foe.pos = under
+			else:
+				var clear := _jump(me, foe)
+				if clear.x >= 0:
+					dodge = "side"
+					foe.pos = clear
+		if counter == "" and dodge == "":          # too slow to get clear, but not standing there for it
+			var off := _flee(me, foe)
+			if off.x >= 0:
+				dodge = "late"
+				foe.pos = off
 	var line := _spot(foe.pos) - hands
 	var far := maxf(line.length(), 0.5)
 	# As flat as gets it there.
@@ -140,10 +165,6 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	var over := Vector3.UP.cross(way)
 	b.spin = over * v * w.rng.randf_range(0.12, 0.3) + Vector3(w.rng.randf_range(-1, 1), w.rng.randf_range(-1, 1), w.rng.randf_range(-1, 1)) * v * 0.06
 	var air := far / maxf(v * cos(up), 0.5)
-	var jumps := Vector2i(-1, -1)
-	if foe.id != f.floor and foe.id != f.held and f.wait[foe.id] == 0 and w.rng.randf() < clampf(0.25 + 0.4 * w.brawl.skill(foe) + 0.2 * air + w.habits.fight.slips(foe), 0.1, 0.9): jumps = _jump(me, foe)
-	var was := a_at(foe.pos)
-	if jumps.x >= 0: foe.pos = jumps
 	var hit := {}                 # who was hit -> [speed, step]
 	var struck := {}              # other cars -> how hard
 	var broke := []
@@ -152,7 +173,8 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 		if q.id == c.id: continue
 		if q.driver >= 0: standing[q.pos] = q.id
 		else: for t in tiles(q): standing[t] = q.id
-	var near: Array = w.people.filter(func(p): return p.id != me.id and p.status == "free" and not (p.act.has("car") and w.cars[p.car].driver == p.id) and w.powers.state.up.get(p.id, 0.0) < 2.0 and Vector2(p.pos - me.pos).length() < 45.0)
+	var met := {}                 # the step at which they met it
+	var near: Array = w.people.filter(func(p): return (p.id != foe.id or dodge != "under") and p.id != me.id and p.status == "free" and not (p.act.has("car") and w.cars[p.car].driver == p.id) and w.powers.state.up.get(p.id, 0.0) < 2.0 and Vector2(p.pos - me.pos).length() < 45.0)
 	b.block = func(here: Vector3, last: Vector3, going: Vector3) -> Dictionary: return _block(f, here, last, going, standing, struck, broke, b)
 	b.posts = func(p: Vector3) -> Array: return _posts(_tile(p))
 	b.touch = func(body) -> void:
@@ -165,10 +187,18 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 				var on: Vector3 = body.turn.inverse() * (at + Vector3.UP * h - body.at)
 				if absf(on.x) < 2.35 and absf(on.z) < 1.15 and on.y > -0.85 and on.y < 1.2:
 					if body.speed.length() < 1.0: continue
+					if p.id == foe.id and counter != "":
+						if not met.has(p.id): _meet(body, p, at, counter, met, near, me)
+						break
 					hit[p.id] = [body.speed.length(), body.steps, Vector2(body.speed.x, body.speed.z).normalized()]
 					body.speed *= Body.KG / (Body.KG + float(Push.KG[p.build]))
 					break
 	var seconds: float = b.fly()
+	if b.done:
+		b.set_down(Vector3.ZERO)
+		seconds = b.steps * Body.STEP
+	if counter != "" and not met.has(foe.id): counter = ""
+	if counter != "": Pools.use(f, foe.id, {"catch": 14.0, "punch": 12.0, "smash": 12.0}[counter])
 	c.spot = -1
 	c.driver = -1
 	c.stopped = false
@@ -182,7 +212,7 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	if c.state != "wrecked": c.state = "wrecked" if deep >= WRECK or b.lies() != "wheels" and deep > WRECK * 0.6 else "bent"
 	var owner: int = c.owner
 	var ev: int = w.event("car_thrown", [me.id, foe.id, owner], -1, [f.last, f.start], {"car": c.id, "beat": f.beat, "over": f.over, "at": a_at(me.pos), "stood": [snappedf(from.x, 0.01), snappedf(from.z, 0.01)], "heading": c.heading,
-		"foe": [was, a_at(foe.pos)], "speed": snappedf(v, 0.1), "path": b.path, "seconds": snappedf(seconds, 0.01), "bends": b.bends, "lies": b.lies(), "state": c.state, "hit": hit.has(foe.id)})
+		"foe": [was, a_at(foe.pos)], "speed": snappedf(v, 0.1), "path": b.path, "seconds": snappedf(seconds, 0.01), "bends": b.bends, "lies": b.lies(), "state": c.state, "hit": hit.has(foe.id), "counter": counter, "dodge": dodge, "meet": met.get(foe.id, -1)})
 	if not mind.is_empty(): w.events[ev].d.mind = {"power": mind.id, "strength": mind.strength}
 	w.events[ev].seen = w.who_sees(me.pos)
 	c.ev = ev
@@ -201,8 +231,11 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 		if struck[id] > 5.0: q.dents += 1
 	var order := hit.keys()
 	order.sort_custom(func(x, y): return hit[x][1] < hit[y][1])
-	for id in order: _hurt(f, me, w.people[id], hit[id], ev, c.id)
-	if not hit.has(foe.id): f.heart[foe.id] -= 0.08          # a car just missed them
+	for id in order: _hurt(f, me if id != me.id else foe, w.people[id], hit[id], ev, c.id)
+	if counter != "":
+		f.heart[me.id] -= 0.15                             # it did not even slow them down
+		f.heart[foe.id] += 0.05
+	elif not hit.has(foe.id): f.heart[foe.id] -= 0.08          # a car just missed them
 	f.wait[me.id] = 1 + int(seconds > 3.0)
 	return ev
 
@@ -232,6 +265,50 @@ func _beside(t: Vector2i, c: Dictionary, way: Vector2) -> Vector2i:
 				least = cost
 				best = to
 	return best
+
+
+## The moment somebody strong gets their hands, or a fist, to it.
+func _meet(body, p, at: Vector3, how: String, met: Dictionary, near: Array, me) -> void:
+	met[p.id] = body.steps
+	var back := Vector3(at.x - body.at.x, 0, at.z - body.at.z).normalized() * -1.0      # from them towards the car
+	var v: float = body.speed.length()
+	match how:
+		"catch":
+			body.done = true
+		"punch":
+			body.stove(at + Vector3.UP * 1.2, -back, 0.45)
+			body.speed = back * maxf(v * 0.8, 9.0) + Vector3.UP * 3.5
+			body.spin = -body.spin + back.cross(Vector3.UP) * 3.0
+			if me not in near: near.append(me)          # it can come back on whoever threw it
+		"smash":
+			body.stove(body.at + Vector3.UP * 0.9, Vector3.DOWN, 0.55)
+			body.speed = Vector3.DOWN * 6.0 + back * 0.5
+			body.spin *= 0.2
+
+
+## Low and forward, under it while it is still high: two or three steps nearer the one who threw it, or (-1, -1).
+func _under(me, foe, hands: Vector3, v: float) -> Vector2i:
+	var line := _spot(foe.pos) - hands
+	var far := line.length()
+	for n in [3, 2]:
+		var to := Vector2i(Vector2(foe.pos).move_toward(Vector2(me.pos), n).round())
+		if to == foe.pos or to == me.pos or not w.map.inside(to) or not w.map.walkable(to) or w.things.car_on(to) >= 0 or w.map.between(foe.pos, to).x != 0: continue
+		var d: float = Vector2(to - me.pos).length() * w.TILE_METRES
+		# The height of the car over that spot, thrown as flat as reaches the other side of them.
+		var up := atan2(Body.GRAVITY * far, 2.0 * v * v)
+		var t: float = d / maxf(v * cos(up), 0.5)
+		if ABOVE + v * sin(up) * t - 0.5 * Body.GRAVITY * t * t > 1.9 and far - d > 2.5: return to
+	return Vector2i(-1, -1)
+
+
+## One step away from it: better than nothing.
+func _flee(me, foe) -> Vector2i:
+	var line := Vector2(foe.pos - me.pos).normalized()
+	var side := Vector2(-line.y, line.x) * (1.0 if w.rng.randf() < 0.5 else -1.0)
+	for s in [(line + side).normalized(), (line - side).normalized(), line, side, -side]:
+		var to := Vector2i((Vector2(foe.pos) + s * 1.3).round())
+		if to != foe.pos and w.map.inside(to) and w.map.walkable(to) and w.things.car_on(to) < 0 and w.map.between(foe.pos, to).x == 0: return to
+	return Vector2i(-1, -1)
 
 
 ## Out of its way: two steps to the side, if there is room.
