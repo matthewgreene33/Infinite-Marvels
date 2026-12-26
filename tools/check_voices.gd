@@ -94,7 +94,9 @@ func _stage(w, luck: RandomNumberGenerator, i: int) -> void:
 	if n % 3 == 1:         # where there are cars to throw and room to fly
 		for p in able: if p != b and w.powers.state.known.get(p.id, {}).get("id", "") in ["strength", "flight"]: a = p
 		var parked: Array = w.cars.filter(func(c): return c.driver < 0 and c.spot >= 0 and c.state != "away")
-		if not parked.is_empty(): b.pos = w.map.path(w.map.spots[parked[luck.randi_range(0, parked.size() - 1)].spot].tile, w.places[0].front).slice(1, 2)[0]
+		if not parked.is_empty():
+			var off: Array = w.map.path(w.map.spots[parked[luck.randi_range(0, parked.size() - 1)].spot].tile, w.places[0].front)
+			if off.size() > 1: b.pos = off[1]
 		w.stop(a)
 	a.pos = b.pos
 	if n % 3 == 1:
