@@ -39,10 +39,10 @@ const POOLS := {
 		"robbed|You owed it.", "sold|They'd have worked it out without me.", "sold scared|They kept asking! What was I supposed to do?", "mytool|{mytool} beats nothing. Back off."],
 	"grudge.c": ["Too late for that.", "hot|SHUT UP!", "cold|No more talking.", "killed|This is for {dead}.", "scared|I have to do this.", "beaten|Not this time."],
 
-	"robbery.a": ["Nobody be a hero! The money!", "Just open it! Open it!", "hot|MOVE! The money, NOW!", "cold|Empty it. Slowly.", "scared|Please, just give me the money!", "warm|Nobody has to get hurt. Just the money.", "mytool|You see this {mytool}? Then open it!"],
+	"robbery.a": ["The money! Now!", "Just open it! Open it!", "hot|MOVE! The money, NOW!", "cold|Empty it. Slowly.", "scared|Please, just give me the money!", "warm|Nobody has to get hurt. Just the money.", "mytool|You see this {mytool}? Then open it!"],
 	"robbery.b": ["No.", "Get out. Get OUT!", "hot|Over my dead body!", "cold|You're not leaving with it.", "scared|I'm... I'm not giving you anything!", "warm|You don't have to do this.",
 		"robbedbefore|Not again. NOT AGAIN!", "robbedbefore|I stood here for this {before}. Never again.", "robbedbefore cold|The last one stood right there, too. No.", "owner|This is MY place!", "owner|I own this place. You don't get to take it.", "guard|This is what they pay me for. Drop it!", "guard|Hands where I can see them!", "tool|Put the {tool} down."],
-	"robbery.c": ["Bad idea.", "hot|You asked for it!", "cold|Brave. Stupid, but brave.", "scared|Why couldn't you just open it?!", "need|I need {need}! I'm not going home without it!", "desperate|I don't have a choice! Do you hear me?"],
+	"robbery.c": ["Bad idea.", "hot|You asked for it!", "cold|You should not have done that.", "scared|Why couldn't you just open it?!", "need|I need {need}! I'm not going home without it!", "desperate|I don't have a choice! Do you hear me?"],
 
 	"stop.a": ["That's far enough.", "bag|Put it back.", "bag|Drop the bag.", "This ends here.", "cold|You picked the wrong night.", "hot|HEY! Going somewhere?", "warm|You don't have to do this. Put it down.", "scared|S-stop! Stop right there!",
 		"place|{place} isn't yours to take from.", "place cold|You should have walked past {place}.", "tool|Drop the {tool}.", "stops|You're number {stops}. Ask the others how it went.", "seenbefore|You again."],
@@ -62,7 +62,7 @@ const POOLS := {
 
 	# ---- during it. `me` did it, `foe` had it done to them, unless the name says otherwise
 
-	"hit.me": ["Stay down!", "hot|How does THAT feel?!", "cold|You're slowing down.", "warm|Just stop! Please!", "scared|Oh god, sorry! No, not sorry!", "over_debt|That's a down payment!", "over_debt|Where's my {owed}?!", "killed|That's for {dead}!", "beaten olden|That's for {when}!", "cheated|That's for the {total}!", "fired|That's for my job!", "robbed|That's for my {took}!", "mask_me over_stop|You're done.", "law_me|Stay on the ground!", "over_robbery|I SAID the money!", "winning|Give up. You can't win this."],
+	"hit.me": ["Stay down!", "hot|How does THAT feel?!", "cold|You're slowing down.", "warm|Just stop! Please!", "scared|Oh god. Stay down!", "over_debt|That's a down payment!", "over_debt|Where's my {owed}?!", "killed|That's for {dead}!", "beaten olden|That's for {when}!", "cheated|That's for the {total}!", "fired|That's for my job!", "robbed|That's for my {took}!", "mask_me over_stop|You're done.", "law_me|Stay on the ground!", "over_robbery|I SAID the money!", "winning|Give up. You can't win this."],
 	"hit.foe": ["hot|I'll KILL you for that!", "cold|...Again.", "scared|Stop! Please, stop!", "warm|You don't have to do this!", "arm|My arm!", "leg|My leg...!", "head|Ugh... everything's spinning.", "losing|I can't... I can't take much more."],
 	"wall.me": ["hot|GET BACK HERE!", "cold|Walls won't save you.", "scared|I... I didn't know I could do that.", "warm|Stay down! Please stay down!"],
 	"wall.foe": ["Through the... wall...", "What... what ARE you?", "hot|That's it. THAT'S IT!", "scared|I can't... make it stop..."],
@@ -72,15 +72,15 @@ const POOLS := {
 	"up": ["I'm not done.", "hot|You're going to PAY for that!", "cold|Again.", "scared|Get up... get up...", "warm|I'm still here."],
 	"disarm.me": ["Not with this, you don't.", "I'll take that {gone}.", "cold|Now it's just you.", "scared|Got it! I've got it!"], "disarm.foe": ["Hey! Give that back!", "scared|Oh no.", "hot|I don't need it!"],
 	"draw.me": ["Don't make me use this!", "Back up. BACK UP!", "cold|Look at it. Now look at me.", "scared|I'll do it! I swear I'll do it!", "hot|You want to see if it's loaded?!"], "draw.foe": ["Easy. Easy...", "Put it down. Nobody has to die.", "hot|Do it, then!", "scared|Oh god. Oh god.", "cold|You won't.", "mask_me|I've been waiting for you to do that."],
-	"shoot.miss": ["You SHOT at me!", "scared|Gun! GUN!", "cold|You missed. Last mistake.", "hot|You're dead!"], "shoot.hit": ["I'm... I'm hit...", "Oh... that's a lot of... oh.", "hot|You SHOT me!", "scared|I don't want to die..."],
+	"shoot.miss": ["You SHOT at me!", "scared|Gun! GUN!", "cold|You missed. Last mistake.", "hot|You're dead!"], "shoot.hit": ["I'm... I'm hit...", "I can't... feel it...", "hot|You SHOT me!", "scared|I don't want to die..."],
 	"hold.me": ["Got you!", "Stop. Moving.", "law_me|Stop resisting!", "cold|It's over. Breathe.", "hot|Where are you going, huh?!", "warm|I've got you. Just stop."], "hold.foe": ["Get OFF me!", "Let go!", "scared|I can't breathe!", "hot|I'll break your arm!"],
-	"free": ["Not today!", "Nice try.", "hot|Get your hands OFF me!", "scared|Let go let go let GO!"],
+	"free": ["Not today!", "hot|Get your hands OFF me!", "scared|Let go let go let GO!"],
 	"cornered": ["Stay away from me!", "hot|Fine. FINE! Come on!", "scared|There's no way out...", "cold|You shouldn't corner people."],
 	"shout": ["HELP! Somebody!", "Somebody call the police!", "scared|HELP ME! PLEASE!", "named|HELP! {foe}'s gone crazy!"],
 	"surrender": ["Okay! Okay! You win!", "Enough... I give up.", "scared|Please, no more! Please!", "hot|Fine! FINE! I'm done!", "cold|...You've made your point.", "over_debt|I'll get your money! I'll get it!", "over_arrest|Okay! Cuff me! Just stop!", "mask|You win, {mask}. You win."],
 	"flee.me": ["I'm out of here!", "scared|No no no no no!", "cold|Another time.", "hot|This isn't over!"], "flee.foe": ["Get back here!", "over_stop|You can't outrun me!", "law_me|Suspect is running!", "cold|Run, then.", "over_debt|I know where you live[, {foe}]!", "warm|Just stop running!", "mask_me|There's nowhere to go!"],
 	"lift.me": ["Going up.", "cold|Look down.", "hot|Let's see you fight up HERE!", "warm|Hold still, or we both fall."], "lift.foe": ["Put me down! PUT ME DOWN!", "scared|Don't let go! Don't let go!", "hot|You'd better not drop me!"],
-	"fly.foe": ["You can FLY?", "Oh, come on. That's not fair.", "scared|That's not possible...", "hot|Get down here and fight!"], "fly.crowd": ["Look! Up there!", "Somebody's flying! Look!", "scared|That's... that's a person up there."],
+	"fly.foe": ["You can FLY?", "scared|That's not possible...", "hot|Get down here and fight!"], "fly.crowd": ["Look! Up there!", "Somebody's flying! Look!", "scared|That's... that's a person up there."],
 	"car.me": ["hot|TRY AND STOP THIS!"], "car.foe": ["No. No no no!"], "car.owner": ["MY CAR!", "That's my car! THAT'S MY CAR!"], "car.crowd": ["They just threw a CAR!", "Did you see that?! A whole car!", "scared|Run! Everybody run!"],
 	"swing.me": ["Catch this!", "You leave me no choice!", "cold|This will do.", "warm|Don't make me swing this!", "scared|Get back! I'll use this {thing}!"], "swing.foe": ["Put that down!", "hot|Enough!"],
 
@@ -113,9 +113,9 @@ const POOLS := {
 
 	# ---- the rest of the city
 
-	"threat.a": ["You're late[, {foe}]. {amt}.", "{amt}. I won't ask nicely twice.", "cold|I like you[, {foe}]. I like my {amt} more.", "hot|{amt}! You think I run a charity?!", "warm|Just pay the {amt}[, {foe}]. Please don't make me come back."], "threat.b": ["I'll get it. I just need time.", "scared|I'll get it! I promise!", "hot|Get off my back!", "cold|I heard you.", "lostjob|I've got no job! Where am I supposed to get it?", "nothing|I don't have a dollar to my name."],
+	"threat.a": ["You're late[, {foe}]. {amt}.", "{amt}. I won't ask nicely twice.", "cold|The {amt}[, {foe}]. Today.", "hot|Where is my {amt}?!", "warm|Just pay the {amt}[, {foe}]. Please don't make me come back."], "threat.b": ["I'll get it. I just need time.", "scared|I'll get it! I promise!", "hot|Get off my back!", "cold|I heard you.", "lostjob|I've got no job! Where am I supposed to get it?", "nothing|I don't have a dollar to my name."],
 	"cleaned_out.a": ["Empty your pockets.", "I'll take what you've got. All of it."], "cleaned_out.b": ["That's all I had...", "hot|You'll be sorry for this!"],
-	"shark_loan.a": ["I need {amt}. Nobody else will help me.", "scared|{amt}. Please."], "shark_loan.b": ["{amt}. In four days it's {owe}.", "cold|{owe}, in four days. Don't be late."],
+	"shark_loan.a": ["I need {amt}.", "scared|{amt}. Please."], "shark_loan.b": ["{amt}. In four days it's {owe}.", "cold|{owe}, in four days. Don't be late."],
 	"friend_loan.a": ["Can you lend me {amt}? I hate to ask.", "I'm short, {foe}. {amt}."], "friend_loan.b": ["Here. Take it.", "warm|Of course. That's what friends are for."],
 	"friend_refused.a": ["Can you lend me {amt}? I hate to ask.", "I'm in trouble, {foe}. I need {amt}."], "friend_refused.b": ["broke|I would, but I'm broke too.", "broke warm|I wish I could. I'm counting coins myself.", "owes|You still owe me from last time.", "rich|No. I'm sorry. No.", "rich cold|That's not my problem."],
 	"joined.a": ["{target}. You and me. Are you in?", "I need somebody for a job. {target}."], "joined.b": ["I'm in.", "scared|Okay. Okay. I'm in.", "broke|I'm broke. So yes.", "cold|Fine. But we do it right."],
@@ -154,7 +154,7 @@ const POOLS := {
 		"step_in|That's ENOUGH!", "step_in hot|HEY! Pick on somebody your own size!", "step_in warm|Stop! Please, both of you!", "run again|Okay, no. Now I'm leaving!", "hide again|It's coming this way!", "watch heard|What was that noise?", "watch heard|Did you hear that?"],
 	"pulls_away.a": ["I've got you. Come on, come ON!", "Hold on to me!", "scared|Please be light, please be light..."], "pulls_away.b": ["My... my everything hurts.", "Don't leave me here!"],
 	"helped_up.a": ["Easy. Can you stand?", "Up you come. Slowly.", "warm|You're okay. I'm right here."], "helped_up.b": ["Thank you...", "I'm fine. I'm fine. Thank you."],
-	"sells_film.a": ["{amt}, and the picture's yours.", "I was there. I've got it all on film."], "sells_film.b": ["Let me see. ...Oh, that's the front page.", "Deal."],
+	"sells_film.a": ["{amt}, and the picture's yours.", "I was there. I've got it all on film."], "sells_film.b": ["Let me see it.", "Deal."],
 	"fight_call.a": ["Police! Two people are fighting out here!", "sent|Police? Send somebody! They're going to kill each other!", "unsent|What do you mean, nobody's free?!"],
 	"fight_law.a": ["steps_in|Police! Break it up!", "steps_in warm|Hey! HEY! That's enough!", "keeps_back|I'm not going near that. Everybody stay back!", "keeps_back|Everyone get back! Give them room!", "over|All right, what happened here?", "over|Police. Is anybody hurt?", "over hot|Who started it? WHO?", "over cold|Nobody leaves until I have names.", "over warm|It's okay. It's over. Talk to me."],
 	"brake.a": ["lying|There's somebody in the road!", "turns|Nope. Turning around. NOPE.", "waits|What the...? Get out of the road!", "waits hot|MOVE! Get out of the ROAD!"],
@@ -164,6 +164,6 @@ const POOLS := {
 	"asks_damage.a": ["Who did this? Did you see?", "Tell me you saw who did this."], "asks_damage.b": ["names|It was {who2}.", "face|I know the face. Not the name.", "stranger|Never seen them before.", "silent|I didn't see anything.", "silent scared|I don't want any trouble."],
 	"demand.a": ["You broke it, you pay for it. {amt}.", "{amt}[, {foe}]. For the damage."], "demand.b": ["pays|Here. We're square.", "agrees|You'll get it when I have it.", "refuses|I'm not paying you a cent.", "refuses hot|{amt}?! Get out of my face!", "wrongone|It wasn't me!"],
 	"fired_rumor.b": ["I've heard things. I can't have you here.", "You're fired. Don't make this harder."], "fired_rumor.a": ["innocent|I didn't do it! Who told you that?!", "innocent hot|Over GOSSIP?!", "guilty|You can't prove anything.", "You'll regret this."],
-	"escapes.a": ["The wall's gone... I'm out. I'm OUT!"], "taken_back.a": ["Nice walk? Let's go.", "Back you go[, {foe}]."], "taken_back.b": ["It was nice while it lasted.", "hot|Not again!"],
-	"released.a": ["Fresh air.", "Never going back in there.", "grudges cold|I have a list."],
+	"escapes.a": ["The wall's gone... I'm out. I'm OUT!"], "taken_back.a": ["That's far enough. Let's go.", "Back you go[, {foe}]."], "taken_back.b": ["All right. I'll go.", "hot|Not again!"],
+	"released.a": ["I'm out.", "Never going back in there.", "grudges cold|I have a list."],
 }

@@ -155,10 +155,12 @@ func _visible_to_us(id: int) -> bool:
 	return main.cam.global_position.distance_to(at) < FAR and main.cam.is_position_in_frustum(at)
 
 
-## Over the head, inside the screen, clear of the clock and the caption, and not on top of each other.
+## Over the head if that covers nobody, and otherwise wherever it covers least: never on the fighters or whoever
+## they are aiming at, if there is any other room on the screen.
 func _place(dt: float) -> void:
 	var taken: Array[Rect2] = []
-	var bottom: float = size.y - main.low_edge() - 8.0
+	var people := _bodies()
+	var bottom: float = maxf(size.y - main.low_edge() - 8.0, 130.0)
 	for i in range(_up.size() - 1, -1, -1):         # the newest gets the best place
 		var b: Dictionary = _up[i]
 		var at := _head(b.line.who)
@@ -167,14 +169,30 @@ func _place(dt: float) -> void:
 		box.size = big
 		var behind: bool = main.cam.is_position_behind(at)
 		var tip: Vector2 = main.cam.unproject_position(at) if not behind else Vector2(size.x * 0.5, size.y)
-		var want := Vector2(clampf(tip.x - big.x * 0.5, 10.0, maxf(size.x - big.x - 10.0, 10.0)), clampf(tip.y - big.y - 26.0, 66.0, maxf(bottom - big.y, 66.0)))
-		for r in taken:
-			if Rect2(want, big).grow(6.0).intersects(r):
-				# above it if there is room there, and beside it if not
-				if r.position.y - big.y - 10.0 >= 66.0: want.y = r.position.y - big.y - 10.0
-				elif want.x + big.x * 0.5 < r.get_center().x and r.position.x - big.x - 10.0 >= 10.0: want.x = r.position.x - big.x - 10.0
-				elif r.end.x + big.x + 10.0 <= size.x - 10.0: want.x = r.end.x + 10.0
-				else: want.y = minf(r.end.y + 10.0, bottom - big.y)
+		var low := Vector2(10.0, 66.0)
+		var high := Vector2(maxf(size.x - big.x - 10.0, 10.0), maxf(bottom - big.y, 66.0))
+		var above := (tip + Vector2(-big.x * 0.5, -big.y - 26.0)).clamp(low, high)
+		var tries: Array[Vector2] = []
+		if b.has("off"): tries.append((tip + b.off).clamp(low, high))     # where it was, so it does not hop about
+		tries.append(above)
+		for up in [90.0, 180.0]: tries.append((above - Vector2(0, up)).clamp(low, high))
+		for side in [-1.0, 1.0]:
+			for far in [40.0, 150.0, 300.0]:
+				for up in [0.0, 120.0]: tries.append((tip + Vector2(far if side > 0 else -far - big.x, -big.y * 0.5 - up)).clamp(low, high))
+		for x in [0.0, 0.25, 0.5, 0.75, 1.0]: tries.append(Vector2(lerpf(low.x, high.x, x), low.y))
+		for x in [0.0, 1.0]: tries.append(Vector2(lerpf(low.x, high.x, x), high.y))
+		var want := above
+		var best := INF
+		for n in tries.size():
+			var here := Rect2(tries[n], big)
+			var cost := here.get_center().distance_to(tip) * 6.0
+			for r in people: cost += here.intersection(r).get_area()
+			for r in taken: cost += here.grow(6.0).intersection(r).get_area() * 4.0
+			if b.has("off") and n == 0: cost -= 1500.0
+			if cost < best:
+				best = cost
+				want = tries[n]
+		b.off = want - tip
 		box.position = want if b.age <= dt * 1.5 else box.position.lerp(want, 1.0 - exp(-14.0 * dt))
 		taken.append(Rect2(box.position, big))
 		box.tip = tip - box.position if not behind and Rect2(Vector2.ZERO, size).grow(60.0).has_point(tip) else Vector2.INF
@@ -183,6 +201,31 @@ func _place(dt: float) -> void:
 		box.scale = Vector2.ONE * (lerpf(0.6, 1.0, pop) + (0.08 * sin(pop * PI)))
 		box.modulate.a = minf(clampf(b.left / 0.2, 0.0, 1.0), pop)
 		box.queue_redraw()
+
+
+## The part of the screen each body in the fight takes, and each speaker elsewhere, name tag included.
+func _bodies() -> Array[Rect2]:
+	var groups: Array = []
+	if main.ring:
+		for id in main.ring.cast:
+			var pts: Array = Array(main.ring.cast[id].pts)
+			pts.append(pts[Fighter.HEAD] + Vector3.UP * 0.55)
+			groups.append(pts)
+	for b in _up:
+		if main.ring and main.ring.cast.has(b.line.who): continue
+		var head := _head(b.line.who)
+		groups.append([head, head + Vector3.DOWN * 2.2])
+	var out: Array[Rect2] = []
+	for pts in groups:
+		var r := Rect2()
+		var any := false
+		for p: Vector3 in pts:
+			if main.cam.is_position_behind(p): continue
+			var on: Vector2 = main.cam.unproject_position(p)
+			r = r.expand(on) if any else Rect2(on, Vector2.ZERO)
+			any = true
+		if any: out.append(r.grow(14.0))
+	return out
 
 
 ## One bubble. Shouts have a jagged edge, thoughts a soft dark one.
@@ -227,20 +270,21 @@ class Bubble:
 		var back := Color(0.08, 0.1, 0.18, 0.86) if line.thought else Color("#fffdf6")
 		var rim := tint if line.thought else Color("#14182a")
 		var pts := _edge()
-		if tip.is_finite():
-			if line.thought:
-				for i in 2:
-					var at := Vector2(clampf(tip.x, 24.0, size.x - 24.0), size.y).lerp(tip, 0.3 + 0.4 * i)
-					draw_circle(at, 7.0 - 2.5 * i, rim)
-					draw_circle(at, 5.0 - 2.5 * i, back)
-			elif tip.y > size.y or tip.y < 0.0:
-				var y := size.y - 3.0 if tip.y > size.y else 3.0
-				var x := clampf(tip.x, 30.0, size.x - 30.0)
-				var end := Vector2(x, y) + (tip - Vector2(x, y)).limit_length(30.0)
-				draw_colored_polygon(PackedVector2Array([Vector2(x - 13, y), Vector2(x + 13, y), end]), rim)
-				_fill(pts, rim, back)
-				draw_colored_polygon(PackedVector2Array([Vector2(x - 8.5, y - signf(end.y - y)), Vector2(x + 8.5, y - signf(end.y - y)), end.lerp(Vector2(x, y), 0.26)]), back)
-				return
+		if tip.is_finite() and line.thought:
+			for i in 2:
+				var at := tip.clamp(Vector2(24.0, 0.0), size - Vector2(24.0, 0.0)).lerp(tip, 0.3 + 0.4 * i)
+				draw_circle(at, 7.0 - 2.5 * i, rim)
+				draw_circle(at, 5.0 - 2.5 * i, back)
+		elif tip.is_finite() and not Rect2(Vector2.ZERO, size).has_point(tip):
+			# The tail leaves whichever edge is nearest the speaker, and stays short so it does not cross the action.
+			var from := tip.clamp(Vector2(30.0, 3.0), size - Vector2(30.0, 3.0))
+			var out := (tip - from).normalized()
+			var across := out.orthogonal()
+			var end := from + (tip - from).limit_length(30.0)
+			draw_colored_polygon(PackedVector2Array([from - across * 13.0, from + across * 13.0, end]), rim)
+			_fill(pts, rim, back)
+			draw_colored_polygon(PackedVector2Array([from - across * 8.5 - out, from + across * 8.5 - out, end.lerp(from, 0.26)]), back)
+			return
 		_fill(pts, rim, back)
 
 	func _fill(pts: PackedVector2Array, rim: Color, back: Color) -> void:
