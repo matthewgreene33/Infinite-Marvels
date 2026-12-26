@@ -507,6 +507,12 @@ func _run() -> void:
 	main.say(f.start)          # why it starts comes before the first blow, not after it
 	await _wait(1.6)
 	if "talk" in main and main.SPOKEN: await main.talk.opening(self)
+	# Somebody who stepped in the moment it began did so before there was anything to draw it with.
+	for id in range(f.start, main.live.w.events.size()):
+		var early: Dictionary = main.live.w.events[id]
+		if early.kind == "fight_move" and early.d.what == "help" and mine(early) and not log.has(id) and early.d.get("beat", 0) == 0:
+			_enter_helper(early.d.who)
+			log.append(id)
 	while true:
 		var fresh: Array = main.fight_tick()
 		if f.has("group"):
