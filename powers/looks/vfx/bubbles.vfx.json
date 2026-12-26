@@ -1,0 +1,146 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "bubbles",
+ "space": "3d",
+ "duration": 1.7,
+ "palette": {
+  "core": "#fff2ff",
+  "primary": "#d98cff",
+  "secondary": "#8a35ff",
+  "accent": "#f2ccff",
+  "dark": "#1a0630"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "heart": {
+   "path": "res://powers/looks/pictures/heart.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "note": {
+   "path": "res://powers/looks/pictures/note.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "smoke": {
+   "path": "res://powers/looks/pictures/smoke.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "star": {
+   "path": "res://powers/looks/pictures/star.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "bubble": {
+   "path": "res://powers/looks/pictures/bubble.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "wish_star": {
+   "path": "res://powers/looks/pictures/wish_star.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "grit": {
+   "path": "res://powers/looks/pictures/grit.png",
+   "tiles": "none",
+   "srgb": true
+  },
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "type": "burst",
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.06,
+    0,
+    0
+   ],
+   "radial": 1,
+   "speed": [
+    2,
+    5
+   ],
+   "drag": 2.5,
+   "attract": 0.93,
+   "attract_to": [
+    4,
+    0,
+    0
+   ],
+   "attract_power": 1.7,
+   "lifetime": [
+    0.6,
+    0.95
+   ],
+   "id": "skins",
+   "role": "core",
+   "life": 0.7,
+   "rate": 40,
+   "seed": 16,
+   "shape": "texture",
+   "texture": "bubble",
+   "size": [
+    0.35,
+    0.85
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.4,
+     1
+    ],
+    [
+     1,
+     1.1
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0.9
+    ],
+    [
+     0.95,
+     0.9
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color_random": [
+    [
+     0,
+     "$primary"
+    ],
+    [
+     0.5,
+     "$accent"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "color": "#ffffff",
+   "blend": "mix",
+   "emission": 1.3
+  }
+ ]
+}

@@ -301,6 +301,10 @@ func _touches(show: PowerShow) -> void:
 	for power in PowerTouch.LOOKS:
 		_check(EffectWorld.catalog().has(power) and not PowerShot.KINDS.has(power), power + " is in the catalog and throws nothing")
 		_check(PowerTouch.STANCES.has(PowerTouch.LOOKS[power].stance), power + " has a stance")
+		var look: Dictionary = PowerTouch.LOOKS[power]
+		for part in ["fly", "jet", "hit"]:
+			if look.has(part): _check(FileAccess.file_exists(PowerShow.FOLDER % look[part]) and PowerShow.SOUNDS.has(look[part]) and look.has("colours"), "%s has a picture, a sound and colours for %s" % [power, look[part]])
+		for what in look.get("things", []): _check(what == "cube" or ResourceLoader.exists("res://powers/looks/things/%s.res" % what), "%s has its %s" % [power, what])
 		var last := 0.0
 		for s in [1.0, 50.0, 51.0, 100.0]:
 			for hits in [true, false]:
@@ -309,7 +313,7 @@ func _touches(show: PowerShow) -> void:
 				last = t.size()
 				t.go(hits, Vector3(2, 1, 6))
 				if hits: t.landed([PowerTouch.TAKEN.keys()[int(s) % PowerTouch.TAKEN.size()]])
-				for i in 40:
+				for i in 60:
 					t.tick(0.05)
 					show.tick(0.05)
 				_check(t.over, power + " is over")

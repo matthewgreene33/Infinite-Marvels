@@ -228,6 +228,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
 	if escape != "": more.escape = escape
 	if not met.has("share"): more.pass = w.brawl.passed.duplicate()          # where it went past them or into them, for whoever draws it
+	if not hit and escape == "" and not met.has("share"): more.size = snappedf(size, 0.01)     # how thick it was, for a clean miss
 	if met.has("share"):
 		more.clash = met.ev
 	if hit and "ignite" in did and tricks.keeps_out(foe, "ignite") < 1.0:

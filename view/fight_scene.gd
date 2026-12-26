@@ -663,6 +663,7 @@ func _perform(e: Dictionary) -> void:
 	log.append(e.id)
 	showing = e
 	if "talk" in main and main.talk: main.talk.heard(e)
+	if e.d.has("look") and cast.has(e.who[0]): _name_power(cast[e.who[0]], e.d.look.power)
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
@@ -787,6 +788,24 @@ func _speech(g: Fighter, words: String) -> void:
 	while left > 0.0:
 		left -= await _ticked
 		tag.global_position = g.pts[Fighter.HEAD] + Vector3.UP * (1.1 - left * 0.2)
+	tag.queue_free()
+
+
+## Which power is being used, over whoever uses it, so that nobody has to guess where something came from.
+func _name_power(g: Fighter, id: String) -> void:
+	var tag := Label3D.new()
+	tag.text = EffectWorld.catalog()[id].name
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 56
+	tag.outline_size = 18
+	tag.modulate = Color("#8fe8ff")
+	add_child(tag)
+	var left := 1.8
+	while left > 0.0 and is_instance_valid(g):
+		left -= await _ticked
+		tag.global_position = _head_of(g.id) + Vector3.UP * (1.0 * maxf(_sizes[g.id].now if _sizes.has(g.id) else 1.0, 1.0))
+		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	tag.queue_free()
 
 
@@ -1261,17 +1280,17 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	await _wait(0.12 if not e.d.has("clash") else 0.02)
 	if not e.d.hit: past = _step_aside(me, foe, past)
 	await _wait(0.3 if not e.d.has("clash") else 0.05)      # it is on its way already
-	if _touch: me.pose(_touch.stance(), 14.0)
+	if _touch: _touch.act()
 	else: me.play("Spell_Simple_Shoot")
 	if _touch == null: me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.root
 	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
-	if effects.any(func(x: String) -> bool: return x in ["fog", "illusion"]): _swallow(me, foe, landed, e.d.hit)
+	if effects.any(func(x: String) -> bool: return x in ["fog", "illusion"]): _swallow(me, foe, landed, e.d.hit, look.strength)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
-		if not e.d.hit: end = _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
+		if not e.d.hit: end = _judged(e, me, foe) if e.d.has("size") else _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
 		shot.fire(end)
 		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
@@ -1316,52 +1335,11 @@ func _takes(e: Dictionary) -> String:
 
 ## Fog, and tricks of the eye: it rolls from the hand that sent it and closes over them. Somebody it takes turns
 ## about inside it, feeling for the way. Somebody it misses is left standing clear of it.
-func _swallow(me: Fighter, foe: Fighter, at: Vector3, took: bool) -> void:
-	# Soft round wisps that always face the viewer: overlapping, they read as fog and not as balls.
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 1))
-	fade.set_color(1, Color(1, 1, 1, 0))
-	fade.add_point(0.45, Color(1, 1, 1, 0.7))
-	var soft := GradientTexture2D.new()
-	soft.gradient = fade
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var sheet := QuadMesh.new()
-	sheet.size = Vector2(1.6, 1.2)
-	var from: Vector3 = me.pts[Fighter.HA_L]
-	var puffs := []
-	for i in 70:
-		var paint := StandardMaterial3D.new()
-		paint.albedo_texture = soft
-		paint.albedo_color = Color(Color("#e8edf0") if i % 2 == 0 else Color("#c3ced6"), 0.34 if i < 40 else 0.6)
-		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		paint.billboard_keep_scale = true
-		var puff := MeshInstance3D.new()
-		puff.mesh = sheet
-		puff.material_override = paint
-		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(puff)
-		puff.position = from
-		var low: bool = i >= 40      # thicker round the feet, so the rest of them still shows
-		puffs.append([puff, _luck.randf() * TAU, _luck.randf_range(0.3, 3.0), _luck.randf_range(0.1, 0.6) if low else _luck.randf_range(0.5, 2.3), _luck.randf_range(0.9, 1.8)])
+func _swallow(me: Fighter, foe: Fighter, at: Vector3, took: bool, strength: float) -> void:
 	if took:
 		_busy[foe.id] = true
 		_daze(foe)
-	var t := 0.0
-	while t < 3.6:
-		t += await _ticked
-		var heart: Vector3 = foe.middle() * Vector3(1, 0, 1) + Vector3.UP * foe.root.y if took else at
-		var there := smoothstep(0.0, 0.7, t)
-		var gone := smoothstep(2.8, 3.6, t)
-		for p in puffs:
-			var turn: float = p[1] + t * 0.7 / p[2]
-			var goal: Vector3 = heart + Vector3(sin(turn) * p[2], p[3], cos(turn) * p[2])
-			p[0].position = from.lerp(goal, there)
-			p[0].scale = Vector3.ONE * p[4] * lerpf(0.3, 1.0, there) * maxf(1.0 - gone, 0.01)
-	for p in puffs: p[0].queue_free()
+	await _show.bank(me.pts[Fighter.HA_L], func() -> Vector3: return foe.middle() * Vector3(1, 0, 1) + Vector3.UP * foe.root.y if took else at, strength)
 
 
 func _daze(who: Fighter) -> void:
@@ -1793,13 +1771,8 @@ func _over_the_roofs(e: Dictionary, g: Fighter) -> void:
 
 ## Runs from one to the other for a moment.
 func _drain(from: Fighter, to: Fighter, colours: Array) -> void:
-	var stream := PowerStream.make(_show, 40, Vector3.ONE * 0.075, colours, 0.35)
-	var t := 0.0
-	while t < 1.3:
-		var g: float = await _ticked
-		t += g
-		stream.flow(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], minf(t * 5.0, 1.0) * clampf((1.3 - t) * 4.0, 0.0, 1.0), g)
-	stream.off()
+	_show.pass_over(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], 60.0, colours, to.middle)
+	await _wait(1.3)
 
 
 ## Out of a hold that did not last. Whoever is really caught stays in it.
@@ -1919,6 +1892,21 @@ func _wide_of(me: Fighter, foe: Fighter, end: Vector3, fixed := false) -> Vector
 			var to: Vector3 = end + side * s * 0.25 * i
 			if _air(foe, hand, to) >= 0.05: return to
 	return end
+
+
+## Where a power that missed went, as the simulation judged it: that far to the side of their middle and that high.
+func _judged(e: Dictionary, me: Fighter, foe: Fighter) -> Vector3:
+	var hand: Vector3 = me.pts[Fighter.HA_L]
+	var middle := foe.pts[Fighter.CHEST].lerp(foe.pts[Fighter.PELVIS], 0.35)
+	var right := ((middle - hand) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+	var at: Vector3 = middle + right * float(e.d.pass[0]) + Vector3.UP * (float(e.d.pass[1]) - 1.2)
+	var to := at
+	# Somebody crouched or in the air is not the shape it was judged against, so it is kept as clear of them as it is thick.
+	for i in 30:
+		to = hand + (at - hand).normalized() * hand.distance_to(at)
+		if _air(foe, hand, to) > 0.05: break
+		at += right * (0.1 if e.d.pass[0] >= 0.0 else -0.1)
+	return to
 
 
 ## Whether a viewer sees a gap between a body and a straight shot.
