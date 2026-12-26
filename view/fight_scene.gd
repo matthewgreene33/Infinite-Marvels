@@ -29,6 +29,7 @@ const BLOWS := {
 
 const BEHIND := 10.5         # metres from the camera to what it looks at, when it stands behind somebody
 
+var _gunline := []           # [shooter, target] while a shot is being shown, so both are in the picture
 var last_shot := {}           # how the last bullet was drawn, for the checks
 var f: Dictionary            # the fight, as the simulation keeps it
 var main: Node
@@ -2815,6 +2816,8 @@ func _draw_gun(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 func _shoot(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	me.hold(e.d.tool)
 	_busy = {me.id: true, foe.id: true}
+	_gunline = [me, foe]
+	_frame_shot(me, foe)
 	me.pose({"r": Vector3(0.0, 0.2, 0.85), "l": Vector3(0.1, 0.14, 0.62), "lean": 0.08, "stance": 0.34}, 18.0)
 	await _wait(0.45)
 	var from := me.pts[Fighter.HA_R] + me.ahead() * 0.25
@@ -2844,6 +2847,37 @@ func _shoot(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		await _wait(0.4)          # they flinch once it has gone by, not into it
 		foe.pose({"drop": 0.4, "lean": 0.2, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 30.0)
 		await _wait(0.3)
+	_gunline = []
+
+
+## Cuts to a view from the side of the line of fire, far enough back that the one with the gun and the one shot at
+## are both on screen, with the least in the way.
+func _frame_shot(me: Fighter, foe: Fighter) -> void:
+	if not drives: return
+	var mid := (me.middle() + foe.middle()) * 0.5
+	var line := atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	var reach := clampf(me.middle().distance_to(foe.middle()) * 1.1 + 3.5, 6.0, 30.0)
+	_find_blocks(mid)
+	var best := INF
+	for aside in [PI * 0.5, -PI * 0.5, PI * 0.36, -PI * 0.36, PI * 0.64, -PI * 0.64]:
+		for up in [0.18, 0.4, 0.7, 1.0]:
+			var eye := _eye(mid, line + aside, up, reach)
+			var cost: float = (_hidden_from(eye) + _in_the_way(mid, line + aside, up)) * 4.0 + up + absf(absf(aside) - PI * 0.5) * 0.5
+			if cost < best:
+				best = cost
+				_turn = line + aside
+				_tilt = up
+	_shot_age = 0.0
+	_held_view = 0.0
+	main.cam._fly_to = Vector3.INF
+	main.cam.focus = mid
+	main.cam.turn = _turn
+	main.cam.tilt = _tilt
+	main.cam.zoom_to(reach)
+	main.cam.fov = 38.0
+	_drift.clear()
+	_clear = maxf(minf(me.middle().distance_to(_eye(mid, _turn, _tilt, reach)), foe.middle().distance_to(_eye(mid, _turn, _tilt, reach))) - 0.5, 0.0)
+	Mesher.material().set_shader_parameter("clear_to", _clear)
 
 
 ## Metres of air between a straight line and the nearest part of a body. Below zero it goes through.
@@ -3313,6 +3347,10 @@ func _film(dt: float) -> void:
 	_lamp.position = (cast[f.a].middle() + cast[f.b].middle()) * 0.5 + Vector3(sin(_turn), 0, cos(_turn)) * 2.5 + Vector3.UP * 3.6
 	_lamp.light_energy = lerpf(_lamp.light_energy, 1.6 if hour < 6.5 or hour > 19.5 else 0.0, 1.0 - exp(-3.0 * dt))
 	if not drives: return
+	if not _gunline.is_empty():          # held on the shooter and the target until the shot has been seen
+		var between: Vector3 = (_gunline[0].middle() + _gunline[1].middle()) * 0.5
+		main.cam.focus = _ease("focus", main.cam.focus, between, 8.0, dt)
+		return
 	var a: Vector3 = cast[f.a].middle()
 	var b: Vector3 = cast[f.b].middle()
 	var with := _follow if _follow >= 0 else _fallen
