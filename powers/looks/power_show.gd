@@ -199,8 +199,8 @@ func bank(from: Vector3, heart: Callable, strength: float) -> Signal:
 	soft.fill_to = Vector2(1.0, 0.5)
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2(1.6, 1.2)
-	var wide := 0.55 + 0.006 * strength
-	var count := roundi(34.0 + 0.6 * strength)
+	var wide := 0.75 + 0.009 * strength
+	var count := roundi(44.0 + 0.8 * strength)
 	var puffs := []
 	for i in count:
 		var low: bool = i >= count * 4 / 7      # thicker round the feet, so the rest of them still shows
