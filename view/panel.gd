@@ -204,6 +204,7 @@ func show_person(id: int, said := "") -> void:
 	var home_trouble: Dictionary = {} if p.get("visitor") else w.places[p.home].broken
 	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "A pipe has burst at home"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
 	_note("Lives %s. Has %s." % ["in the next town" if p.get("visitor") else "at " + w.places[p.home].address, live.story.money(p.cash)] + (" Hurt." if p.injury > 25 else "") + (" Arrested %s." % ("once" if p.record == 1 else "%d times" % p.record) if p.record > 0 else ""))
+	_belongings(id)
 	var close: Array = p.rel.keys()
 	close.sort_custom(func(a, b): return p.rel[a] > p.rel[b])
 	if not close.is_empty():
@@ -227,6 +228,27 @@ func show_person(id: int, said := "") -> void:
 		mine.reverse()
 		for e in mine.slice(0, 25): _event_row(e)
 	go_to.emit(-1, id)
+
+
+## The things that are really theirs, wherever those are now, and anything of somebody else's they are holding.
+## The car has its own line above. Tapping a thing shows the last that happened to it.
+func _belongings(id: int) -> void:
+	var w := live.w
+	var p = w.people[id]
+	_note("Belongings", INK, 22)
+	var any := false
+	for it in w.items:
+		var mine: bool = it.owner.size() == 2 and it.owner[0] == "p" and it.owner[1] == id
+		if it.kind == "" or it.kind.begins_with("fitted ") or not mine and it.holder != id: continue      # fitted parts are inside a car or a boiler
+		any = true
+		var where := ""
+		if it.holder >= 0 and it.holder != id: where = "%s has it" % w.people[it.holder].name
+		elif it.holder < 0 and it.place >= 0: where = "at home" if it.place == p.home else "at " + w.places[it.place].name
+		elif not mine: where = "not %s own" % live.story.his(id)
+		var text: String = live.story.cap(it.kind) + (" holding %s" % live.story.money(it.cash) if it.cash > 0 else "") + (", " + where if where != "" else "")
+		if it.history.is_empty(): _note(text, INK)
+		else: _row(text, TINT.money, show_event.bind(it.history[-1]))
+	if not any: _note("Nothing of note.")
 
 
 ## An apartment building: every flat, from the top down, and who lives there. Choosing one opens its floor.
