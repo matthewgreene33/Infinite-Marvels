@@ -238,7 +238,7 @@ func _decide(f: Dictionary, me, foe) -> bool:
 		return _give_chase(f, me, foe)
 	if not f.dash[me.id].is_empty():
 		return _dash(f, me, foe)
-	if f.heart[me.id] < 0.5 and me.id not in f.shouted and w.rng.randf() < 0.35:
+	if f.heart[me.id] < 0.5 and me.id not in f.shouted and w.habits.fight.sturdy(me) < 1.5 and w.rng.randf() < 0.35:
 		_shout(f, me)
 		return false
 	if _armed(f, me) == "pistol":

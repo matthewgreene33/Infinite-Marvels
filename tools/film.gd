@@ -76,7 +76,7 @@ func fight() -> void:
 
 ## Two people are set down in the street with powers and a grudge from above. Everything after that is the simulation.
 ## powers <day> <hour> <x> <y> <power> <strength> <power> <strength> [small, medium or large] [weather sent from above]
-## A power can be several, joined with a plus.
+## A power can be several, joined with a plus. After the weather, <name>:<colour> twice puts both of them in a mask and a cape.
 func powers() -> void:
 	_set_down()
 	var w = main.live.w
@@ -154,6 +154,8 @@ func _set_down() -> void:
 	print("day ", w.day(), " hour ", w.hour(), " ", able.slice(0, 2).map(func(p): return [p.name, p.pos]))
 	var gift := _gifts(able[0].id, a[6], int(a[7]))
 	_gifts(able[1].id, a[8], int(a[9]))
+	if a.size() > 13:          # names and colours for two who wear a mask, such as Ember:c0392b
+		for i in 2: _mask(able[i], a[12 + i].get_slice(":", 0), "#" + a[12 + i].get_slice(":", 1))
 	for i in 2:
 		w.stop(able[i])
 		able[i].pos = spot
@@ -167,6 +169,14 @@ func _set_down() -> void:
 	main.city.apply_snapshot(main.live.snapshot(), false)
 	main._set_auto(true)
 	main.story_time = w.events.size() - 1
+
+
+## Puts a mask, a coat and a name on somebody, as the city does for those who go out at night.
+func _mask(p, called: String, coat: String) -> void:
+	var w = main.live.w
+	p.persona = w.personas.size()
+	p.hidden = true
+	w.personas.append({"id": p.persona, "wearer": p.id, "name": called, "coat": coat, "active": true, "since": w.day(), "nights": 0, "last_night": w.day(), "deeds": [], "wrongs": [], "visited": [], "carry": -1, "ev": w.events.size() - 1})
 
 
 ## One power, or several joined with a plus, such as strength+flight.

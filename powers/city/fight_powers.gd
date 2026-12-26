@@ -159,7 +159,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		return {}
 	if not flying.sees(me, foe):
 		return {}
-	if w.rng.randf() > (0.75 if far > 1.5 else 0.45):
+	# Within arm's reach, somebody strong would rather hit them.
+	if w.rng.randf() > (0.75 if far > 1.5 else 0.12 if w.brawl.strength(me) >= 20.0 else 0.35):
 		return {}
 	var use: Dictionary = uses[-1] if uses.size() == 1 or w.rng.randf() < 0.5 else uses[w.rng.randi_range(0, uses.size() - 2)]
 	var harm := 0.0

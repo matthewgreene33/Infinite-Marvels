@@ -2364,7 +2364,7 @@ func _streaks(me: Fighter, from: Vector3) -> void:
 func _shock(at: Vector3, way: Vector3, big: float) -> void:
 	var ring := MeshInstance3D.new()
 	var hoop := TorusMesh.new()
-	hoop.inner_radius = 0.86
+	hoop.inner_radius = 0.94
 	hoop.outer_radius = 1.0
 	hoop.rings = 28
 	hoop.ring_segments = 4
@@ -2384,8 +2384,8 @@ func _shock(at: Vector3, way: Vector3, big: float) -> void:
 	while t < 0.4:
 		t += await _ticked
 		var u := minf(t / 0.4, 1.0)
-		ring.basis = flat * Basis.from_scale(Vector3(1, 0.35, 1) * big * lerpf(0.3, 3.0, 1.0 - pow(1.0 - u, 3.0)))
-		paint.albedo_color.a = 0.8 * (1.0 - u)
+		ring.basis = flat * Basis.from_scale(Vector3(1, 0.35, 1) * minf(big, 1.4) * lerpf(0.3, 2.4, 1.0 - pow(1.0 - u, 3.0)))
+		paint.albedo_color.a = 0.55 * (1.0 - u) * (1.0 - u)
 	ring.queue_free()
 
 
@@ -2878,6 +2878,9 @@ func _ending(e: Dictionary) -> void:
 			_busy[winner.id] = true
 			winner.rest({"lean": 0.22, "drop": 0.08, "l": Vector3(0.34, -0.42, 0.12), "r": Vector3(-0.34, -0.42, 0.12)}, 4.0)
 			await _wait(1.0)
+			if _follow == loser.id:          # and last of all, whoever is still standing
+				_follow = winner.id
+				await _wait(1.4)
 		"gave_up", "pinned":
 			_busy[loser.id] = true
 			if d.how == "pinned":
@@ -3008,15 +3011,16 @@ func _eye(mid: Vector3, turn: float, tilt: float, reach: float) -> Vector3:
 func _hidden_from(eye: Vector3) -> float:
 	var hidden := 0.0
 	for b in _blocks:            # anything is better than standing inside a wall
-		if b[2] >= 0 and b[2] not in main.opened and eye.y < b[1] and b[0].has_point(Vector2(eye.x, eye.z)): return 3.0
+		if b[2] >= 0 and eye.y < (b[1] if b[2] not in main.opened else 3.6) and b[0].has_point(Vector2(eye.x, eye.z)): return 3.0
 	for who: Fighter in [cast[f.a], cast[f.b]]:
 		var chest: Vector3 = who.middle() * Vector3(1, 0, 1) + Vector3.UP * (0.9 + _over(who))
 		var steps := ceili(chest.distance_to(eye) / 0.8)
 		for b in _blocks:
-			if b[2] in main.opened: continue
+			var top: float = b[1] if b[2] not in main.opened else 3.4      # its roof is off, and its walls still stand
+			if b[2] in main.opened and b[0].has_point(Vector2(chest.x, chest.z)): continue
 			for k in range(1, steps):
 				var at := chest.lerp(eye, float(k) / steps)
-				if at.y < b[1] and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)):
+				if at.y < top and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)):
 					hidden += 0.5
 					break
 			if hidden >= 1.0: return 1.0
@@ -3074,7 +3078,7 @@ func _film(dt: float) -> void:
 
 ## Close to somebody who races in through the air, a little back from somebody who falls out of it.
 func _follow_reach(id: int) -> float:
-	if _wings.is_empty(): return 17.0
+	if _wings.is_empty(): return 11.0 if cast[id].ragdoll and _flights.has(id) else 8.0
 	return 10.0 if cast[id].ragdoll else 7.5 if _rush > 0.0 else 9.0
 
 
