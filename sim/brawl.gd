@@ -684,66 +684,132 @@ func _ready(f: Dictionary, p) -> bool:
 	return f.on and f.held < 0 and f.pin == 0 and f.floor != p.id and f.wait[p.id] == 0 and p.status == "free" and _armed(f, p) != "pistol"
 
 
-func _odds(me, foe) -> float:
-	return clampf(0.55 + 0.6 * (skill(me) - skill(foe)) + 0.12 * (Pools.training(w, me) - Pools.training(w, foe)), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+## A second of real fighting, both at once. Nothing here is a roll to hit. Each of them throws their own quick blows at
+## their own pace, and where the fists are at each moment settles it: two that are out together meet, a blow that arrives
+## while the other is still pulling back an arm goes in, and one there was time to see coming is blocked or ducked.
+const TOGETHER := 0.15       # seconds apart or less, and the two blows meet
+const MATCH := 1.7           # neither goes through the other unless it has this many times the weight behind it
 
 
-## A second of real fighting. One swings, and whatever comes of it leads to the next: a punch that lands is followed by
-## another, one that is stopped is answered on the spot, and sometimes both swing at the same moment.
 func _trade(f: Dictionary, me, foe, tool: String) -> void:
-	if _ready(f, foe) and f.heart[foe.id] > 0.2 and w.rng.randf() < 0.1 + 0.16 * foe.temper + (0.15 if f.ran[foe.id] >= 4.0 else 0.0):
-		_at_once(f, me, foe, tool)
-		return
-	var by = me
-	var to = foe
-	var luck: float = 0.18 if f.get("rose", {}).get(me.id, -9) >= f.beat - 4 else 0.0
-	var links := 0          # how many of this chain have landed
-	for i in 8:
+	if f.get("traded", -1) == f.beat: return          # they were already in it together this second
+	f.traded = f.beat
+	var back: bool = _ready(f, foe) and f.heart[foe.id] > 0.2 and f.ran[foe.id] < 4.0 and Pools.stamina(f, foe.id) >= 6.0
+	var rose: Dictionary = f.get("rose", {})
+	var side := {}
+	for p in [me, foe]:
+		var seeing: float = maxf(0.1, 0.34 - 0.2 * skill(p) - 0.1 * quick(p) - 0.05 * Pools.training(w, p) + (0.1 if Pools.spent(f, p.id) else 0.0))
+		side[p.id] = {"react": seeing, "takes": 0.3 / clampf(pace(p), 0.7, 2.0), "links": 0, "thrown": 0, "most": maxi(1, Pools.chain(w, p)),
+			"at": INF, "free": -1.0, "tool": _armed(f, p), "luck": 0.6 if rose.get(p.id, -9) >= f.beat - 4 else 1.0}
+	# Who gets going first: the one who chose this moment, unless the other was waiting for them.
+	side[me.id].at = w.rng.randf_range(0.0, 0.16)
+	side[me.id].tool = tool
+	if back: side[foe.id].at = w.rng.randf_range(0.0, 0.16) + side[foe.id].react * 0.5 * side[foe.id].luck
+	for p in [me, foe]: side[p.id].next = _swing(f, p, side[p.id])
+	for i in 10:
+		var by = me if side[me.id].at <= side[foe.id].at else foe
+		var to = foe if by == me else me
+		var a: Dictionary = side[by.id]
+		var b: Dictionary = side[to.id]
+		if a.at == INF or a.at > 1.6: return          # a second is all there is
 		if i > 0 and i % 2 == 0: f.n += 1
-		tool = _armed(f, by)
-		var more := {} if i == 0 else {"after": f.last}
-		var most := Pools.chain(w, by)
-		# Quick hands and feet while there is wind for them, then the big one that the rest were for.
-		var chained: bool = tool == "" and most >= 3
-		var finisher: bool = chained and links >= 2 and Pools.stamina(f, by.id) >= 16.0 and (i >= most - 1 or Pools.stamina(f, by.id) < Pools.SPENT + 8.0 or w.rng.randf() < 0.22)
-		if finisher:
-			more.finisher = true
-			more.chain = links
-		elif chained:
-			more.effort = snappedf(w.rng.randf_range(0.22, 0.38), 0.01)
-			if w.rng.randf() < 0.32: more.limb = "kick"
-		var sure := _odds(by, to) + luck - (0.18 if Pools.spent(f, by.id) else 0.0) + (0.2 if Pools.stamina(f, to.id) < 8.0 else 0.0)
-		if w.rng.randf() < clampf(sure, 0.05, 0.95):
-			_wound(f, by, to, "strike", maxi(2, roundi(_punch(by, tool) * (0.55 if more.has("effort") else 1.0))), tool, "", more)
-			_enough(f, by, to)
-			f.speed = 0.0          # the run went into the first one
-			links += 1
-			if not f.on or finisher or f.floor == to.id or not _near(by, to): return
-			if chained:
-				if links >= most or Pools.stamina(f, by.id) < 6.0: return      # out of breath
-			elif w.rng.randf() > 0.4 + 0.5 * (skill(by) - skill(to)) + 0.15 * by.temper: return
-			luck = -0.05 + (0.1 if chained else 0.0)          # ready for the next one, or not quick enough for it
-			continue
-		links = 0
-		var how := _stop_it(f, by, to, tool, more)
-		f.speed = 0.0
-		if how == "" or not f.on or not _near(by, to): return
-		if w.rng.randf() > {"dodge": 0.4, "block": 0.5, "catch": 1.0}[how] + 0.3 * (skill(to) - 0.5) - (0.25 if f.heart[to.id] < 0.3 else 0.0): return
-		if how == "catch":
-			f.n += 1
-			var r: float = w.rng.randf()
-			if r < 0.75:
-				if r < 0.45: _hurl_body(f, to, by, "throw", true)
-				else:
-					f.held = by.id
-					_drop(f, by)
-					_blow(f, to, by, "clinch", true, "", 0, true, "", "", {"hold": "arm lock"})
-				_enough(f, to, by)
-				return
-		luck = 0.12 if how != "catch" else 0.4          # the one who swung is still open
-		var was = by
-		by = to
-		to = was
+		var mine: Dictionary = a.next
+		if absf(a.at - b.at) < TOGETHER:          # both fists are out there
+			var theirs: Dictionary = b.next
+			var more_mine := _weight(by, mine, f)
+			var more_theirs := _weight(to, theirs, f)
+			if mine.tool == "" and theirs.tool == "" and maxf(more_mine, more_theirs) < MATCH * minf(more_mine, more_theirs):
+				_fists_meet(f, by, to, minf(strength(by), strength(to)))
+				if not f.on or f.floor >= 0 or not _near(by, to): return
+				_after_swing(f, by, a, mine)
+				_after_swing(f, to, b, theirs)
+				continue
+			# One goes straight through the other, and only that one lands.
+			if more_theirs > more_mine or theirs.tool == "blade" and mine.tool != "blade":
+				var was = by
+				by = to
+				to = was
+				a = side[by.id]
+				b = side[to.id]
+				mine = a.next
+			b.at += b.takes          # theirs is knocked aside
+			_lands(f, by, to, a, mine, true)
+		else:
+			# Is the other one in a position to do anything about it? Not with their own arm on the way, and not faster than they can see.
+			var seen: bool = b.free <= a.at - mine.takes * 0.5 and b.at - a.at > TOGETHER
+			var wind: float = mine.takes
+			var slipped: bool = w.rng.randf() < w.habits.fight.slips(to)          # a power that gets them out of the way
+			if slipped or seen and wind * (1.0 + 0.8 * (skill(to) - skill(by))) >= b.react * w.rng.randf_range(0.7, 1.7) / a.luck:
+				var how := _stop_it(f, by, to, mine.tool, mine.more)
+				f.speed = 0.0
+				a.links = 0
+				b.free = a.at + 0.1
+				if how == "" or not f.on or not _near(by, to): return
+				if how == "catch" and _turned_round(f, by, to): return
+				b.at = a.at + maxf(b.react, 0.12) + TOGETHER          # and straight back with their own
+				_after_swing(f, by, a, mine)
+				continue
+			_lands(f, by, to, a, mine, false)
+		if not f.on or mine.more.has("finisher") or f.floor == to.id or not _near(by, to): return
+		b.at = maxf(b.at, a.at + b.react)          # being hit puts them off their own
+		b.free = a.at + 0.15
+		_after_swing(f, by, a, mine)
+		if Pools.stamina(f, by.id) < 6.0: a.at = INF          # out of breath
+
+
+## The next thing somebody throws: quick hands and feet while there is wind for them, then the big one they were for.
+func _swing(f: Dictionary, p, s: Dictionary) -> Dictionary:
+	var tool: String = s.tool
+	var more := {}
+	var takes: float = s.takes
+	var chained: bool = tool == "" and s.most >= 3
+	if chained and s.links >= 2 and Pools.stamina(f, p.id) >= 16.0 and (s.thrown >= s.most - 1 or Pools.stamina(f, p.id) < Pools.SPENT + 8.0 or w.rng.randf() < 0.22):
+		more = {"finisher": true, "chain": s.links}
+		takes *= 1.5          # a wind-up anybody quick can see
+	elif chained:
+		more = {"effort": snappedf(w.rng.randf_range(0.22, 0.38), 0.01)}
+		if w.rng.randf() < 0.32: more.limb = "kick"
+	if s.thrown > 0: more.after = f.last
+	return {"more": more, "takes": takes, "tool": tool}
+
+
+## What is behind a blow, to set one against another.
+func _weight(p, swing: Dictionary, f: Dictionary) -> float:
+	var full: float = 1.25 if swing.more.has("finisher") else float(swing.more.get("effort", 1.0))
+	return Push.of_strength(strength(p)) * full * (0.65 + 0.35 * Pools.stamina(f, p.id) / 100.0) * (1.0 + f.speed / 8.0)
+
+
+func _lands(f: Dictionary, by, to, a: Dictionary, swing: Dictionary, through: bool) -> void:
+	var more: Dictionary = swing.more
+	if through: more.merge({"through_theirs": true})
+	_wound(f, by, to, "strike", maxi(2, roundi(_punch(by, swing.tool) * (0.55 if more.has("effort") else 1.0))), swing.tool, "", more)
+	_enough(f, by, to)
+	f.speed = 0.0          # the run went into the first one
+	a.links += 1
+
+
+func _after_swing(f: Dictionary, p, s: Dictionary, swing: Dictionary) -> void:
+	s.thrown += 1
+	s.free = maxf(s.free, s.at + 0.1)
+	if swing.more.has("finisher") or s.thrown >= s.most or swing.tool == "" and s.most < 3 and w.rng.randf() > 0.45 + 0.15 * p.temper:
+		s.at = INF
+		return
+	s.at += swing.takes + w.rng.randf_range(0.0, 0.08)
+	s.next = _swing(f, p, s)
+
+
+## A caught fist: they have the one who threw it.
+func _turned_round(f: Dictionary, by, to) -> bool:
+	f.n += 1
+	var r: float = w.rng.randf()
+	if r >= 0.75: return false
+	if r < 0.45: _hurl_body(f, to, by, "throw", true)
+	else:
+		f.held = by.id
+		_drop(f, by)
+		_blow(f, to, by, "clinch", true, "", 0, true, "", "", {"hold": "arm lock"})
+	_enough(f, to, by)
+	return true
 
 
 ## What the other one does about a blow that does not land: gets out of its way, takes it on the arms, or catches the
@@ -781,26 +847,6 @@ func _slide(f: Dictionary, me, foe, v: float) -> Dictionary:
 	if gone.has("out"): d.merge({"out": gone.out, "inside": gone.inside, "fall": gone.fell, "from_up": gone.high, "down": true})
 	if not gone.through.is_empty(): d.through = gone.through
 	return d
-
-
-## Both swing in the same instant. Either can land, or both, or their fists meet.
-func _at_once(f: Dictionary, me, foe, tool: String) -> void:
-	var one: bool = w.rng.randf() < _odds(me, foe) + 0.1
-	var two: bool = w.rng.randf() < _odds(foe, me) + 0.1
-	var other := _armed(f, foe)
-	var least := minf(strength(me), strength(foe))
-	f.n += 1
-	if tool == "" and other == "" and (not one and not two or least >= 20.0 and f.beat >= f.get("met", -9) + 7 and w.rng.randf() < 0.6):
-		_fists_meet(f, me, foe, least)
-		return
-	if not one and not two: one = true
-	var speed: float = f.speed
-	if one: _wound(f, me, foe, "strike", _punch(me, tool), tool, "", {"both": true, "lands": 2 if two else 1})
-	if two and f.dead < 0:
-		f.speed = 0.0 if one else speed
-		_wound(f, foe, me, "strike", _punch(foe, other), other, "", {"both": true, "lands": 2 if one else 1})
-	f.speed = 0.0
-	_enough(f, me, foe)
 
 
 ## Fist against fist. Between ordinary people it hurts their hands. Between the very strong the air itself gives way:
