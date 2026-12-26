@@ -179,7 +179,7 @@ func finish(p, a: Dictionary) -> bool:
 	if p.job < 0 or w.places[p.job].kind != "newspaper": return true
 	match a.k:
 		"ask_station":
-			var on: Array = w.people.filter(func(q): return q.role in ["officer", "detective"] and q.status == "free" and here >= 0 and here == w.police.desk(p.pos) and w.map.place_of(q.pos) == here)
+			var on: Array = w.people.filter(func(q): return q.role in ["officer", "detective"] and q.status == "free" and not w.asleep(q) and here >= 0 and here == w.police.desk(p.pos) and w.map.place_of(q.pos) == here)
 			if on.is_empty(): return true
 			var open: Array = w.cases.filter(func(c): return c.open and c.crime not in w.places[p.job].notices and not w.press.editions.any(func(ed): return ed.paper == p.job and c.crime in ed.notices))
 			if not open.is_empty() and w.city > 2000:
@@ -194,7 +194,7 @@ func finish(p, a: Dictionary) -> bool:
 			for e in told:
 				if not _have(p.job, e): _lead(p, e, on[0].id, ev)
 		"ask_shop_news":
-			var on: Array = w.staff_in(here).filter(func(id): return id != p.id) if here >= 0 else []
+			var on: Array = w.staff_in(here).filter(func(id): return id != p.id and not w.asleep(w.people[id])) if here >= 0 else []
 			if on.is_empty(): return true
 			var told := []
 			for e in _fresh(NEWS + SMALL):

@@ -1144,6 +1144,8 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 					if people[who[0]].pos != Vector2i(d.to[0], d.to[1]) or d.from == d.to: note("fight_move: '%s', and is not there" % d.what, id)
 				"slips_out":
 					for y in fights: if y.start == causes[0] and y.held == who[0]: note("fight_move: 'slips out', and is still held", id)
+				"pant":
+					for y in fights: if y.start == causes[0] and y.floor != who[0]: note("fight_move: 'stays down, panting', and is not down", id)
 				"swings_wild":
 					if not d.fooled and not get("powers").state.blind.has(who[0]): note("fight_move: 'cannot see', and can", id)
 				_: note("fight_move: nobody has checked '%s'" % d.what, id)
