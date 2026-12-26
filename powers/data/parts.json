@@ -819,7 +819,22 @@
   "start_strength": [
    15,
    60
-  ]
+  ],
+  "shock_harm": 20,
+  "shock_strength": 60,
+  "shock_again": 0.25,
+  "shock_first": 0.02,
+  "again_new": 0.6,
+  "again_stronger": [
+   10,
+   30
+  ],
+  "set_share": 0.12,
+  "set_sizes": {
+   "2": 70,
+   "3": 22,
+   "4": 8
+  }
  },
  "turns": {
   "note": "What changes sides. A change of heart needs two kinds of blow and a total of needs + firmness * how honest a hero is (or how dishonest a villain is).",

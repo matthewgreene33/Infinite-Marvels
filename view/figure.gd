@@ -160,6 +160,9 @@ func lie_in_arms(of: Figure) -> void:
 
 
 ## Plays one move of a fight. "hurt" and "missed" are what the other person shows.
+var _watched := 0.0
+
+
 func play(move: String) -> void:
 	_move = move
 	_move_left = MOVE_TIME
@@ -243,6 +246,8 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		if to.length() > 0.05: rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.3)
 		if to.length() < REACH and to.length() > 0.05: position -= to.normalized() * (REACH - to.length()) * 0.2
 	if seen.has("toward") and not walking: rotation.y = lerp_angle(rotation.y, atan2(seen.toward[0] - position.x, seen.toward[1] - position.z), 0.2)
+	if seen.has("eyes") and not walking: rotation.y = lerp_angle(rotation.y, atan2(seen.eyes[0] - position.x, seen.eyes[1] - position.z), 0.12)
+	_watched += dt
 	if seen.has("chair") and not walking:
 		var c: Array = seen.chair
 		position = position.lerp(Vector3(c[0], position.y, c[1]), minf(1.0, dt * 6.0))
@@ -257,14 +262,14 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 
 # --- moving the body ---
 
-const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop"]
+const HURRY := ["run_off", "take_cover", "to_fight", "flee", "chase", "respond", "take_in", "backup", "swoop", "duck", "go_to_hurt", "step_in"]
 const TALKS := ["tip", "interview", "question", "ask", "ask_shop", "collect", "recruit", "repay", "bank_loan", "pawn", "call", "share", "own_up", "bar_talk", "ask_station", "ask_shop_news", "ask_news"]
-const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear"]
+const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear", "see_to"]
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
 const SIGNS := ["ear", "shade", "temple", "touch", "reach", "raise", "chest"]
 const LIFTS := ["load", "hand_in", "fetch_things"]
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
-	"hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
+	"flinch": "Hit_Head", "startle": "Dodge_Back", "hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
 const FASTEST := 2.4         # rounds a second. When time runs fast the feet would be a blur, so there they slide instead
 
 
@@ -287,7 +292,12 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if seen.has("chair"): return ["Sitting_Idle_Loop", "desk"]
 	if _act == "print": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
-	if _act in ["lurk", "take_cover"]: return ["Crouch_Idle_Loop", ""]
+	if _act == "film": return ["Idle_Loop", "phone"]
+	if _act == "pull_away": return ["Rope_Pull", ""]
+	if _act == "watch":        # nobody watches a fight like a statue
+		var mood := int(_watched / 2.6 + id * 0.37) % 7
+		return [["Idle_Loop", ""], ["Idle_Loop", "point"], ["Idle_Talking_Loop", ""], ["Fight_Idle_Loop", ""], ["Idle_Loop", "gasp"], ["Idle_Talking_Loop", ""], ["Confused", ""]][mood]
+	if _act in ["lurk", "take_cover", "duck"]: return ["Crouch_Idle_Loop", ""]
 	return ["Idle_Loop", arms]
 
 
@@ -365,11 +375,12 @@ func _pose(move: String, n: int, arms: String) -> Array:
 	if arms == "grass": _on_the_ground(p)
 	elif arms != "":
 		for i in 2:
-			if arms in ["point", "ear", "shade", "reach"] and i == 0: continue
+			if arms in ["point", "ear", "shade", "reach", "phone"] and i == 0: continue
 			var s := 1.0 if i == 0 else -1.0
 			var way: Array = {"carry": [Vector3(0.0, -0.8, 0.5), Vector3(-0.1 * s, 0.15, 1)], "ear": [Vector3(0.95 * s, 0.05, 0.3), Vector3(-0.12 * s, 0.95, 0.1)], "shade": [Vector3(0.25 * s, 0.1, 1), Vector3(-0.35 * s, 0.9, 0.9)],
 				"temple": [Vector3(0.7 * s, 0.0, 0.75), Vector3(-0.1 * s, 1, 0.05)], "reach": [Vector3(0.05 * s, -0.15, 1), Vector3(0, 0.1, 1)],
 				"raise": [Vector3(0.6 * s, 0.55, 0.4), Vector3(0.1 * s, 1, 0.25)], "chest": [Vector3(0.45 * s, -0.75, 0.45), Vector3(-0.8 * s, 0.35, 0.35)], "up": [Vector3(0.6 * s, 0.7, 0.2), Vector3(-0.1 * s, 1, 0.1)],
+				"phone": [Vector3(0.1, -0.35, 1), Vector3(0.12, 0.75, 0.75)], "gasp": [Vector3(0.75 * s, -0.35, 0.5), Vector3(-0.55 * s, 0.85, 0.3)],
 				"point": [Vector3(0, -0.1, 1), Vector3(0, 0.05, 1)], "desk": [Vector3(0.1 * s, -0.75, 0.6), Vector3(-0.2 * s, 0.0, 1)], "down": [Vector3(0.15 * s, -1, 0), Vector3(0.05 * s, -1, 0.1)]}[arms]
 			p[Fighter.EL_L + i] = p[Fighter.SH_L + i] + way[0].normalized() * Fighter.ARM
 			p[Fighter.HA_L + i] = p[Fighter.EL_L + i] + way[1].normalized() * Fighter.ARM

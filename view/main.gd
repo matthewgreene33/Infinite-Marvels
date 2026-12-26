@@ -8,6 +8,7 @@ var live := Live.new()
 var city := CityView.new()
 var cam := GodCamera.new()
 var panel := InfoPanel.new()
+var talk := TalkView.new()    # what people say, over their heads
 var clock := Label.new()
 var caption := Label.new()
 var bar := HFlowContainer.new()
@@ -67,6 +68,7 @@ func open(s: int, size := "") -> void:
 	if size == "": size = live.w.map.size if live.w else _arg("--size", "small")
 	live.start(s, size, true)      # apartment buildings with real floors, in every size but small
 	live.run_to(live.w.HOUR * 7)
+	talk.start(self)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
 	cam.look(cam.focus, maxf(190.0, city.map.size[0] * 0.85), 0.6, 0.66)
@@ -105,7 +107,7 @@ func tick_view(dt: float) -> void:
 		return
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
-	live.halt_on = ["power", "awakened", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
+	live.halt_on = ["power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
 	var steps := live.advance(dt)
 	if steps > 0:
 		var s := live.snapshot()
@@ -122,6 +124,7 @@ func tick_view(dt: float) -> void:
 
 func _finish_view(dt: float) -> void:
 	city.follow_camera(cam)
+	talk.tick(dt)
 	clock.text = "Day %d   %s" % [live.w.day() + 1, live.story.clock(live.w.tick)]
 	caption_left -= dt
 	_show_caption()
@@ -134,8 +137,9 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
+		_let_talk(e)
 		if ring and e.kind in ["death", "came_down"] and ring.cast.has(e.who[0]): continue      # the scene is not that far yet
-		if e.kind in ["power", "awakened", "death"] and auto and live.speed <= 3000.0:
+		if e.kind in ["power", "awakened", "second_power", "power_surge", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
 			if e.kind == "death": next_marvels.push_front(next_marvels.pop_back())
 			continue
@@ -144,13 +148,13 @@ func _tell() -> void:
 		if e.kind == "car_hit" and live.speed <= 12.0 and not (ring and ring.cast.has(e.who[1])): city.show_crash(e)
 		if e.kind == "collapse" and live.speed <= 12.0: waiting = []       # nothing else matters now
 		if e.kind == "moves_in" and e.t == live.w.tick and live.speed <= 12.0 and live.w.events[e.causes[0]].kind == "collapse": continue      # all of them at once: the panel lists them
-		if e.kind == "fight_move" or ring and ring.f.start == i: continue
+		if e.kind == "fight_move" or ring and ring.group.any(func(g): return g.start == i): continue
 		if e.kind == "blow":
-			if ring and ring.f.start in e.causes: continue   # the scene shows it and says it when it lands
+			if ring and ring.mine(e): continue   # the scene shows it and says it when it lands
 			if live.speed <= 12.0: city.show_blow(e)
 			if e.d.small: continue
 		if ring and _in_ring(e): continue
-		if ring and ring.f.start in e.causes and e.kind in ["react", "brake", "fight_call", "fight_law"] and not _on_screen(e.who[0]): continue
+		if ring and ring.mine(e) and e.kind in ["react", "brake", "fight_call", "fight_law"] and not _on_screen(e.who[0]): continue
 		var tint := InfoPanel.tint_of(e.kind)
 		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
 	story_time = live.w.events.size()
@@ -163,6 +167,20 @@ func _tell() -> void:
 	else:
 		for f in fresh: waiting.append(f[0])
 		while waiting.size() > 5: waiting.pop_front()
+
+
+## People are heard while time runs slowly enough to listen. The fight scene passes on what happens in the fight itself.
+func _let_talk(e: Dictionary) -> void:
+	if live.speed > 12.0 or e.t < live.w.tick - 1: return
+	if ring == null:
+		if e.kind not in ["fight_start", "blow", "fight_move", "fight", "bystander", "broken_up", "car_thrown"]: talk.around(e, [])
+	elif not (e.kind == "fight" and ring.group.any(func(g): return e.who == [g.a, g.b]) or ring.mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown"]): talk.around(e, ring.log)
+
+
+## How much of the bottom of the screen the caption and the buttons take.
+func low_edge() -> float:
+	var low: Control = caption.get_parent().get_parent()
+	return low.get_viewport_rect().size.y - (low.global_position.y if caption_left > 0.0 else bar.global_position.y if bar.visible else low.get_viewport_rect().size.y - 20.0)
 
 
 ## Whether the viewer can see this person well enough to be told what they do.
@@ -178,6 +196,7 @@ func _show_caption() -> void:
 	caption.set_meta("event", id)
 	(caption.get_parent().get_theme_stylebox("panel") as StyleBoxFlat).border_color = InfoPanel.tint_of(live.w.events[id].kind)
 	caption_left = 3.0 + clampf(caption.text.length() * 0.035, 1.6, 4.0)   # the last 3 seconds may be cut short
+	if ring: caption_left = minf(caption_left, 4.0)      # a fight moves on, and so do its lines
 
 
 # --- the director ---
@@ -195,6 +214,7 @@ func _show_marvel(dt: float) -> void:
 	_glide(city.person_pos(who), 26, dt * 1.6, 0.75, PI if inside >= 0 and int(city.map.places[inside].facing) == 0 else 0.0)
 	if marvel.left < 4.2 and not marvel.drawn:
 		marvel.drawn = true
+		talk.heard(e)
 		if e.d.has("fx"): city.show_power(e)
 		elif e.kind not in ["death", "has_power"]: city.show_waking(who, Color(live.first_glow(e).color))
 	if marvel.left <= 0.0:
@@ -247,7 +267,7 @@ func fight_tick() -> Array:
 
 
 func _in_ring(e: Dictionary) -> bool:
-	return e.kind == "fight" and e.who == [ring.f.a, ring.f.b] or ring.f.start in e.causes and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and (e.d.has("car") or e.causes.any(func(c): return ring.f.start in live.w.events[c].causes))   # the blow says it, when it lands
+	return e.kind == "fight" and ring.group.any(func(g): return e.who == [g.a, g.b]) or ring.mine(e) and e.kind in ["bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "smashed" and (e.d.has("car") or e.causes.any(func(c): return ring.f.start in live.w.events[c].causes))   # the blow says it, when it lands
 
 
 ## Puts an event in the caption now, because the viewer is looking at it.
@@ -512,6 +532,9 @@ func _build_ui() -> void:
 	clock.add_theme_font_size_override("font_size", 34)
 	clock.add_theme_constant_override("outline_size", 10)
 	clock.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13, 0.75))
+	talk.set_anchors_preset(Control.PRESET_FULL_RECT)
+	talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(talk)
 	root.add_child(clock)
 	var low := VBoxContainer.new()
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 20)

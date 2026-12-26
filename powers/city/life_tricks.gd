@@ -29,7 +29,7 @@ func _has(k: Dictionary, effect: String) -> bool:
 
 
 func _value(k: Dictionary, effect: String) -> float:
-	return EffectWorld.value_at(effect, k.strength)
+	return EffectWorld.value_at(effect, KnownPowers.by(k, effect).strength)
 
 
 func _choice(p: Object) -> String:
@@ -46,20 +46,22 @@ func _far(a: Vector2i, b: Vector2i) -> float:
 
 ## Logs one use, makes it cost something, and lets them get better at it. Whoever sees them do it will know.
 func _used(p: Object, k: Dictionary, effect: String, others: Array, causes: Array, facts := {}, at := Vector2i(-1, -1)) -> int:
+	var all: Dictionary = k.get("main", k)
+	k = KnownPowers.by(all, effect)
 	var d := {"known": k.id, "effect": effect, "strength": k.strength, "look": KnownPowers.look(k.id, k.strength, effect, p.pos, [[at.x, at.y]] if at.x >= 0 else [])}
 	d.merge(facts)
 	var ev: int = w.event("uses_power", [p.id] + others, w.map.place_of(p.pos), causes + [k.ev], d)
 	if effect not in ["sight", "hearing", "true_sight", "danger_sense", "see_future", "track", "see_past", "find_metal"]:
 		w.events[ev].seen = w.who_sees(p.pos).filter(func(id: int) -> bool: return id != p.id)
 	p.energy = maxf(0.0, p.energy - EffectWorld.effort(k.strength) * 40.0)
-	k.get_or_add("used", {})[effect] = w.tick
+	all.get_or_add("used", {})[effect] = w.tick
 	known.practise(p.id, ev)
 	return ev
 
 
 ## Not more than once in this many hours.
 func _rested(k: Dictionary, effect: String, hours: float) -> bool:
-	return w.tick - k.get("used", {}).get(effect, -w.NEVER) >= hours * KnownPowers.HOUR
+	return w.tick - k.get("main", k).get("used", {}).get(effect, -w.NEVER) >= hours * KnownPowers.HOUR
 
 
 # --- every few ticks ---
@@ -307,7 +309,7 @@ func _in_crime(p: Object, k: Dictionary) -> void:
 				if plan.step != "act" and chased.is_empty():
 					continue
 				var tiles: float = 3.0 + value * KnownPowers.TILES_PER_STREET
-				_zone("dark", p.pos, tiles, 10.0 + k.strength * 0.5, _used(p, k, effect, [], [plan.crime_ev], {"metres": int(tiles * w.TILE_METRES)}))
+				_zone("dark", p.pos, tiles, 10.0 + KnownPowers.by(k, effect).strength * 0.5, _used(p, k, effect, [], [plan.crime_ev], {"metres": int(tiles * w.TILE_METRES)}))
 			"silence":
 				if plan.step != "act":
 					continue
@@ -320,7 +322,7 @@ func _in_crime(p: Object, k: Dictionary) -> void:
 			"flood":
 				if plan.step != "flee" or chased.is_empty():
 					continue
-				_zone("flood", chased[0].pos, 6.0 + k.strength / 10.0, minf(value, 12.0) * 60.0, _used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(12 + k.strength / 5.0)}, chased[0].pos))
+				_zone("flood", chased[0].pos, 6.0 + KnownPowers.by(k, effect).strength / 10.0, minf(value, 12.0) * 60.0, _used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(12 + KnownPowers.by(k, effect).strength / 5.0)}, chased[0].pos))
 			"leap", "climb":
 				if plan.step != "flee" or chased.is_empty() or w.map.place_of(p.pos) >= 0:
 					continue
@@ -388,7 +390,7 @@ func _block(p: Object, k: Dictionary, effect: String, behind: Array, causes: Arr
 	var middle := Vector2(chaser.pos).lerp(Vector2(p.pos), 0.5)
 	var side := way.normalized().orthogonal()
 	var put: Array = []
-	var wide: int = 1 if effect == "move_car" else 2 + int(k.strength / 20.0)
+	var wide: int = 1 if effect == "move_car" else 2 + int(KnownPowers.by(k, effect).strength / 20.0)
 	for i in range(-wide, wide + 1):
 		var at := Vector2i((middle + side * i).round())
 		if not w.map.inside(at) or not w.map.walkable(at) or w.map.place_of(at) >= 0 or put.any(func(t: Dictionary) -> bool: return t.at == [at.x, at.y]):
@@ -405,7 +407,7 @@ func _block(p: Object, k: Dictionary, effect: String, behind: Array, causes: Arr
 		for t: Dictionary in put:
 			w.map.change(Vector2i(t.at[0], t.at[1]), t.was)
 		return false
-	var minutes: float = 2.0 + _value(k, effect) / 5.0 if effect == "wall" else (_value(k, effect) if effect == "plants" else 2.0 + k.strength / 5.0)
+	var minutes: float = 2.0 + _value(k, effect) / 5.0 if effect == "wall" else (_value(k, effect) if effect == "plants" else 2.0 + KnownPowers.by(k, effect).strength / 5.0)
 	var ev := _used(p, k, effect, behind.map(func(o: Object) -> int: return o.id), causes, {"minutes": snappedf(minutes, 0.1), "tiles": put.map(func(t: Dictionary) -> Array: return t.at)}, Vector2i(middle.round()))
 	if not car.is_empty():
 		w.events[ev].d.car = car.id
@@ -440,7 +442,7 @@ func _stop_crime(p: Object, k: Dictionary) -> void:
 			if _has(k, "light") and w.night() and w.map.place_of(r.pos) < 0 and not did.has("light"):
 				did.light = w.tick
 				var tiles: float = 4.0 + _value(k, "light") * KnownPowers.TILES_PER_STREET
-				_zone("light", r.pos, tiles, 10.0 + k.strength * 0.5, _used(p, k, "light", [id], [plan.crime_ev], {"metres": int(tiles * w.TILE_METRES)}, r.pos))
+				_zone("light", r.pos, tiles, 10.0 + KnownPowers.by(k, "light").strength * 0.5, _used(p, k, "light", [id], [plan.crime_ev], {"metres": int(tiles * w.TILE_METRES)}, r.pos))
 			if _has(k, "talk_mind") and plan.calls < 2 and not did.has("told") and _streets(_far(p.pos, w.places[w.police.desk(p.pos)].front)) <= _value(k, "talk_mind"):
 				did.told = w.tick
 				plan.calls += 1
@@ -575,7 +577,7 @@ func cheats_death(p: Object, why: int) -> bool:
 			if id == p.id or not _has(theirs, "revive") or o.status != "free" or w.asleep(o) or _choice(o) not in HELPS or o.rel.get(p.id, 0.0) < -30.0 or o.energy < TIRED or o.id == w.events[why].who[0]:
 				continue
 			var steps: int = w.map.path(o.pos, p.pos).size()  # they have to get there, and a body does not wait long
-			if steps <= 2 + theirs.strength / 6 and _far(o.pos, p.pos) <= steps + 1 and w.can_see(o, p.pos) and (steps <= 2 or not w.brawl.busy(o) and not o.act.has("car")):
+			if steps <= 2 + KnownPowers.by(theirs, "revive").strength / 6 and _far(o.pos, p.pos) <= steps + 1 and w.can_see(o, p.pos) and (steps <= 2 or not w.brawl.busy(o) and not o.act.has("car")):
 				var minutes := maxf(1.0, steps / 30.0)
 				hours = minutes / 60.0
 				if steps > 1:

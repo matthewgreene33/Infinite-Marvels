@@ -162,7 +162,11 @@ func line(e: Dictionary) -> String:
 		"dug_out": return "%s digs %s out of the rubble after %s." % [b, a, _mins(d.minutes)]
 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
 		"fight_move": return w.powers.tell(e.id) if d.what in Flying.MOVES + FightTricks.MOVES else _fight_move(e, d)
-		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen."}[d.how] % a
+		"react": return {"run": "%s runs from the fight.", "hide": "%s takes cover from the fight.", "watch": "%s stops to watch the fight." if d.saw else "%s stops to listen.", "duck": "%s gets down behind a parked car." if d.at != d.from else "%s drops to the ground.", "film": "%s holds up a phone and films it.", "help": "%s goes to help " + n(e.who[-1]) + ".", "step_in": "%s goes to break it up."}[d.how] % a + (" %s screams." % a if d.loud else "")
+		"filmed": return "%s has %d seconds of the fight on their phone." % [a, d.secs]
+		"pulls_away": return "%s drags %s out of the way." % [a, b]
+		"helped_up": return "%s stays with %s and helps them up." % [a, b]
+		"sells_film": return "%s sells %s a picture of %s for $%d." % [a, b, _news(d), d.amt]
 		"fight_call": return "%s calls the police about the fight.%s" % [a, "" if d.sent else " No officer is free to come."]
 		"fight_law": return {"steps_in": "%s gets there and goes in to stop it.", "keeps_back": "%s gets there, sees what they can do, and keeps back.", "over": "%s gets there. The fight is over."}[d.how] % a
 		"day_out" when d.get("errand", false): return "%s drives over to %s for %s." % [a, d.town, d.get("for", "bricks")]
@@ -187,7 +191,7 @@ func line(e: Dictionary) -> String:
 		"brake": return "%s brakes for %s." % [a, b + ", who is lying in the road" if d.lying else "the fight in the road"] if d.how == "wait" else "%s turns the car round and gets away from the fight." % a
 		"car_thrown":
 			var whose: String = "their own car" if e.who[2] == e.who[0] else "%s's own car" % b if e.who[2] == e.who[1] else "%s's car" % n(e.who[2])
-			return ("%s lifts %s without touching it and throws it at %s.%s" if d.has("mind") else "%s picks up %s and throws it at %s.%s") % [a, whose, b, ("" if d.hit else " It misses.") + (" It folds round a %s." % d.posts[0] if d.has("posts") else "")]
+			return ("%s lifts %s without touching it and throws it at %s.%s" if d.has("mind") else "%s picks up %s and throws it at %s.%s") % [a, whose, b, {"catch": " %s catches it and sets it down." % b, "punch": " %s punches it back." % b, "smash": " %s smashes it out of the air." % b}.get(d.get("counter", ""), ("" if d.hit else " %s dives under it." % b if d.get("dodge", "") == "under" else " %s gets clear." % b if d.get("dodge", "") == "side" else " It misses.")) + (" It folds round a %s." % d.posts[0] if d.has("posts") else "")]
 		"car_lands": return "The car hits %s at %d miles an hour." % [a, roundi(d.speed * 2.237)]
 		"car_hit": return "%s cannot stop in time, and the car hits %s." % [a, b]
 		"death": return _killed(e, d)
@@ -357,8 +361,10 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 			if d.with == "fists": return "%s and %s swing at the same moment, and their fists meet.%s" % [a, b, apart]
 			return "%s and %s fire at each other, and the two powers meet. %s" % [a, b, "Neither gives way." + apart if d.winner < 0 else "%s's is stronger." % n(d.winner)]
 		"strike":
+			if d.has("finisher"): return "%s finishes a chain of %d with %s to %s's %s%s" % [a, d.chain + 1, "a huge kick" if d.get("limb", "") == "kick" else "a huge punch", b, on, ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
+			if d.get("limb", "") == "kick": return "%s kicks %s in the %s." % [a, b, on]
 			if d.get("lands", 0) == 2 and d.tool == "": return "%s and %s swing together. %s is hit in the %s." % [a, b, b, on]
-			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s runs in and hits %s in the %s%s" % [a, b, on, ". %s hits the %s." % [b, d.into] if d.into != "" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
+			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s %s in and hits %s in the %s%s" % [a, "swoops" if d.get("aloft", false) else "runs", b, on, ". %s hits the %s." % [b, d.into] if d.into != "" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
 			if d.tool == "kitchen knife": return "%s cuts %s in the %s." % [a, b, on]
 			if d.tool != "": return "%s hits %s in the %s with the %s." % [a, b, on, d.tool]
 			return "%s hits %s in the %s." % [a, b, on]
@@ -385,6 +391,7 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 func _fight_move(e: Dictionary, d: Dictionary) -> String:
 	var a := n(e.who[0])
 	match d.what:
+		"pant": return "%s stays down, panting." % n(e.who[0])
 		"up": return "%s gets back up." % a
 		"door": return "%s slams the door behind them." % a
 		"topple": return "%s pulls a %s over behind them." % [a, d.thing]
