@@ -3,7 +3,7 @@ extends RefCounted
 ## People only react to what they can really see, and each one decides from their own nerve and how bad it looks.
 
 const MIN := 12
-const BUSY := ["fight", "down", "call", "chase", "escort", "respond", "take_in", "rob", "flee", "step_in", "run_off", "take_cover", "duck", "watch", "film", "go_to_hurt", "pull_away", "see_to", "to_fight", "prowl"]
+const BUSY := ["fight", "down", "call", "chase", "escort", "respond", "take_in", "rob", "flee", "step_in", "run_off", "take_cover", "duck", "watch", "film", "go_to_hurt", "pull_away", "see_to", "to_fight", "prowl", "flee_fire", "to_fire", "fight_fire"]
 const ACT := {"run": "run_off", "hide": "take_cover", "duck": "duck", "watch": "watch", "film": "film", "help": "go_to_hurt"}
 const CROWD := ["run_off", "take_cover", "duck", "watch", "film", "go_to_hurt", "pull_away", "see_to", "to_fight"]
 const LOOKING := ["watch", "film", "duck"]         # these can still change their mind
@@ -193,6 +193,7 @@ func _hurt_near(f: Dictionary, p) -> int:
 	for id in f.bystanders + [f.a, f.b]:
 		var q = w.people[id]
 		if id == p.id or q.status != "free" or q.act.get("k", "") != "down" or q.act.has("held") or q.hidden or q.plan >= 0 or f.over in ["arrest", "stop"] and id in [f.a, f.b]: continue
+		if not w.fires.is_empty() and w.fire.on_fire(w.map.place_of(q.pos)): continue      # that is for the fire crew
 		var far: float = w.map.apart(p.pos, q.pos)
 		if far > SEES or not w.can_see(p, q.pos) or w.people.any(func(o): return o.act.get("of", -1) == id and o.act.get("k", "") in ["go_to_hurt", "pull_away", "see_to"]): continue
 		var will: float = 0.6 * p.honesty + 0.3 * p.nerve + 0.01 * p.rel.get(id, 0.0) + (0.5 if p.role == "doctor" else 0.0) - 0.015 * far - (0.3 * f.scare if f.on else 0.0)

@@ -323,6 +323,7 @@ func _in_crime(p: Object, k: Dictionary) -> void:
 				if plan.step != "flee" or chased.is_empty():
 					continue
 				_zone("flood", chased[0].pos, 6.0 + KnownPowers.by(k, effect).strength / 10.0, minf(value, 12.0) * 60.0, _used(p, k, effect, [chased[0].id], [plan.crime_ev], {"metres": int(12 + KnownPowers.by(k, effect).strength / 5.0)}, chased[0].pos))
+				w.fire._mark("wet", chased[0].pos, 4, 720, p.id, _state("zones")[-1].ev)
 			"leap", "climb":
 				if plan.step != "flee" or chased.is_empty() or w.map.place_of(p.pos) >= 0:
 					continue

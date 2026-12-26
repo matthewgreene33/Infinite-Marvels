@@ -17,10 +17,10 @@ const KIND := {
 	talk = ["press_hears", "tells_press", "suspect_says", "writes_up", "prints", "papers_come", "takes_ad", "police_notice", "answers_notice", "named_in_paper", "rumor", "lie", "believed", "guess", "hunch", "says_innocent", "knows_mask", "suspects_mask", "fired_rumor", "cleared", "lets_them", "told_of_mask", "called_hero", "hero_no_more"],
 	mask = ["mask_up", "mask_down", "mask_named", "mask_visit", "gave_back", "left_on_step", "anon_call", "owned_up"],
 	power = ["power", "has_power", "second_power", "power_surge", "awakened", "gift", "marked", "teamed_up", "answers_call", "acts_wrong", "bought_gear", "built_gear", "gear_broke", "gear_empty", "mended_gear", "took_gear", "power_grew", "turned", "stronger", "uses_power", "power_back", "lent_over", "faded", "way_clear", "came_back", "came_down", "caught_it", "got_free", "luck_turns", "mishap", "set_down", "well_again", "fire_out", "poison_out"],
-	above = ["weather", "dream", "stays_away"],
-	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "car_thrown", "car_lands", "healed_fast", "blow", "bystander", "smashed", "groans", "collapse", "moves_in", "dug_out", "site_cleared", "rebuilt", "moves_back", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
+	above = ["weather", "dream", "thought", "stays_away"],
+	hurt = ["fight", "fight_start", "react", "brake", "car_hit", "car_thrown", "car_lands", "healed_fast", "blow", "bystander", "fire_starts", "burnt", "eaten", "fire_out_in", "stock_burned", "scorched", "flees_fire", "iced", "soaked", "acid_bites", "wiring_blown", "zapped", "fire_call", "fire_turnout", "fire_arrives", "rescued", "smashed", "groans", "collapse", "moves_in", "dug_out", "site_cleared", "rebuilt", "moves_back", "mended", "broken_up", "threat", "treated", "death", "found_body", "unmasked", "blames", "funeral", "buried", "wake", "left_alone", "came_to", "patched_up"]}
 const Tricks := preload("res://powers/city/fight_tricks.gd")
-const DOING := {"fetch_dead": "going to the clinic for the dead", "ask_rebuild": "asking the bank for a loan to build their shop up again", "bring_bricks": "bringing bricks to a building site", "fetch_things": "fetching their things from under what was a building", "put_away": "taking home what was dug out", "ask_station": "asking the police for news", "ask_shop_news": "asking in a shop for news", "ask_news": "asking somebody what they saw, for the newspaper", "ask_suspect": "asking somebody who was named whether it is true", "stack_paper": "bringing paper for the press", "write_up": "writing a story", "print": "printing the newspaper", "take_papers": "taking newspapers round the shops", "dig": "digging in the rubble", "get_out": "getting out of a building that is about to fall", "trapped": "under the rubble", "clear": "clearing rubble", "build": "building a house up again", "buy_bricks": "buying bricks", "demand": "asking for the damage to be paid", "ask_damage": "finding out who broke it", "hearing": "at a hearing about the damage", "run_off": "getting away from a fight", "take_cover": "taking cover from a fight", "watch": "watching a fight", "to_fight": "on the way to a fight", "step_in": "stepping in to stop a fight", "escorted": "on the way to a cell", "sign_off": "looking at a ruin, to sign for the work", "take_back": "looking for somebody who got out of a cell", "get_supplies": "buying what it takes to mend the damage", "mend": "mending the damage", "sleep": "asleep", "work": "at work", "eat": "eating at home", "dine": "eating out", "drink": "having a drink", "shop": "buying groceries", "stroll": "out for a walk", "home": "at home", "rest": "resting",
+const DOING := {"find_them": "going to find somebody", "head_to": "on the way somewhere they felt like going", "flee_fire": "getting out of a fire", "keep_back": "kept back by a fire", "to_fire": "running to a fire", "fight_fire": "putting out a fire", "duck": "getting down out of the way", "film": "filming a fight", "go_to_hurt": "going to help somebody who is hurt", "pull_away": "dragging somebody out of the way", "see_to": "staying with somebody who is hurt", "fetch_dead": "going to the clinic for the dead", "ask_rebuild": "asking the bank for a loan to build their shop up again", "bring_bricks": "bringing bricks to a building site", "fetch_things": "fetching their things from under what was a building", "put_away": "taking home what was dug out", "ask_station": "asking the police for news", "ask_shop_news": "asking in a shop for news", "ask_news": "asking somebody what they saw, for the newspaper", "ask_suspect": "asking somebody who was named whether it is true", "stack_paper": "bringing paper for the press", "write_up": "writing a story", "print": "printing the newspaper", "take_papers": "taking newspapers round the shops", "dig": "digging in the rubble", "get_out": "getting out of a building that is about to fall", "trapped": "under the rubble", "clear": "clearing rubble", "build": "building a house up again", "buy_bricks": "buying bricks", "demand": "asking for the damage to be paid", "ask_damage": "finding out who broke it", "hearing": "at a hearing about the damage", "run_off": "getting away from a fight", "take_cover": "taking cover from a fight", "watch": "watching a fight", "to_fight": "on the way to a fight", "step_in": "stepping in to stop a fight", "escorted": "on the way to a cell", "sign_off": "looking at a ruin, to sign for the work", "take_back": "looking for somebody who got out of a cell", "get_supplies": "buying what it takes to mend the damage", "mend": "mending the damage", "sleep": "asleep", "work": "at work", "eat": "eating at home", "dine": "eating out", "drink": "having a drink", "shop": "buying groceries", "stroll": "out for a walk", "home": "at home", "rest": "resting",
 	"treat": "getting patched up", "patrol": "on patrol", "respond": "answering a call", "rob": "robbing the place", "flee": "running", "case": "looking the place over", "wait": "waiting", "escort": "taking someone in", "take_in": "going to arrest someone",
 	"survey": "counting what has been smashed", "phone": "phoning the next town for help", "ration": "eating at the city's expense", "come_in": "on the way in from out of town", "go_home": "on the way home", "drive_out": "driving home", "away": "out of town", "day_out": "leaving town for the day", "see_car": "looking at what became of their car", "order_car": "arranging for a smashed car", "mend_car": "working on a smashed car", "sell_own": "selling something of their own",
 	"recruit": "looking for a partner", "buy_tool": "buying a tool", "tip": "talking to the police", "collect": "collecting a debt", "confront": "looking for a fight", "ask": "asking for a loan", "pawn": "at the pawnshop",
@@ -161,10 +161,11 @@ func show_event(id: int) -> void:
 	go_to.emit(e.place, -1 if e.place >= 0 or e.who.is_empty() else e.who[0])
 
 
-func show_person(id: int) -> void:
+func show_person(id: int, said := "") -> void:
 	var w := live.w
 	var p = w.people[id]
 	_start(p.name)
+	if said != "": _note(said, TINT.above, 21)
 	_note(live.story.about(id).split(". ", true, 1)[1], INK)
 	var now: String = DOING.get(p.act.get("k", ""), "between things")
 	if p.act.get("k", "") == "gather" and w.crime.plan_of(p).get("crew", []).size() < 2: now = "waiting near the place they mean to rob"
@@ -181,7 +182,10 @@ func show_person(id: int) -> void:
 		var x: Dictionary = w.personas[p.persona]
 		_row("Secretly %s%s" % [x.name if x.name != "" else "a masked vigilante, still without a name", "" if x.active else ", retired"], TINT.mask, show_event.bind(x.ev))
 	for g in live.gifts(id): _row(g[0], TINT.power, show_event.bind(g[1]))
-	if p.status not in ["dead", "away"]: _row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_dreams.bind(id), true)
+	if p.status not in ["dead", "away"]:
+		_row("Give a power", TINT.power, show_give.bind(id), true)
+		_row("Plant a thought", TINT.above, show_mind.bind(id, "thought"), true)
+		_row("A dream is on its way" if w.dreams.has(id) else "Send a dream", TINT.above, show_mind.bind(id, "dream"), true)
 	if not p.load.is_empty():
 		var what: String = "%d meals" % p.load.food if p.load.food > 0 else ", ".join(p.load.things.map(func(i): return w.items[i].kind))
 		_row("Carrying %s to %s" % [what, w.places[p.load.to].name], TINT.money, show_place.bind(p.load.to))
@@ -194,9 +198,9 @@ func show_person(id: int) -> void:
 		var how: String = {fine = "It runs.", broken = "It has broken down.", in_repair = "Being repaired right now." if p.act.get("k", "") == "fix" and not p.act.get("home", false) and p.path.is_empty() else "The part is bought, not fitted yet.",
 			scrapped = "It has been taken apart.", lifted = "Somebody's power has put it across the street.",
 			bent = "The workshop has been asked to repair it." if c.has("job") else "Somebody threw it, and it is badly bent." if c.has("rest") else "It is badly bent.", wrecked = "It is a wreck, and the workshop has been asked to clear it." if c.has("job") else "It is a wreck.", away = "It is out of town."}.get(c.state, "")
-		var said := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
-		if c.ev >= 0 and c.state != "fine": _row(said, TINT.money, show_event.bind(c.ev))
-		else: _note(said)
+		var car_line := "Owns a %s car. %s" % [c.color, "Out driving it now." if c.driver == id else how]
+		if c.ev >= 0 and c.state != "fine": _row(car_line, TINT.money, show_event.bind(c.ev))
+		else: _note(car_line)
 	var home_trouble: Dictionary = {} if p.get("visitor") else w.places[p.home].broken
 	if not home_trouble.is_empty(): _row({boiler = "No heating at home: the boiler is broken", pipes = "A pipe has burst at home"}[home_trouble.what], TINT.money, show_event.bind(home_trouble.ev))
 	_note("Lives %s. Has %s." % ["in the next town" if p.get("visitor") else "at " + w.places[p.home].address, live.story.money(p.cash)] + (" Hurt." if p.injury > 25 else "") + (" Arrested %s." % ("once" if p.record == 1 else "%d times" % p.record) if p.record > 0 else ""))
@@ -281,15 +285,26 @@ const SKIES := [["clear", "Clear sky", "Everyone sees and hears as far as they c
 func show_above(said := "") -> void:
 	_start("From above")
 	if said != "": _note(said, TINT.above, 21)
+	_row("Choose anyone in the city\nGive them a power, a thought or a dream", TINT.above, show_people, true)
 	_note("Change the sky for 12 hours. People react to it in their own way.")
 	for s in SKIES:
 		var on: bool = live.w.sky.kind == s[0]
 		_row("%s%s\n%s" % [s[1], ", now" if on else "", s[2]], TINT.above, func():
 			live.w.above.weather(s[0], 12)
 			show_above(), on)
-	_note("Send a dream", INK, 22)
+	_note("Somebody to start with", INK, 22)
 	_note("Pick a person here, or tap anyone in the city.")
-	for p in _worth_a_dream(): _row(p[1], TINT.above, show_dreams.bind(p[0]))
+	for p in _worth_a_dream(): _row(p[1], TINT.above, show_person.bind(p[0]))
+
+
+## Everybody who is in the city, by name, so nobody has to be caught with a fingertip.
+func show_people() -> void:
+	var w := live.w
+	_start("Everybody")
+	_row("Back", TINT.other, show_above)
+	var all: Array = w.people.filter(func(p): return p.status not in ["dead", "away"])
+	all.sort_custom(func(a, b): return a.name < b.name)
+	for p in all: _row(p.name, TINT.other, show_person.bind(p.id))
 
 
 ## The people a dream could matter to most right now.
@@ -314,38 +329,139 @@ func _worth_a_dream() -> Array:
 	return out.slice(0, 5)
 
 
-func show_dreams(id: int) -> void:
+## A thought lands at once, on somebody awake. A dream waits for them to wake. Either way they make up their own mind.
+func show_mind(id: int, how: String) -> void:
 	var w := live.w
 	var p = w.people[id]
-	_start("A dream for %s" % p.name)
-	if w.dreams.has(id):
-		_note("One is already on its way. It comes the next time %s wakes." % live.story.he(id), INK)
+	var he: String = live.story.he(id)
+	_start("A %s for %s" % [how, p.name])
+	_row("Back to %s" % p.name, TINT.other, show_person.bind(id))
+	if how == "dream" and w.dreams.has(id):
+		_note("One is already on its way. It comes the next time %s wakes." % he, INK)
 		return
-	_note("It comes when %s next wakes. What %s makes of it depends on who %s is." % [live.story.he(id), live.story.he(id), live.story.he(id)])
-	var alive: Array = p.rel.keys().filter(func(q): return w.people[q].status != "dead" and q != id)
+	if how == "thought" and not w.above.can_think(id):
+		_note("Not now: %s. A dream can still be sent." % ("%s is asleep" % p.name if w.asleep(p) else "one thought was planted lately" if w.tick < p.thought_at + 2 * w.above.HOUR else "%s is in no state to stop and think" % p.name), INK)
+		return
+	_note(("It comes at once." if how == "thought" else "It comes when %s next wakes." % he) + " What %s makes of it depends on who %s is." % [he, he])
+	var alive: Array = p.rel.keys().filter(func(q): return w.people[q].status not in ["dead", "away"] and q != id)
 	alive.sort_custom(func(a, b): return p.rel[a] < p.rel[b])
+	if how == "thought":
+		var friends: Array = alive.filter(func(q): return p.rel[q] >= -10.0)
+		friends.reverse()
+		for q in friends.slice(0, 2): _mind_row(id, how, "Go and find %s" % w.people[q].name, "see", {"who": q})
+		var been := {}
+		for l in w.places:
+			if l.kind in ["bar", "diner", "clinic", "police", "bank"] and not been.has(l.kind) and l.id != w.map.place_of(p.pos) and w.is_open(l.id):
+				been[l.kind] = true
+				_mind_row(id, how, "Go to %s" % l.name, "go", {"place": l.id})
 	if not alive.is_empty():
-		if p.rel[alive[0]] < 0: _dream_row(id, "Let it go with %s" % w.people[alive[0]].name, "peace", {"who": alive[0]})
-		_dream_row(id, "%s is against you" % w.people[alive[-1]].name, "anger", {"who": alive[-1]})
-	if p.job >= 0: _dream_row(id, "Something terrible will happen at %s" % w.places[p.job].name, "danger", {"place": p.job})
+		if p.rel[alive[0]] < 0: _mind_row(id, how, "Let it go with %s" % w.people[alive[0]].name, "peace", {"who": alive[0]})
+		_mind_row(id, how, "%s is against you" % w.people[alive[-1]].name, "anger", {"who": alive[-1]})
+	if p.job >= 0: _mind_row(id, how, "Something terrible will happen at %s" % w.places[p.job].name, "danger", {"place": p.job})
 	for q in w.plans:
-		if q.leader == id and not q.step in ["done", "dropped"] and q.target >= 0 and q.target != p.job: _dream_row(id, "Something terrible will happen at %s" % w.places[q.target].name, "danger", {"place": q.target})
-	_dream_row(id, "What you did", "guilt", {})
+		if q.leader == id and not q.step in ["done", "dropped"] and q.target >= 0 and q.target != p.job: _mind_row(id, how, "Something terrible will happen at %s" % w.places[q.target].name, "danger", {"place": q.target})
+	_mind_row(id, how, "What you did", "guilt", {})
 	for i in range(w.plans.size() - 1, -1, -1):   # the latest crime they had no part in
 		var q: Dictionary = w.plans[i]
 		if q.crime_ev < 0 or id in q.crew: continue
-		_dream_row(id, "%s. This is true." % _deed(q.leader, q), "who", {"crime": q.id, "who": q.leader})
+		_mind_row(id, how, "%s. This is true." % _deed(q.leader, q), "who", {"crime": q.id, "who": q.leader})
 		for other in alive:
 			if other in q.crew: continue
-			_dream_row(id, "%s. This is a lie." % _deed(other, q), "who", {"crime": q.id, "who": other})
+			_mind_row(id, how, "%s. This is a lie." % _deed(other, q), "who", {"crime": q.id, "who": other})
 			break
 		break
 
 
-func _dream_row(id: int, text: String, tells: String, about: Dictionary) -> void:
+func _mind_row(id: int, how: String, text: String, tells: String, about: Dictionary) -> void:
 	_row(text, TINT.above, func():
-		if live.w.above.dream(id, tells, about): show_above("%s will dream it when %s next wakes." % [live.w.people[id].name, live.story.he(id)])
-		else: show_above("That dream could not be sent."))
+		if how == "dream":
+			if live.w.above.dream(id, tells, about): show_person(id, "%s will dream it when %s next wakes." % [live.w.people[id].name, live.story.he(id)])
+			else: show_person(id, "That dream could not be sent.")
+		else:
+			var ev: int = live.w.above.thought(id, tells, about)
+			show_person(id, live.story.line(live.w.events[ev]) if ev >= 0 else "That thought could not be planted."))
+
+
+const STRENGTHS := [[15, "Weak"], [35, "Fair"], [60, "Strong"], [85, "Huge"], [100, "Utmost"]]
+const WELL_KNOWN := "well known"
+var strength := 35
+
+
+## Any power in the catalog, at any strength, straight from above. What they do with it is up to them.
+func show_give(id: int) -> void:
+	var w := live.w
+	var p = w.people[id]
+	_start("A power for %s" % p.name)
+	var held: Array = _held(id)
+	if not held.is_empty():
+		_note("Has " + ", ".join(held.map(func(h): return "%s, %d out of 100" % [KnownPowers.name_of(h.id), h.strength])) + ".", INK)
+	if held.size() >= KnownPowers.MOST:
+		_note("That is as many as one person can hold.")
+		_row("Back to %s" % p.name, TINT.other, show_person.bind(id))
+		return
+	_note("How strong?")
+	var line := HBoxContainer.new()
+	for s in STRENGTHS:
+		var b := Button.new()
+		b.text = "%s\n%d" % [s[1], s[0]]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 54)
+		b.focus_mode = Control.FOCUS_NONE
+		style_button(b, s[0] == strength)
+		if s[0] == strength:
+			for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, BACK)
+		b.pressed.connect(func():
+			strength = s[0]
+			show_give(id))
+		line.add_child(b)
+	body.add_child(line)
+	_note("Which kind?")
+	var groups := {WELL_KNOWN: 0}
+	for power in EffectWorld.catalog().values():
+		groups[power.group] = 0
+	for g in groups: _row(live.story.cap(g), TINT.power, show_kind.bind(id, g))
+
+
+func _held(id: int) -> Array:
+	return KnownPowers.each(live.w.powers.state.known.get(id, {}))
+
+
+func show_kind(id: int, group: String) -> void:
+	var w := live.w
+	var all: Dictionary = EffectWorld.catalog()
+	_start("%s, %d out of 100" % [live.story.cap(group), strength])
+	_row("Back", TINT.other, show_give.bind(id))
+	_note("Tap one to give it to %s." % w.people[id].name)
+	var held: Array = _held(id).map(func(h): return h.id)
+	var fits: Array = all.keys().filter(func(k): return (all[k].fame == 1 if group == WELL_KNOWN else all[k].group == group) and k not in held)
+	fits.sort_custom(func(a, b): return [all[a].fame, all[a].name] < [all[b].fame, all[b].name])
+	var none := true
+	for k in fits:
+		var uses: Array = w.habits.known.uses_of(k, strength)
+		if uses.is_empty(): continue          # nothing it could do in this city at this strength
+		none = false
+		_row("%s\n%s" % [all[k].name, ", ".join(uses.map(func(u): return u.name))], TINT.power, give.bind(id, k))
+	if none: _note("None of these can do anything yet at this strength.")
+
+
+## What they want to do with it comes from who they are, as it does when a power wakes by itself.
+func give(id: int, power: String) -> void:
+	var w := live.w
+	var p = w.people[id]
+	if p.status in ["dead", "away"]:
+		show_person(id, "That cannot reach %s now." % p.name)
+		return
+	var ev: int
+	if _held(id).is_empty():
+		var role: Dictionary = w.powers.state.roles.get(id, {})
+		ev = w.habits.gift(id, power, strength, role.choice if not role.is_empty() else OriginMaker.choose(p, "always").choice)
+	else:
+		ev = w.habits.gift_more(id, power, strength)
+	if ev < 0:
+		show_person(id, "That power could not be given.")
+		return
+	var want: String = WANTS.get(w.powers.state.roles.get(id, {}).get("choice", ""), "")
+	show_person(id, "%s now has %s.%s" % [p.name, KnownPowers.name_of(power), " %s." % want if want != "" else ""])
 
 
 const SIZES := [["small", "Small", "One district, about 30 people. The best choice for a phone."],

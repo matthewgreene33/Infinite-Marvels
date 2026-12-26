@@ -23,7 +23,7 @@ func _initialize() -> void:
 	_panel(t)
 	var bad := 0
 	print("\n%d cities, %d days each, %d lines read." % [t.seeds, opt.days, t.lines])
-	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready", "groans", "collapse", "city_borrows", "second_power", "power_surge", "escapes", "new_cell", "slips_away", "taken_back", "suspect_says", "brings_paper", "bank_borrows", "job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt", "threat", "shark_loan"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
+	print("crowd and cars: ", ["react", "fight_call", "fight_law", "brake", "car_hit", "smashed", "mended", "fight", "death", "visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out", "fight_move", "blow", "car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "seen_again", "poison_out", "uses_power", "came_down", "well_again", "caught_it", "mishap", "came_back", "set_down", "way_clear", "lent_over", "faded", "strong_again", "asks_damage", "demand", "judgment", "city_covers", "claim_dropped", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready", "groans", "collapse", "city_borrows", "filmed", "pulls_away", "helped_up", "sells_film", "second_power", "power_surge", "escapes", "new_cell", "slips_away", "taken_back", "suspect_says", "brings_paper", "bank_borrows", "job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt", "threat", "shark_loan"].map(func(k): return "%s %d" % [k, tally.get(k, 0)]))
 	print("\nLINES THAT ARE NOT TRUE")
 	var keys: Array = t.wrong.keys()
 	keys.sort_custom(func(a, b): return t.wrong[a] > t.wrong[b])
@@ -68,6 +68,7 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 		_nudge(w, s)
 		for i in w.DAY:
 			w.step()
+			if opt.above > 0 and i % (w.DAY / 6) == w.DAY / 12: _think(w, s)
 			if opt.gifts in [1, 2, 3] and i % (w.DAY / 6) == w.DAY / 12: _gift(w, s)
 			if opt.gifts == 5 and i % (w.DAY / 4) == 0 and d >= last_fall + 5 and w.people.any(func(p): return p.status in ["held", "jailed"] and w.map.place_of(p.pos) >= 0 and w.map.lots[w.map.place_of(p.pos)].kind == "police"):
 				last_fall = d
@@ -129,6 +130,23 @@ func _one(Watched: GDScript, s: int, t: Dictionary) -> void:
 
 
 ## With --above 1: dreams every night and odd weather, on dice of its own.
+## With --above 1: thoughts for whoever can take one, six times a day, on its own dice.
+func _think(w, s: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = s * 77777 + w.tick
+	var sent := 0
+	for n in 30:
+		if sent == 6: break
+		var who: int = r.randi_range(0, w.people.size() - 1)
+		var about := {"who": r.randi_range(0, w.people.size() - 1), "place": r.randi_range(0, w.places.size() - 1)}
+		var tells: String = w.above.THOUGHTS[r.randi_range(0, w.above.THOUGHTS.size() - 1)]
+		if tells in ["guilt", "danger", "go"]: about.erase("who")
+		if tells == "who":
+			if w.plans.is_empty(): continue
+			about.crime = r.randi_range(0, w.plans.size() - 1)
+		if w.above.thought(who, tells, about) >= 0: sent += 1
+
+
 func _nudge(w, s: int) -> void:
 	if opt.above == 0: return
 	var r := RandomNumberGenerator.new()

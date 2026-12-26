@@ -9,6 +9,7 @@ var city := CityView.new()
 var cam := GodCamera.new()
 var panel := InfoPanel.new()
 var talk := TalkView.new()    # what people say, over their heads
+const SPOKEN := true           # the spoken lines are checked by tools/check_voices.gd
 var clock := Label.new()
 var caption := Label.new()
 var bar := HFlowContainer.new()
@@ -68,7 +69,7 @@ func open(s: int, size := "") -> void:
 	if size == "": size = live.w.map.size if live.w else _arg("--size", "small")
 	live.start(s, size, true)      # apartment buildings with real floors, in every size but small
 	live.run_to(live.w.HOUR * 7)
-	talk.start(self)
+	if SPOKEN: talk.start(self)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
 	cam.look(cam.focus, maxf(190.0, city.map.size[0] * 0.85), 0.6, 0.66)
@@ -107,7 +108,7 @@ func tick_view(dt: float) -> void:
 		return
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
-	live.halt_on = ["power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
+	live.halt_on = ["fire_starts", "power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
 	var steps := live.advance(dt)
 	if steps > 0:
 		var s := live.snapshot()
@@ -124,7 +125,7 @@ func tick_view(dt: float) -> void:
 
 func _finish_view(dt: float) -> void:
 	city.follow_camera(cam)
-	talk.tick(dt)
+	if SPOKEN: talk.tick(dt)
 	clock.text = "Day %d   %s" % [live.w.day() + 1, live.story.clock(live.w.tick)]
 	caption_left -= dt
 	_show_caption()
@@ -137,7 +138,7 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
-		_let_talk(e)
+		if SPOKEN: _let_talk(e)
 		if ring and e.kind in ["death", "came_down"] and ring.cast.has(e.who[0]): continue      # the scene is not that far yet
 		if e.kind in ["power", "awakened", "second_power", "power_surge", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
@@ -214,7 +215,7 @@ func _show_marvel(dt: float) -> void:
 	_glide(city.person_pos(who), 26, dt * 1.6, 0.75, PI if inside >= 0 and int(city.map.places[inside].facing) == 0 else 0.0)
 	if marvel.left < 4.2 and not marvel.drawn:
 		marvel.drawn = true
-		talk.heard(e)
+		if SPOKEN: talk.heard(e)
 		if e.d.has("fx"): city.show_power(e)
 		elif e.kind not in ["death", "has_power"]: city.show_waking(who, Color(live.first_glow(e).color))
 	if marvel.left <= 0.0:
@@ -336,6 +337,7 @@ var dig_spot := Vector2i(-1, -1)
 
 ## A building groans, falls, or has people under it: that is what there is to see.
 func _watch_building(dt: float) -> bool:
+	if not live.w.fires.is_empty() and city.falling.is_empty() and live.w.groaning.is_empty(): return _watch_fire(dt)
 	var id := -1
 	var far := 0.0
 	var it := live.w.fallen.filter(func(q): return live.w.tick - q.t < 60 or not q.trapped.is_empty() and live.w.tick - q.t < live.w.HOUR or live.w.tick - q.get("out", -99) < 12)
@@ -364,6 +366,26 @@ func _watch_building(dt: float) -> bool:
 		dig_spot = c
 		look = Vector3(c.x * 2 + 1, 0.8, c.y * 2 + 1)
 	_glide(look, far if far > 0.0 else 16.0 + high * 1.1 + wide, dt, 0.8 if far > 0.0 else 0.42, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
+	_open_places()
+	return true
+
+
+## Beside the flames while they burn, and those who come to put them out.
+func _watch_fire(dt: float) -> bool:
+	var at := Vector2.ZERO
+	var places := {}
+	for f in live.w.fires.values():
+		at += Vector2(f.at[0], f.at[1])
+		places[f.place] = places.get(f.place, 0) + 1
+	at /= live.w.fires.size()
+	var id: int = places.keys()[0]
+	var p: Dictionary = city.map.places[id]
+	_speed(2 if caption_left < 2.0 and waiting.is_empty() else 1)
+	if live.speed > 1.0: live.speed = 4.0
+	opened = [id]
+	scene_place = id
+	scene_until = live.w.tick + 1
+	_glide(Vector3(at.x * 2 + 1, 1.5, at.y * 2 + 1), 30.0 + minf(live.w.fires.size(), 40) * 0.5, dt, 0.62, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
 	_open_places()
 	return true
 
@@ -534,7 +556,7 @@ func _build_ui() -> void:
 	clock.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13, 0.75))
 	talk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(talk)
+	if SPOKEN: root.add_child(talk)
 	root.add_child(clock)
 	var low := VBoxContainer.new()
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 20)
