@@ -31,7 +31,7 @@ func _process(dt: float) -> void:
 	var size := get_viewport().get_visible_rect().size
 	for i in 2:
 		for k in 4: _now[i][k] = lerpf(_now[i][k], _goal[i][k], 1.0 - exp(-8.0 * dt))
-		_draws[i].position = Vector2(14.0 if i == 0 else size.x - WIDE - 14.0, 52.0)
+		_draws[i].position = Vector2(14.0 if i == 0 else size.x - WIDE - 14.0, 66.0)
 		_draws[i].queue_redraw()
 
 
