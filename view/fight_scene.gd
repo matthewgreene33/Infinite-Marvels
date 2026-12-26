@@ -778,6 +778,10 @@ func _exchange(e: Dictionary) -> void:
 	if foe.ragdoll and not ground and d.move in ["shove", "throw", "clinch", "dodge", "block", "catch", "clash"]:
 		foe.rise()
 		await _wait(0.4)
+	# If the other one is coming back at them in the same second, their arm is already on its way.
+	if not _next.is_empty() and _next.d.move in ["strike", "shove", "smash"] and _next.who[0] == foe.id and d.move in ["strike", "block", "dodge"] and not foe.ragdoll and not ground and _clinch < 0:
+		foe.pose(BLOWS["cross" if hash(_next.id) % 2 else "hook"][0], 11.0)
+		_lunge(foe, me, 1.0, 0.3)
 	match d.move:
 		"strike":
 			if ground and _pinned == foe.id: await _ground_punch(e, me, foe)

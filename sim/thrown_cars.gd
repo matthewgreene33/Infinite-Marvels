@@ -124,6 +124,13 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 	b.at = Vector3(hands.x, ABOVE, hands.z)
 	# They see it go up and do something about it. The strong meet it. Everybody else moves, and the throw follows them.
 	var was := a_at(foe.pos)
+	# Thrown at where they are heading, on what the thrower can see now. What they do next is theirs.
+	var aim := _spot(foe.pos)
+	if not f.get("track", []).is_empty():
+		var before: Array = f.track[-1][0 if foe.id == f.a else 1]
+		var going := Vector2(foe.pos - Vector2i(before[0], before[1])).limit_length(2.0)
+		var lead: float = clampf(Vector2(foe.pos - me.pos).length() * w.TILE_METRES / maxf(v, 1.0), 0.0, 1.2)
+		aim += Vector3(going.x, 0, going.y) * w.TILE_METRES * lead
 	var might: float = w.brawl.strength(foe)
 	var able: bool = foe.id != f.floor and foe.id != f.held and f.wait[foe.id] <= 1 and Pools.stamina(f, foe.id) >= 10.0
 	var counter := ""
@@ -146,7 +153,7 @@ func throw(f: Dictionary, me, foe, c: Dictionary, v: float, mind := {}) -> int:
 			if off.x >= 0:
 				dodge = "late"
 				foe.pos = off
-	var line := _spot(foe.pos) - hands
+	var line := aim - hands
 	var far := maxf(line.length(), 0.5)
 	# As flat as gets it there.
 	var drop: float = ABOVE - 0.7

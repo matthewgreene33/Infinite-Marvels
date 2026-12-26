@@ -139,6 +139,13 @@ func any() -> bool:
 	return false
 
 
+## Whether something that happened since `since` has just knocked them across the street.
+func _sent_flying(f: Dictionary, p, since: int) -> bool:
+	if f.last == since: return false
+	var e: Dictionary = w.events[f.last]
+	return e.kind == "blow" and e.who.size() > 1 and e.who[1] == p.id and e.d.hit and e.d.get("metres", 0.0) >= 1.0
+
+
 ## One of them was pulled out of it: arrested, moved, or told to run.
 func _broken_off(f: Dictionary) -> bool:
 	var a = w.people[f.a]
@@ -170,12 +177,13 @@ func _beat(f: Dictionary) -> void:
 				if f.wait[me.id] > 0: f.wait[me.id] -= 1
 				elif w.rng.randf() < 0.35: _step_round(f, me, b if me == a else a, w.rng.randf() < 0.4)
 			return
-	# Whoever is quicker this second moves first. If that ends in contact, the other spends the second dealing with it.
+	# Nobody takes turns: both act every second. Whoever is quicker gets there first, and only being sent flying stops the other.
 	var order := [a, b]
 	if skill(b) + w.rng.randf() * 0.9 > skill(a) + w.rng.randf() * 0.9 + (0.3 if f.beat == 1 else 0.0): order = [b, a]
 	var stood := [a.pos, b.pos, f.n, f.last]
 	for me in order:
 		if not f.on: return
+		if _sent_flying(f, me, stood[3]): continue
 		if f.wait[me.id] > 0:
 			f.wait[me.id] -= 1
 			if f.wait[me.id] == 0 and f.floor == me.id and f.pin == 0:
@@ -186,8 +194,7 @@ func _beat(f: Dictionary) -> void:
 				f.heart[me.id] += 0.12 * me.nerve
 			continue
 		if _decide(f, me, order[1] if me == order[0] else order[0]):
-			f.breather = int(w.rng.randf() < 0.22 * (1.0 - maxf(quick(a), quick(b))))
-			break
+			if me == order[1] or f.get("breather", 0) == 0: f.breather = int(w.rng.randf() < 0.12 * (1.0 - maxf(quick(a), quick(b))))
 	# Two who cannot get at each other do not stand there glaring for ever.
 	f.stuck = int(f.get("stuck", 0)) + 1 if f.held < 0 and f.pin == 0 and stood == [a.pos, b.pos, f.n, f.last] else 0
 	if f.on and f.stuck >= STUCK:
