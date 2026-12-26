@@ -9,6 +9,7 @@ var city := CityView.new()
 var cam := GodCamera.new()
 var panel := InfoPanel.new()
 var talk := TalkView.new()    # what people say, over their heads
+const SPOKEN := false          # off until the spoken lines have passed the truth check
 var clock := Label.new()
 var caption := Label.new()
 var bar := HFlowContainer.new()
@@ -68,7 +69,7 @@ func open(s: int, size := "") -> void:
 	if size == "": size = live.w.map.size if live.w else _arg("--size", "small")
 	live.start(s, size, true)      # apartment buildings with real floors, in every size but small
 	live.run_to(live.w.HOUR * 7)
-	talk.start(self)
+	if SPOKEN: talk.start(self)
 	city.show_map(live.w.to_im_map())
 	cam.frame_map(city.map)
 	cam.look(cam.focus, maxf(190.0, city.map.size[0] * 0.85), 0.6, 0.66)
@@ -124,7 +125,7 @@ func tick_view(dt: float) -> void:
 
 func _finish_view(dt: float) -> void:
 	city.follow_camera(cam)
-	talk.tick(dt)
+	if SPOKEN: talk.tick(dt)
 	clock.text = "Day %d   %s" % [live.w.day() + 1, live.story.clock(live.w.tick)]
 	caption_left -= dt
 	_show_caption()
@@ -137,7 +138,7 @@ func _tell() -> void:
 	var fresh := []
 	for i in range(story_time, live.w.events.size()):
 		var e: Dictionary = live.w.events[i]
-		_let_talk(e)
+		if SPOKEN: _let_talk(e)
 		if ring and e.kind in ["death", "came_down"] and ring.cast.has(e.who[0]): continue      # the scene is not that far yet
 		if e.kind in ["power", "awakened", "second_power", "power_surge", "death"] and auto and live.speed <= 3000.0:
 			next_marvels.append(i)
@@ -213,7 +214,7 @@ func _show_marvel(dt: float) -> void:
 	_glide(city.person_pos(who), 26, dt * 1.6, 0.75, PI if inside >= 0 and int(city.map.places[inside].facing) == 0 else 0.0)
 	if marvel.left < 4.2 and not marvel.drawn:
 		marvel.drawn = true
-		talk.heard(e)
+		if SPOKEN: talk.heard(e)
 		if e.d.has("fx"): city.show_power(e)
 		elif e.kind not in ["death", "has_power"]: city.show_waking(who, Color(live.first_glow(e).color))
 	if marvel.left <= 0.0:
@@ -533,7 +534,7 @@ func _build_ui() -> void:
 	clock.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13, 0.75))
 	talk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(talk)
+	if SPOKEN: root.add_child(talk)
 	root.add_child(clock)
 	var low := VBoxContainer.new()
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 20)

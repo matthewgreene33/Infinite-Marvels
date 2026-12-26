@@ -422,7 +422,7 @@ func _run() -> void:
 	main.waiting.erase(f.start)
 	main.say(f.start)          # why it starts comes before the first blow, not after it
 	await _wait(1.6)
-	if "talk" in main and main.talk: await main.talk.opening(self)
+	if "talk" in main and main.SPOKEN: await main.talk.opening(self)
 	while true:
 		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
 		var last: int = f.beat
@@ -435,7 +435,7 @@ func _run() -> void:
 			await _wait(0.75 - (_clock - began))
 		if not f.on: break
 	await _wait(0.9)
-	if "talk" in main and main.talk: await main.talk.closing(self)
+	if "talk" in main and main.SPOKEN: await main.talk.closing(self)
 	_leave()
 
 
@@ -553,7 +553,7 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 func _perform(e: Dictionary) -> void:
 	log.append(e.id)
 	showing = e
-	if "talk" in main and main.talk: main.talk.heard(e)
+	if "talk" in main and main.SPOKEN: main.talk.heard(e)
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
