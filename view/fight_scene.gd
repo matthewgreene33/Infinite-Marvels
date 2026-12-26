@@ -1252,7 +1252,7 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
-		if not e.d.hit: end = _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
+		if not e.d.hit: end = _judged(e, me, foe) if e.d.has("pass") else _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
 		shot.fire(end)
 		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
@@ -1895,6 +1895,21 @@ func _wide_of(me: Fighter, foe: Fighter, end: Vector3, fixed := false) -> Vector
 			var to: Vector3 = end + side * s * 0.25 * i
 			if _air(foe, hand, to) >= 0.05: return to
 	return end
+
+
+## Where a power that missed went, as the simulation judged it: that far to the side of their middle and that high.
+func _judged(e: Dictionary, me: Fighter, foe: Fighter) -> Vector3:
+	var hand: Vector3 = me.pts[Fighter.HA_L]
+	var middle := foe.pts[Fighter.CHEST].lerp(foe.pts[Fighter.PELVIS], 0.35)
+	var right := ((middle - hand) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+	var at: Vector3 = middle + right * float(e.d.pass[0]) + Vector3.UP * (float(e.d.pass[1]) - 1.2)
+	var to := at
+	# Somebody crouched or in the air is not the shape it was judged against, so it is kept as clear of them as it is thick.
+	for i in 30:
+		to = hand + (at - hand).normalized() * hand.distance_to(at)
+		if _air(foe, hand, to) > 0.05: break
+		at += right * (0.1 if e.d.pass[0] >= 0.0 else -0.1)
+	return to
 
 
 ## Whether a viewer sees a gap between a body and a straight shot.

@@ -217,6 +217,7 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		hit = escape == ""
 		if escape == "jumped": Pools.use(f, foe.id, 6.0)
 		if hit and stomp(use): harm = maxf(harm, 4.0 + 0.08 * k.strength)
+	var past_body: Array = w.brawl.passed.duplicate()     # where it went by, so that it can be drawn there
 	var from: Vector2i = me.pos
 	var at: Vector2i = foe.pos
 	var broke: Array = []
@@ -226,6 +227,9 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		broke = past.broke
 	var more := {"known": k.id, "power": did, "look": _look(k, use, did, from, at)}
 	if escape != "": more.escape = escape
+	elif not hit and not met.has("share"):
+		more.pass = past_body
+		more.size = snappedf(size, 0.01)
 	if met.has("share"):
 		more.clash = met.ev
 	if hit and "ignite" in did and tricks.keeps_out(foe, "ignite") < 1.0:
