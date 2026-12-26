@@ -900,13 +900,19 @@ func _defence(p, coming: Dictionary, at: float, react: float) -> Dictionary:
 	return {"kind": kind, "at": at + react * w.rng.randf_range(0.5, 1.1) - 0.1}
 
 
+## How much of themselves is behind a blow, from 0 to 1: what wind they have left. A tired arm sends nobody as far.
+func behind(f: Dictionary, p) -> float:
+	var full: float = f.get("stam_full", {}).get(p.id, 0.0)
+	return clampf(Pools.stamina(f, p.id) / full, 0.0, 1.0) if full > 0.0 else 0.5
+
+
 ## The blow met a guard or nothing: written down, and what it did to their nerve.
 func _stopped(f: Dictionary, me, foe, how: String, tool: String, more: Dictionary) -> void:
 	if how == "dodge":
 		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
 		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
 		return
-	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# Arms take the half of it, and strong ones more than that.
 	var v := maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / float(Push.KG[foe.build])
 	var d := more.duplicate()
@@ -981,7 +987,7 @@ func _turned_round(f: Dictionary, by, to) -> bool:
 func _stop_it(f: Dictionary, me, foe, tool: String, more: Dictionary) -> String:
 	var how := "dodge"
 	var winded: bool = Pools.spent(f, foe.id)          # too tired to get their arms up in time, more often than not
-	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# Arms and legs take the half of it, and strong ones more than that.
 	force.v = maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / Push.KG[foe.build]
 	if tool == "" and _ready(f, foe) and w.habits.fight.flying.level(me, foe):
@@ -1184,7 +1190,7 @@ func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into :
 	var through := []
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.
-	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], behind(f, me))
 	# A quick jab does not have the whole body behind it. That matters most to those who could knock down a wall.
 	if more.has("effort"):
 		force.v = snappedf(minf(force.v * more.effort, 2.2), 0.01)      # it stings and rocks them; the launch comes later
