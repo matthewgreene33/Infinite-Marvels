@@ -203,11 +203,8 @@ func _shoot(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		f.pin = 0
 	# It goes where it was aimed. A shaky aim strays further the further it has to go, a runner is harder to lead, and it
 	# hits if what was sent and the body it was sent at overlap. Super speed or a power like phasing gets out of its way.
-	var metres: float = far * w.TILE_METRES
-	var off: float = w.rng.randfn(0.0, clampf(0.075 - 0.05 * (me.sharp - 0.5) + me.injury / 2000.0, 0.03, 0.12)) * metres + w.rng.randfn(0.0, 0.08 * f.ran.get(foe.id, 0.0))
-	var wide: float = 0.3 + 0.35 * k.strength / 100.0          # how far from the line of it a body is still caught
-	var gone: bool = w.rng.randf() < slips(foe)
-	var hit: bool = absf(off) < 0.3 + wide and not gone or met.has("share")
+	var size: float = 0.12 + 0.35 * k.strength / 100.0          # how big what they send is
+	var hit: bool = w.brawl.on_target(f, me, foe, 0.035 - 0.02 * (me.sharp - 0.5) + me.injury / 4000.0, size, 30.0) != "" or met.has("share")
 	# What fills the space between them is not dodged by luck. It takes being above it, a jump, real speed or passing through it.
 	var escape := ""
 	if fills(use) and not met.has("share"):

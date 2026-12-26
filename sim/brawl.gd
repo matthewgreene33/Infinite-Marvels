@@ -174,21 +174,34 @@ func _sent_flying(f: Dictionary, p, since: int) -> bool:
 
 # ---- where a blow or a throw goes, against where the other one is
 
-## Whether they get themselves out of the way in time: how long the attack takes to arrive against how long they need
-## to see it. Somebody flat, held or still reeling cannot. A power that carries them out of the way needs no time.
-func gets_clear(f: Dictionary, me, foe, takes: float) -> bool:
+## Whether they get themselves out of the way of a lunge, a grab or a dive: they start to move when they have seen it,
+## and it either still reaches where they have got to or it does not. Somebody flat, held or reeling stays where they are.
+func gets_clear(f: Dictionary, me, foe, takes: float, move := "grab") -> bool:
 	if w.rng.randf() < w.habits.fight.slips(foe): return true
-	if f.floor == foe.id or f.held == foe.id or f.wait.get(foe.id, 0) > 0: return false
-	var sees: float = maxf(0.1, 0.34 - 0.2 * skill(foe) - 0.1 * quick(foe) + (0.1 if Pools.spent(f, foe.id) else 0.0))
-	return takes * (1.0 + 0.8 * (skill(foe) - skill(me))) >= sees * w.rng.randf_range(0.8, 2.0)
+	var guard := {}
+	if f.floor != foe.id and f.held != foe.id and f.wait.get(foe.id, 0) == 0:
+		var sees: float = maxf(0.1, 0.34 - 0.2 * skill(foe) - 0.1 * quick(foe) + (0.1 if Pools.spent(f, foe.id) else 0.0))
+		guard = {"kind": "sidestep" if move != "swing" or w.rng.randf() < 0.5 else "duck", "at": sees * w.rng.randf_range(0.7, 1.3) + 0.04 * (skill(me) - skill(foe))}
+	var reach: float = Hitbox.MOVES[move].reach
+	var blow := {"at": 0.0, "takes": takes, "move": move, "aim": reach, "aside": w.rng.randfn(0.0, 0.08 * (1.3 - clampf(skill(me), 0.0, 1.0)))}
+	return Hitbox.play(blow, {}, guard, reach - 0.08).what != "hit"
 
 
-## Something sent through the air, aimed where they are heading. It hits if where it goes and where they are overlap:
-## `strays` is the spread of the arm or barrel for each metre, `wide` how far off the middle of them it still catches.
-func on_target(f: Dictionary, me, foe, strays: float, wide: float) -> bool:
+## Something sent through the air at where they are heading, `speed` metres a second. The part it meets, "" if none.
+## `strays` is how far the arm or barrel is out for each metre, `size` how thick the thing is. They move aside if they
+## see it early enough, and only so far as there is time for.
+func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float) -> String:
 	var metres: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
-	var off: float = w.rng.randfn(0.0, strays * (1.3 - clampf(skill(me), 0.0, 1.0))) * metres + w.rng.randfn(0.0, 0.08 * f.ran.get(foe.id, 0.0))
-	return absf(off) < wide and w.rng.randf() >= w.habits.fight.slips(foe)
+	var flies: float = metres / speed
+	var spread: float = strays * (1.3 - clampf(skill(me), 0.0, 1.0)) * metres
+	var off := Vector2(w.rng.randfn(0.0, spread), w.rng.randfn(0.0, spread))
+	# Their lead on a runner is a guess; on somebody standing it is where they are.
+	var moved: float = w.rng.randfn(0.0, 0.12 * f.ran.get(foe.id, 0.0) * flies * 4.0)
+	if f.floor != foe.id and f.held != foe.id and f.wait.get(foe.id, 0) == 0:
+		var sees: float = maxf(0.08, 0.34 - 0.2 * skill(foe) - 0.16 * quick(foe))
+		moved += maxf(flies - sees, 0.0) * (1.6 + 6.0 * quick(foe)) * (1.0 if w.rng.randf() < 0.5 else -1.0)
+	if w.rng.randf() < w.habits.fight.slips(foe): return ""
+	return Hitbox.shot(off, moved, size)
 
 
 ## One of them was pulled out of it: arrested, moved, or told to run.
@@ -610,7 +623,8 @@ func _swing_thing(f: Dictionary, me, foe, hurl: bool) -> bool:
 	var kind: Array = Things.KINDS[t.kind]
 	f.n += 1
 	var move := "hurl" if hurl else "smash"
-	var hit: bool = on_target(f, me, foe, 0.13, 0.55) if hurl else not gets_clear(f, me, foe, 0.3)
+	var met: String = on_target(f, me, foe, 0.09, 0.2, 13.0) if hurl else ""
+	var hit: bool = met != "" if hurl else not gets_clear(f, me, foe, 0.3, "swing")
 	var let_go: bool = hurl or hit and (kind[2] or w.rng.randf() < 0.5) or not hit and w.rng.randf() < 0.2
 	if let_go:
 		t.by = -1
@@ -641,11 +655,8 @@ func _aim(f: Dictionary, me, foe) -> bool:
 		_walk(f, me, foe.pos, 2, true)
 		return false
 	f.wait[me.id] = 3
-	# Where the barrel points against where they are: a shaky hand is off by more the further it is, and a runner is harder to lead.
-	var metres: float = Vector2(me.pos - foe.pos).length() * w.TILE_METRES
-	var off: float = w.rng.randfn(0.0, 0.085 * (1.3 - skill(me))) * metres + w.rng.randfn(0.0, 0.06 * f.ran[foe.id])
-	var gone: bool = w.rng.randf() < maxf(0.85 * quick(foe), w.habits.fight.slips(foe))          # out of the way of the muzzle before it fires
-	var hit: bool = absf(off) < 0.35 and not gone
+	var met: String = on_target(f, me, foe, 0.05, 0.02, 90.0 if quick(foe) < 0.01 else 90.0 - 70.0 * quick(foe))          # the very fast see it as something slower
+	var hit: bool = met != ""
 	# Most people with a gun do not want to fire it.
 	var gun: Dictionary = w.items[f.tool]
 	var empty: bool = gun.get("charge", 1) <= 0
@@ -762,8 +773,23 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 		if a.at == INF or a.at > 1.6: return          # a second is all there is
 		if i > 0 and i % 2 == 0: f.n += 1
 		var mine: Dictionary = a.next
-		if absf(a.at - b.at) < TOGETHER:          # both fists are out there
-			var theirs: Dictionary = b.next
+		var theirs: Dictionary = b.next if b.at != INF and absf(a.at - b.at) < mine.takes else {}
+		var apart: float = w.rng.randf_range(0.78, 0.96)
+		var one := _thrown(by, mine, a.at, apart)
+		var two := _thrown(to, theirs, b.at, apart) if not theirs.is_empty() else {}
+		# What the other one chooses to do about it, if they are free to and see it coming in time.
+		var guard := {}
+		if theirs.is_empty() and b.free <= a.at - mine.takes * 0.5:
+			guard = _defence(to, mine, a.at, b.react / a.luck)
+			# Or throw their own straight into it, which is what somebody who is still in the exchange does.
+			if b.at != INF and not b.next.is_empty() and mine.tool == "" and b.next.tool == "" and w.rng.randf() < 0.3 + 0.3 * clampf(skill(to), 0.0, 1.0):
+				theirs = b.next
+				two = _thrown(to, theirs, maxf(guard.at, a.at), apart)
+				b.at = two.at
+				guard = {}
+		var met: Dictionary = Hitbox.play(one, two, guard, apart)
+		if w.rng.randf() < w.habits.fight.slips(to): met = {"what": "miss", "who": 0}          # a power that takes them out of the way
+		if met.what == "met":
 			var more_mine := _weight(by, mine, f)
 			var more_theirs := _weight(to, theirs, f)
 			if mine.tool == "" and theirs.tool == "" and maxf(more_mine, more_theirs) < MATCH * minf(more_mine, more_theirs):
@@ -781,28 +807,71 @@ func _trade(f: Dictionary, me, foe, tool: String) -> void:
 				b = side[to.id]
 				mine = a.next
 			b.at += b.takes          # theirs is knocked aside
+			mine.more.part = "arm" if strength(by) <= strength(to) else "body"
 			_lands(f, by, to, a, mine, true)
-		else:
-			# Is the other one in a position to do anything about it? Not with their own arm on the way, and not faster than they can see.
-			var seen: bool = b.free <= a.at - mine.takes * 0.5 and b.at - a.at > TOGETHER
-			var wind: float = mine.takes
-			var slipped: bool = w.rng.randf() < w.habits.fight.slips(to)          # a power that gets them out of the way
-			if slipped or seen and wind * (1.0 + 0.8 * (skill(to) - skill(by))) >= b.react * w.rng.randf_range(0.7, 1.7) / a.luck:
-				var how := _stop_it(f, by, to, mine.tool, mine.more)
-				f.speed = 0.0
-				a.links = 0
-				b.free = a.at + 0.1
-				if how == "" or not f.on or not _near(by, to): return
-				if how == "catch" and _turned_round(f, by, to): return
-				b.at = a.at + maxf(b.react, 0.12) + TOGETHER          # and straight back with their own
-				_after_swing(f, by, a, mine)
-				continue
+		elif met.what == "hit":
+			if met.who == 1:          # theirs got there
+				var was = by
+				by = to
+				to = was
+				a = side[by.id]
+				b = side[to.id]
+				mine = a.next
+			mine.more.part = met.part
 			_lands(f, by, to, a, mine, false)
+		else:
+			# It met their guard, or the air where they had been.
+			var how := "block" if met.what == "blocked" else "dodge"
+			_stopped(f, by, to, how, mine.tool, mine.more)
+			f.speed = 0.0
+			a.links = 0
+			b.free = a.at + 0.1
+			if not f.on or not _near(by, to) or not _ready(f, to): return
+			b.at = a.at + maxf(b.react, 0.12) + TOGETHER          # and straight back with their own
+			if b.next.is_empty(): b.next = _swing(f, to, b)
+			_after_swing(f, by, a, mine)
+			continue
 		if not f.on or mine.more.has("finisher") or f.floor == to.id or not _near(by, to): return
 		b.at = maxf(b.at, a.at + b.react)          # being hit puts them off their own
 		b.free = a.at + 0.15
 		_after_swing(f, by, a, mine)
 		if Pools.stamina(f, by.id) < 6.0: a.at = INF          # out of breath
+
+
+## One blow as it will travel: the move, where it is aimed and how long it is on the way.
+func _thrown(p, swing: Dictionary, at: float, apart: float) -> Dictionary:
+	var kind: String = swing.get("move", "jab")
+	# A practised hand puts it where it is meant to go.
+	var stray: float = 0.07 * (1.3 - clampf(skill(p), 0.0, 1.0))
+	return {"at": at, "takes": swing.takes, "move": kind, "aim": apart + 0.06 + w.rng.randfn(0.0, stray), "aside": w.rng.randfn(0.0, stray)}
+
+
+## What somebody does about a blow they can see: hands up, under it, away from it or to the side. The quick and the
+## practised read where it is going and pick what gets them clear of that; others just do something.
+func _defence(p, coming: Dictionary, at: float, react: float) -> Dictionary:
+	var high: float = Hitbox.MOVES[coming.move].high
+	var kinds := ["guard", "lean", "sidestep", "duck"]
+	var best: Array = ["duck", "guard"] if high > 1.45 else ["guard", "lean"] if high > 0.9 else ["lean", "sidestep"]
+	var reads: bool = w.rng.randf() < 0.25 + 0.6 * clampf(skill(p), 0.0, 1.0)
+	var kind: String = best[w.rng.randi_range(0, 1)] if reads else kinds[w.rng.randi_range(0, 3)]
+	return {"kind": kind, "at": at + react * w.rng.randf_range(0.5, 1.1) - 0.1}
+
+
+## The blow met a guard or nothing: written down, and what it did to their nerve.
+func _stopped(f: Dictionary, me, foe, how: String, tool: String, more: Dictionary) -> void:
+	if how == "dodge":
+		_blow(f, foe, me, "dodge", true, "", 0, true, "", "", more)
+		_stray(f, me, foe, 0.06 if tool != "" else 0.02, tool)
+		return
+	var force: Dictionary = Push.work_out("strike", me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+	# Arms take the half of it, and strong ones more than that.
+	var v := maxf(force.push * 0.5 - Push.BRACED - 0.2 * (Push.of_strength(strength(foe)) - Push.of_strength(0.0)), 0.0) / float(Push.KG[foe.build])
+	var d := more.duplicate()
+	d.merge(_slide(f, me, foe, v))
+	var ev := _blow(f, me, foe, "block", false, "", 0, true, "", d.get("into", ""), d)
+	for b in d.get("through", []): w.walls.told(b, [me.id, foe.id], ev, f.beat)
+	f.heart[foe.id] += 0.02
+	f.heart[me.id] -= 0.02
 
 
 ## The next thing somebody throws: quick hands and feet while there is wind for them, then the big one they were for.
@@ -818,7 +887,11 @@ func _swing(f: Dictionary, p, s: Dictionary) -> Dictionary:
 		more = {"effort": snappedf(w.rng.randf_range(0.22, 0.38), 0.01)}
 		if w.rng.randf() < 0.32: more.limb = "kick"
 	if s.thrown > 0: more.after = f.last
-	return {"more": more, "takes": takes, "tool": tool}
+	var move: String = "swing" if tool != "" else ["jab", "cross", "hook", "body"][w.rng.randi_range(0, 3)]
+	if more.get("limb", "") == "kick": move = ["kick", "low kick", "high kick"][w.rng.randi_range(0, 2)]
+	if more.has("finisher"): move = "high kick" if w.rng.randf() < 0.3 else "hook"
+	more.swung = move          # so it is drawn as the same blow that connected
+	return {"more": more, "takes": takes, "tool": tool, "move": move}
 
 
 ## What is behind a blow, to set one against another.
@@ -1064,7 +1137,8 @@ func _blow(f: Dictionary, me, foe, move: String, hit: bool, part: String, dmg: i
 
 
 func _wound(f: Dictionary, me, foe, move: String, dmg: int, tool: String, into := "", more := {}) -> int:
-	var part: String = PARTS[w.rng.randi_range(0, PARTS.size() - 1)]
+	var part: String = more.get("part", "")
+	if part == "": part = PARTS[w.rng.randi_range(0, PARTS.size() - 1)]
 	var through := []
 	if part == "head": dmg = int(dmg * 1.25)
 	# How hard it really was: arm, body weight and running speed against their weight and footing.

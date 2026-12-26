@@ -24,6 +24,12 @@ func _init(scene: FightScene) -> void:
 func pick(e: Dictionary, me: Fighter, hard: bool, fists_only := false) -> String:
 	if me.tool != "" or not FOR.has(e.d.part): return ""
 	var able: Array = FOR[e.d.part][1 if hard else 0]
+	# The simulation says which blow was thrown.
+	if e.d.has("swung"):
+		var sent: String = e.d.swung
+		if sent.ends_with("kick"): return "spin" if e.d.has("finisher") else "front" if sent == "kick" else "round"
+		if e.d.has("finisher"): return "over"
+		return sent if sent in ["jab", "cross", "hook"] else "cross"
 	# A chain says which it is: a quick kick is a kick, and everything else in it is a hand.
 	if e.d.has("effort") or e.d.has("finisher"):
 		if e.d.get("limb", "") == "kick": return ["front", "round", "side"][(hash(e.id) & 0xffff) % 3] if not e.d.has("finisher") else "spin"

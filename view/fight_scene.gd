@@ -2003,6 +2003,9 @@ func _strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if known != "" and not running and not foe.ragdoll and _clinch < 0:
 		await _ring.strike(e, me, foe, hard, known)
 		return
+	if d.has("swung") and d.tool == "":
+		var sent: String = d.swung
+		kind = "kick" if sent.ends_with("kick") else "gut" if sent == "body" else sent if sent in BLOWS else kind
 	if running and d.part != "leg" and d.tool == "": kind = "cross"
 	var b: Array = BLOWS[kind]
 	if running: await _run_in(me, foe, b, d.speed)
