@@ -39,6 +39,7 @@ var _people_scale := 1.0
 var weather := Weather.new()
 var zones := PowerZones.new()
 var deeds := PowerDeeds.new()
+var flames := Flames.new()
 var _minute := 840.0
 
 
@@ -54,6 +55,8 @@ func show_map(m: Dictionary) -> void:
 	_people.clear()
 	_cars.clear()
 	_lit = null
+	if flames.get_parent() == null: add_child(flames)
+	flames.clear()
 	_riding.clear()
 	_alerts.clear()
 	_tape.clear()
@@ -89,6 +92,15 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		for id in _houses:
 			if _lit == null or s.lit.has(id) != _lit.has(id): _light(id, s.lit.has(id))
 		_lit = s.lit
+	var hoses := []
+	for q in s.get("people", []):
+		if q.has("spray"): hoses.append([int(q.id), Vector3(q.spray[0], 0.2, q.spray[1])])
+	flames.show_scene(s.get("fires", []), s.get("marks", []), hoses, func(id, x, z):
+		for p in map.places:
+			if int(p.id) != id: continue
+			if _open.has(_shell.get(id, id)): return 0.0
+			return Roofs.height(p.roof, p.rect, x, z) if p.has("roof") else float(p.floors * Geo.FLOOR_H)
+		return 0.0)
 	var before := _goods
 	_goods = s.get("goods", {})
 	var seen := _open.duplicate()
@@ -809,6 +821,7 @@ func _process(dt: float) -> void:
 	_clock += dt
 	weather.tick(dt)
 	zones.tick(dt)
+	flames.tick(dt, _people)
 	deeds.tick(dt)
 	set_time(_minute)
 	animate(_clock)

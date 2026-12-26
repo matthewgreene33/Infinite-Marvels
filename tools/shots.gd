@@ -458,3 +458,29 @@ func newspaper() -> void:
 		main.city.open_places([int(p.id)])
 		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0.5, p.rect[1] + p.rect[3] / 2), 27, 0.35 + (PI if int(p.facing) == 0 else 0.0), 0.85)
 		break
+
+## Sets a house alight in the street and waits for the fire service.
+func blaze() -> void:
+	_until(14.0)
+	var w = main.live.w
+	var home = w.places.filter(func(l): return l.kind == "home")[1]
+	var lit := 0
+	var r: Array = main.city.map.places[home.id].rect
+	for tx in range(int(r[0] / 2), int((r[0] + r[2]) / 2)):
+		for ty in range(int(r[1] / 2), int((r[1] + r[3]) / 2)):
+			if lit < 3 and w.fire.light(Vector2i(tx, ty), w.people[0].id, w.events.size() - 1): lit += 1
+	print("lit ", lit)
+	main.opened = [home.id]
+	main._open_places()
+	var from: int = w.events.size() - 1
+	for i in 900:
+		w.step()
+		if w.people.any(func(p): return p.act.get("k", "") == "fight_fire"): break
+	for i in 6: w.step()
+	for e in w.events.slice(from): if e.kind.begins_with("fire") or e.kind in ["burnt", "rescued"]: print((e.t - w.events[from].t) / 12, " min: ", main.live.story.line(e))
+	main.live.speed = 1.0
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	for i in 60: main.city._process(0.05)
+	print("fires ", w.fires.size(), " crew ", w.people.filter(func(p): return p.act.get("k", "") == "fight_fire").size())
+	main.cam.look(Vector3(r[0] + r[2] / 2.0, 1.0, r[1] + r[3] / 2.0), 34, 0.7, 0.55)
+	main.cam._fly_to = Vector3.INF

@@ -115,6 +115,14 @@ func snapshot() -> Dictionary:
 		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
 		if p.bundle.get("n", 0) + p.bundle.get("old", 0) > 0: q.carry = "papers"
 		if not p.reams.is_empty() and p.act.get("k", "") == "stack_paper": q.carry = "reams"
+		if q.act == "fight_fire" and not s.get("fires", []).is_empty():
+			var best = null
+			for f in s.fires:
+				var d := Vector2(f.pos[0] - q.pos[0], f.pos[1] - q.pos[1]).length()
+				if best == null or d < best[0]: best = [d, f.pos]
+			if best[0] <= 19.0:           # within the reach of the hose
+				q.spray = best[1]
+				q.toward = best[1]
 		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
 		if p.act.get("k", "") == "write_up" and p.path.is_empty():
 			for d in Furniture.desks(w, p.job):
@@ -134,6 +142,7 @@ func snapshot() -> Dictionary:
 	s.lit = {}
 	for q in s.people:
 		if q.room >= 0 and q.status == "free" and not q.act in ["sleep", "dead", "down"]: s.lit[q.room / 2] = true
+	for id in s.get("no_power", []): s.lit.erase(id)      # the wiring is burnt out
 	# A parked car fills both tiles of its spot. While driving it is wherever it has got to.
 	for c in s.get("cars", []):
 		if c.driver >= 0 or c.spot < 0: continue

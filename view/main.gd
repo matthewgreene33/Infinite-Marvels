@@ -108,7 +108,7 @@ func tick_view(dt: float) -> void:
 		return
 	if auto: _direct(dt)
 	city.tick_seconds = 1.0 / maxf(live.speed, 0.0001)
-	live.halt_on = ["power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
+	live.halt_on = ["fire_starts", "power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse"] if auto and live.speed <= 3000.0 else []
 	var steps := live.advance(dt)
 	if steps > 0:
 		var s := live.snapshot()
@@ -336,6 +336,7 @@ var dig_spot := Vector2i(-1, -1)
 
 ## A building groans, falls, or has people under it: that is what there is to see.
 func _watch_building(dt: float) -> bool:
+	if not live.w.fires.is_empty() and city.falling.is_empty() and live.w.groaning.is_empty(): return _watch_fire(dt)
 	var id := -1
 	var far := 0.0
 	var it := live.w.fallen.filter(func(q): return live.w.tick - q.t < 60 or not q.trapped.is_empty() and live.w.tick - q.t < live.w.HOUR or live.w.tick - q.get("out", -99) < 12)
@@ -364,6 +365,26 @@ func _watch_building(dt: float) -> bool:
 		dig_spot = c
 		look = Vector3(c.x * 2 + 1, 0.8, c.y * 2 + 1)
 	_glide(look, far if far > 0.0 else 16.0 + high * 1.1 + wide, dt, 0.8 if far > 0.0 else 0.42, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
+	_open_places()
+	return true
+
+
+## Beside the flames while they burn, and those who come to put them out.
+func _watch_fire(dt: float) -> bool:
+	var at := Vector2.ZERO
+	var places := {}
+	for f in live.w.fires.values():
+		at += Vector2(f.at[0], f.at[1])
+		places[f.place] = places.get(f.place, 0) + 1
+	at /= live.w.fires.size()
+	var id: int = places.keys()[0]
+	var p: Dictionary = city.map.places[id]
+	_speed(2 if caption_left < 2.0 and waiting.is_empty() else 1)
+	if live.speed > 1.0: live.speed = 4.0
+	opened = [id]
+	scene_place = id
+	scene_until = live.w.tick + 1
+	_glide(Vector3(at.x * 2 + 1, 1.5, at.y * 2 + 1), 30.0 + minf(live.w.fires.size(), 40) * 0.5, dt, 0.62, [PI, PI / 2, 0.0, -PI / 2][int(p.facing)])
 	_open_places()
 	return true
 
