@@ -171,6 +171,10 @@ func _stage(spot: Vector2i, take: int) -> void:
 	var able: Array = w.people.filter(func(p): return p.status == "free" and p.role not in ["officer", "detective"] and p.plan < 0 and p.injury < 5.0 and p.persona < 0 and p.age >= 18 and p.act.get("car", -1) < 0)
 	able.sort_custom(func(p, q): return (p.pos - spot).length_squared() < (q.pos - spot).length_squared())
 	print("day ", w.day(), " hour ", w.hour(), " ", able.slice(0, 2).map(func(p): return [p.name, p.pos]))
+	var sides := OS.get_environment("TEAMS")
+	if sides != "":
+		_teams(able.slice(0, 12), sides, spot)
+		return
 	var squad := int(OS.get_environment("SQUAD"))
 	var gift: int = _gifts(able[0].id, a[6], int(a[7])) if squad == 0 else -1
 	var other := _gifts(able[1].id, a[8], int(a[9]))
@@ -188,6 +192,38 @@ func _stage(spot: Vector2i, take: int) -> void:
 		able[i].energy = 90.0
 	if squad > 0: _squad(able, squad, gift)
 	else: w.brawl.start(able[0], able[1], [gift], "grudge")
+	w.wake = 0
+
+
+## Two sides of people with powers, facing each other across a few metres. TEAMS is one side, a slash, the other,
+## each a list of name|coat|powers|strength, powers joined by +, for example "Kestrel|blue|flight:60+speed:35|60,...".
+func _teams(able: Array, spec: String, spot: Vector2i) -> void:
+	var w = main.live.w
+	var sides := [[], []]
+	var next := 0
+	var taken: Array = []
+	for side in 2:
+		var row := 0
+		for one: String in spec.get_slice("/", side).split(","):
+			var bits := one.split("|")
+			var p = able[next]
+			next += 1
+			w.stop(p)
+			for d in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+				var at: Vector2i = spot + Vector2i(side * 3 - 1, (row - 1) * 2) + d
+				if w.map.inside(at) and w.map.walkable(at) and at not in taken and w.map.between(spot, at).x == 0 and w.things.car_on(at) < 0:
+					p.pos = at
+					break
+			taken.append(p.pos)
+			row += 1
+			_gifts(p.id, bits[2], int(bits[3]))
+			_mask(p, bits[0], bits[1])
+			p.nerve = 1.0
+			p.temper = 0.8
+			p.energy = 100.0
+			w.powers.state.get_or_add("trained", {})[p.id] = true
+			sides[side].append(p)
+	w.brawl.clash_of(sides, [0], "grudge")
 	w.wake = 0
 
 
@@ -238,7 +274,7 @@ func _scout(takes: int) -> void:
 
 func _report(kind: String, spot: Vector2i, take: int) -> void:
 	var w = main.live.w
-	if OS.get_environment("SQUAD") != "":
+	if OS.get_environment("SQUAD") != "" or OS.get_environment("TEAMS") != "":
 		var squad: Array = w.fights.filter(func(g): return g.on and g.has("group"))
 		var steps := 0
 		while steps < 80 and squad.any(func(g): return g.on):
