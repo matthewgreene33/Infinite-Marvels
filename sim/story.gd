@@ -364,7 +364,7 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 			if d.has("finisher"): return "%s finishes a chain of %d with %s to %s's %s%s" % [a, d.chain + 1, "a huge kick" if d.get("limb", "") == "kick" else "a huge punch", b, on, ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
 			if d.get("limb", "") == "kick": return "%s kicks %s in the %s." % [a, b, on]
 			if d.get("lands", 0) == 2 and d.tool == "": return "%s and %s swing together. %s is hit in the %s." % [a, b, b, on]
-			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s runs in and hits %s in the %s%s" % [a, b, on, ". %s hits the %s." % [b, d.into] if d.into != "" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
+			if d.get("speed", 0.0) >= 4.0 and d.tool == "": return "%s %s in and hits %s in the %s%s" % [a, "swoops" if d.get("aloft", false) else "runs", b, on, ". %s hits the %s." % [b, d.into] if d.into != "" else ". %s goes back %d feet." % [b, roundi(d.metres * 3.281)] if d.metres >= 0.9 else "."]
 			if d.tool == "kitchen knife": return "%s cuts %s in the %s." % [a, b, on]
 			if d.tool != "": return "%s hits %s in the %s with the %s." % [a, b, on, d.tool]
 			return "%s hits %s in the %s." % [a, b, on]

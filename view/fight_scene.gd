@@ -2438,8 +2438,11 @@ func _under(g: Fighter) -> float:
 ## Draws whoever is off the ground. False if they have their feet on something, or are busy with a blow.
 func _in_air(g: Fighter, dt: float) -> bool:
 	var hangs: bool = _aloft.size() == 2 and _aloft[1] == g.id
-	if not hangs and not g.has_meta("flew"): return false       # upstairs, or on the stairs
+	if not hangs and not g.has_meta("flew"):
+		g.airborne = false
+		return false       # upstairs, or on the stairs
 	var up: bool = hangs or _alt[g.id] - _under(g) > 0.35
+	g.airborne = up
 	if up and _busy.has(g.id) and not _hold_pose.has(g.id) and not hangs: up = false
 	if not up:
 		if _wings.has(g.id):         # out of the flying pose into the standing one
@@ -3286,6 +3289,10 @@ func _film(dt: float) -> void:
 	var with := _follow if _follow >= 0 else _fallen
 	var mid := (a + b) * 0.5
 	mid.y = -0.15 + 0.75 * _larger() + (_over(cast[f.a]) + _over(cast[f.b])) * 0.5
+	if a.distance_to(b) > 10.0 and cast.has(_lead):      # too far apart for one picture: stay with whoever is doing something
+		var doer: Fighter = cast[_lead]
+		mid = doer.middle().move_toward(cast[_other(_lead)].middle(), 3.0)
+		mid.y = -0.15 + 0.75 * _larger() + _over(doer)
 	if with >= 0: mid = cast[with].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[with])
 	if _chase: mid = _between_throw(_chase.position, cast[_other(_lead)].middle())
 	_pull = move_toward(_pull, 26.0 if _rush > 0.0 else 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, (60.0 if _rush > 0.0 else 12.0) * dt)
@@ -3339,8 +3346,8 @@ func _beside_dash(me: Fighter, foe: Fighter) -> void:
 func _reach_for_two() -> float:
 	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
 	var high := absf(_over(cast[f.a]) - _over(cast[f.b]))
-	if not _wings.is_empty(): return clampf(5.5 + apart * 0.95, 8.0, 21.0)
-	return clampf(4.4 + apart * 0.95 + high * 0.7, 5.6, 14.0 if apart < 9.0 and high < 2.0 else 34.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
+	if not _wings.is_empty(): return clampf(5.5 + apart * 0.95, 8.0, 13.0)
+	return clampf(4.4 + apart * 0.95 + high * 0.7, 5.6, 14.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
 
 
 ## Far apart, the camera stands behind the one who shoots and looks past them at the other.

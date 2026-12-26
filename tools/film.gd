@@ -301,9 +301,10 @@ func _mask(p, called: String, coat: String) -> void:
 ## One power, or several joined with a plus, such as strength+flight.
 func _gifts(id: int, all: String, strength: int) -> int:
 	var h = main.live.w.habits
-	var names := all.split("+")
-	var ev: int = h.gift(id, names[0], strength)
-	for more in names.slice(1): h.known.add(id, more, strength, "gift", ev)
+	var names := all.split("+")          # each may say its own strength, as in flight:60+speed:30
+	var at := func(n: String) -> int: return int(n.get_slice(":", 1)) if ":" in n else strength
+	var ev: int = h.gift(id, names[0].get_slice(":", 0), at.call(names[0]))
+	for more in names.slice(1): h.known.add(id, more.get_slice(":", 0), at.call(more), "gift", ev)
 	return ev
 
 

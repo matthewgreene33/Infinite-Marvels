@@ -1044,6 +1044,7 @@ func _blow(f: Dictionary, me, foe, move: String, hit: bool, part: String, dmg: i
 	var d := {"move": move, "hit": hit, "part": part, "dmg": dmg, "tool": tool, "from": a_at(me.id), "to": a_at(foe.id), "small": small, "over": f.over,
 		"into": into, "beat": f.beat, "held": f.held, "pin": f.pin > 0}
 	d.merge(more, true)
+	if w.powers.state.up.get(me.id, 0.0) > 0.0: d.aloft = true
 	# What it took out of them. Stopping a blow costs the one who stops it too.
 	match move:
 		"dodge":

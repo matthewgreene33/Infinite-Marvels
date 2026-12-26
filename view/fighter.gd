@@ -55,6 +55,7 @@ var _clip_on := 0.0         # how much of the upper body follows it, and what th
 var _clip_goal := 0.0
 var _gait := 0.0            # the same for running legs
 var _stride := 0.0          # how far through a stride they are, 0 to 1
+var airborne := false       # off the ground under their own power: nothing to run on
 var _pace_now := 0.0        # metres a second, forward
 var _was := Vector3.INF
 var arms_free := true       # false while a blow is using the arms, so a run does not swing them
@@ -225,7 +226,16 @@ func _record(dt: float) -> void:
 	var v := (root - _was) / dt if _was != Vector3.INF else Vector3.ZERO
 	_was = root
 	_pace_now = lerpf(_pace_now, clampf(v.dot(ahead()), 0.0, 12.0), 1.0 - exp(-14.0 * dt))
-	_gait = move_toward(_gait, smoothstep(1.9, 3.0, _pace_now), 6.0 * dt)
+	_gait = 0.0 if airborne else move_toward(_gait, smoothstep(1.9, 3.0, _pace_now), 6.0 * dt)
+	if airborne:          # legs together and trailing behind, the faster the further
+		var drag := clampf(_pace_now / 8.0, 0.0, 1.0)
+		for i in 2:
+			var side := 1.0 if i == 0 else -1.0
+			var knee := pts[PELVIS] + to_world(Vector3(0.1 * side, -0.4 + 0.26 * drag, -0.06 - 0.3 * drag - 0.05 * i))
+			var foot := knee + to_world(Vector3(0.0, -0.4 + 0.22 * drag + 0.08 * i, -0.08 - 0.3 * drag))
+			if clip == "" or not _clip_whole or _clip_on <= 0.0:
+				pts[KN_L + i] = knee
+				pts[FT_L + i] = foot
 	if _gait > 0.0:
 		var name := "Sprint_Loop" if _pace_now > 5.4 else "Jog_Fwd_Loop"
 		var m: Dictionary = moves()[name]
