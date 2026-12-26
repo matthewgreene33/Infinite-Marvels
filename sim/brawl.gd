@@ -187,6 +187,8 @@ func gets_clear(f: Dictionary, me, foe, takes: float, move := "grab") -> bool:
 	return Hitbox.play(blow, {}, guard, reach - 0.08).what != "hit"
 
 
+var passed := [0.0, 1.2]          # where the last thing sent went, see on_target
+
 ## Something sent through the air at where they are heading, `speed` metres a second. The part it meets, "" if none.
 ## `strays` is how far the arm or barrel is out for each metre, `size` how thick the thing is. They move aside if they
 ## see it early enough, and only so far as there is time for.
@@ -200,7 +202,11 @@ func on_target(f: Dictionary, me, foe, strays: float, size: float, speed: float)
 	if f.floor != foe.id and f.held != foe.id and f.wait.get(foe.id, 0) == 0:
 		var sees: float = maxf(0.08, 0.34 - 0.2 * skill(foe) - 0.16 * quick(foe))
 		moved += maxf(flies - sees, 0.0) * (1.6 + 6.0 * quick(foe)) * (1.0 if w.rng.randf() < 0.5 else -1.0)
-	if w.rng.randf() < w.habits.fight.slips(foe): return ""
+	# Where it goes past them, to the side of their middle and off the ground, so that it can be drawn there.
+	passed = [snappedf(off.x - moved, 0.01), snappedf(1.2 + off.y, 0.01)]
+	if w.rng.randf() < w.habits.fight.slips(foe):
+		passed[0] = 0.7 if off.x >= 0.0 else -0.7
+		return ""
 	return Hitbox.shot(off, moved, size)
 
 
@@ -668,10 +674,11 @@ func _aim(f: Dictionary, me, foe) -> bool:
 	f.shot = true
 	f.n += 1
 	if gun.has("charge"): gun.charge -= 1
-	if hit: _wound(f, me, foe, "shoot", w.rng.randi_range(HARM.pistol[0], HARM.pistol[1]), "pistol")
+	if hit: _wound(f, me, foe, "shoot", w.rng.randi_range(HARM.pistol[0], HARM.pistol[1]), "pistol", "", {"part": met, "pass": passed.duplicate()})
 	else:
-		_blow(f, me, foe, "shoot", false, "", 0, false, "pistol")
-		_stray(f, me, foe, 0.45, "pistol")
+		var past: Array = passed.duplicate()
+		_blow(f, me, foe, "shoot", false, "", 0, false, "pistol", "", {"pass": past})
+		_in_the_way(f, me, foe, past[0])
 	f.heart[foe.id] -= 0.4
 	if f.over in ["robbery", "stop", "arrest"]: w.crime._noise(w.plans[f.after.plan], me.pos, 60, "shot")
 	_enough(f, me, foe)
@@ -1346,28 +1353,49 @@ func _over_the_edge(foe, at: Vector2, way: Vector2, v: float, gone: float, out: 
 
 
 ## Whoever is standing too close.
+## A bullet that missed goes on. It hits somebody else only if they are standing where it goes.
+func _in_the_way(f: Dictionary, me, foe, side: float) -> void:
+	var from: Vector2 = Vector2(me.pos)
+	var ahead: Vector2 = (Vector2(foe.pos) - from).normalized()
+	var ray: Vector2 = (Vector2(foe.pos) + Vector2(-ahead.y, ahead.x) * side / w.TILE_METRES - from).normalized()
+	var near := INF
+	var who = null
+	for p in w.people:
+		if p.id == me.id or p.id == foe.id or p.status != "free" or w.asleep(p) or w.map.room_of(p.pos) != w.map.room_of(foe.pos): continue
+		var rel: Vector2 = Vector2(p.pos) - from
+		var along: float = rel.dot(ray)
+		if along <= 0.0 or along > 8.0 or along >= near or absf(rel.cross(ray)) * w.TILE_METRES > 0.25: continue
+		near = along
+		who = p
+	if who != null: _struck_by_stray(f, me, foe, who, "pistol")
+
+
 func _stray(f: Dictionary, me, foe, chance: float, tool: String) -> void:
 	for p in w.people:
 		if p.id == me.id or p.id == foe.id or p.status != "free" or w.map.room_of(p.pos) != w.map.room_of(foe.pos):
 			continue
 		if (p.pos - foe.pos).length_squared() > (25 if tool == "pistol" else 2) or w.asleep(p) or w.rng.randf() > chance:
 			continue
-		var h: Array = HARM[tool]
-		var dmg: int = w.rng.randi_range(h[0], h[1])
-		var ev: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, f.last], {"dmg": dmg, "tool": tool, "over": f.over, "beat": f.beat})
-		w.events[ev].seen = w.events[f.start].seen.duplicate()
-		var fatal := _fatal(p, dmg, "body", tool)
-		p.injury = minf(90.0, p.injury + dmg)
-		p.hurt_ev = ev
-		f.bystanders.append(p.id)
-		f.last = ev
-		if fatal:
-			f.last = w.death.die(p, me, ev, f.over, tool)
-			f.heart[me.id] -= 0.5
-			f.heart[foe.id] -= 0.5
-			return
-		_blame(p, me, ev, 0.35 + 0.6 * p.temper)
+		_struck_by_stray(f, me, foe, p, tool)
 		return
+
+
+func _struck_by_stray(f: Dictionary, me, foe, p, tool: String) -> void:
+	var h: Array = HARM[tool]
+	var dmg: int = w.rng.randi_range(h[0], h[1])
+	var ev: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, f.last], {"dmg": dmg, "tool": tool, "over": f.over, "beat": f.beat})
+	w.events[ev].seen = w.events[f.start].seen.duplicate()
+	var fatal := _fatal(p, dmg, "body", tool)
+	p.injury = minf(90.0, p.injury + dmg)
+	p.hurt_ev = ev
+	f.bystanders.append(p.id)
+	f.last = ev
+	if fatal:
+		f.last = w.death.die(p, me, ev, f.over, tool)
+		f.heart[me.id] -= 0.5
+		f.heart[foe.id] -= 0.5
+		return
+	_blame(p, me, ev, 0.35 + 0.6 * p.temper)
 
 
 ## A mask is blamed as a mask, a known face as a person, and a stranger's face not at all.

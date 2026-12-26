@@ -29,6 +29,7 @@ const BLOWS := {
 
 const BEHIND := 10.5         # metres from the camera to what it looks at, when it stands behind somebody
 
+var last_shot := {}           # how the last bullet was drawn, for the checks
 var f: Dictionary            # the fight, as the simulation keeps it
 var main: Node
 var cast := {}               # person id -> Fighter
@@ -2817,17 +2818,42 @@ func _shoot(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	me.pose({"r": Vector3(0.0, 0.2, 0.85), "l": Vector3(0.1, 0.14, 0.62), "lean": 0.08, "stance": 0.34}, 18.0)
 	await _wait(0.45)
 	var from := me.pts[Fighter.HA_R] + me.ahead() * 0.25
-	var to := _point(foe, e.d.part) if e.d.hit else foe.pts[Fighter.HEAD] + me.ahead() * 5.0 + me.to_world(Vector3(0.9, 0.3, 0))
-	main.city.flash(from, to)
+	# The bullet is drawn where the simulation says it went: into the part it hit, or past them on the side it passed.
+	var middle := foe.pts[Fighter.CHEST].lerp(foe.pts[Fighter.PELVIS], 0.35)
+	var to := _point(foe, e.d.part)
+	if not e.d.hit:
+		var past: Array = e.d.get("pass", [0.7, 1.4])
+		var right := ((middle - from) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+		var at: Vector3 = middle + right * float(past[0]) + Vector3.UP * (float(past[1]) - 1.2)
+		# Somebody crouched or in the air is not the shape it was judged against, so it is kept visibly clear of them.
+		for i in 30:
+			to = from + (at - from).normalized() * (from.distance_to(at) + 10.0)
+			if _air_round(foe, from, to) > 0.15: break
+			at += right * (0.1 if past[0] >= 0.0 else -0.1)
+	main.city.flash(from, to, 0.4, 0.07)
+	last_shot = {"n": e.id, "hit": e.d.hit, "air": _air_round(foe, from, to), "who": foe.id}
 	_noise.play("shot", 3.0)
 	me.pose({"r": Vector3(-0.05, 0.42, 0.68), "lean": -0.1}, 40.0)
 	main.say(e.id)
 	if e.d.hit:
+		main.city.mark(to, "HIT", Color("#ff5a48"))
 		_hit(e, me, foe, to, e.d.dmg >= 11)
 		await _after(e, me, foe, e.d.dmg >= 11)
 	else:
+		main.city.mark(from.lerp(to, from.distance_to(middle) / from.distance_to(to)), "MISS", Color("#ffffff"))
+		await _wait(0.4)          # they flinch once it has gone by, not into it
 		foe.pose({"drop": 0.4, "lean": 0.2, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 30.0)
-		await _wait(0.6)
+		await _wait(0.3)
+
+
+## Metres of air between a straight line and the nearest part of a body. Below zero it goes through.
+func _air_round(g: Fighter, a: Vector3, b: Vector3) -> float:
+	var least := INF
+	for name: String in Fighter.BODY:
+		for part: Array in Fighter.BODY[name]:
+			var near := Geometry3D.get_closest_points_between_segments(a, b, g.pts[part[0]], g.pts[part[1]] + Vector3.UP * 0.001)
+			least = minf(least, near[0].distance_to(near[1]) - part[2])
+	return least
 
 
 func _flee(e: Dictionary, me: Fighter, foe: Fighter) -> void:

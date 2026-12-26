@@ -209,13 +209,28 @@ func show_crash(e: Dictionary) -> void:
 	_burst(who.position + Vector3.UP * who.scale.y, 0.35 + float(e.d.harm) * 0.02)
 
 
-func flash(a: Vector3, b: Vector3) -> void:
+## A word at the spot where a shot went.
+func mark(at: Vector3, text: String, colour: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = colour
+	l.outline_size = 14
+	l.font_size = 64
+	l.pixel_size = 0.005
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	_scene.add_child(l)
+	l.position = at + Vector3.UP * 0.3
+	create_tween().tween_callback(l.queue_free).set_delay(0.7)
+
+
+func flash(a: Vector3, b: Vector3, seconds := 0.15, thick := 0.05) -> void:
 	var g := Mesher.new()
-	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
+	g.box(Vector3(0, 0, 0), Vector3(thick, thick, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
 	var mi := g.instance(_scene, "Shot")
 	mi.look_at_from_position((a + b) / 2, b)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	create_tween().tween_callback(mi.queue_free).set_delay(0.15)
+	create_tween().tween_callback(mi.queue_free).set_delay(seconds)
 	_burst(a, 0.4)
 
 
