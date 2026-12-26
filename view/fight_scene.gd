@@ -663,6 +663,7 @@ func _perform(e: Dictionary) -> void:
 	log.append(e.id)
 	showing = e
 	if "talk" in main and main.talk: main.talk.heard(e)
+	if e.d.has("look") and cast.has(e.who[0]): _name_power(cast[e.who[0]], e.d.look.power)
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
@@ -787,6 +788,24 @@ func _speech(g: Fighter, words: String) -> void:
 	while left > 0.0:
 		left -= await _ticked
 		tag.global_position = g.pts[Fighter.HEAD] + Vector3.UP * (1.1 - left * 0.2)
+	tag.queue_free()
+
+
+## Which power is being used, over whoever uses it, so that nobody has to guess where something came from.
+func _name_power(g: Fighter, id: String) -> void:
+	var tag := Label3D.new()
+	tag.text = EffectWorld.catalog()[id].name
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 56
+	tag.outline_size = 18
+	tag.modulate = Color("#8fe8ff")
+	add_child(tag)
+	var left := 1.8
+	while left > 0.0 and is_instance_valid(g):
+		left -= await _ticked
+		tag.global_position = _head_of(g.id) + Vector3.UP * (1.0 * maxf(_sizes[g.id].now if _sizes.has(g.id) else 1.0, 1.0))
+		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	tag.queue_free()
 
 
