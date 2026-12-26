@@ -388,7 +388,7 @@ func _from_event(t: Dictionary, me, foe, e: Dictionary, flag: Callable, fact: Ca
 			flag.call("sure", d.sure > 0.7)
 			flag.call("unsure", d.sure <= 0.7)
 		"loot": flag.call("short", d.amt < d.need)
-		"fight_call": flag.call("unsent", not d.sent)
+		"fight_call": flag.call("unsent", not d.sent and not d.get("burning", false))
 		"brake":
 			flag.call("waits", d.how == "wait" and not d.lying)
 			flag.call("turns", d.how != "wait")

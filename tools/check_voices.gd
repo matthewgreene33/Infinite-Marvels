@@ -132,7 +132,7 @@ func _look(w, story, e: Dictionary, l: Dictionary) -> void:
 		if q.id == l.who or not _names(l.words, story.n(q.id)): continue
 		if w.people.any(func(r): return r.id != q.id and story.n(r.id) == story.n(q.id) and (p.rel.has(r.id) or l.on.any(func(i): return r.id in w.events[i].who))): continue
 		if not p.rel.has(q.id) and q.home != p.home and (q.job != p.job or p.job < 0) and not l.on.any(func(i): return q.id in w.events[i].who or q.id in w.events[i].d.get("killed", []) or w.events[i].d.get("victim", -1) == q.id): _wrong("uses a name they never heard, in " + l.pool, eg)
-		if q.id in e.who and q.hidden and q.persona >= 0 and e.kind != "unmasked" and not p.beliefs.any(func(b): return b.who == q.id and b.get("mask", -1) == q.persona): _wrong("gives away who is under a mask, in " + l.pool, eg)
+		if q.id in e.who and q.hidden and q.persona >= 0 and e.kind != "unmasked" and not (e.kind == "recognised" and e.who[0] == l.who) and not p.beliefs.any(func(b): return b.who == q.id and b.get("mask", -1) == q.persona): _wrong("gives away who is under a mask, in " + l.pool, eg)
 
 func _names(words: String, name: String) -> bool:
 	var r := RegEx.create_from_string("\\b" + name + "\\b")

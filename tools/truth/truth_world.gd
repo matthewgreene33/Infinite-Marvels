@@ -959,7 +959,11 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not paid.any(func(x): return x[0] == tick and x[1] == ["l", people[who[1]].job] and x[2] == ["p", who[0]] and x[3] == d.amt): note("sells_film: not paid", id)
 		"fight_call":
 			if d.sent: calls.append([tick + 1, id])
-			elif not d.get("fire", false) and police.on_duty().any(func(o): return o.act.get("k", "") in ["patrol", "work"]): note("fight_call: 'no officer is free', but one was", id)
+			elif d.get("burning", false):
+				var at: int = -1       # where the one they are fighting is by now
+				for y in fights: if y.start == causes[1]: at = map.place_of(people[y.b].pos)
+				if fires.values().all(func(x): return x.place != at): note("fight_call: 'no officer will go into the fire', and nothing is burning there", id)
+			elif police.on_duty().any(func(o): return o.act.get("k", "") in ["patrol", "work"]): note("fight_call: 'no officer is free', but one was", id)
 		"fight_law":
 			var o: Person = people[who[0]]
 			var f: Dictionary = {}
