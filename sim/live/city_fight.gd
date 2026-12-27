@@ -194,9 +194,31 @@ func _take_in() -> void:
 			"wall breaks":
 				if e.a >= 0: _flush_wall(e)
 			"bystander hit":
-				var p = w.people[e.who]
-				if p.status != "dead": p.injury = minf(90.0, p.injury + (20.0 if e.by_what in ["body", "car"] else 10.0))
+				_bystander(e)
 	for b: int in pending.keys(): _flush(b)
+
+
+## Somebody who only happened to be there. Told and blamed once, however often they are hit.
+func _bystander(e: Dictionary) -> void:
+	var p = w.people[e.who]
+	if p.status == "dead" or e.a < 0 or ids.has(p.id): return
+	var me = w.people[ids[e.a]]
+	var f := _record(me.id, me.id)
+	if f.is_empty(): return
+	var by: String = e.by_what
+	var dmg: int = 30 if by == "bullet" else 20 if by in ["body", "car"] else 10
+	var fatal: bool = p.injury + dmg >= 95.0 and w.rng.randf() < 0.35 or by == "bullet" and w.rng.randf() < 0.2
+	p.injury = minf(90.0, p.injury + dmg)
+	if p.id in f.bystanders and not fatal: return
+	var d := {"dmg": dmg, "tool": "pistol" if by == "bullet" else "", "over": f.over, "beat": f.beat}
+	if by in ["fire", "bolt", "breath", "slab", "spike"]: d.power = by
+	var ev: int = w.event("bystander", [p.id, me.id], w.map.place_of(p.pos), [f.start, f.last], d)
+	w.events[ev].seen = w.events[f.start].seen.duplicate()
+	p.hurt_ev = ev
+	f.bystanders.append(p.id)
+	f.last = ev
+	if fatal: f.last = w.death.die(p, me, ev, f.over, d.tool)
+	else: brawl._blame(p, me, ev, 0.35 + 0.6 * p.temper)
 
 
 ## The record of a fight that has both of them in it, or else any that has whoever struck.
@@ -255,6 +277,7 @@ func _flush(victim: int) -> void:
 			f.big = ev
 	if fatal:
 		f.dead = foe.id
+		f.last = w.death.die(foe, me, ev, f.over, tool)
 		var x: Dictionary = arena.fighters[victim]
 		x.hp = 0.0
 		if not x.has("downed"):
