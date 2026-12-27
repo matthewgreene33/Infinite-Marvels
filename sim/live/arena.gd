@@ -329,7 +329,14 @@ func _think(f: Dictionary) -> void:
 	if f.airy:
 		f.power = maxf(0.0, f.power - 5.0 * DT)
 		var high: float = 4.0 + f.flight * 0.04
-		if f.cool <= 0.0 and f.pos.y > 2.5 and d < 12.0 and (not f.dragon or f.air_for < 1.0):
+		var shooter: bool = not f.dragon and (f.fire > 0.0 or f.blast > 0.0)
+		if shooter and f.shoot_cool <= 0.0 and f.power >= 22.0 and f.pos.y > 2.0 and d < 20.0 and _clear(f, o):
+			f.shoot_cool = 1.4 + rng.randf()
+			f.face = atan2(flat.x, flat.z)
+			f.vel *= 0.15
+			_be(f, "shoot", 0.42)
+			return
+		if f.cool <= 0.0 and f.pos.y > 2.5 and d < 12.0 and (not f.dragon or f.air_for < 1.0) and (not shooter or f.air_for < 1.2):
 			_attack(f, ["dive"])
 			f.aim = (middle(o) + o.vel * 0.25 - middle(f)).normalized()
 			return
@@ -555,7 +562,7 @@ func _move(f: Dictionary, dt: float, now: float) -> void:
 		if z_only > 0.0 and next.y < z_only - 0.4: f.vel.z = -f.vel.z * 0.25
 		next = Vector3(f.pos.x, next.y, f.pos.z)
 	var ground := floor_under(next)
-	var flying: bool = f.airy and f.state in ["free", "guard", "attack", "carry", "shoot"]
+	var flying: bool = f.airy and f.state in ["free", "guard", "attack", "carry", "shoot"] or f.state == "attack" and f.move == "sling" and f.vel.y > 0.0
 	if next.y <= ground:
 		var fall: float = -f.vel.y
 		next.y = ground
@@ -663,18 +670,29 @@ func _swing(f: Dictionary, now: float) -> void:
 		var at: Dictionary = fighters[f.target]
 		var lead: Vector3 = (at.pos + at.vel * 0.1 - f.pos) * Vector3(1, 0, 1)
 		f.face = atan2(lead.x, lead.z)
-		f.aim = Vector3(0, clampf(middle(at).y, 0.3, m.high), minf(m.reach, maxf(lead.length(), 0.5)) / f.size)
+		f.aim = Vector3(0, clampf(middle(at).y - f.pos.y, 0.3, 8.0 if at.pos.y > 1.2 else m.high), minf(m.reach, maxf(lead.length(), 0.5)) / f.size)
 	if f.move == "sling":          # dug in at the far end, leaning back against it, and then let go
 		var gone_for: float = now - f.since
 		if gone_for < m.start / q and f.target >= 0:          # the far end goes where they are now
 			var lead: Vector3 = (fighters[f.target].pos + fighters[f.target].vel * 0.2 - f.pos) * Vector3(1, 0, 1)
+			var up: Dictionary = fighters[f.target]
 			if lead.length() > 0.5:
 				f.aim = lead.normalized()
 				f.face = atan2(lead.x, lead.z)
 				f.anchor = f.pos + f.aim * minf(lead.length() + 1.5, 12.0) + Vector3.UP * 1.3
-		if gone_for < m.start / q: f.vel = -f.aim * 1.8
-		elif gone_for <= (m.start + m.active) / q and f.pos.distance_to(f.anchor * Vector3(1, 0, 1)) > 1.0:
-			f.vel = f.aim * 17.0
+				if up.pos.y > 1.8:          # flung up at them
+					var at_them: Vector3 = up.pos + up.vel * 0.25 - f.pos
+					f.aim = at_them.normalized()
+					f.anchor = f.pos + f.aim * (at_them.length() + 1.5) + Vector3.UP * 1.3
+		if gone_for < m.start / q: f.vel = -f.aim * Vector3(1, 0, 1) * 1.8
+		elif gone_for <= (m.start + m.active) / q and Vector2(f.pos.x - f.anchor.x, f.pos.z - f.anchor.z).length() > 1.0:
+			if f.aim.y > 0.15 and f.target >= 0 and -1 not in f.struck:          # hauling on one arm or the other to steer
+				var up: Dictionary = fighters[f.target]
+				var at_them: Vector3 = middle(up) + up.vel * 0.1 - middle(f)
+				if at_them.length() > 1.0:
+					f.aim = f.aim.slerp(at_them.normalized(), 1.0 - exp(-9.0 * DT))
+					f.anchor = f.pos + f.aim * (at_them.length() + 1.5) + Vector3.UP * 1.3
+			f.vel = f.aim * (17.0 + (f.strength * 0.08 if f.aim.y > 0.15 else 0.0))
 		else: f.vel = f.vel.lerp(Vector3.ZERO, 0.15)
 		f.tip = middle(f) + f.aim * 0.75
 	elif f.move == "dive":
@@ -815,6 +833,17 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		o.move = ""
 		_be(o, "held")
 		return
+	if f.move == "sling" and o.pos.y > 1.2:          # met in mid air, and driven back down with everything behind it
+		_note("tackles in the air", f, o, {"at": at})
+		_harm(o, 12.0 * (1.0 + f.strength / 100.0), f)
+		o.held_by = -1
+		var down: Vector3 = (f.aim * Vector3(1, 0, 1)).normalized() * 7.0 + Vector3.DOWN * 17.0
+		_launch(o, down, f)
+		f.vel = Vector3(f.aim.x, 0.2, f.aim.z) * 5.0
+		f.move = ""
+		f.cool = 0.7
+		_be(f, "free")
+		return
 	if f.move == "sling":          # they arrive on top of them and the two of them slide
 		_note("tackles", f, o, {"at": at})
 		_harm(o, 9.0 * (1.0 + f.strength / 100.0), f)
@@ -947,7 +976,25 @@ func _burst_spikes(f: Dictionary) -> void:
 func _stretcher(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
 	var to := flat.normalized()
 	var facing: bool = ahead(f).dot(to) > 0.7
-	if f.cool <= 0.0 and f.stam > 8.0 and facing and o.state != "down" and _clear(f, o):
+	if o.pos.y > 1.8 and f.cool <= 0.0 and f.stam > 8.0 and facing and _clear(f, o):
+		# Up there is not out of reach.
+		var span: float = (middle(o) - f.pos - Vector3.UP * 1.4).length()
+		if span < 6.3 and t > f.get("yank_at", 3.0) and o.state != "launched":
+			f.yank_at = t + 4.0
+			_attack(f, ["yank"])
+			_note("reaches up", f, o)
+			return
+		if d < 12.0 and t > f.get("sling_at", 5.0) and f.stam > 25.0 and o.state != "launched":
+			f.sling_at = t + 6.0
+			_attack(f, ["sling"])
+			f.aim = (middle(o) - middle(f)).normalized()
+			f.anchor = f.pos + f.aim * (span + 1.5) + Vector3.UP * 1.3
+			_note("slingshots up", f, o)
+			return
+		if span < 6.3:
+			_attack(f, [["lash"], ["lash", "lash"], ["lash", "lash", "lash"]][rng.randi_range(0, 2)].duplicate())
+			return
+	if f.cool <= 0.0 and f.stam > 8.0 and facing and o.state != "down" and o.pos.y <= 1.8 and _clear(f, o):
 		# They know how far they go: nothing is thrown at somebody out of reach.
 		if d > 1.5 and d < 5.8 and t > f.get("yank_at", 3.0) and o.state != "launched":
 			f.yank_at = t + 4.0
@@ -1027,7 +1074,7 @@ func _shots(dt: float) -> void:
 				met.vel += way * 1.2
 			elif s.kind == "fire":
 				met.burn = 3.0
-				if met.state != "launched" and met.state != "out":
+				if met.state != "launched" and met.state != "out" and not (met.state == "attack" and met.move == "sling"):          # flung that hard, a fireball does not stop them
 					met.vel = way * 3.0
 					met.move = ""
 					_be(met, "stun", 0.45)
@@ -1090,8 +1137,9 @@ func _wrapping(f: Dictionary, now: float) -> void:
 	var turn: float = u * u * (3.0 - 2.0 * u) * PI
 	var far: float = lerpf(off.length(), 2.4, minf(1.0, u * 2.0))
 	var way := off.normalized()
-	var at: Vector3 = f.pos + way * cos(turn) * far + Vector3.UP * (sin(turn) * 3.2)
+	var at: Vector3 = f.pos + way * cos(turn) * far + Vector3.UP * (sin(turn) * 3.2 + maxf(0.0, f.swing_from.y) * (1.0 - u))
 	if wall(at.x, at.z) <= at.y or at.y > 2.8: o.pos = at
+	o.airy = false
 	f.face = atan2(o.pos.x - f.pos.x, o.pos.z - f.pos.z) if absf(cos(turn)) > 0.3 else f.face
 	if u >= 1.0:
 		o.wrapped_by = -1

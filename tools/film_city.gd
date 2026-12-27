@@ -16,6 +16,8 @@ const OBSCURE := [["Bramble", "blue", {"spikes": 100.0, "skill": 0.8, "build": "
 	["Lash", "red", {"stretch": 100.0, "skill": 0.8, "build": "slim", "tough": 0.85}]]
 const SUPER := [["Bramble", "blue", {"spikes": 100.0, "skill": 0.85, "build": "medium", "tough": 0.55}],
 	["Lash", "red", {"stretch": 100.0, "strength": 100.0, "skill": 0.8, "build": "slim", "tough": 1.0}]]
+const SKY := [["Cinder", "blue", {"flight": 80.0, "fire": 100.0, "skill": 0.85, "build": "slim", "tough": 0.35}],
+	["Lash", "red", {"stretch": 100.0, "strength": 100.0, "skill": 0.8, "build": "slim", "tough": 1.0}]]
 const SIZE := "medium"
 const HOUR := 17.1
 
@@ -89,7 +91,7 @@ static func stage(w, seed_: int) -> Array:
 			var turn := Quaternion(Vector3.UP, yaw)
 			c.rest = [at.x, at.y, at.z, turn.x, turn.y, turn.z, turn.w]
 		arena.cars.append({"id": arena.cars.size(), "car": c.id, "pos": at, "from": at, "yaw": yaw, "roll": 0.0, "vel": Vector3.ZERO, "spin": 0.0, "state": "parked", "by": 0, "hit": [], "dents": 0, "bends": c.get("bends", []).duplicate(true), "moved": false, "was": at})
-	var sides: Array = SUPER if OS.get_environment("DUEL") == "3" else OBSCURE if OS.get_environment("DUEL") == "2" else DUEL if OS.get_environment("DUEL") != "" else SIDES
+	var sides: Array = SKY if OS.get_environment("DUEL") == "4" else SUPER if OS.get_environment("DUEL") == "3" else OBSCURE if OS.get_environment("DUEL") == "2" else DUEL if OS.get_environment("DUEL") != "" else SIDES
 	for i in sides.size():
 		var d: Dictionary = sides[i][2].duplicate()
 		d.name = sides[i][0]

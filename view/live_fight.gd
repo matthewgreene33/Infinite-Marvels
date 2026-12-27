@@ -661,6 +661,16 @@ func _tell() -> void:
 				_noise.play("heavy", 0.0)
 				_puffs(at, 12, Color("#b9ab98"), 0.16, 3.0)
 				_say("%s slams into %s and they skid" % [a, b], 3)
+			"reaches up": _say("%s reaches up for %s" % [a, b], 3)
+			"slingshots up":
+				_noise.play("swish", 0.0, 0.4)
+				_say("%s slingshots up at %s" % [a, b], 4)
+			"tackles in the air":
+				_noise.play("heavy", 0.0)
+				_noise.play("deep", 0.0, 0.5)
+				_ring(at, 3.0, Color("#ffd9a0"), 0.35)
+				_shake = maxf(_shake, 0.3)
+				_say("%s catches %s in mid air and drives them down" % [a, b], 4)
 			"slams over": _say("%s swings %s over and down" % [a, b], 3)
 			"winds up":
 				_noise.play("swish", 0.0, 0.3)
