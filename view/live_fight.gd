@@ -27,6 +27,8 @@ var _tilt := 0.8
 var _shake := 0.0
 var _pivot: Array = []         # what each body is scaled about, when its owner is bigger than life
 var _extra := {}               # id -> the dragon's horns, wings and tail
+var _lying := {}               # quill id -> the spike standing in the street
+var _coils: Array = []        # the loops of a rubber arm round whoever it has hold of
 var _quills := {}              # id -> [[node, point, offset direction]]
 var _cars := {}                # the arena's car -> [its node in the city, how many bends it has been drawn with]
 var _people := {}              # resident -> the jointed body standing in for them
@@ -203,6 +205,8 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 				"duck": g.rest(GUARD.merged({"drop": 0.52, "lean": 0.34, "nod": 0.12, "wide": 0.3}, true), 30.0)
 				"back": g.rest(GUARD.merged({"lean": -0.36, "nod": -0.1, "stance": 0.42}, true), 26.0)
 				"side": g.rest(GUARD.merged({"side": 0.34, "drop": 0.2, "wide": 0.34}, true), 26.0)
+		"wrap": g.rest({"lean": -0.25 if arena.t - f.since > 0.45 else 0.3, "drop": 0.2, "stance": 0.5, "wide": 0.3}, 14.0)
+		"skid": g.rest({"drop": 0.5, "lean": 0.8, "nod": 0.1, "wide": 0.4, "l": Vector3(0.2, -0.3, 0.55), "r": Vector3(-0.2, -0.3, 0.55)}, 14.0)
 		"pin":          # knees down, one fist after the other
 			var left: bool = f.blows % 2 == 0
 			g.rest({"drop": 0.5, "lean": 0.75, "nod": 0.2, "wide": 0.36, "l": Vector3(0.14, -0.35, 0.55) if left else Vector3(0.3, 0.45, 0.0), "r": Vector3(-0.3, 0.45, 0.0) if left else Vector3(-0.14, -0.35, 0.55)}, 40.0)
@@ -213,7 +217,7 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 		"carry": g.rest({"lean": 0.2, "l": Vector3(0.24, -0.1, 0.55), "r": Vector3(-0.24, -0.1, 0.55)}, 14.0)
 		"attack":
 			strike = f.move
-			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "lash": 0.3, "yank": 0.4, "lashkick": 0.2, "sling": 0.0, "claw": -0.8, "tail": 1.6, "stomp": 0.1, "clap": 0.0}[f.move]
+			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "lash": 0.3, "yank": 0.4, "lashkick": 0.2, "sling": 0.0, "haymaker": -1.0, "claw": -0.8, "tail": 1.6, "stomp": 0.1, "clap": 0.0}[f.move]
 			g.rest(GUARD.merged({"lean": -0.15 if f.move == "kick" else 0.32, "twist": -turn, "drop": 0.3 if f.move == "launcher" and arena.t - f.since < 0.3 else 0.12, "stance": 0.4}, true), 24.0)
 	g.advance(dt)
 	if strike == "clap":          # arms wide, then together
@@ -234,9 +238,17 @@ func _limb(f: Dictionary, g: Fighter) -> void:
 	want.y += FLOOR if f.pos.y < 0.3 else 0.0
 	var foot: bool = m.limb == "foot"
 	var end := Fighter.FT_R if foot else Fighter.HA_L if m.limb == "l" else Fighter.HA_R
+	if f.move == "haymaker" and arena.t - f.since < m.start / arena.quick(f):          # the arm goes back, and back
+		var u: float = (arena.t - f.since) / (m.start / arena.quick(f))
+		var far: float = 0.4 + 3.2 * sin(u * PI * 0.5)
+		_stretch_to(g, end, g.pts[Fighter.SH_R] - g.to_world(Vector3(0.2, -0.12, 1.0)) * far)
+		_draw_long(g)
+		_big_fist(g, 1.0 + u * 1.4)
+		return
 	if f.stretch > 0.0:
 		_stretch_to(g, end, unscaled(f.id, want).lerp(g.pts[end], back))
 		_draw_long(g)
+		if f.move == "haymaker": _big_fist(g, 2.4 - back * 1.4)
 		return
 	_reach_to(g, end, unscaled(f.id, want).lerp(g.pts[end], back))
 
@@ -501,6 +513,8 @@ func _things(_dt: float) -> void:
 		if not here.has(key):
 			_shot_nodes[key].queue_free()
 			_shot_nodes.erase(key)
+	if not arena.fighters.any(func(f): return f.state == "wrap"):
+		for m: MeshInstance3D in _coils: m.visible = false
 	for f: Dictionary in arena.fighters:
 		if f.burn > 0.0 and randf() < 0.5: _puffs(cast[f.id].middle(), 1, Color("#ff7a22"), 0.13, 0.7)
 
@@ -636,6 +650,27 @@ func _tell() -> void:
 			"claps": _say("%s claps the air at %s" % [a, b], 4)
 			"stamps": _say("%s stamps the street" % a, 3)
 			"knocked off their feet": _say("The shock takes %s off their feet" % a, 3)
+			"treads on a quill", "quill gone":
+				if _lying.has(e.quill):
+					_lying[e.quill].queue_free()
+					_lying.erase(e.quill)
+				if e.kind == "treads on a quill":
+					_puffs(at + Vector3.UP * 0.2, 6, Color("#ff5a4a"), 0.06, 2.0)
+					_say("%s treads on a quill" % a, 2)
+			"tackles":
+				_noise.play("heavy", 0.0)
+				_puffs(at, 12, Color("#b9ab98"), 0.16, 3.0)
+				_say("%s slams into %s and they skid" % [a, b], 3)
+			"slams over": _say("%s swings %s over and down" % [a, b], 3)
+			"winds up":
+				_noise.play("swish", 0.0, 0.3)
+				_say("%s draws one arm way back" % a, 3)
+			"haymaker lands":
+				_noise.play("deep", 0.0, 0.7)
+				_noise.play("thud", 0.0, 0.5)
+				_ring(at, 4.0, Color("#ffd9a0"), 0.45)
+				_shake = maxf(_shake, 0.35)
+				_say("STRETCH HAYMAKER", 4)
 			"pins": _say("%s gets on top of %s" % [a, b], 3)
 			"ground punch":
 				_noise.play("thud", -2.0, randf_range(0.8, 1.2))
@@ -717,7 +752,7 @@ func _tell() -> void:
 				_say("%s gets a fistful of quills" % a, 2)
 			"wraps up":
 				_noise.play("swish", 0.0, 0.5)
-				_say("%s wraps up %s and hauls them over" % [a, b], 3)
+				_say("%s wraps %s up" % [a, b], 3)
 			"slingshots":
 				_noise.play("swish", 0.0, 0.4)
 				_say("%s slingshots across" % a, 3)
@@ -742,7 +777,7 @@ func _tell() -> void:
 			"smashes":
 				if e.by_what == "spike":
 					_noise.play("thud", -14.0, 2.2)
-					_stick(at, e.way)
+					_stick(at, e.way, e.get("quill", -1))
 					continue
 				_noise.play("crash", -6.0)
 				_puffs(at, 8, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.12, 2.5)
@@ -897,12 +932,13 @@ func _point(n: Node3D, at: Vector3, way: Vector3) -> void:
 
 
 ## A spike that missed stays where it went in: the wall it met, or else the ground under where it gave out.
-func _stick(at: Vector3, way: Vector3) -> void:
-	var n := _cone(0.07, 0.75, Color("#d9cfae"))
+func _stick(at: Vector3, way: Vector3, quill := -1) -> void:
+	var n := _cone(0.09, 0.75, Color("#f2ead0"))
+	if quill >= 0: _lying[quill] = n
 	if arena.wall(at.x, at.z) > at.y:
 		_point(n, at + Vector3.UP * FLOOR - way * 0.25, way)
 	else:
-		_point(n, Vector3(at.x, FLOOR + 0.24, at.z), (Vector3.DOWN + way * 0.7).normalized())
+		_point(n, Vector3(at.x, FLOOR + 0.3, at.z), (Vector3.UP + way * 0.35).normalized())          # point up
 
 
 func _make_quills(id: int) -> void:
@@ -939,6 +975,14 @@ func _stretch_to(g: Fighter, end: int, want: Vector3) -> void:
 	else: g.pts[mid] = g.pts[from].lerp(want, 0.5) + Vector3.UP * 0.12
 
 
+func _big_fist(g: Fighter, k: float) -> void:
+	for part: Array in g._parts:
+		if part[3] == "hand" and part[2] == Fighter.HA_R:
+			var at: Transform3D = part[0].global_transform
+			at.basis = at.basis.scaled(Vector3.ONE * k)
+			part[0].global_transform = at
+
+
 ## Draws each part of a limb as long as it now is.
 func _draw_long(g: Fighter) -> void:
 	g.draw()
@@ -953,6 +997,29 @@ func _draw_long(g: Fighter) -> void:
 		at.basis.z *= thin
 		at.basis.y *= long
 		part[0].global_transform = at
+
+
+## Loop after loop of arm round their body, turning as it winds on.
+func _coil(at: Vector3, on: Fighter, wound: float, colour: Color) -> void:
+	while _coils.size() < 4:
+		var m := MeshInstance3D.new()
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = 0.27
+		hoop.outer_radius = 0.39
+		hoop.rings = 20
+		hoop.ring_segments = 6
+		m.mesh = hoop
+		m.material_override = _paint(colour, false)
+		add_child(m)
+		_coils.append(m)
+	var up: Vector3 = (on.pts[Fighter.CHEST] - on.pts[Fighter.PELVIS]).normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	for i in _coils.size():
+		var m: MeshInstance3D = _coils[i]
+		m.visible = wound * _coils.size() > i
+		var tilted := up.rotated(side, 0.18 * (1.0 if i % 2 == 0 else -1.0))
+		var across := tilted.cross(side).normalized()
+		m.global_transform = Transform3D(Basis(across.cross(tilted), tilted, across), at + up * (i - 1.5) * 0.19)
 
 
 ## The whole body drawn out along `way`, `k` times as long, about its own middle.
@@ -977,6 +1044,15 @@ func _rubber(f: Dictionary, g: Fighter) -> void:
 		_stretch_to(g, Fighter.HA_L, unscaled(f.id, cast[o.id].middle()))
 		_draw_long(g)
 		return
+	if f.state == "wrap":
+		var held: Fighter = cast[f.target]
+		var there: Vector3 = held.middle()
+		var out: float = clampf((arena.t - f.since) / 0.2, 0.0, 1.0)
+		for i in 2: _stretch_to(g, Fighter.HA_L + i, g.pts[shoulder[i]].lerp(unscaled(f.id, there), out))
+		_draw_long(g)
+		_coil(there, held, clampf((arena.t - f.since) / 0.28, 0.0, 1.0), g.colours.get("coat", Color("#c0392b")))
+		return
+	if f.state == "skid" and f.vel.length() > 2.0: _puffs(f.pos + Vector3.UP * 0.2, 2, Color("#a89a86"), 0.14, 1.0)
 	if f.state != "attack" or f.move != "sling": return
 	var m: Dictionary = LiveArena.MOVES.sling
 	var on: float = arena.t - f.since

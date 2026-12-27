@@ -26,6 +26,7 @@ const MOVES := {
 	"lash": {"start": 0.2, "active": 0.14, "rest": 0.22, "reach": 6.5, "high": 1.4, "arc": 0.9, "dmg": 12.0, "push": 3.4, "stun": 0.32, "stam": 4.0, "limb": "r"},
 	"yank": {"start": 0.3, "active": 0.14, "rest": 0.3, "reach": 6.5, "high": 1.2, "arc": 0.4, "dmg": 2.0, "push": 0.0, "stun": 0.3, "stam": 9.0, "limb": "l"},
 	"lashkick": {"start": 0.24, "active": 0.16, "rest": 0.26, "reach": 6.0, "high": 1.0, "arc": 0.6, "dmg": 12.0, "push": 5.0, "stun": 0.36, "stam": 5.0, "limb": "foot"},
+	"haymaker": {"start": 0.8, "active": 0.16, "rest": 0.5, "reach": 8.0, "high": 1.35, "arc": 0.25, "dmg": 16.0, "push": 9.0, "stun": 0.7, "stam": 14.0, "limb": "r"},
 	"sling": {"start": 0.65, "active": 0.55, "rest": 0.25, "reach": 0.9, "high": 1.1, "arc": 0.0, "dmg": 12.0, "push": 9.0, "stun": 0.6, "stam": 10.0, "limb": "r"},
 	"dive": {"start": 0.05, "active": 0.3, "rest": 0.25, "reach": 0.9, "high": 1.1, "arc": 0.0, "dmg": 10.0, "push": 9.0, "stun": 0.6, "stam": 10.0, "limb": "r"},
 }
@@ -35,6 +36,7 @@ var t := 0.0
 var rng := RandomNumberGenerator.new()
 var map                      # for walls and roofs; null is open ground
 var fighters: Array = []     # of Dictionary
+var quills: Array = []       # spikes lying where they fell, for whoever treads on them: {id, pos, by}
 var waves: Array = []        # shocks still travelling along the ground: {by, at, r, hit}
 var shots: Array = []        # things in the air: fire, bolts, slabs
 var events: Array = []       # {t, kind, a, b, at, ...}, in the order they happened
@@ -168,6 +170,7 @@ func tick() -> void:
 		_fists(now)
 		_shots(dt)
 		_waves(dt)
+		_tread()
 		_cars(dt)
 		_bystanders(now)
 	_apart()
@@ -220,7 +223,7 @@ func choose(f: Dictionary) -> int:
 
 
 func _think(f: Dictionary) -> void:
-	if f.state in ["out", "launched", "down", "stun", "held", "pinned", "pin"]: return
+	if f.state in ["out", "launched", "down", "stun", "held", "pinned", "pin", "wrap", "skid"]: return
 	_watch(f)
 	if f.state != "free": return
 	f.think -= DT
@@ -518,8 +521,12 @@ func _watch(f: Dictionary) -> void:
 # ---- moving ----
 
 func _move(f: Dictionary, dt: float, now: float) -> void:
-	var held: bool = f.state == "held"
-	if held: return
+	if f.state == "held":
+		var by: int = f.get("wrapped_by", -1)
+		if by >= 0 and (fighters[by].state != "wrap" or fighters[by].target != f.id):          # let go of
+			f.wrapped_by = -1
+			_be(f, "free")
+		else: return
 	if f.state == "launched":
 		f.vel.y -= G * dt
 		f.vel.x *= 1.0 - 0.25 * dt
@@ -583,9 +590,11 @@ func _move(f: Dictionary, dt: float, now: float) -> void:
 		f.cool = 0.3
 	elif f.state == "carry": _carry(f, dt)
 	elif f.state == "pin": _pinning(f, now)
+	elif f.state == "wrap": _wrapping(f, now)
+	elif f.state == "skid": _skidding(f, dt, now)
 	elif f.state == "pinned":          # up again if whoever was on them is not any more
 		var on: Dictionary = fighters[f.pinned_by]
-		if on.state != "pin" or on.target != f.id: _be(f, "down", 0.3)
+		if on.state not in ["pin", "skid"] or on.target != f.id: _be(f, "down", 0.3)
 	elif f.state == "attack": _swing(f, now)
 
 
@@ -644,6 +653,11 @@ func tip(f: Dictionary, now: float) -> Dictionary:
 func _swing(f: Dictionary, now: float) -> void:
 	var m: Dictionary = MOVES[f.move]
 	var q := quick(f)
+	if f.move == "haymaker" and now - f.since < m.start / q and f.target >= 0:          # still choosing where, right up to letting go
+		var at: Dictionary = fighters[f.target]
+		var lead: Vector3 = (at.pos + at.vel * 0.1 - f.pos) * Vector3(1, 0, 1)
+		f.face = atan2(lead.x, lead.z)
+		f.aim = Vector3(0, clampf(middle(at).y + 0.2, 0.35, m.high), minf(m.reach, maxf(lead.length(), 0.5)) / f.size)
 	if f.move == "sling":          # dug in at the far end, leaning back against it, and then let go
 		var gone_for: float = now - f.since
 		if gone_for < m.start / q: f.vel = -f.aim * 1.8
@@ -776,8 +790,35 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		f.haul = [o.id, t]
 		_harm(o, 4.0, f)
 		var over: Vector3 = ((f.pos - o.pos) * Vector3(1, 0, 1)).normalized()
-		_launch(o, over * 13.0 + Vector3.UP * 14.0, f)
+		_be(f, "wrap", 0.95)
+		f.target = o.id
+		f.vel = Vector3.ZERO
+		f.swing_from = o.pos
+		if o.car >= 0: _drop_car(o)
+		if o.carry >= 0: _let_go(o)
+		o.wrapped_by = f.id
+		o.vel = Vector3.ZERO
+		o.move = ""
+		_be(o, "held")
 		return
+	if f.move == "sling":          # they arrive on top of them and the two of them slide
+		_note("tackles", f, o, {"at": at})
+		_harm(o, 9.0 * (1.0 + f.strength / 100.0), f)
+		o.pinned_by = f.id
+		o.vel = Vector3.ZERO
+		o.move = ""
+		_be(o, "pinned")
+		f.target = o.id
+		f.blows = 0
+		f.move = ""
+		f.vel = f.aim * 13.0
+		f.pos = o.pos
+		_be(f, "skid", 0.7)
+		return
+	if f.move == "haymaker":          # the whole stretched arm coming home at once
+		_note("haymaker lands", f, o, {"at": at})
+		_pulse(f, at, 4.0, 0.0, 5.0, [f.id, o.id])
+		_shake_walls(f, at, 2.5)
 	var run: float = 1.0
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
 	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
@@ -903,6 +944,11 @@ func _stretcher(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
 			f.anchor = f.pos + to * minf(d + 1.0, 11.0) + Vector3.UP * 1.3
 			_note("slingshots", f, o)
 			return
+		if mighty(f) and d > 2.5 and d < 7.6 and t > f.get("big_at", 2.0) and f.stam > 20.0:
+			f.big_at = t + 6.5
+			_attack(f, ["haymaker"])
+			_note("winds up", f, o)
+			return
 		if d < 6.0:
 			var kicks: bool = d < 5.4
 			_attack(f, ([["lash"], ["lash", "lash"], ["lashkick"], ["lash", "lashkick"], ["lash", "lash", "lashkick"]] if kicks else [["lash"], ["lash", "lash"]])[rng.randi_range(0, 4 if kicks else 1)].duplicate())
@@ -929,13 +975,19 @@ func _shots(dt: float) -> void:
 	for s: Dictionary in shots.duplicate():
 		s.life -= dt
 		if s.kind == "slab": s.vel.y -= G * dt
+		var from: Vector3 = s.pos
 		s.pos += s.vel * dt
 		var by: Dictionary = fighters[s.by]
 		var met := {}
 		var part := ""
 		for o: Dictionary in fighters:
 			if o.id == s.by or o.state == "out": continue
-			part = touching(o, s.pos, s.r)
+			for k in range(1, 5):          # all along the way it has just come, so nothing skips through
+				var p: Vector3 = from.lerp(s.pos, k / 4.0)
+				part = touching(o, p, s.r)
+				if part != "":
+					s.pos = p
+					break
 			if part != "":
 				met = o
 				break
@@ -968,7 +1020,12 @@ func _shots(dt: float) -> void:
 				_launch(met, way * v + Vector3.UP * (2.0 + v * 0.15), by)
 		elif s.life <= 0.0 or s.pos.y < 0.05 or wall(s.pos.x, s.pos.z) > s.pos.y:
 			shots.erase(s)
-			_note("smashes", by, {}, {"by_what": s.kind, "at": s.pos, "way": s.vel.normalized()})
+			var more := {"by_what": s.kind, "at": s.pos, "way": s.vel.normalized()}
+			if s.kind == "spike" and wall(s.pos.x, s.pos.z) <= s.pos.y:          # down in the street, point up
+				more.quill = quills.size() + int(t * 1000.0) * 100
+				quills.append({"id": more.quill, "pos": Vector3(s.pos.x, 0, s.pos.z), "by": s.by})
+				if quills.size() > 80: _note("quill gone", by, {}, {"quill": quills.pop_front().id})
+			_note("smashes", by, {}, more)
 
 
 ## A stamp that hard goes out along the ground as a ring. Whoever is standing where it passes is thrown off
@@ -1005,6 +1062,42 @@ func _waves(dt: float) -> void:
 		if w.r >= QUAKE: waves.erase(w)
 
 
+## Coiled round them: drawn in, up over the top, and down into the street on the far side.
+func _wrapping(f: Dictionary, now: float) -> void:
+	var o: Dictionary = fighters[f.target]
+	if o.state != "held" or o.get("wrapped_by", -1) != f.id:
+		_be(f, "free")
+		return
+	f.vel = Vector3.ZERO
+	var off: Vector3 = (f.swing_from - f.pos) * Vector3(1, 0, 1)
+	var u: float = clampf((now - f.since - 0.25) / (f.for - 0.25), 0.0, 1.0)
+	var turn: float = u * u * (3.0 - 2.0 * u) * PI
+	var far: float = lerpf(off.length(), 2.4, minf(1.0, u * 2.0))
+	var way := off.normalized()
+	var at: Vector3 = f.pos + way * cos(turn) * far + Vector3.UP * (sin(turn) * 3.2)
+	if wall(at.x, at.z) <= at.y or at.y > 2.8: o.pos = at
+	f.face = atan2(o.pos.x - f.pos.x, o.pos.z - f.pos.z) if absf(cos(turn)) > 0.3 else f.face
+	if u >= 1.0:
+		o.wrapped_by = -1
+		_be(o, "free")
+		_note("slams over", f, o, {"at": o.pos})
+		o.pos.y = maxf(o.pos.y, 0.4)
+		_launch(o, -way * 5.0 + Vector3.DOWN * (13.0 + f.strength * 0.08), f)
+		_be(f, "free")
+		f.cool = 0.5
+
+
+## Riding them along the ground until the slide runs out, then staying on top.
+func _skidding(f: Dictionary, dt: float, now: float) -> void:
+	var o: Dictionary = fighters[f.target]
+	if o.state != "pinned" or o.pinned_by != f.id:
+		_be(f, "free")
+		return
+	f.vel *= exp(-4.5 * dt)
+	o.pos = f.pos
+	if now - f.since > f.for: _be(f, "pin", 1.1)
+
+
 ## Sat on top and hitting. It ends when somebody stronger throws them off, somebody quicker wriggles out,
 ## somebody else knocks them off, or they run out of time.
 func _pinning(f: Dictionary, now: float) -> void:
@@ -1019,6 +1112,7 @@ func _pinning(f: Dictionary, now: float) -> void:
 		f.blows += 1
 		f.stam = maxf(0.0, f.stam - 1.5)
 		_note("ground punch", f, o, {"at": o.pos + Vector3.UP * 0.35})
+		if o.spikes > 0.0: _harm(f, 1.5, o)
 		_harm(o, 3.0 * (1.0 + f.strength / 70.0) * (1.6 if mighty(f) else 1.0) * (0.7 if mighty(o) and not mighty(f) else 1.0), f)
 	if o.hp <= 0.0:
 		_be(o, "out")
@@ -1036,6 +1130,19 @@ func _pinning(f: Dictionary, now: float) -> void:
 	elif on > f.for:
 		_be(o, "down", 0.3)
 		_be(f, "free")
+
+
+## A quill in the street goes into the next foot, or back, that lands on it.
+func _tread() -> void:
+	for q: Dictionary in quills.duplicate():
+		for o: Dictionary in fighters:
+			if o.id == q.by or o.state in ["out", "held"] or o.pos.y > 0.25: continue
+			if Vector2(o.pos.x - q.pos.x, o.pos.z - q.pos.z).length() > 0.45: continue
+			quills.erase(q)
+			_note("treads on a quill", o, fighters[q.by], {"at": q.pos, "quill": q.id})
+			_harm(o, 5.0, fighters[q.by])
+			if o.state == "free": _be(o, "stun", 0.22)
+			break
 
 
 # ---- carrying ----
