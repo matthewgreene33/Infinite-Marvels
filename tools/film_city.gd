@@ -5,11 +5,13 @@ extends SceneTree
 const SIDES := [["Blur", "blue", {"speed": 100.0, "strength": 35.0, "skill": 0.85, "build": "slim"}],
 	["Goliath", "blue", {"strength": 100.0, "size": 2.5, "skill": 0.55, "build": "heavy", "tough": 1.25}],
 	["Bulwark", "blue", {"strength": 100.0, "skill": 0.75, "build": "heavy"}],
-	["Wyrm", "red", {"strength": 100.0, "fire": 100.0, "dragon": true, "size": 1.45, "skill": 0.85, "build": "heavy", "tough": 0.6}],
+	["Wyrm", "red", {"flight": 60.0, "strength": 100.0, "fire": 100.0, "dragon": true, "size": 1.45, "skill": 0.85, "build": "heavy", "tough": 0.6}],
 	["Anvil", "red", {"strength": 100.0, "metal": true, "skill": 0.8, "tough": 0.65}],
 	["Pulse", "red", {"blast": 100.0, "strength": 65.0, "skill": 0.85, "build": "slim", "tough": 0.75}]]
 
 
+const DUEL := [["Blur", "blue", {"speed": 100.0, "skill": 0.9, "build": "slim", "tough": 1.38}],
+	["Titan", "red", {"strength": 100.0, "skill": 0.75, "build": "heavy", "tough": 1.15}]]
 const SIZE := "medium"
 const HOUR := 17.1
 
@@ -84,18 +86,31 @@ static func stage(w, seed_: int) -> Array:
 			var turn := Quaternion(Vector3.UP, yaw)
 			c.rest = [at.x, at.y, at.z, turn.x, turn.y, turn.z, turn.w]
 		arena.cars.append({"id": arena.cars.size(), "car": c.id, "pos": at, "from": at, "yaw": yaw, "roll": 0.0, "vel": Vector3.ZERO, "spin": 0.0, "state": "parked", "by": 0, "hit": [], "dents": 0, "bends": c.get("bends", []).duplicate(true), "moved": false, "was": at})
-	for i in SIDES.size():
-		var d: Dictionary = SIDES[i][2].duplicate()
-		d.name = SIDES[i][0]
-		d.coat = SIDES[i][1]
-		d.team = i / 3
-		var at := middle + Vector3(-7.0 if i < 3 else 7.0, 0, (i % 3 - 1) * 4.0)
+	var sides: Array = DUEL if OS.get_environment("DUEL") != "" else SIDES
+	for i in sides.size():
+		var d: Dictionary = sides[i][2].duplicate()
+		d.name = sides[i][0]
+		d.coat = sides[i][1]
+		d.team = 0 if sides[i][1] == "blue" else 1
+		var at := middle + Vector3(-7.0 if d.team == 0 else 7.0, 0, 0.0 if sides.size() == 2 else (i % 3 - 1) * 4.0)
 		while arena.wall(at.x, at.z) > 0.0 and at.distance_to(middle) > 1.0: at = at.move_toward(middle, 1.0)
-		arena.add(d, at).face = PI / 2 if i < 3 else -PI / 2
-	for p in w.people:
-		var at := metres(p.pos)
-		if p.status == "free" and at.distance_to(middle) < 38.0 and w.map.level(p.pos) == 0 and p.car < 0 and arena.folk.size() < 24: arena.add_folk(p.id, at)
+		arena.add(d, at).face = PI / 2 if d.team == 0 else -PI / 2
+	gather(w, arena, middle)
 	return [arena, middle]
+
+
+## Everybody near, at home or in the street, is part of what happens to it. Called again as people come by.
+static func gather(w, arena, middle: Vector3) -> Array:
+	var added := []
+	var have := {}
+	for p in arena.folk: have[p.id] = true
+	for p in w.people:
+		if have.has(p.id) or p.status != "free" or p.car >= 0 or w.map.level(p.pos) != 0: continue
+		var at := metres(p.pos)
+		if at.distance_to(middle) < 40.0:
+			arena.add_folk(p.id, at)
+			added.append(p.id)
+	return added
 
 
 ## What the fight did is written into the city, and stays.
@@ -111,7 +126,8 @@ static func settle(w, arena) -> void:
 		car.pos = Vector2i(floori(c.pos.x / 2.0), floori(c.pos.z / 2.0))
 		car.bends = c.bends
 		car.dents += c.dents
-		car.state = "wrecked" if c.dents >= 4 else "bent"
+		car.state = "wrecked" if c.dents >= 4 or c.get("blown", false) else "bent"
+		if c.get("blown", false): car.color = "black"
 	for p: Dictionary in arena.folk:
 		var person = w.people[p.id]
 		var tile := Vector2i(floori(p.pos.x / 2.0), floori(p.pos.z / 2.0))
@@ -151,6 +167,7 @@ func _go() -> void:
 		if main.live.advance(LiveArena.DT) > 0: main.city.apply_snapshot(main.live.snapshot(), true)
 		main.city.follow_camera(main.cam)
 		var known: int = arena.events.size()
+		if int(arena.t / LiveArena.DT) % 30 == 0: view.welcome(gather(w, arena, made[1]))
 		view.tick()
 		if check:
 			for e in arena.events.slice(known):
