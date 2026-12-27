@@ -67,6 +67,19 @@ func settle() -> void:
 		car.dents += c.dents
 		car.state = "wrecked" if c.dents >= 4 or c.get("blown", false) else "bent"
 		if c.get("blown", false): car.color = "black"
+		if c.dents > 0: _car_left(car, c)
+
+
+## A car that was damaged here is on the record, so that its owner can ask for the money and whoever
+## comes across it later knows how it got there.
+func _car_left(car: Dictionary, c: Dictionary) -> void:
+	var f: Dictionary = w.fights[group]
+	var me = w.people[ids[clampi(c.by, 0, ids.size() - 1)]]
+	var other: int = f.a if me.id != f.a else f.b
+	var ev: int = w.event("car_wrecked", [me.id, other], -1, [f.last, f.start], {"car": car.id, "state": car.state, "over": f.over})
+	w.events[ev].seen = w.who_sees(car.pos)
+	car.ev = ev
+	w.court.car_hurt(car, me, ev)
 
 
 static func fits(world, p) -> bool:
