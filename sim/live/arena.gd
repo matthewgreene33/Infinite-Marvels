@@ -121,6 +121,30 @@ func indoors(p: Vector3) -> bool:
 	return map.inside(tile) and map.place_of(tile) >= 0
 
 
+const GIRTH := 0.32          # metres from the middle of a body to its side
+
+
+## Nothing that moves a body (a shove, a grab, a skid) may leave any of it inside a wall that is standing.
+func _keep_out(f: Dictionary) -> void:
+	if map == null: return
+	var p: Vector3 = f.pos
+	if wall(p.x, p.z) > p.y + 0.4:          # the middle of them is in it: out the nearest side that is open
+		var tx := floorf(p.x / 2.0) * 2.0
+		var tz := floorf(p.z / 2.0) * 2.0
+		var best := Vector3.INF
+		for out: Vector3 in [Vector3(tx - GIRTH, p.y, p.z), Vector3(tx + 2.0 + GIRTH, p.y, p.z), Vector3(p.x, p.y, tz - GIRTH), Vector3(p.x, p.y, tz + 2.0 + GIRTH)]:
+			if wall(out.x, out.z) <= p.y + 0.4 and out.distance_squared_to(p) < best.distance_squared_to(p): best = out
+		if best.x != INF: p = best
+	for side: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var edge := Vector2(p.x, p.z) + side * GIRTH
+		if wall(edge.x, edge.y) <= p.y + 0.4: continue
+		if side.x > 0: p.x = floorf(edge.x / 2.0) * 2.0 - GIRTH - 0.001
+		elif side.x < 0: p.x = floorf(edge.x / 2.0) * 2.0 + 2.0 + GIRTH + 0.001
+		elif side.y > 0: p.z = floorf(edge.y / 2.0) * 2.0 - GIRTH - 0.001
+		else: p.z = floorf(edge.y / 2.0) * 2.0 + 2.0 + GIRTH + 0.001
+	f.pos = p
+
+
 ## Something hits a wall hard enough to go through it. The hole is the city's from now on.
 func smash_wall(x: float, z: float, by: Dictionary, how := "body") -> bool:
 	var tile := Vector2i(floori(x / 2.0), floori(z / 2.0))
@@ -177,7 +201,9 @@ func tick() -> void:
 		_tread()
 		_cars(dt)
 		_bystanders(now)
+		for f: Dictionary in fighters: _keep_out(f)
 	_apart()
+	for f: Dictionary in fighters: _keep_out(f)
 	_folk(DT)
 	if over < 0.0:
 		for team in 2:
