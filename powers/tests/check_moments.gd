@@ -494,6 +494,7 @@ func _gifts() -> void:
 func _story() -> void:
 	var p: Object = _able()[0]
 	var o: Object = _able()[1]
+	p.rel[o.id] = 0.0         # nobody talks about a friend
 	var plan := _robbery(o)
 	_knows(p, plan, o.id)
 	var knew: int = w.people.filter(func(q: Object) -> bool: return not w.crime.belief(q, plan.id, o.id).is_empty()).size()
@@ -643,6 +644,9 @@ func _coming(told: bool) -> void:
 	var o: Object = _able()[1]
 	var k := _hold(p, "see_future", "protect", 100)
 	_put(p, w.places[p.home].front)
+	p.rel[o.id] = 0.0                          # nobody reports a friend
+	for q: Dictionary in w.plans:              # and only the robbery made here is coming
+		if q.step in ["wait", "gather"]: q.step = "done"
 	w.crime._make_plan(o, "greed", [w.events.size() - 1], 300, -1)
 	var plan: Dictionary = w.plans[-1]
 	plan.step = "wait"

@@ -11,6 +11,7 @@ extends RefCounted
 
 const MIN := 12
 const HOUR := 720
+const STILL := 40             # what they pay for a picture of it
 const NEWS := ["collapse", "rebuilt", "holdup", "loot", "found_body", "death", "car_thrown", "outside_came", "lab_accident", "arrest", "fight"]
 ## What people behind a counter tell a reporter about their own place.
 const SMALL := ["sold_out", "laid_off", "hired", "crop_lost", "vault_short", "short_pay"]
@@ -178,7 +179,7 @@ func finish(p, a: Dictionary) -> bool:
 	if p.job < 0 or w.places[p.job].kind != "newspaper": return true
 	match a.k:
 		"ask_station":
-			var on: Array = w.people.filter(func(q): return q.role in ["officer", "detective"] and q.status == "free" and here >= 0 and here == w.police.desk(p.pos) and w.map.place_of(q.pos) == here)
+			var on: Array = w.people.filter(func(q): return q.role in ["officer", "detective"] and q.status == "free" and not w.asleep(q) and here >= 0 and here == w.police.desk(p.pos) and w.map.place_of(q.pos) == here)
 			if on.is_empty(): return true
 			var open: Array = w.cases.filter(func(c): return c.open and c.crime not in w.places[p.job].notices and not w.press.editions.any(func(ed): return ed.paper == p.job and c.crime in ed.notices))
 			if not open.is_empty() and w.city > 2000:
@@ -193,7 +194,7 @@ func finish(p, a: Dictionary) -> bool:
 			for e in told:
 				if not _have(p.job, e): _lead(p, e, on[0].id, ev)
 		"ask_shop_news":
-			var on: Array = w.staff_in(here).filter(func(id): return id != p.id) if here >= 0 else []
+			var on: Array = w.staff_in(here).filter(func(id): return id != p.id and not w.asleep(w.people[id])) if here >= 0 else []
 			if on.is_empty(): return true
 			var told := []
 			for e in _fresh(NEWS + SMALL):
@@ -241,8 +242,15 @@ func _answer(p, q, l: Dictionary) -> void:
 	if x != null and (names == p.id or q.rel.get(names, 0.0) + 40.0 * q.loyalty - 50.0 * q.honesty > 30.0):        # they know, and keep it to themselves
 		w.event("tells_press", [q.id, p.id], there, [l.told, l.ev], {"how": "silent", "of": e.kind, "at": e.place})
 		return
+	var film := {}               # a phone held up at the time is worth something to a newspaper
+	for x2 in q.films:
+		if not x2.sold and not l.has("film") and w.places[p.job].cash >= STILL + 200 and (l.ev == w.events[x2.ev].causes[1] or e.kind == "fight" and e.who.slice(0, 2) == w.events[x2.ev].who.slice(1) or x2.fight in e.causes): film = x2
 	l.said.append([q.id, names, w.events.size()])
 	w.event("tells_press", [q.id, p.id] + ([names] if names >= 0 else []), there, [l.told, l.ev, why], {"how": "names" if names >= 0 else "saw" if q.id in e.seen else "was there", "of": e.kind, "at": e.place})
+	if not film.is_empty():
+		film.sold = true
+		w.pay(["l", p.job], ["p", q.id], STILL)
+		l.film = w.event("sells_film", [q.id, p.id], there, [film.ev, w.events.size() - 1], {"amt": STILL, "of": e.kind, "at": e.place})
 
 
 ## Somebody who has been named, or who did it and is asked like anybody else. What they say need not be true.
@@ -275,7 +283,7 @@ func _write(p, l: Dictionary) -> void:
 	if e.kind == "arrest": names = e.who[1]
 	l.step = "written"
 	var did := _did(e)
-	var ev: int = w.event("writes_up", [p.id] + ([names] if names >= 0 else []), p.job, [l.told, l.ev], {"of": e.kind, "at": e.place, "n": l.said.size(), "right": names < 0 or names in did})
+	var ev: int = w.event("writes_up", [p.id] + ([names] if names >= 0 else []), p.job, [l.told] + ([l.film] if l.has("film") else []) + [l.ev], {"of": e.kind, "at": e.place, "n": l.said.size(), "right": names < 0 or names in did, "picture": l.has("film")})
 	w.press.stories.append({"ev": l.ev, "paper": p.job, "by": p.id, "names": names, "n": l.said.size(), "wrote": ev, "out": -1})
 
 

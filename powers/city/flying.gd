@@ -115,13 +115,17 @@ func move(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 		return _rise(f, me, k, "take_off") if not enough and not indoors and w.rng.randf() < 0.5 else {}
 	if tired or enough or indoors:
 		return _settle(f, me)
+	# Nobody keeps doing the same thing from up there. After two goes at them they come down and have it out on foot.
+	if _goes(f, me) >= 2 and foe.id != f.floor:
+		_memory(f).goes[me.id] = 0
+		return _settle(f, me)
 	if w.brawl._near(me, foe):
 		return _hit(f, me, foe, k, me.pos, 0.0)
 	var r: float = w.rng.randf()
 	if r < 0.2 and not fight._shots(me).is_empty():
 		return {}  # the shot comes next, from up here
 	if r < 0.75 and sees(me, foe):
-		return _dive(f, me, foe, k, k.does.has("carry") and up(foe) <= 0.0 and r > 0.55)
+		return _dive(f, me, foe, k, k.does.has("carry") and up(foe) <= 0.0 and r > 0.55 and not _carried(f, me, foe))
 	if r < 0.85 and high < ceiling(k.strength) - 1.0:
 		return _rise(f, me, k, "climb")
 	return _circle(f, me, foe, k)
@@ -148,6 +152,7 @@ func _settle(f: Dictionary, me: Object) -> Dictionary:
 	if to <= 0.0:
 		me.pos = _street_by(me.pos)
 	w.brawl._note(f, me, "land", {"up": up(me), "from_up": was, "roof": up(me) > 0.0})
+	if was - up(me) > 2.0: w.brawl.shockwave(f, me, f.last, sqrt(2.0 * GRAVITY * (was - up(me))) * 0.6)          # a flier brakes, but not all the way
 	return _did()
 
 
@@ -233,7 +238,7 @@ func _dive(f: Dictionary, me: Object, foe: Object, k: Dictionary, to_grab := fal
 	me.pos = beside
 	_set_up(f, me, up(foe))
 	if to_grab and foe.status == "free":
-		var gets: bool = w.rng.randf() < clampf(0.6 + 0.5 * (w.brawl.skill(me) - w.brawl.skill(foe)), 0.15, 0.9) * (1.0 - fight.slips(foe))
+		var gets: bool = not w.brawl.gets_clear(f, me, foe, 0.28)
 		f.n += 1
 		if gets:
 			_lift(f, me, foe, k)
@@ -246,11 +251,11 @@ func _dive(f: Dictionary, me: Object, foe: Object, k: Dictionary, to_grab := fal
 
 func _hit(f: Dictionary, me: Object, foe: Object, k: Dictionary, from: Vector2i, coming: float, was := -1.0) -> Dictionary:
 	var ram: bool = k.does.has("throw") and w.rng.randf() < 0.5
+	_memory(f).goes[me.id] = _goes(f, me) + 1
 	f.n += 1
 	f.speed = minf(coming, FightPowers.braked(k.strength))
 	f.ran[me.id] = 0.0
-	var odds: float = clampf(0.6 + 0.6 * (w.brawl.skill(me) - w.brawl.skill(foe)) + 0.01 * f.speed, 0.15, 0.95) * (1.0 - fight.slips(foe))
-	var hit: bool = w.rng.randf() < odds
+	var hit: bool = not w.brawl.gets_clear(f, me, foe, maxf(0.34 - 0.006 * f.speed, 0.14))          # the faster they come, the less time
 	var more := {"known": k.id, "power": ["fly", "throw"] if ram else ["fly"], "dive": was > up(foe) + 1.0,
 			"look": KnownPowers.look(k.id, k.strength, "fly", from, [[me.pos.x, me.pos.y]])}
 	if was > 0.0:
@@ -265,25 +270,53 @@ func _hit(f: Dictionary, me: Object, foe: Object, k: Dictionary, from: Vector2i,
 	else:
 		ev = w.brawl._blow(f, me, foe, "strike", false, "", 0, true, "", "", more)
 	w.events[ev].causes.append(k.ev)
+	if was - up(me) > 2.0: w.brawl.shockwave(f, me, ev, coming * 0.6)
 	f.speed = 0.0
 	w.brawl._enough(f, me, foe)
 	if not f.on:
 		return _did(hit, ev)
-	if hit and k.does.has("carry") and w.brawl._near(me, foe) and foe.status == "free" and me.energy > 25.0 and w.map.place_of(foe.pos) < 0 and w.rng.randf() < 0.45:
+	if hit and k.does.has("carry") and not _carried(f, me, foe) and w.brawl._near(me, foe) and foe.status == "free" and me.energy > 25.0 and w.map.place_of(foe.pos) < 0 and w.rng.randf() < 0.45:
 		_lift(f, me, foe, k)
 	elif w.rng.randf() < 0.6:
 		_rise(f, me, k, "climb")  # and up again, before the other one can answer
 	return _did(hit, ev)
 
 
+# --- what has been done already ---
+
+## Kept for the whole fight, however many are in it: who has carried whom, and how many goes running each has had.
+func _memory(f: Dictionary) -> Dictionary:
+	var first: Dictionary = w.fights[f.group] if f.has("group") else f
+	return first.get_or_add("aloft", {"carried": [], "goes": {}})
+
+
+func _goes(f: Dictionary, p: Object) -> int: return _memory(f).goes.get(p.id, 0)
+
+
+## Once is a shock. They do not get the same grip on the same person twice.
+func _carried(f: Dictionary, me: Object, foe: Object) -> bool: return [me.id, foe.id] in _memory(f).carried
+
+
 # --- picking somebody up ---
 
+## What they can get off the ground with them, in kg. Flight does most of it and muscle helps.
+func can_carry(me: Object, k: Dictionary) -> float:
+	return 60.0 + 2.2 * k.strength + 3.0 * w.brawl.strength(me)
+
+
 func _lift(f: Dictionary, me: Object, foe: Object, k: Dictionary) -> void:
-	var top := ceiling(k.strength) if fight._no_mercy(me) else minf(ceiling(k.strength), MERCY)
-	f.lift = {"by": me.id, "who": foe.id, "top": top, "beat": f.beat}
+	_memory(f).carried.append([me.id, foe.id])
+	var load: float = w.brawl.mass(foe) / can_carry(me, k)
+	if load > 1.0:  # they heave and nothing comes off the ground
+		me.energy = maxf(0.0, me.energy - 10.0)
+		w.brawl._note(f, me, "too_heavy", {"with": foe.id, "known": k.id, "kg": int(w.brawl.mass(foe))})
+		return
+	var slow := clampf(1.3 - load, 0.3, 1.0)          # the nearer the limit, the slower and the lower
+	var top := (ceiling(k.strength) if fight._no_mercy(me) else minf(ceiling(k.strength), MERCY)) * slow
+	f.lift = {"by": me.id, "who": foe.id, "top": top, "beat": f.beat, "slow": slow, "load": load}
 	me.pos = foe.pos
 	f.floor = -1
-	_together(f, me, foe, minf(top, maxf(up(me), up(foe)) + maxf(1.5, speed(k.strength) * 0.4)))
+	_together(f, me, foe, minf(top, maxf(up(me), up(foe)) + maxf(1.5, speed(k.strength) * 0.4) * slow))
 	w.brawl._note(f, me, "lift", {"up": up(foe), "known": k.id, "strength": k.strength})
 	f.wait[foe.id] = 2
 
@@ -296,11 +329,11 @@ func _together(f: Dictionary, me: Object, foe: Object, height: float) -> void:
 ## Higher until it is enough, then lets go. The other one may get loose first, which is no better for them.
 func _carry_on(f: Dictionary, me: Object, foe: Object, lifted: Dictionary) -> Dictionary:
 	var k: Dictionary = KnownPowers.by(habits.powers.state.known[me.id], "fly")
-	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 12.0)
+	me.energy = maxf(0.0, me.energy - EffectWorld.effort(k.strength) * 12.0 * (0.7 + lifted.load))
 	f.wait[foe.id] = 2  # hanging on is all they can do
 	var loose: bool = w.rng.randf() < clampf(0.12 + 0.03 * (w.brawl.strength(foe) - w.brawl.strength(me)), 0.05, 0.6)
 	if up(foe) < lifted.top - 0.2 and not loose and me.energy > REST:
-		_together(f, me, foe, minf(lifted.top, up(foe) + maxf(1.5, speed(k.strength) * 0.4)))
+		_together(f, me, foe, minf(lifted.top, up(foe) + maxf(1.5, speed(k.strength) * 0.4) * lifted.slow))
 		w.brawl._note(f, me, "climb", {"up": up(me), "with": foe.id})
 		return _did()
 	f.lift = {}
@@ -346,6 +379,7 @@ func _harm(f: Dictionary, by: Object, p: Object, ev: int, v: float) -> void:
 	p.hurt_ev = ev
 	f.hurt[p.id] = f.hurt.get(p.id, 0.0) + dmg
 	f.heart[p.id] = f.heart.get(p.id, 0.5) - dmg / 60.0
+	w.brawl.shockwave(f, p, ev, v)
 	if fatal and p.status != "dead":
 		f.dead = p.id
 		f.last = w.death.die(p, by, ev, f.over, "")

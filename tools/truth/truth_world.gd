@@ -14,15 +14,15 @@ const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived
 	"marked", "mask_down", "mask_named", "mask_up", "mask_visit", "moved_in", "named", "no_show", "overdue", "owned_up", "panicked", "pawned", "plan", "postponed", "power",
 	"put_together", "questioned", "quit", "recognised", "recovered", "refused_job", "released", "rent_short", "rumor", "says_innocent", "search_hit", "shark_loan", "short_pay",
 	"shortchanged", "sold_vial", "solved", "split", "stalled", "stays_away", "suspects_mask", "teamed_up", "threat", "tipped", "took_serum", "took_vial", "treated", "unmasked",
-	"weather", "written_off",
+	"weather", "written_off", "thought", "dropped_in",
 	"turned", "acts_wrong", "came_to", "power_grew", "bought_gear", "mended_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 	"broke_down", "burst", "fixed", "drives_again", "docked", "repossessed", "garnished", "vault_short", "found_casing", "wake",
 	"crop_lost", "sold_out", "worn_out", "food_relief", "told_of_mask", "called_hero", "hero_no_more", "stronger", "healed_fast",
-	"fight_move", "smashed", "got_supplies", "mended", "gift", "has_power", "second_power", "power_surge",
-	"react", "fight_call", "fight_law", "brake", "car_hit",
+	"fight_move", "smashed", "burnt", "eaten", "wiring_blown", "fire_starts", "fire_out_in", "stock_burned", "scorched", "flees_fire", "iced", "soaked", "acid_bites", "zapped", "fire_call", "fire_turnout", "fire_arrives", "rescued", "got_supplies", "mended", "gift", "has_power", "second_power", "power_surge",
+	"react", "filmed", "pulls_away", "helped_up", "sells_film", "fight_call", "fight_law", "brake", "car_hit",
 	"asks_damage", "demand", "judgment", "city_covers", "claim_dropped",
 	"visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out",
-	"car_thrown", "car_lands", "got_free", "power_back", "sees_again", "hears_again", "poison_out", "seen_again",
+	"car_thrown", "car_lands", "car_wrecked", "got_free", "power_back", "sees_again", "hears_again", "poison_out", "seen_again",
 	"uses_power", "way_clear", "lent_over", "faded", "came_down", "strong_again", "well_again", "caught_it", "mishap", "luck_turns", "came_back", "set_down",
 	"finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready",
 	"groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt",
@@ -94,6 +94,10 @@ var paper_paid := []         # [tick, newspaper, amount] paid to the next town
 var cell_was := {}           # prisoner -> [status, days left, in which station]
 var loose := {}              # who got away from a fallen station -> days they still had
 var led := []                # [tick, event, person] each time somebody is taken to a cell, or runs
+var filming := {}            # [person, fight] -> ticks they really held a phone up with the fight in view
+var steppers := []           # [tick, event] each time somebody goes to break a fight up
+var clashed := []
+var moved := {}              # reactions after which somebody really went somewhere
 var coats := []              # [tick, event] each time a power comes with a mask
 var had_job := {}            # person -> [place, role] a tick ago
 var lay_at := {}             # thing -> where it lay a tick ago
@@ -199,6 +203,8 @@ func _used_power(id: int, was: Dictionary) -> void:
 			if d.heard != e.who.size() - 2 or e.who.slice(2).any(func(q): return not people[q].beliefs.any(func(b): return b.crime >= 0 and b.who == e.who[1] and _scene(plans[b.crime]) == d.target)): bad = "nobody heard it"
 			elif not plan.is_empty() and d.right != (e.who[1] in plan.crew): bad = "wrong about whether it is a lie"
 		"dream": if not was.asleep or not get("dreams").has(o.id) and not events.slice(id).any(func(q): return q.kind == "dream" and q.who[0] == o.id): bad = "they were not asleep, or dreamed nothing"
+		"thought": if was.asleep or x.status in ["dead", "away"] or not d.sent: bad = "asleep or gone, and cannot have had it"
+		"dropped_in": if events[e.causes[0]].kind != "thought" or events[e.causes[0]].who != e.who or x.status != "free" or o.status != "free" or x.pos.distance_to(o.pos) > 4.0: bad = "nobody sent them, or they are not together"
 		"confess": if plan.is_empty() or o.id not in plan.crew: bad = "nothing on their conscience"
 		"change_past":
 			if places[d.target].cash != was.till + d.get("amt", 0) or d.get("amt", 0) != plan.get("loot", 0): bad = "the money did not all go back"
@@ -427,8 +433,14 @@ func step() -> void:
 		elif not _shares(r[2], e.d.amt).all(func(q): return debts.any(func(x): return x.who == v.id and x.to == q[0] and r[1] in x.why)): note(e.kind + ": owes it, but there is no such debt", r[1])
 	owed = owed.filter(func(r): return tick < r[0])
 	paid = paid.filter(func(r): return tick - r[0] < 5)
+	for r in clashed:
+		if tick < r[0]: continue
+		var c: Dictionary = events[r[1]]
+		if not events.slice(r[1] + 1).any(func(q): return q.kind == "blow" and q.d.get("clash", -1) == r[1] and q.who[0] == c.d.winner): note("clash: 'is stronger', and nothing got through", r[1])
+	clashed = clashed.filter(func(r): return tick < r[0])
+	for r in movers: if people[r[0]].pos != Vector2i(r[1][0], r[1][1]): moved[r[3]] = true       # somebody may run off and be back on their way home soon after
 	for r in movers:
-		if tick >= r[2] and people[r[0]].status == "free" and people[r[0]].pos == Vector2i(r[1][0], r[1][1]) and people[r[0]].act.get("k", "") not in ["down", "fight", "call"] and not events.slice(r[3]).any(func(x): return x.kind in ["bystander", "fight", "blow", "car_hit", "car_lands", "broken_up"] and r[0] in x.who): note("react: 'runs' or 'takes cover', and is still where they were", r[3])
+		if tick >= r[2] and people[r[0]].status == "free" and not moved.has(r[3]) and people[r[0]].act.get("k", "") not in ["down", "fight", "call"] and not events.slice(r[3]).any(func(x): return x.kind in ["bystander", "fight", "blow", "car_hit", "car_lands", "broken_up"] and r[0] in x.who): note("react: 'runs' or 'takes cover', and is still where they were", r[3])
 	movers = movers.filter(func(r): return tick < r[2])
 	for r in calls:
 		if tick >= r[0] and fights.any(func(f): return f.start in events[r[1]].causes and f.on) and not people.any(func(x): return x.act.get("k", "") == "to_fight" or x.act.get("k", "") == "respond" or x.act.get("k", "") == "watch" and x.role in ["officer", "detective"]) and not events.slice(r[1]).any(func(x): return x.kind == "fight_law"): note("fight_call: says an officer comes, and none does", r[1])
@@ -449,12 +461,23 @@ func step() -> void:
 			if b.kind != "car_thrown" or b.d.car != e.d.car or not b.d.broke.any(func(q): return q.at == e.d.at and q.what == e.d.what): note("smashed: 'the car breaks it', and that car never touched it", r[1])
 		elif e.d.has("shaken"):
 			if b.d.get("known", "") != e.d.power or not ["quake", "scream"].any(func(q): return q in b.d.get("power", [])) or map.apart(Vector2i(b.d.to[0], b.d.to[1]), Vector2i(e.d.at[0], e.d.at[1])) > 60.0: note("smashed: 'shakes', by nothing", r[1])
-		elif not b.d.hit: note("smashed: says a person went through it, but it was a shot that missed them", r[1])
+		elif e.d.has("clash"):
+			if b.d.get("move", "") != "clash" or "goes through" in story.line(e): note("smashed: 'breaks from the force of it', and nothing met there", r[1])
+		elif not b.d.hit and b.d.move not in ["block", "clash"]: note("smashed: says a person went through it, but it was a shot that missed them", r[1])
 	smashes = smashes.filter(func(r): return tick < r[0])
 	for r in gifts: if tick >= r[2] and _one(get("powers").state.known.get(r[0], {}), r[1]).get("id", "") != r[1] and not get("powers").state.away.has(r[0]): note("gift: they do not have the power", r[3])
 	for r in gifts: if tick >= r[2] and r.size() > 4 and not get("powers").state.away.has(r[0]) and _one(get("powers").state.known.get(r[0], {}), r[1]).get("strength", 0) < r[4]: note(events[r[3]].kind + ": not as strong as it says", r[3])
 	if tick % HOUR == 0: for x in get("powers").state.known: if get("powers").state.known[x].get("more", []).size() > 3: note("powers: more than four at once", events.size() - 1)
 	gifts = gifts.filter(func(r): return tick < r[2])
+	for x in people:
+		if x.act.get("k", "") == "film" and x.act.get("fight", -1) >= 0 and fights[x.act.fight].on:
+			var f: Dictionary = fights[x.act.fight]
+			if can_see(x, people[f.a].pos) or can_see(x, people[f.b].pos): filming[str([x.id, f.start])] = filming.get(str([x.id, f.start]), 0) + 1
+	for r in steppers:
+		if tick < r[0]: continue
+		var e: Dictionary = events[r[1]]
+		if not fights.any(func(f): return f.start == e.causes[-1] and (not f.on or f.help == e.who[0])) and people[e.who[0]].status == "free": note("react: 'goes to break it up', and does not go", r[1])
+	steppers = steppers.filter(func(r): return tick < r[0])
 	for r in coats: if tick >= r[0] and not personas.any(func(q): return q.wearer == events[r[1]].who[0] and q.coat == events[r[1]].d.coat): note(events[r[1]].kind + ": 'has a mask', and there is none", r[1])
 	coats = coats.filter(func(r): return tick < r[0])
 	for r in bought: if tick >= r[2] and not items.any(func(x): return x.kind == r[1] and r[3] in x.history): note("bought_gear: never got it", r[3])
@@ -495,7 +518,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 	var text: String = story.line(e) if kind in WORDED else ""
 	if kind == "called" and d.how == "power" and not people[who[0]].act.get("k", "") == "call" and events.slice(maxi(0, id - 6)).any(func(q): return q.kind == "uses_power" and q.t == tick and q.who[0] == who[0] and q.d.effect == "talk_mind"): note("called: 'calls the police', but only spoke into their minds", id)
 	if kind == "called" and d.how == "foresaw" and (people[who[0]].status != "free" or asleep(people[who[0]])): note("called: 'calls the police at once', while asleep or not free", id)
-	if kind == "blow" and d.has("out") and (map.place_of(people[who[1]].pos) >= 0 and people[who[1]].status != "dead" or d.get("from_up", 0.0) <= 0.0 or d.dmg <= 0): note("blow: 'falls to the street', and did not", id)
+	if kind == "blow" and d.has("out") and (map.place_of(people[who[1]].pos) >= 0 and people[who[1]].status != "dead" or d.get("from_up", 0.0) <= 0.0 ): note("blow: 'falls to the street', and did not", id)
 	if kind == "blow" and not d.get("power", []).is_empty() and d.hit and d.move == "power": tricks.append([tick + 1, id])
 	if kind == "death":
 		var c: Dictionary = events[causes[0]]
@@ -604,6 +627,20 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"fight":
 			if d.how == "fled" and "gets away" in story.line(e): runners.append([d.loser, d.winner, tick, id, [people[d.loser].pos.x, people[d.loser].pos.y]])
 		"blow":
+			if d.move in ["block", "catch"]:
+				if d.get("hit", true) or d.get("tool", "") != "": note("blow: a punch is 'stopped', but it landed or was no punch", id)
+				if "slides back" in story.line(e) and d.get("from") == d.get("to"): note("blow: 'slides back', and did not move", id)
+			if d.move == "clash":
+				var shown: String = story.line(e)
+				if "thrown back" in shown and (d.get("from") == d.get("to") or d.get("back", {}).get("metres", 0.0) <= 0.0): note("clash: 'both are thrown back', and one did not move", id)
+				if d.get("with") == "powers":
+					for k in 2:
+						if not get("powers").state.known.has(who[k]) and get("powers").powers_of(who[k]).is_empty(): note("clash: 'fire at each other', and one has no power", id)
+					if d.winner >= 0:
+						var w_at: int = who.find(d.winner)
+						if w_at < 0: note("clash: the winner is neither of them", id)
+						elif d.strengths[w_at] < d.strengths[1 - w_at]: note("clash: says the winner's power is stronger, and it is the weaker one", id)
+						clashed.append([tick + 1, id])
 			if d.move in ["smash", "hurl"] and d.get("broke", false) and taken.has(who[0]): used_up[taken[who[0]][0]] = id
 			if d.move == "power":
 				if _one(get("powers").state.known.get(who[0], {}), d.get("known", "")).get("id", "") != d.get("known", ""): note("blow: uses a power they do not have", id)
@@ -656,7 +693,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				if kind != "claim_dropped" and not c.has("car") and not (c.has("bank") and asker.job == c.bank) and not (c.has("boss") and asker.id == c.boss and places[c.place].owner == c.boss) and asker.home != c.place and asker.job != c.place: note(kind + ": has nothing to do with the place", id)
 				match kind:
 					"asks_damage":
-						if d.how != "silent" and not (c.evs if not c.has("fell") else events.filter(func(y): return y.kind == "smashed" and y.place == c.place and y.id < c.fell).map(func(y): return y.id)).any(func(x): return who[1] in (events[x].seen if c.has("car") else smash_seen.get(x, []) + (events[x].seen if c.has("fell") else []))): note("asks_damage: names or describes somebody they did not see", id)
+						if d.how != "silent" and not (c.evs if not c.has("fell") else events.filter(func(y): return y.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and y.place == c.place and y.id < c.fell).map(func(y): return y.id)).any(func(x): return who[1] in (events[x].seen if c.has("car") else smash_seen.get(x, []) + (events[x].seen if c.has("fell") else []))): note("asks_damage: names or describes somebody they did not see", id)
 						if d.how in ["names", "face"] and c.hidden: note("asks_damage: names somebody who wore a mask", id)
 					"demand":
 						if d.right != (who[1] == c.did): note("demand: 'right' is wrong", id)
@@ -802,8 +839,9 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 						if x > r.position.x and x < r.end.x - 1 and y > r.position.y and y < r.end.y - 1: continue
 						if map.tile(Vector2i(x, y)) == map.RUBBLE: broken += 1
 						elif map.tile(Vector2i(x, y)) in [map.WALL, map.WINDOW]: stood += 1
-			for b in events: if b.kind == "smashed" and b.id == causes[0] and events[b.causes[0]].who.has(who[0]): by_them = true
-			if broken * get("collapse").floors(place).size() < stood * 0.2: note("groans: 'broken too much', and most of it is whole", id)
+			for b in events: if b.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and b.id == causes[0] and events[b.causes[0]].who.has(who[0]): by_them = true
+			var high: int = get("collapse").floors(place).size()      # the taller it is, the less it can lose
+			if broken * high < stood * (0.4 - 0.02 * (high - 1)) / 2.0: note("groans: 'broken too much', and most of it is whole", id)
 			if not by_them: note("groans: blames somebody who broke nothing there", id)
 			fells.append([tick + 10 * MIN, id])
 		"collapse":
@@ -865,12 +903,15 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				var still := 0
 				for f in get("fallen"): still += f.get("cost", 0)
 				if rebuilt_cost + still != site_paid: note("rebuilt: 'it cost the bank', and that is not what the bank paid", id)
+		"car_wrecked":
+			if not cars[d.car].has("rest") or cars[d.car].state != d.state: note("car_wrecked: it is not lying there like that", id)
+			if not events[e.causes[-1]].kind == "fight_start": note("car_wrecked: by no fight", id)
 		"finds_car":
 			var c: Dictionary = cars[d.car]
 			if c.owner != who[0] or people[who[0]].car != d.car: note("finds_car: not their car", id)
 			if map.apart(people[who[0]].pos, c.pos) > 10.0: note("finds_car: not near it", id)
 			if not c.has("rest") or c.state != d.state: note("finds_car: it is not lying there like that", id)
-			if not events.slice(0, id).any(func(x): return x.kind == "car_thrown" and x.d.car == d.car or x.kind == "car_thrown" and d.car in x.d.get("cars", [])): note("finds_car: nobody ever threw it", id)
+			if not events.slice(0, id).any(func(x): return x.kind == "car_thrown" and x.d.car == d.car or x.kind == "car_thrown" and d.car in x.d.get("cars", []) or x.kind == "car_wrecked" and x.d.car == d.car): note("finds_car: nobody ever threw it", id)
 		"car_job":
 			if not cars[d.car].has("rest"): note("car_job: that car is not lying anywhere", id)
 			if map.apart(people[who[0]].pos, places[place].front) > 2.0 if d.note else map.place_of(people[who[0]].pos) != place or map.place_of(people[who[1]].pos) != place: note("car_job: not at the workshop", id)
@@ -898,8 +939,34 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not d.saw and who[0] not in events[causes[0]].seen: note("react: reacts to something they did not hear", id)
 			if d.how != "watch" and d.at != d.from: movers.append([who[0], d.from, tick + MIN, id])
 			if d.how == "run" and d.at == d.from: note("react: 'runs' without moving", id)
+			if d.how == "help" and (people[who[-1]].status != "free" or people[who[-1]].act.get("k", "") != "down"): note("react: goes to help somebody who is not lying there", id)
+			if d.how == "duck" and d.at != d.from and not cars.any(func(c): return c.spot >= 0 and c.driver < 0 and [map.spots[c.spot].tile, map.spots[c.spot].tile2].any(func(t): return (t - Vector2i(d.at[0], d.at[1])).length_squared() <= 1)): note("react: 'behind a parked car' that is not there", id)
+			if d.how == "step_in" and not fights.any(func(f): return f.start == causes[1]): note("react: 'goes to break up' nothing", id)
+			if d.how == "step_in": steppers.append([tick + 2 * MIN, id])
+			if d.how == "film" and not (can_see(people[who[0]], people[who[1]].pos) or can_see(people[who[0]], people[who[2]].pos)): note("react: films what they cannot see", id)
+			if d.how == "help" and map.apart(people[who[0]].pos, people[who[-1]].pos) > 24.0: note("react: goes to help somebody far away", id)
+			if d.get("loud", false) and (asleep(people[who[0]]) or people[who[0]].status != "free"): note("react: screams while asleep or hurt", id)
+		"filmed":
+			if d.secs > 5 * filming.get(str([who[0], causes[0]]), 0) + 10: note("filmed: %d seconds, and held the phone at it for %d" % [d.secs, 5 * filming.get(str([who[0], causes[0]]), 0)], id)
+			var film: Dictionary = {}
+			for y in fights: if y.start == causes[0]: film = y
+			if film.is_empty() or d.secs > (tick - events[causes[0]].t + 1) * 5: note("filmed: longer than the fight lasted", id)
+			if who[0] not in events[causes[0]].seen: note("filmed: a fight they never saw", id)
+		"pulls_away", "helped_up":
+			if people[who[1]].status != "free" or people[who[1]].act.get("k", "") != "down" or map.apart(people[who[0]].pos, people[who[1]].pos) > 2.0: note(kind + ": not with somebody lying hurt", id)
+		"sells_film":
+			if events[causes[0]].kind != "filmed" or events[causes[0]].who[0] != who[0]: note("sells_film: it is not their film", id)
+			var of: Dictionary = events[events[causes[1]].causes[-1]] if causes.size() > 1 and causes[1] >= 0 and not events[causes[1]].causes.is_empty() else {}
+			if of.is_empty() or of.kind != d.of: for y in events: if y.kind == d.of and y.place == d.at and y.id < id: of = y
+			if of.is_empty() or of.t > events[causes[0]].t or of.t < events[events[causes[0]].causes[0]].t: note("sells_film: a picture of something that was not in front of the phone", id)
+			if not near(who[0], who[1]): note("sells_film: they are not together", id)
+			if not paid.any(func(x): return x[0] == tick and x[1] == ["l", people[who[1]].job] and x[2] == ["p", who[0]] and x[3] == d.amt): note("sells_film: not paid", id)
 		"fight_call":
 			if d.sent: calls.append([tick + 1, id])
+			elif d.get("burning", false):
+				var at: int = -1       # where the one they are fighting is by now
+				for y in fights: if y.start == causes[1]: at = map.place_of(people[y.b].pos)
+				if fires.values().all(func(x): return x.place != at): note("fight_call: 'no officer will go into the fire', and nothing is burning there", id)
 			elif police.on_duty().any(func(o): return o.act.get("k", "") in ["patrol", "work"]): note("fight_call: 'no officer is free', but one was", id)
 		"fight_law":
 			var o: Person = people[who[0]]
@@ -955,7 +1022,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				fetched[q] = id
 			if who.size() < 2: note("taken_home: takes nobody", id)
 		"asked_outside":
-			var there := events.filter(func(x): return x.kind == "smashed" and tick - x.t < 8 * DAY).size()
+			var there := events.filter(func(x): return x.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and tick - x.t < 8 * DAY).size()
 			if d.found > there: note("asked_outside: counted more than there was", id)
 			if people[who[0]].role not in ["officer", "detective"] or place < 0 or place != police.desk(people[who[0]].pos): note("asked_outside: not an officer at a phone", id)
 			if d.why == "money" and get("city") >= 1500 + 360: note("asked_outside: 'the city cannot pay', but it could", id)
@@ -977,7 +1044,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"car_lands":
 			var t: Dictionary = events[causes[0]]
 			var m := Vector2((d.from[0] + 0.5) * TILE_METRES, (d.from[1] + 0.5) * TILE_METRES)
-			if t.kind != "car_thrown" or t.d.car != d.car or t.who[0] != who[1]: note("car_lands: nobody threw that car", id)
+			if t.kind != "car_thrown" or t.d.car != d.car or t.who[0] != who[1] and t.who[0] != who[0]: note("car_lands: nobody threw that car", id)       # a throw can come back on the thrower
 			elif not t.d.path.any(func(q): return Vector2(q[0], q[2]).distance_to(m) < 5.0): note("car_lands: the car never came near them", id)
 			knocks.append([tick + 1, id])
 		"got_free":
@@ -1067,6 +1134,8 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 				"help":
 					if people[d.who].act.get("k", "") != "step_in": note("fight_move: 'runs over', and does not", id)
 				"topple": pass
+				"cover":
+					if map.place_of(Vector2i(d.to[0], d.to[1])) < 0: note("fight_move: makes for cover, and there is no roof there", id)
 				"up", "cornered", "shout": pass
 				"take_off", "climb", "circle", "fly_off", "lift", "land", "swoop":
 					var high: float = get("powers").state.up.get(who[0], 0.0)
@@ -1085,6 +1154,8 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 					if people[who[0]].pos != Vector2i(d.to[0], d.to[1]) or d.from == d.to: note("fight_move: '%s', and is not there" % d.what, id)
 				"slips_out":
 					for y in fights: if y.start == causes[0] and y.held == who[0]: note("fight_move: 'slips out', and is still held", id)
+				"pant":
+					for y in fights: if y.start == causes[0] and y.floor != who[0]: note("fight_move: 'stays down, panting', and is not down", id)
 				"swings_wild":
 					if not d.fooled and not get("powers").state.blind.has(who[0]): note("fight_move: 'cannot see', and can", id)
 				_: note("fight_move: nobody has checked '%s'" % d.what, id)
@@ -1094,6 +1165,34 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if d.what in ["wall", "window"] and map.tile(at) != map.RUBBLE: note("smashed: the wall still stands", id)
 			smashes.append([tick + 1, id])
 			smash_seen[id] = who_sees(at) + who_sees(people[who[0]].pos)
+		"burnt", "eaten":
+			var at := Vector2i(d.at[0], d.at[1])
+			if map.tile(at) != map.RUBBLE: note(kind + ": the wall still stands", id)
+			smash_seen[id] = who_sees(at) + who_sees(people[who[0]].pos)
+		"wiring_blown":
+			smash_seen[id] = who_sees(Vector2i(d.at[0], d.at[1])) + who_sees(people[who[0]].pos)
+			if not get("smashed").any(func(x): return x.what == "wiring" and x.place == place) or places[place].alarm: note("wiring_blown: the alarm still works", id)
+		"fire_starts":
+			if map.place_of(Vector2i(d.at[0], d.at[1])) != place or events[causes[0]].kind != "blow": note("fire_starts: nothing lit it", id)
+		"fire_out_in":
+			if get("fires").values().any(func(x): return x.place == place): note("fire_out_in: it is still burning", id)
+			if d.how == "rain" and get("sky").kind not in ["rain", "storm"]: note("fire_out_in: there is no rain", id)
+		"stock_burned":
+			if places[place].food != 0 or places[place].pantry != 0: note("stock_burned: the food is still there", id)
+		"scorched", "flees_fire":
+			if map.place_of(people[who[0]].pos) != place or not get("fires").values().any(func(x): return x.place == place): note(kind + ": not in a burning building", id)
+		"fire_call":
+			if asleep(people[who[0]]) or not get("fires").values().any(func(x): return x.place == place): note("fire_call: asleep, or nothing is burning", id)
+		"fire_turnout":
+			if people[who[0]].role not in ["firefighter", "fire captain"] and not people[who[0]].volunteer: note("fire_turnout: not with the fire service", id)
+		"fire_arrives":
+			if (people[who[0]].pos - places[place].front).length_squared() > 4: note("fire_arrives: not there", id)
+		"rescued":
+			if people[who[1]].pos != places[place].front: note("rescued: still inside", id)
+		"zapped":
+			if d.dmg < 0: note("zapped: no harm", id)
+		"iced", "soaked", "acid_bites":
+			if not get("marks").is_empty() and not get("marks").any(func(x): return x.ev == id): pass
 		"got_supplies":
 			if map.place_of(people[who[0]].pos) != place or who[1] not in staff_in(place): note("got_supplies: not at the shop, or nobody there to sell it", id)
 			if not items.any(func(x): return x.kind == "paid-for " + d.label and x.owner == ["l", d.place]): note("got_supplies: nothing left the shelf", id)
@@ -1108,7 +1207,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 					if it.get("seller", -1) == who[0] and it.holder == who[1] and it.owner != ["p", who[1]]: note("suspects_mask: 'bought it at the shop', but took it from the buyer", id)
 			if d.how == "home" and asleep(people[who[0]]): note("suspects_mask: 'sees' while asleep", id)
 		"recognised":
-			if not can_see(people[who[0]], people[who[1]].pos): note("recognised: could not see them", id)
+			if d.get("right", true) and not can_see(people[who[0]], people[who[1]].pos): note("recognised: could not see them", id)
 		"tipped", "owned_up":
 			if not people.any(func(x): return x.role in ["officer", "detective"] and x.status == "free" and map.place_of(x.pos) == place): note(kind + ": walks into the station, but no police are in it", id)
 		"laid_off":

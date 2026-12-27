@@ -39,6 +39,7 @@ var _people_scale := 1.0
 var weather := Weather.new()
 var zones := PowerZones.new()
 var deeds := PowerDeeds.new()
+var flames := Flames.new()
 var _minute := 840.0
 
 
@@ -54,6 +55,8 @@ func show_map(m: Dictionary) -> void:
 	_people.clear()
 	_cars.clear()
 	_lit = null
+	if flames.get_parent() == null: add_child(flames)
+	flames.clear()
 	_riding.clear()
 	_alerts.clear()
 	_tape.clear()
@@ -89,6 +92,15 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 		for id in _houses:
 			if _lit == null or s.lit.has(id) != _lit.has(id): _light(id, s.lit.has(id))
 		_lit = s.lit
+	var hoses := []
+	for q in s.get("people", []):
+		if q.has("spray"): hoses.append([int(q.id), Vector3(q.spray[0], 0.2, q.spray[1])])
+	flames.show_scene(s.get("fires", []), s.get("marks", []), hoses, func(id, x, z):
+		for p in map.places:
+			if int(p.id) != id: continue
+			if _open.has(_shell.get(id, id)): return 0.0
+			return Roofs.height(p.roof, p.rect, x, z) if p.has("roof") else float(p.floors * Geo.FLOOR_H)
+		return 0.0)
 	var before := _goods
 	_goods = s.get("goods", {})
 	var seen := _open.duplicate()
@@ -209,13 +221,28 @@ func show_crash(e: Dictionary) -> void:
 	_burst(who.position + Vector3.UP * who.scale.y, 0.35 + float(e.d.harm) * 0.02)
 
 
-func flash(a: Vector3, b: Vector3) -> void:
+## A word at the spot where a shot went.
+func mark(at: Vector3, text: String, colour: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = colour
+	l.outline_size = 14
+	l.font_size = 64
+	l.pixel_size = 0.005
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	_scene.add_child(l)
+	l.position = at + Vector3.UP * 0.3
+	create_tween().tween_callback(l.queue_free).set_delay(0.7)
+
+
+func flash(a: Vector3, b: Vector3, seconds := 0.15, thick := 0.05) -> void:
 	var g := Mesher.new()
-	g.box(Vector3(0, 0, 0), Vector3(0.05, 0.05, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
+	g.box(Vector3(0, 0, 0), Vector3(thick, thick, a.distance_to(b)), Color("#ffe9a0"), Mesher.GLOW)
 	var mi := g.instance(_scene, "Shot")
 	mi.look_at_from_position((a + b) / 2, b)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	create_tween().tween_callback(mi.queue_free).set_delay(0.15)
+	create_tween().tween_callback(mi.queue_free).set_delay(seconds)
 	_burst(a, 0.4)
 
 
@@ -809,6 +836,7 @@ func _process(dt: float) -> void:
 	_clock += dt
 	weather.tick(dt)
 	zones.tick(dt)
+	flames.tick(dt, _people)
 	deeds.tick(dt)
 	set_time(_minute)
 	animate(_clock)

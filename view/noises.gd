@@ -4,16 +4,20 @@ extends Node
 ## Each is [seconds, how dull the noise is, how fast it fades, pitch of the thump, how much thump, how much noise].
 
 const KINDS := {
-	"swish": [0.22, 0.25, 16.0, 0.0, 0.0, 0.35], "block": [0.12, 0.3, 34.0, 190.0, 0.5, 0.6], "step": [0.09, 0.08, 45.0, 90.0, 0.3, 0.3],
+	"swish": [0.22, 0.25, 16.0, 0.0, 0.0, 0.35], "block": [0.12, 0.18, 34.0, 170.0, 0.5, 0.45], "step": [0.09, 0.08, 45.0, 90.0, 0.3, 0.3],
 	"thud": [0.26, 0.12, 19.0, 120.0, 0.9, 0.7], "heavy": [0.55, 0.07, 9.0, 78.0, 1.1, 0.8], "slam": [0.8, 0.05, 6.5, 55.0, 1.1, 1.0],
-	"shot": [0.7, 0.6, 9.0, 95.0, 0.9, 1.2], "crash": [0.9, 0.85, 6.0, 0.0, 0.0, 0.8], "clang": [0.6, 0.9, 12.0, 1240.0, 0.35, 0.2], "deep": [1.1, 0.02, 3.2, 40.0, 1.0, 0.5]}
+	"shot": [0.6, 0.22, 10.0, 95.0, 0.9, 0.7], "crash": [0.8, 0.28, 7.0, 70.0, 0.4, 0.6], "clang": [0.5, 0.3, 13.0, 430.0, 0.3, 0.15], "deep": [1.1, 0.02, 3.2, 40.0, 1.0, 0.5]}
 static var _made := {}
+var _last := {}
 
 
 func play(kind: String, db := 0.0, pitch := 1.0) -> void:
+	var now := Engine.get_process_frames()
+	if now - _last.get(kind, -99) < 4: return          # the same noise twice at once is only louder
+	_last[kind] = now
 	var p := AudioStreamPlayer.new()
 	p.stream = _wave(kind)
-	p.volume_db = db - 5.0
+	p.volume_db = minf(db, 0.0) - 8.0
 	p.pitch_scale = pitch
 	add_child(p)
 	p.play()

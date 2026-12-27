@@ -50,10 +50,12 @@ var _mid_vel := Vector3.ZERO
 var clip := ""              # a recorded move from moves.json, laid over the pose
 var _clip_at := 0.0         # seconds into it
 var _clip_rate := 1.0
+var _clip_whole := false
 var _clip_on := 0.0         # how much of the upper body follows it, and what that is going to
 var _clip_goal := 0.0
 var _gait := 0.0            # the same for running legs
 var _stride := 0.0          # how far through a stride they are, 0 to 1
+var airborne := false       # off the ground under their own power: nothing to run on
 var _pace_now := 0.0        # metres a second, forward
 var _was := Vector3.INF
 var arms_free := true       # false while a blow is using the arms, so a run does not swing them
@@ -203,7 +205,9 @@ func advance(dt: float) -> void:
 # --- recorded moves ---
 
 ## Lays a recorded move over the pose, from a moment in it. It fades out by itself at the end.
-func play(what: String, from := 0.0, speed := 1.0) -> void:
+## With `whole` the legs follow it too, for a landing or a kick.
+func play(what: String, from := 0.0, speed := 1.0, whole := false) -> void:
+	_clip_whole = whole
 	clip = what
 	_clip_at = from
 	_clip_rate = speed
@@ -222,7 +226,16 @@ func _record(dt: float) -> void:
 	var v := (root - _was) / dt if _was != Vector3.INF else Vector3.ZERO
 	_was = root
 	_pace_now = lerpf(_pace_now, clampf(v.dot(ahead()), 0.0, 12.0), 1.0 - exp(-14.0 * dt))
-	_gait = move_toward(_gait, smoothstep(1.9, 3.0, _pace_now), 6.0 * dt)
+	_gait = 0.0 if airborne else move_toward(_gait, smoothstep(1.9, 3.0, _pace_now), 6.0 * dt)
+	if airborne:          # legs together and trailing behind, the faster the further
+		var drag := clampf(_pace_now / 8.0, 0.0, 1.0)
+		for i in 2:
+			var side := 1.0 if i == 0 else -1.0
+			var knee := pts[PELVIS] + to_world(Vector3(0.1 * side, -0.4 + 0.26 * drag, -0.06 - 0.3 * drag - 0.05 * i))
+			var foot := knee + to_world(Vector3(0.0, -0.4 + 0.22 * drag + 0.08 * i, -0.08 - 0.3 * drag))
+			if clip == "" or not _clip_whole or _clip_on <= 0.0:
+				pts[KN_L + i] = knee
+				pts[FT_L + i] = foot
 	if _gait > 0.0:
 		var name := "Sprint_Loop" if _pace_now > 5.4 else "Jog_Fwd_Loop"
 		var m: Dictionary = moves()[name]
@@ -234,7 +247,7 @@ func _record(dt: float) -> void:
 	var c: Dictionary = moves()[clip]
 	_clip_at += dt * _clip_rate
 	if not c.loop and _clip_at > c.seconds - 0.1: _clip_goal = 0.0
-	_lay_over(_frame(c, fposmod(_clip_at / c.seconds, 1.0) if c.loop else minf(_clip_at / c.seconds, 1.0)), 0.0, _clip_on)
+	_lay_over(_frame(c, fposmod(_clip_at / c.seconds, 1.0) if c.loop else minf(_clip_at / c.seconds, 1.0)), _clip_on if _clip_whole else 0.0, _clip_on)
 
 
 func _lay_over(other: PackedVector3Array, legs: float, arms: float) -> void:
@@ -383,6 +396,74 @@ func gap_to(line: Array, part := "") -> Array:
 			var gap: float = near[0].distance_to(near[1]) - b[2] - FIST
 			if gap < best[0]: best = [gap, near[1].move_toward(near[0], b[2])]
 	return best
+
+
+# --- nothing goes through anybody ---
+
+## The ends of the limbs, each with the joint it swings from, the joint between and the length of each half.
+const LIMBS := [[HA_L, SH_L, EL_L], [HA_R, SH_R, EL_R], [FT_L, HIP_L, KN_L], [FT_R, HIP_R, KN_R]]
+
+
+## How deep the end of a limb at `at` would be inside this body, in metres. 0 or less is outside it.
+## Arms only count for a fist against a fist: a guard is in the way, not part of what is hit.
+func depth(at: Vector3) -> float:
+	var worst := -INF
+	for name: String in ["head", "body", "leg"]:
+		for b: Array in BODY[name]:
+			var near := Geometry3D.get_closest_point_to_segment(at, pts[b[0]], pts[b[1]] + Vector3.UP * 0.001)
+			worst = maxf(worst, b[2] + FIST - near.distance_to(at))
+	for h in [HA_L, HA_R]: worst = maxf(worst, FIST * 1.82 - pts[h].distance_to(at))
+	return worst
+
+
+## Stops each fist and foot where it first meets the other body, on the way out from its own shoulder or hip.
+func stop_at(other: Fighter) -> void:
+	if other.middle().distance_to(middle()) > 2.6: return
+	for limb: Array in LIMBS:
+		var from: Vector3 = pts[limb[1]]
+		var mid: Vector3 = pts[limb[2]]
+		var end: Vector3 = pts[limb[0]]
+		var half := from.distance_to(mid)
+		var lower := mid.distance_to(end)
+		# Out from the shoulder or hip, along the limb: where does it first meet them?
+		var hit := -1.0
+		var last := 0.0
+		for k in range(1, 33):
+			var u := k / 32.0
+			if other.depth(_along(from, mid, end, u)) > 0.005:
+				hit = u
+				break
+			last = u
+		if hit < 0.0: continue
+		for i in 6:
+			var u := (last + hit) * 0.5
+			if other.depth(_along(from, mid, end, u)) > 0.005: hit = u
+			else: last = u
+		# The limb folds, so the hand ends where it met them and both halves keep their length. The elbow goes
+		# round to whichever side is clear.
+		var line := _along(from, mid, end, last) - from
+		var far := clampf(line.length(), absf(half - lower) + 0.01, half + lower - 0.001)
+		var dir := line.normalized() if line.length() > 0.001 else (end - from).normalized() if end.distance_to(from) > 0.001 else Vector3.DOWN
+		var along := (half * half - lower * lower + far * far) / (2.0 * far)
+		var bend := mid - from
+		bend = (bend - dir * bend.dot(dir)).normalized()
+		if bend.length() < 0.5: bend = dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.UP).normalized()
+		var out := sqrt(maxf(half * half - along * along, 0.0))
+		var best := Vector3.ZERO
+		var least := INF
+		for turn in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]:
+			var at := from + dir * along + bend.rotated(dir, turn) * out
+			var deep := maxf(other.depth(at), other.depth(at.lerp(from + dir * far, 0.5)))
+			if deep < least:
+				least = deep
+				best = at
+			if deep <= 0.005: break
+		pts[limb[2]] = best
+		pts[limb[0]] = from + dir * far
+
+
+static func _along(a: Vector3, b: Vector3, c: Vector3, u: float) -> Vector3:
+	return a.lerp(b, u * 2.0) if u < 0.5 else b.lerp(c, u * 2.0 - 1.0)
 
 
 # --- falling ---

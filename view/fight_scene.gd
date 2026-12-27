@@ -29,6 +29,8 @@ const BLOWS := {
 
 const BEHIND := 10.5         # metres from the camera to what it looks at, when it stands behind somebody
 
+var _gunline := []           # [shooter, target] while a shot is being shown, so both are in the picture
+var last_shot := {}           # how the last bullet was drawn, for the checks
 var f: Dictionary            # the fight, as the simulation keeps it
 var main: Node
 var cast := {}               # person id -> Fighter
@@ -40,13 +42,22 @@ var drives := true           # false while the viewer moves the camera by hand
 var _noise := Noises.new()
 var _slow := 1.0
 var _slowed := 1.0           # _slow, reached smoothly
-var _tempo := 0.84           # how fast this moment plays, from sim/brawl.gd pace()
-var _tempo_goal := 0.84
+var _tempo := 1.0           # how fast this moment plays, from sim/brawl.gd pace()
+var _tempo_goal := 1.0
 var _freeze := 0.0
 var _clinch := -1            # who is being held
 var _busy := {}              # people whose pose a blow is using
 var _moves := {}             # id -> [from, to, seconds, passed]
 var _flights := {}           # id -> [from, to, height, seconds, passed]
+var _tumbles := {}           # id -> PowerAir, for somebody knocked out of the sky
+var _followed := -1          # who the camera went to last, and when
+var _followed_at := -9.0
+var _rush := 0.0             # somebody is racing in through the air: the view widens a little
+var _rolls := {}             # id -> how far round somebody in the air has rolled
+var _ring := RingMoves.new(self)
+var _next := {}              # the blow that follows in the same second, or {}
+var _shown := {}             # blows already drawn together with another
+var _clash_view := false     # two powers push against each other: the camera stays beside them
 var showing := {}            # the event on screen, for the checks
 var _clock := 0.0
 var _turn := 0.0
@@ -76,6 +87,10 @@ var _lead := -1              # who shot last
 var _behind := false         # the camera is behind them, because the two are far apart
 var _aside := 0.38           # and this much to one side
 var _clear := 0.0            # metres in front of the camera kept free of trees
+var _pools: PoolBars
+var _shot_age := 0.0
+var _shot_len := 4.0
+var _orbit := 1.0
 var _held_view := 0.0        # seconds since the camera last chose a new side
 var _pull := 3.0             # how closely the camera keeps up
 var _drift := {}             # how fast each part of the camera is moving
@@ -93,6 +108,13 @@ var _worn := {}              # id -> what a power really made of their body in t
 var _luck := RandomNumberGenerator.new()
 
 
+var group: Array = []          # the fights shown here: one, or several that share the person gone for
+
+
+## Whether something came out of one of the fights on screen.
+func mine(e: Dictionary) -> bool: return group.any(func(g): return g.start in e.causes)
+
+
 func begin(fight: Dictionary, from: Node) -> void:
 	f = fight
 	main = from
@@ -104,11 +126,9 @@ func begin(fight: Dictionary, from: Node) -> void:
 	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_trail)
 	var start: Dictionary = main.live.w.events[f.start]
-	for i in 2:
-		var id: int = [f.a, f.b][i]
-		styles[id] = start.d.styles[i] if start.d.has("styles") else "plain"
-		_cast(id)
-	if start.d.tool != "": cast[f.a].hold(start.d.tool)
+	group = [f]
+	if f.has("group"): group = main.live.w.fights.filter(func(g): return g.on and g.get("group", -1) == f.group)
+	for g in group: _enter_fight(g)
 	for id in cast: cast[id].heading = _toward(cast[id], cast[_other(id)])
 	_lamp = OmniLight3D.new()       # so a fight at night can be seen
 	_lamp.omni_range = 11.0
@@ -128,7 +148,19 @@ func begin(fight: Dictionary, from: Node) -> void:
 			main.cam.turn = _turn
 			main.cam.tilt = _tilt
 			main.cam.zoom_to(BEHIND)
+	if drives: main.cam.zoom_to(main.cam.reach * 1.35)       # it draws in while they face each other
 	_run()
+
+
+## Everybody in one of the fights shown here gets a fighter to draw them with.
+func _enter_fight(g: Dictionary) -> void:
+	var began: Dictionary = main.live.w.events[g.start]
+	for i in 2:
+		var id: int = [g.a, g.b][i]
+		if cast.has(id): continue
+		styles[id] = began.d.styles[i] if began.d.has("styles") else "plain"
+		_cast(id)
+	if began.d.tool != "": cast[g.a].hold(began.d.tool)
 
 
 ## Shows a single blow between two people who are not in a fight. For the film of the force rule.
@@ -179,7 +211,14 @@ func _cast(id: int) -> Fighter:
 	return g
 
 
-func _other(id: int) -> int: return f.b if id == f.a else f.a
+func _other(id: int) -> int:
+	if id == f.a: return f.b
+	if id == f.b: return f.a
+	for i in range(group.size() - 1, -1, -1):
+		var g: Dictionary = group[i]
+		if id == g.a: return g.b
+		if id == g.b: return g.a
+	return f.a
 
 func _toward(a: Fighter, b: Fighter) -> float: return atan2(b.root.x - a.root.x, b.root.z - a.root.z)
 
@@ -265,7 +304,10 @@ func _animate(dt: float) -> void:
 				var u := clampf(m[4] / m[3], 0.0, 1.0)
 				var at: Vector3 = m[0].lerp(m[1], u)
 				at.y = lerpf(m[0].y, m[1].y if m.size() > 5 else g.root.y + 0.27, u * u) + m[2] * 4.0 * u * (1.0 - u)
-				g.follow(at, dt)
+				if _tumbles.has(id) and u < 0.86: _tumble(g, at, dt)
+				else:
+					_tumbles.erase(id)
+					g.follow(at, dt)
 				if u >= 1.0: _flights.erase(id)
 			else: g.follow(g._mid, dt)
 			_shoved(g)
@@ -274,6 +316,7 @@ func _animate(dt: float) -> void:
 		if _in_air(g, dt): continue
 		g.arms_free = not _busy.has(id) and g.tool == ""
 		if not _busy.has(id): _stand_guard(g)
+		elif g.clip == "Fight_Idle_Loop": g.let_pose()
 		var other: Fighter = cast.get(_other(id))
 		var fast: bool = _going.has(id) and _going[id][1] > 2.6
 		if fast and not _busy.has(id):
@@ -283,12 +326,64 @@ func _animate(dt: float) -> void:
 			g.heading = lerp_angle(g.heading, _toward(g, other), 1.0 - exp(-6.0 * dt))
 		g.advance(dt * (_rates[id][0] if _rates.has(id) and _clock < _rates[id][1] else 1.0))
 		_shoved(g)
+	_keep_apart()
 	_draw_sizes(dt)
 	for id in cast:
 		var tag: Label3D = cast[id].get_node("Tag")
 		tag.global_position = _head_of(id) + Vector3.UP * (0.55 * maxf(_sizes[id].now if _sizes.has(id) else 1.0, 1.0))
 		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	_draw_trail()
+
+
+const APART := 0.46          # metres between the middles of two bodies, at the closest
+var worst_of := {}
+var overlap := 0.0           # the deepest any fist, foot or body has been inside another, for the check
+
+
+## Nothing passes through anybody. Bodies push each other off, and a fist or foot stops at what it meets, which is
+## where the hit is.
+func _keep_apart() -> void:
+	var here: Array = cast.values()
+	for i in here.size():
+		for k in range(i + 1, here.size()):
+			var a: Fighter = here[i]
+			var b: Fighter = here[k]
+			if a.ragdoll or b.ragdoll or _sizes.has(a.id) or _sizes.has(b.id): continue
+			var between := (b.middle() - a.middle()) * Vector3(1, 0, 1)
+			var way := between.normalized() if between.length() > 0.001 else a.ahead()
+			# Heads and trunks: how far in the worst of them is, which a lean can do with the hips well apart.
+			var deep := APART - between.length() if absf(b.middle().y - a.middle().y) <= 0.7 else 0.0
+			for at in [Fighter.HEAD, Fighter.CHEST, Fighter.PELVIS]:
+				deep = maxf(deep, b.depth(a.pts[at]) + 0.08)
+				deep = maxf(deep, a.depth(b.pts[at]) + 0.08)
+			if deep <= 0.0: continue
+			a.shift(-way * deep * 0.5)
+			b.shift(way * deep * 0.5)
+	for a: Fighter in here:
+		if a.ragdoll or _sizes.has(a.id): continue
+		for b: Fighter in here:
+			if a != b and not _sizes.has(b.id): a.stop_at(b)
+		a.draw()
+	# What folding the limb could not clear (the hip or shoulder was already too close) moves the whole of them back.
+	for again in 4:
+		for a: Fighter in here:
+			if a.ragdoll or _sizes.has(a.id): continue
+			for b: Fighter in here:
+				if a == b or _sizes.has(b.id) or b.middle().distance_to(a.middle()) > 2.6: continue
+				var worst := 0.0
+				for limb in Fighter.LIMBS: worst = maxf(worst, b.depth(a.pts[limb[0]]))
+				if worst > 0.02:
+					a.shift(-((b.middle() - a.middle()) * Vector3(1, 0, 1)).normalized() * minf(worst, 0.2))
+					a.stop_at(b)
+					a.draw()
+	for a: Fighter in here:
+		if a.ragdoll or _sizes.has(a.id): continue
+		for b: Fighter in here:
+			if a == b or _sizes.has(b.id) or b.middle().distance_to(a.middle()) > 2.6: continue
+			for limb in Fighter.LIMBS:
+				var deep := b.depth(a.pts[limb[0]])
+				overlap = maxf(overlap, deep)
+				if deep > 0.03: worst_of[limb[0]] = worst_of.get(limb[0], 0) + 1
 
 
 ## People who are huge or tiny are drawn again at their real size, and whoever hits really gets a hand to the other.
@@ -374,6 +469,10 @@ func _stand_guard(g: Fighter) -> void:
 	p.r += Vector3(0, -g.tired * 0.2 - b * 0.02, 0)
 	if g.id == _helper: p = {"lean": 0.1}
 	if _pinned == g.id: return
+	# People who know what they are doing stand like boxers. The rest hold their hands up as best they can.
+	if how != "scared" and g.tool == "" and _clinch < 0 and _pinned < 0 and g.id != _helper and not _going.has(g.id):
+		if g.clip != "Fight_Idle_Loop" or g._clip_goal == 0.0: g.play("Fight_Idle_Loop", _clock + g.id)
+	elif g.clip == "Fight_Idle_Loop": g.let_pose()
 	if _clinch < 0 and _pinned >= 0 and _pinned == _other(g.id) and g.id != _helper:       # kneeling on them
 		g.rest({"drop": 0.46, "lean": 0.5, "stance": 0.24, "wide": 0.3, "l": Vector3(0.2, -0.42, 0.4), "r": Vector3(-0.2, -0.42, 0.4)}, 12.0)
 		return
@@ -402,20 +501,53 @@ func _stand_guard(g: Fighter) -> void:
 
 func _run() -> void:
 	main.waiting.erase(f.start)
+	_pools = PoolBars.new()
+	_pools.names = [main.live.w.people[f.a].name, main.live.w.people[f.b].name]
+	add_child(_pools)
 	main.say(f.start)          # why it starts comes before the first blow, not after it
 	await _wait(1.6)
+	if "talk" in main and main.SPOKEN: await main.talk.opening(self)
+	# Somebody who stepped in the moment it began did so before there was anything to draw it with.
+	for id in range(f.start, main.live.w.events.size()):
+		var early: Dictionary = main.live.w.events[id]
+		if early.kind == "fight_move" and early.d.what == "help" and mine(early) and not log.has(id) and early.d.get("beat", 0) == 0:
+			_enter_helper(early.d.who)
+			log.append(id)
 	while true:
-		var fresh: Array = main.fight_tick().filter(func(e): return e.kind == "fight" and e.who == [f.a, f.b] or f.start in e.causes and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and e.who[1] in [f.a, f.b] and f.start in e.causes)
+		var fresh: Array = main.fight_tick()
+		if f.has("group"):
+			for g in main.live.w.fights:
+				if g.get("group", -1) == group[0].group and not group.has(g):
+					group.append(g)
+					_enter_fight(g)
+		fresh = fresh.filter(func(e): return e.kind == "fight" and group.any(func(g): return e.who == [g.a, g.b]) or mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown", "car_lands"] or e.kind == "car_hit" and group.any(func(g): return e.who[1] in [g.a, g.b]) and mine(e))
 		var last: int = f.beat
-		var track: Array = f.track.duplicate()     # something else may step the city while this waits
-		for i in track.size():
-			var beat: int = last - track.size() + 1 + i
-			var began := _clock
-			await _show_beat(track[i], fresh.filter(func(e): return e.d.get("beat", last) == beat))
-			# A second of a fight takes a second to watch. Only the very fast get through more than that.
-			await _wait(0.75 - (_clock - began))
-		if not f.on: break
+		for g in group: last = maxi(last, g.beat)
+		var tracks: Array = group.map(func(g): return g.track.duplicate())     # something else may step the city while this waits
+		var bars: Array = f.get("bars", []).duplicate()
+		var beats := 0
+		for t in tracks: beats = maxi(beats, t.size())
+		for i in beats:
+			var beat: int = last - beats + 1 + i
+			if i < bars.size(): _pools.show_bars(bars[i])
+			# The others move first; the one they are all after is where the last of these fights left them.
+			var there: Array = []
+			for k in tracks.size():
+				if i >= tracks[k].size(): continue
+				if k > 0:
+					for side in 2:
+						var who: int = [group[k].a, group[k].b][side]
+						if i < tracks[0].size() and who in [group[0].a, group[0].b]: continue          # the first fight has them
+						var to := Vector2i(tracks[k][i][side][0], tracks[k][i][side][1])
+						if to != _at[who] and not cast[who].ragdoll: _go(who, to)
+						_at[who] = to
+				if group[k].b == group[0].b: there = tracks[k][i][1]
+			var track: Array = tracks[0][i].duplicate() if i < tracks[0].size() else [[], [], []]          # the first fight is over: the others have moved
+			if i < tracks[0].size() and not there.is_empty(): track[1] = there
+			await _show_beat(track, fresh.filter(func(e): return e.d.get("beat", last) == beat))
+		if not group.any(func(g): return g.on): break
 	await _wait(0.9)
+	if "talk" in main and main.SPOKEN: await main.talk.closing(self)
 	_leave()
 
 
@@ -424,13 +556,14 @@ func _show_beat(track: Array, events: Array) -> void:
 	var touch := events.filter(func(e): return e.kind == "blow" and e.d.move not in ["flee", "surrender"])
 	for e in events:
 		if e.kind == "fight_move" and e.d.what == "help": _enter_helper(e.d.who)
+		if e.kind == "fight_move" and e.d.what == "pant" and cast.has(e.who[0]): _pant(cast[e.who[0]])
 	var runs := false
-	var ids := [f.a, f.b, _helper]
+	var ids := [group[0].a, group[0].b, _helper] if not group.is_empty() else [f.a, f.b, _helper]
 	for i in 3:
 		if ids[i] < 0 or track[i].is_empty() or not cast.has(ids[i]): continue
 		var to := Vector2i(track[i][0], track[i][1])
 		# Somebody pushed or thrown gets there by being pushed or thrown.
-		if touch.any(func(e): return e.who[1] == ids[i] and e.d.hit and (e.d.move in ["shove", "throw", "slam"] or e.d.get("metres", 0.0) >= 1.0)): continue
+		if touch.any(func(e): return e.who[1] == ids[i] and e.d.hit and (e.d.move in ["shove", "throw", "slam"] or e.d.get("metres", 0.0) >= 1.0) or ids[i] in e.who and e.d.move in ["block", "clash"] and (e.d.get("metres", 0.0) >= 0.6 or e.d.has("back"))): continue
 		# Whoever dives or lifts somebody is still where they were, and so is whoever they take along.
 		if events.any(func(e): return ids[i] in e.who and (e.kind == "fight_move" and e.d.what in ["lift", "swoop"] or e.kind == "blow" and (e.d.get("dive", false) or e.d.move == "drop"))): continue
 		if track[i].size() > 2 and not events.any(func(e): return ids[i] in e.who): _goal_up[ids[i]] = track[i][2]
@@ -439,12 +572,19 @@ func _show_beat(track: Array, events: Array) -> void:
 		_at[ids[i]] = to
 	_open_doors()
 	if events.is_empty():
-		await _wait(0.7 if runs else 0.6)
+		await _wait(0.55 if runs else 0.35)
 		return
 	if runs: await _wait(0.4 if touch.is_empty() else 0.25)
-	for e in events: await _perform(e)
+	for i in events.size():
+		if _shown.has(events[i].id): continue
+		for g in group:
+			if g.start in events[i].causes: f = g
+		_next = events[i + 1] if i + 1 < events.size() and events[i + 1].kind == "blow" else {}
+		await _perform(events[i])
+	_next = {}
 	# Nobody drifts away from where the simulation has them.
 	for i in 2:
+		if track[i].is_empty() or not cast.has(ids[i]): continue
 		_at[ids[i]] = Vector2i(track[i][0], track[i][1])
 		var g: Fighter = cast[ids[i]]
 		if track[i].size() > 2: _goal_up[ids[i]] = track[i][2]
@@ -455,7 +595,7 @@ func _show_beat(track: Array, events: Array) -> void:
 ## Runs along the way the simulation would walk it, so nobody cuts through a wall.
 func _go(id: int, to: Vector2i) -> bool:
 	if _goal_up.get(id, 0.0) > 0.5:          # straight through the air
-		var there: Vector3 = _tile(to) + Vector3.UP * _alt[id]
+		var there: Vector3 = _tile(to) + Vector3.UP * _alt.get(id, _goal_up[id])
 		var gap: float = cast[id].root.distance_to(there)
 		_run_to(id, there, clampf(gap / 14.0, 0.6, 1.2))
 		return gap > 1.2
@@ -529,6 +669,8 @@ func _let_fall(g: Fighter, at: Vector3) -> void:
 func _perform(e: Dictionary) -> void:
 	log.append(e.id)
 	showing = e
+	if "talk" in main and main.SPOKEN: main.talk.heard(e)
+	if e.d.has("look") and cast.has(e.who[0]): _name_power(cast[e.who[0]], e.d.look.power)
 	match e.kind:
 		"blow": await _exchange(e)
 		"fight_move": await _moved(e)
@@ -600,6 +742,15 @@ func _moved(e: Dictionary) -> void:
 		"help": main.say(e.id)
 		"take_off", "climb", "land", "circle", "fly_off": await _rose(e, g)
 		"lift": await _lift(e, g, cast[e.who[1]])
+		"too_heavy":
+			_busy[g.id] = true
+			g.pose({"drop": 0.34, "lean": 0.5, "l": Vector3(0.2, -0.3, 0.5), "r": Vector3(-0.2, -0.3, 0.5), "nod": 0.2}, 18.0)
+			main.city.mark(cast[e.who[1]].pts[Fighter.HEAD] + Vector3.UP * 0.6, "TOO HEAVY", Color("#ffd75a"))
+			_noise.play("block", -2.0, 0.6)
+			await _wait(0.5)
+			_busy.erase(g.id)
+		"shockwave": await _quake_under(e, g)
+		"cover": main.say(e.id)
 		"swoop":
 			await _dive(e, g, cast[e.who[1]], false)
 			_goal_up[g.id] = maxf(e.d.get("from_up", 3.0) * 0.6, 2.0)
@@ -653,6 +804,24 @@ func _speech(g: Fighter, words: String) -> void:
 	while left > 0.0:
 		left -= await _ticked
 		tag.global_position = g.pts[Fighter.HEAD] + Vector3.UP * (1.1 - left * 0.2)
+	tag.queue_free()
+
+
+## Which power is being used, over whoever uses it, so that nobody has to guess where something came from.
+func _name_power(g: Fighter, id: String) -> void:
+	var tag := Label3D.new()
+	tag.text = EffectWorld.catalog()[id].name
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 56
+	tag.outline_size = 18
+	tag.modulate = Color("#8fe8ff")
+	add_child(tag)
+	var left := 1.8
+	while left > 0.0 and is_instance_valid(g):
+		left -= await _ticked
+		tag.global_position = _head_of(g.id) + Vector3.UP * (1.0 * maxf(_sizes[g.id].now if _sizes.has(g.id) else 1.0, 1.0))
+		tag.pixel_size = 0.0055 * clampf(main.cam.global_position.distance_to(tag.global_position) / 13.0, 0.35, 2.6)
 	tag.queue_free()
 
 
@@ -741,17 +910,24 @@ func _exchange(e: Dictionary) -> void:
 	_tempo_goal = main.live.w.brawl.pace(main.live.w.people[me.id])
 	_choose_view(false)
 	var hard: bool = d.dmg >= 11 or d.get("down", false) or not f.on and d.hit and d.dmg > 0
-	if d.move in ["strike", "dodge", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and not _through_the_air(d, me, foe) and _clinch < 0 and not ground and not foe.ragdoll:
+	if d.move in ["strike", "dodge", "block", "catch", "clash", "shove", "throw", "clinch", "smash"] and d.get("speed", 0.0) < 4.0 and not d.has("after") and d.get("with", "") != "powers" and me.root.distance_to(foe.root) > 1.7 and not _through_the_air(d, me, foe) and _clinch < 0 and not ground and not foe.ragdoll:
 		await _meet(me, foe, 1.25)
-	if foe.ragdoll and not ground and d.move in ["shove", "throw", "clinch", "dodge"]:
+	if foe.ragdoll and not ground and d.move in ["shove", "throw", "clinch", "dodge", "block", "catch", "clash"]:
 		foe.rise()
 		await _wait(0.4)
+	# If the other one is coming back at them in the same second, their arm is already on its way.
+	if not _next.is_empty() and _next.d.move in ["strike", "shove", "smash"] and _next.who[0] == foe.id and d.move in ["strike", "block", "dodge"] and not foe.ragdoll and not ground and _clinch < 0:
+		foe.pose(BLOWS["cross" if hash(_next.id) % 2 else "hook"][0], 11.0)
+		_lunge(foe, me, 1.0, 0.3)
 	match d.move:
 		"strike":
 			if ground and _pinned == foe.id: await _ground_punch(e, me, foe)
 			elif ground: await _kick_up(e, me, foe)
 			else: await _strike(e, me, foe, hard)
 		"dodge": await _swing_and_miss(me, foe, e.id)
+		"block": await _ring.block(e, me, foe)
+		"catch": await _ring.catch_fist(e, me, foe)
+		"clash": await _ring.clash(e, me, foe)
 		"shove": await _shove(e, me, foe, hard)
 		"throw": await _throw(e, me, foe, hard)
 		"slam": await _slam(e, me, foe, hard)
@@ -1117,19 +1293,20 @@ func _blast(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 	if e.d.hit and e.d.has("guard"): _wear(e.d.guard, foe)
 	var past := Vector3.ZERO
 	if not e.d.hit: past = _tile(Vector2i(look.did[0].to[0][0], look.did[0].to[0][1])) + Vector3.UP * 1.1
-	await _wait(0.12)
+	await _wait(0.12 if not e.d.has("clash") else 0.02)
 	if not e.d.hit: past = _step_aside(me, foe, past)
-	await _wait(0.3)
-	if _touch: me.pose(_touch.stance(), 14.0)
+	await _wait(0.3 if not e.d.has("clash") else 0.05)      # it is on its way already
+	if _touch: _touch.act()
 	else: me.play("Spell_Simple_Shoot")
 	if _touch == null: me.pose({"l": Vector3(0.1, 0.16, 0.86), "r": Vector3(-0.1, 0.16, 0.86), "lean": 0.24, "drop": 0.16, "stance": 0.44}, 30.0)
 	var landed: Vector3 = foe.root
 	if not e.d.hit: landed = past - Vector3.UP * 1.1
 	main.say(e.id)
+	if "fog" in effects or look.power == "fog": _swallow(me, foe, landed, e.d.hit, look.strength)
 	if shot:
 		await _wait(0.12)        # the arm goes out first
 		var end: Vector3 = foe.middle() if e.d.hit else landed + Vector3.UP * 1.1
-		if not e.d.hit: end = _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
+		if not e.d.hit: end = _judged(e, me, foe) if e.d.has("size") else _wide_of(me, foe, end, not e.d.struck.broke.is_empty())
 		shot.fire(end)
 		if not e.d.hit: touches.append(["beam" if _seen_apart(foe, me.pts[Fighter.HA_L], end) else "beam, crossing them on screen", _air(foe, me.pts[Fighter.HA_L], end), false])
 		await _wait(shot.seconds())
@@ -1170,6 +1347,25 @@ func _takes(e: Dictionary) -> String:
 			for did in e.d.look.did: if did.effect in ["sleep", "paralyze"]: return did.effect
 		elif PowerTouch.TAKEN.has(what): return what
 	return ""
+
+
+## Fog, and tricks of the eye: it rolls from the hand that sent it and closes over them. Somebody it takes turns
+## about inside it, feeling for the way. Somebody it misses is left standing clear of it.
+func _swallow(me: Fighter, foe: Fighter, at: Vector3, took: bool, strength: float) -> void:
+	if took:
+		_busy[foe.id] = true
+		_daze(foe)
+	await _show.bank(me.pts[Fighter.HA_L], func() -> Vector3: return foe.middle() * Vector3(1, 0, 1) + Vector3.UP * foe.root.y if took else at, strength)
+
+
+func _daze(who: Fighter) -> void:
+	var was := who.heading
+	await _wait(0.5)
+	for turn in [1.3, -1.6, 2.4, 0.0]:
+		if who.ragdoll: return
+		who.heading = was + turn
+		who.pose({"l": Vector3(0.2, 0.55, 0.28), "r": Vector3(-0.3, 0.1, 0.55), "lean": 0.18, "drop": 0.18, "side": 0.2 * signf(turn), "stance": 0.42}, 9.0)
+		await _wait(0.55)
 
 
 ## Claws, blades and teeth, at arm's length.
@@ -1414,7 +1610,20 @@ func _ground_slam(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_show.play("thump", from, strong * 0.6)
 		_noise.play("heavy", 0.0, 0.7)
 	_bring_walls_down(e, from)
-	if not e.d.hit:              # off to the side before it gets there
+	if not e.d.hit and e.d.get("escape", "") == "jumped":      # up as the wave passes under them
+		_busy[foe.id] = true
+		await _wait(maxf(PowerQuake.reaches(from, foe.root) - 0.22, 0.0))
+		foe.pose({"drop": 0.3, "lean": 0.2, "stance": 0.5, "l": Vector3(0.5, 0.5, 0.1), "r": Vector3(-0.5, 0.5, 0.1)}, 20.0)
+		var floor_up := _storey(_at[foe.id])
+		var up := 0.0
+		while up < 0.6:
+			up += await _ticked
+			_raise(foe, floor_up + 1.5 * sin(minf(up / 0.6, 1.0) * PI))
+		_goal_up[foe.id] = 0.0
+		_busy.erase(foe.id)
+	elif not e.d.hit and e.d.get("escape", "") in ["above", "short", "phased"]:
+		await _wait(0.6)         # it goes under them, past them or stops short
+	elif not e.d.hit:              # off to the side before it gets there
 		_busy[foe.id] = true
 		var side := foe.ahead().cross(Vector3.UP) * (1.0 if _luck.randf() < 0.5 else -1.0)
 		_run_to(foe.id, _floor_at(foe.root + side * 1.5, _spot(foe.id)), 0.35, true)
@@ -1578,13 +1787,8 @@ func _over_the_roofs(e: Dictionary, g: Fighter) -> void:
 
 ## Runs from one to the other for a moment.
 func _drain(from: Fighter, to: Fighter, colours: Array) -> void:
-	var stream := PowerStream.make(_show, 40, Vector3.ONE * 0.075, colours, 0.35)
-	var t := 0.0
-	while t < 1.3:
-		var g: float = await _ticked
-		t += g
-		stream.flow(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], minf(t * 5.0, 1.0) * clampf((1.3 - t) * 4.0, 0.0, 1.0), g)
-	stream.off()
+	_show.pass_over(from.pts[Fighter.CHEST], to.pts[Fighter.CHEST], 60.0, colours, to.middle)
+	await _wait(1.3)
 
 
 ## Out of a hold that did not last. Whoever is really caught stays in it.
@@ -1706,6 +1910,21 @@ func _wide_of(me: Fighter, foe: Fighter, end: Vector3, fixed := false) -> Vector
 	return end
 
 
+## Where a power that missed went, as the simulation judged it: that far to the side of their middle and that high.
+func _judged(e: Dictionary, me: Fighter, foe: Fighter) -> Vector3:
+	var hand: Vector3 = me.pts[Fighter.HA_L]
+	var middle := foe.pts[Fighter.CHEST].lerp(foe.pts[Fighter.PELVIS], 0.35)
+	var right := ((middle - hand) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+	var at: Vector3 = middle + right * float(e.d.pass[0]) + Vector3.UP * (float(e.d.pass[1]) - 1.2)
+	var to := at
+	# Somebody crouched or in the air is not the shape it was judged against, so it is kept as clear of them as it is thick.
+	for i in 30:
+		to = hand + (at - hand).normalized() * hand.distance_to(at)
+		if _air(foe, hand, to) > 0.05: break
+		at += right * (0.1 if e.d.pass[0] >= 0.0 else -0.1)
+	return to
+
+
 ## Whether a viewer sees a gap between a body and a straight shot.
 func _seen_apart(g: Fighter, from: Vector3, to: Vector3) -> bool:
 	var cam := get_viewport().get_camera_3d()
@@ -1799,7 +2018,19 @@ func _strike(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		await _dive(e, me, foe, d.hit)
 		if d.hit: await _after(e, me, foe, hard)
 		return
+	if d.get("both", false) and _clinch < 0:
+		var other: Dictionary = _next if d.lands == 2 and _next.get("d", {}).get("both", false) and _next.d.move == "strike" and _next.who[0] == foe.id else {}
+		if d.lands == 1 or not other.is_empty():
+			await _ring.together(e, other, me, foe, hard)
+			return
 	var running: bool = d.get("speed", 0.0) >= 4.0
+	var known := _ring.pick(e, me, hard)
+	if known != "" and not running and not foe.ragdoll and _clinch < 0:
+		await _ring.strike(e, me, foe, hard, known)
+		return
+	if d.has("swung") and d.tool == "":
+		var sent: String = d.swung
+		kind = "kick" if sent.ends_with("kick") else "gut" if sent == "body" else sent if sent in BLOWS else kind
 	if running and d.part != "leg" and d.tool == "": kind = "cross"
 	var b: Array = BLOWS[kind]
 	if running: await _run_in(me, foe, b, d.speed)
@@ -1865,12 +2096,21 @@ func _connect(e: Dictionary, me: Fighter, foe: Fighter, point: int, part: String
 			_moves.erase(me.id)
 			_going.erase(me.id)
 			me.root += way.normalized() * minf(5.0 * dt, way.length() - close)
+		# Somebody in the air, or well above or below them, has to get to their height as well.
+		var high := foe.middle().y - me.middle().y
+		if absf(high) > 0.6: me.root.y += clampf(high, -9.0 * dt, 9.0 * dt)
 		met = foe.gap_to(me.striker(point), part)
 	for i in 4:          # the last few centimetres, at full stretch
 		if met[0] <= 0.0: break
 		var line := me.striker(point)
 		foe.shift((line[1] - met[1]).normalized() * minf(met[0] + 0.01, 0.1))
 		met = foe.gap_to(line)
+	# Nothing counts from across a gap. Whatever is left, the one striking covers it, all of them.
+	for i in 6:
+		if met[0] <= 0.0: break
+		var reach := me.striker(point)
+		me.shift((met[1] - reach[1]).normalized() * (met[0] + 0.02))
+		met = foe.gap_to(me.striker(point))
 	touches.append([e.d.move, met[0], true])
 	return met[1]
 
@@ -1962,7 +2202,7 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		_slow = 1.0
 		_close = 0.0
 		_busy.erase(me.id)
-		await _wait(0.4 + far * 0.05)
+		await _wait(0.4 + far * 0.05 if _next.is_empty() else 0.12)
 		return
 	foe.pose({
 		"head": {"nod": -0.45, "roll": 0.3, "lean": -0.3, "twist": -0.6, "l": Vector3(0.35, -0.1, 0.2), "r": Vector3(-0.4, 0.0, 0.1)},
@@ -1971,9 +2211,9 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		"arm": {"twist": -0.85, "side": -0.18, "lean": -0.1, "l": Vector3(0.1, -0.3, 0.1), "r": Vector3(0.05, -0.12, 0.25)}}[d.part if d.part in ["head", "leg", "arm"] else "body"], 34.0)
 	if d.part in ["head", "body"]: foe.play("Hit_Head" if d.part == "head" else "Hit_Chest")
 	_run_to(foe.id, _floor_at(foe.root + way * maxf(far, 0.08), _spot(foe.id)), 0.28, true)
-	await _wait(0.2)
+	await _wait(0.2 if _next.is_empty() else 0.1)      # the next one comes before they have recovered
 	_busy.erase(me.id)
-	await _wait(0.16)
+	if _next.is_empty(): await _wait(0.16)
 
 
 func _point_id(part: String) -> int: return {"head": Fighter.HEAD, "arm": Fighter.SH_L, "leg": Fighter.KN_L}.get(part, Fighter.CHEST)
@@ -1999,6 +2239,9 @@ func _drop_sound(after: float, foe: Fighter) -> void:
 
 
 func _swing_and_miss(me: Fighter, foe: Fighter, pick: int) -> void:
+	if me.tool == "":
+		await _slip_past(me, foe, pick)
+		return
 	var kind: String = "slash" if me.tool == "kitchen knife" else "hammer" if me.tool == "crowbar" else ["cross", "hook"][hash(pick) & 1]
 	await _wind_up(me, foe, kind, false)
 	_busy[foe.id] = true
@@ -2010,6 +2253,29 @@ func _swing_and_miss(me: Fighter, foe: Fighter, pick: int) -> void:
 	await _land(me, foe, BLOWS[kind], true)
 	me.pose({"lean": 0.52, "drop": 0.16, "side": 0.2}, 14.0)   # carried past by the swing
 	await _wait(0.28)
+
+
+## Bare hands and feet that find nothing: ducked under, leaned away from, or jumped back out of reach of.
+func _slip_past(me: Fighter, foe: Fighter, pick: int) -> void:
+	var kind: String = ["cross", "round", "jab", "hook"][(hash(pick) & 0xffff) % 4]
+	if styles.get(me.id, "plain") in ["plain", "scared"] and kind == "round": kind = "cross"
+	_ring.swing(me, foe, kind, 0.3, 0.3)
+	await _wait(0.12)
+	_busy[foe.id] = true
+	foe.rest({}, 10.0)
+	var side := foe.to_world(Vector3(0.42 if (hash(pick) >> 4) & 1 else -0.42, 0, -0.12))
+	if kind in ["round", "hook"]:
+		foe.play("Dodge_Left", 0.1, 1.0, true)      # under it
+		side *= 0.4
+	elif (hash(pick) >> 5) & 1:
+		foe.play("Dodge_Back", 0.12, 1.2, true)
+		side = -foe.ahead() * 0.7
+	else:
+		foe.let_pose()
+		foe.pose({"side": 0.44 * signf(side.dot(foe.to_world(Vector3.RIGHT))), "drop": 0.18, "lean": -0.08, "twist": 0.45}, 24.0)
+	_run_to(foe.id, _floor_at(foe.root + side, _spot(foe.id)), 0.24)
+	await _keep_clear(me, foe, RingMoves.SWINGS[kind][2], 0.32)
+	if _next.is_empty(): await _wait(0.2)
 
 
 func _shove(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
@@ -2055,6 +2321,8 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 		_flights[foe.id] = [foe.middle(), end, 0.75 if e.d.move == "throw" else 0.2 + e.d.get("metres", 0.0) * 0.05, seconds, 0.0]
 		if e.d.has("through"):
 			_flights[foe.id][2] = 0.5
+		elif e.d.get("fall", 0.0) > 5.0 and seconds > 0.6: _tumbles[foe.id] = PowerAir.new(foe)
+		if e.d.has("through"):
 			_go_through(e, foe, foe.root, end, seconds)
 		if hard: await _wait(0.1)
 		_slow = 0.55 if hard and wall else 1.0
@@ -2081,6 +2349,11 @@ func _send(e: Dictionary, me: Fighter, foe: Fighter, hard: bool, seconds: float)
 	elif foe.ragdoll:
 		_noise.play("heavy", -2.0, 0.8)
 		_dust(end, 7)
+		if e.d.get("fall", 0.0) > 5.0:       # the harder they come down, the more of the street feels it
+			_dust(end, 14)
+			_shock(end + Vector3.UP * 0.1, Vector3.UP, clampf(e.d.fall / 9.0, 0.5, 1.6))
+			_shudder = maxf(_shudder, clampf(e.d.fall * 0.008, 0.05, 0.14))
+			_freeze = 0.05
 	await _wait(0.45 if foe.ragdoll else 0.12)
 
 
@@ -2181,6 +2454,14 @@ func _climb(g: Fighter, dt: float) -> void:
 	g.root.y = FLOOR + _alt[g.id]
 
 
+## End over end through the air. The last stretch is the ragdoll's again, with the speed they had.
+func _tumble(g: Fighter, at: Vector3, dt: float) -> void:
+	var was := g.pts.duplicate()
+	_tumbles[g.id].tick(dt, "tumble", at, g.ahead())
+	g._mid = at
+	for i in 15: g._vel[i] = (g.pts[i] - was[i]) / maxf(dt, 0.001)
+
+
 ## The roof they are over, or the street.
 func _under(g: Fighter) -> float:
 	var map = main.live.w.map
@@ -2194,8 +2475,11 @@ func _under(g: Fighter) -> float:
 ## Draws whoever is off the ground. False if they have their feet on something, or are busy with a blow.
 func _in_air(g: Fighter, dt: float) -> bool:
 	var hangs: bool = _aloft.size() == 2 and _aloft[1] == g.id
-	if not hangs and not g.has_meta("flew"): return false       # upstairs, or on the stairs
+	if not hangs and not g.has_meta("flew"):
+		g.airborne = false
+		return false       # upstairs, or on the stairs
 	var up: bool = hangs or _alt[g.id] - _under(g) > 0.35
+	g.airborne = up
 	if up and _busy.has(g.id) and not _hold_pose.has(g.id) and not hangs: up = false
 	if not up:
 		if _wings.has(g.id):         # out of the flying pose into the standing one
@@ -2204,6 +2488,11 @@ func _in_air(g: Fighter, dt: float) -> bool:
 			g._rise = 0.4
 			g._rise_from = g.pts.duplicate()
 			g.place_feet()
+			if g.has_meta("sinking") and g.get_meta("sinking") > 2.5 and not _busy.has(g.id):      # down on one knee and one fist
+				g.play("Land_Three_Point", 0.58, 1.0, true)
+				_dust(g.root, 14)
+				_noise.play("slam", -3.0, 0.9)
+				_shudder = maxf(_shudder, 0.05)
 		elif _alt[g.id] - _under(g) > 0.35: g.place_feet()
 		return false
 	if not _wings.has(g.id):
@@ -2214,18 +2503,19 @@ func _in_air(g: Fighter, dt: float) -> bool:
 	var speed: Vector3 = air.get_meta("speed").lerp((g.root - air.get_meta("last")) / maxf(dt, 0.001), 1.0 - exp(-10.0 * dt))
 	air.set_meta("last", g.root)
 	air.set_meta("speed", speed)
+	g.set_meta("sinking", -speed.y)
 	var other: Fighter = cast.get(_other(g.id))
 	var way := speed
-	var how: String = _hold_pose.get(g.id, "fly" if speed.length() > 3.5 else "hover")
+	var how: String = _hold_pose.get(g.id, "rush" if speed.length() > 8.0 else "glide" if speed.length() > 3.0 else "guard" if f.on else "hover")
 	if hangs and _wings.has(_aloft[0]):
 		var over: PowerAir = _wings[_aloft[0]]
 		air.tick(dt, "hang", over.hands() - Vector3.UP * 0.94 * g.tall, cast[_aloft[0]].ahead())
 		return true
 	if _aloft.size() == 2 and _aloft[0] == g.id: how = "carry"
-	if way.length() < 1.0 or how in PowerAir.UPRIGHT and Vector2(way.x, way.z).length() < 1.0: way = (other.root - g.root) * Vector3(1, 0, 1) if other else g.ahead()
+	if way.length() < 1.0 or (how in PowerAir.UPRIGHT or how in ["guard", "wind"]) and Vector2(way.x, way.z).length() < 1.0 or how == "guard": way = (other.root - g.root) * Vector3(1, 0, 1) if other else g.ahead()
 	if _hold_pose.has(g.id) and g.has_meta("way"): way = g.get_meta("way")
 	if way.length() < 0.1: way = g.ahead()
-	air.tick(dt, how, g.root + Vector3.UP * (0.98 * g.tall + (1.25 if how == "carry" else 0.0)), way)
+	air.tick(dt, how, g.root + Vector3.UP * (0.98 * g.tall + (1.25 if how == "carry" else 0.0)), way, _rolls.get(g.id, 0.0))
 	return true
 
 
@@ -2238,6 +2528,11 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 	else: _aloft = []
 	var from: float = _alt.get(g.id, 0.0)
 	if not _alt.has(g.id): _alt[g.id] = 0.0
+	# One of them at a time: the camera does not leave somebody it has only just gone to.
+	if e.d.what in ["take_off", "climb"] and not e.d.has("with") and (_followed == g.id or _clock - _followed_at > 3.0):
+		_follow = g.id
+		_followed = g.id
+		_followed_at = _clock
 	if e.d.what == "take_off":
 		main.say(e.id)
 		_busy[g.id] = true
@@ -2258,6 +2553,62 @@ func _rose(e: Dictionary, g: Fighter) -> void:
 	if e.d.what == "land":
 		_noise.play("thud", -4.0, 0.7)
 		_dust(g.root, 6)
+	if e.d.what in ["take_off", "climb"]:
+		await _wait(0.2)
+		_follow = -1
+
+
+## The lines somebody very fast leaves behind them.
+func _streaks(me: Fighter, from: Vector3) -> void:
+	if _show == null: return
+	for p in [Fighter.HA_R, Fighter.FT_L, Fighter.FT_R, Fighter.SH_L]:
+		var off: Vector3 = me.pts[p] - me.root
+		_show.trail(from + off, me.pts[p], 0.08, 0.05, Color("#f2fbff"), 0.55)
+
+
+## Something far heavier than a person comes down: a ring along the ground as wide as it reaches, dust, the
+## picture shakes, and whoever it took off their feet goes over.
+func _quake_under(e: Dictionary, g: Fighter) -> void:
+	var at := Vector3(g.root.x, FLOOR + 0.05, g.root.z) if _alt.get(g.id, 0.0) < 0.5 else g.root
+	_shudder = maxf(_shudder, 0.05 * e.d.far)
+	_noise.play("slam", 3.0, 0.55)
+	_dust(at, 10 + int(e.d.far * 6.0))
+	for id in e.d.struck:
+		if not cast.has(id) or cast[id].ragdoll: continue
+		var way: Vector3 = ((cast[id].root - g.root) * Vector3(1, 0, 1)).normalized()
+		if id in e.d.floored: _knock_down(cast[id], way, 1.0, Fighter.PELVIS)
+		else: cast[id].jolt(Fighter.CHEST, way * 3.0 + Vector3.UP * 2.0)
+	_shock(at, Vector3.UP, 1.0, e.d.far / 2.4)
+	await _wait(0.35)
+
+
+## A ring of pushed air that races outward from where a blow landed, square to the way it went.
+func _shock(at: Vector3, way: Vector3, big: float, wide := 0.0) -> void:
+	var ring := MeshInstance3D.new()
+	var hoop := TorusMesh.new()
+	hoop.inner_radius = 0.94
+	hoop.outer_radius = 1.0
+	hoop.rings = 28
+	hoop.ring_segments = 4
+	ring.mesh = hoop
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_color = Color(1.0, 0.98, 0.9, 0.8)
+	ring.material_override = paint
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.position = at
+	var up := way.normalized() if way.length() > 0.1 else Vector3.UP
+	ring.basis = Basis(Quaternion(Vector3.UP, up)) if up.y > -0.99 else Basis.IDENTITY
+	var flat := ring.basis
+	var t := 0.0
+	while t < 0.4:
+		t += await _ticked
+		var u := minf(t / 0.4, 1.0)
+		ring.basis = flat * Basis.from_scale(Vector3(1, 0.35, 1) * (wide if wide > 0.0 else minf(big, 1.4)) * lerpf(0.3, 2.4, 1.0 - pow(1.0 - u, 3.0)))
+		paint.albedo_color.a = 0.55 * (1.0 - u) * (1.0 - u)
+	ring.queue_free()
 
 
 ## Down on them, or up at somebody who is well above.
@@ -2278,6 +2629,23 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	var grab: bool = e.kind == "fight_move"
 	_busy = {me.id: true}
 	_hold_pose[me.id] = "dive"
+	# First they draw back, so that it can be seen coming, and the camera goes with them.
+	_follow = me.id
+	_followed = me.id
+	_followed_at = _clock
+	_beside_dash(me, foe)
+	var back := ((me.root - foe.root) * Vector3(1, 0, 1)).normalized() * 0.7 + Vector3.UP * 0.45
+	_hold_pose[me.id] = "wind"
+	me.set_meta("way", foe.root - me.root)
+	_noise.play("swish", -6.0, 0.35)
+	var drawn := 0.0
+	while drawn < 0.34:
+		var step: float = await _ticked
+		drawn += step
+		me.root += back * step / 0.34
+		_alt[me.id] = me.root.y - FLOOR
+		_goal_up[me.id] = _alt[me.id]
+	_hold_pose[me.id] = "rush"
 	var from := me.root
 	var body := Vector3.UP * 0.98 * me.tall
 	if not lands:                 # out of its way
@@ -2292,18 +2660,31 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	var seconds := clampf(from.distance_to(foe.root) / maxf(e.d.get("speed", 12.0), 9.0), 0.28, 0.8)
 	main.say(e.id)
 	_noise.play("swish", 2.0, 0.5)
+	_shudder = maxf(_shudder, 0.03)
+	_rush = 1.0
+	var kicks: bool = e.d.get("part", "") == "leg" and not ram
+	var printed := 0.0
 	var t := 0.0
 	while t < seconds:
-		t += await _ticked
+		var gone: float = await _ticked
+		t += gone
+		printed += gone
+		if printed > 0.045 and _show:      # prints of themselves, left behind in the air
+			printed = 0.0
+			_show.ghost(me, Color("#dff1ff"), 0.3, 0.45)
 		if lands: aim = foe.middle()
+		elif _wings.has(foe.id): _rolls[foe.id] = TAU * smoothstep(0.2, 1.0, t / seconds)
 		var line := (aim - from - body).normalized()
 		var to := aim - line * 1.05 - body
 		var u := clampf(t / seconds, 0.0, 1.0)
-		me.root = from.lerp(to, u * u * (1.6 - 0.6 * u))
+		me.root = from.lerp(to, u * u * u * (1.5 - 0.5 * u))
 		_alt[me.id] = me.root.y - FLOOR
 		_goal_up[me.id] = _alt[me.id]
 		me.set_meta("way", line)
-		if u > 0.55: _hold_pose[me.id] = "ram" if ram else "carry" if grab else "strike"
+		if u > 0.55: _hold_pose[me.id] = "ram" if ram else "carry" if grab else "kick" if kicks else "strike"
+	_rush = 0.0
+	_rolls.erase(foe.id)
+	_streaks(me, from)
 	if lands and e.kind == "blow":
 		var met := foe.gap_to(me.striker(Fighter.HA_R), "")
 		for i in 6:
@@ -2314,6 +2695,9 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 			met = foe.gap_to(me.striker(Fighter.HA_R), "")
 		touches.append(["dive", met[0], true])
 		_hit(e, me, foe, met[1], true)
+		_freeze = 0.09
+		_shudder = maxf(_shudder, 0.12)
+		_shock(met[1], me.get_meta("way"), clampf(e.d.get("v", 6.0) / 9.0, 0.6, 1.3))
 		_show.play("thump", met[1], 60.0)
 	else:
 		_dust(foe.root, 6)
@@ -2323,6 +2707,8 @@ func _dive(e: Dictionary, me: Fighter, foe: Fighter, lands: bool) -> void:
 	_hold_pose.erase(me.id)
 	_busy.erase(me.id)
 	_at[me.id] = _cell(me.root)
+	if not lands: await _wait(0.35)
+	_follow = -1
 
 
 ## Takes hold of them under the arms and goes up.
@@ -2478,20 +2864,78 @@ func _draw_gun(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 func _shoot(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 	me.hold(e.d.tool)
 	_busy = {me.id: true, foe.id: true}
+	_gunline = [me, foe]
+	_frame_shot(me, foe)
 	me.pose({"r": Vector3(0.0, 0.2, 0.85), "l": Vector3(0.1, 0.14, 0.62), "lean": 0.08, "stance": 0.34}, 18.0)
 	await _wait(0.45)
 	var from := me.pts[Fighter.HA_R] + me.ahead() * 0.25
-	var to := _point(foe, e.d.part) if e.d.hit else foe.pts[Fighter.HEAD] + me.ahead() * 5.0 + me.to_world(Vector3(0.9, 0.3, 0))
-	main.city.flash(from, to)
+	# The bullet is drawn where the simulation says it went: into the part it hit, or past them on the side it passed.
+	var middle := foe.pts[Fighter.CHEST].lerp(foe.pts[Fighter.PELVIS], 0.35)
+	var to := _point(foe, e.d.part)
+	if not e.d.hit:
+		var past: Array = e.d.get("pass", [0.7, 1.4])
+		var right := ((middle - from) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+		var at: Vector3 = middle + right * float(past[0]) + Vector3.UP * (float(past[1]) - 1.2)
+		# Somebody crouched or in the air is not the shape it was judged against, so it is kept visibly clear of them.
+		for i in 30:
+			to = from + (at - from).normalized() * (from.distance_to(at) + 10.0)
+			if _air_round(foe, from, to) > 0.15: break
+			at += right * (0.1 if past[0] >= 0.0 else -0.1)
+	main.city.flash(from, to, 0.4, 0.07)
+	last_shot = {"n": e.id, "hit": e.d.hit, "air": _air_round(foe, from, to), "who": foe.id}
 	_noise.play("shot", 3.0)
 	me.pose({"r": Vector3(-0.05, 0.42, 0.68), "lean": -0.1}, 40.0)
 	main.say(e.id)
 	if e.d.hit:
+		main.city.mark(to, "HIT", Color("#ff5a48"))
 		_hit(e, me, foe, to, e.d.dmg >= 11)
 		await _after(e, me, foe, e.d.dmg >= 11)
 	else:
+		main.city.mark(from.lerp(to, from.distance_to(middle) / from.distance_to(to)), "MISS", Color("#ffffff"))
+		await _wait(0.4)          # they flinch once it has gone by, not into it
 		foe.pose({"drop": 0.4, "lean": 0.2, "l": Vector3(0.12, 0.45, 0.2), "r": Vector3(-0.12, 0.45, 0.2)}, 30.0)
-		await _wait(0.6)
+		await _wait(0.3)
+	_gunline = []
+
+
+## Cuts to a view from the side of the line of fire, far enough back that the one with the gun and the one shot at
+## are both on screen, with the least in the way.
+func _frame_shot(me: Fighter, foe: Fighter) -> void:
+	if not drives: return
+	var mid := (me.middle() + foe.middle()) * 0.5
+	var line := atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	var reach := clampf(me.middle().distance_to(foe.middle()) * 1.1 + 3.5, 6.0, 30.0)
+	_find_blocks(mid)
+	var best := INF
+	for aside in [PI * 0.5, -PI * 0.5, PI * 0.36, -PI * 0.36, PI * 0.64, -PI * 0.64]:
+		for up in [0.18, 0.4, 0.7, 1.0]:
+			var eye := _eye(mid, line + aside, up, reach)
+			var cost: float = (_hidden_from(eye) + _in_the_way(mid, line + aside, up)) * 4.0 + up + absf(absf(aside) - PI * 0.5) * 0.5
+			if cost < best:
+				best = cost
+				_turn = line + aside
+				_tilt = up
+	_shot_age = 0.0
+	_held_view = 0.0
+	main.cam._fly_to = Vector3.INF
+	main.cam.focus = mid
+	main.cam.turn = _turn
+	main.cam.tilt = _tilt
+	main.cam.zoom_to(reach)
+	main.cam.fov = 38.0
+	_drift.clear()
+	_clear = maxf(minf(me.middle().distance_to(_eye(mid, _turn, _tilt, reach)), foe.middle().distance_to(_eye(mid, _turn, _tilt, reach))) - 0.5, 0.0)
+	Mesher.material().set_shader_parameter("clear_to", _clear)
+
+
+## Metres of air between a straight line and the nearest part of a body. Below zero it goes through.
+func _air_round(g: Fighter, a: Vector3, b: Vector3) -> float:
+	var least := INF
+	for name: String in Fighter.BODY:
+		for part: Array in Fighter.BODY[name]:
+			var near := Geometry3D.get_closest_points_between_segments(a, b, g.pts[part[0]], g.pts[part[1]] + Vector3.UP * 0.001)
+			least = minf(least, near[0].distance_to(near[1]) - part[2])
+	return least
 
 
 func _flee(e: Dictionary, me: Fighter, foe: Fighter) -> void:
@@ -2591,7 +3035,7 @@ func _throw_car(e: Dictionary) -> void:
 		me.pose(PowerPoses.REACH_OUT, 8.0)
 		skin = _show.skin(car)
 		_show.play("lift_motes", car.position, mind.strength)
-	await _wait(0.45)
+	await _wait(0.2)
 	_noise.play("clang", -6.0, 0.5)
 	var from_at: Vector3 = car.transform * BentCar.BODY
 	var from_turn := car.quaternion.normalized()
@@ -2603,24 +3047,31 @@ func _throw_car(e: Dictionary) -> void:
 	var was := me.heading
 	if mind.is_empty(): me.pose({"drop": 0.12, "lean": -0.05, "stance": 0.5, "l": Vector3(0.42, 0.95, 0.05), "r": Vector3(-0.42, 0.95, 0.05)}, 7.0)
 	else: me.pose(PowerPoses.RAISE, 4.0)
+	# Nobody stands there to watch it go up: they are already on the move, or setting their feet to meet it.
+	var goes: bool = d.foe[0] != d.foe[1]
+	var counter: String = d.get("counter", "")
+	if foe.ragdoll: foe.rise()
+	_busy[foe.id] = true
+	if goes: _run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.7, true)
+	else: _brace(foe, me, counter)
 	var t := 0.0
-	while t < 0.95:
+	while t < 0.55:
 		t += await _ticked
 		if skin: skin.set_shader_parameter("held", minf(t * 3.0, 1.0) * (0.55 + 0.1 * sin(t * 14.0)))
-		var u := smoothstep(0.0, 1.0, minf(t / 0.95, 1.0))
+		var u := smoothstep(0.0, 1.0, minf(t / 0.55, 1.0))
 		me.heading = lerp_angle(was, facing, u)
 		# Up first, then over their head.
 		car.place(Vector3(lerpf(from_at.x, up_at.x, u * u), lerpf(from_at.y, up_at.y, sin(u * PI / 2)), lerpf(from_at.z, up_at.z, u * u)), from_turn.slerp(up_turn, u))
-	await _wait(0.3)
+	await _wait(0.08)
 	me.pose({"drop": 0.2, "lean": 0.55, "stance": 0.6, "l": Vector3(0.25, 0.35, 0.8), "r": Vector3(-0.25, 0.35, 0.8)} if mind.is_empty() else PowerPoses.FLING, 26.0)
 	if skin: _show.plain(car)
 	_noise.play("swish", 2.0, 0.4)
-	if d.foe[0] != d.foe[1] and foe.ragdoll: foe.rise()     # they saw it coming
-	if not foe.ragdoll:
-		_busy[foe.id] = d.foe[0] != d.foe[1]
-		if not _busy[foe.id]: _busy.erase(foe.id)
-		_run_to(foe.id, _tile(Vector2i(d.foe[1][0], d.foe[1][1])), 0.45, true)
-		_at[foe.id] = Vector2i(d.foe[1][0], d.foe[1][1])
+	_at[foe.id] = Vector2i(d.foe[1][0], d.foe[1][1])
+	if goes:
+		if d.get("dodge", "") == "under": foe.pose({"drop": 0.6, "lean": 0.9, "stance": 0.4, "l": Vector3(0.25, 0.1, 0.6), "r": Vector3(-0.25, 0.1, 0.6)}, 16.0)
+		elif d.get("dodge", "") == "side": foe.pose({"drop": 0.35, "lean": 0.5, "side": 0.5, "l": Vector3(0.6, 0.4, 0.2), "r": Vector3(-0.4, 0.3, 0.3)}, 14.0)
+	var met: int = d.get("meet", -1)
+	var swung := false
 	var metal: Array = car.bends.duplicate(true)
 	var made: Array = d.bends.duplicate()
 	made.sort_custom(func(a, b): return a[7] < b[7])
@@ -2635,6 +3086,15 @@ func _throw_car(e: Dictionary) -> void:
 		var at := Vector3(p[0], p[1], p[2]).lerp(Vector3(q[0], q[1], q[2]), share)
 		car.place(at, Quaternion(p[3], p[4], p[5], p[6]).normalized().slerp(Quaternion(q[3], q[4], q[5], q[6]).normalized(), share))
 		var step := t * 120.0
+		if counter != "" and not swung and step >= met - 18:
+			swung = true
+			foe.pose(PowerPoses.FLING if counter == "punch" else {"drop": 0.35, "lean": 0.6, "stance": 0.6, "l": Vector3(0.25, 0.2, 0.7), "r": Vector3(-0.25, 0.2, 0.7)} if counter == "smash" else {"drop": 0.34, "lean": -0.2, "stance": 0.62, "l": Vector3(0.45, 0.55, 0.55), "r": Vector3(-0.45, 0.55, 0.55)}, 26.0)
+		if counter != "" and met >= 0 and step >= met:
+			var spot := foe.middle().lerp(car.transform * BentCar.BODY, 0.45)
+			_star(spot, 1.1, Color("#ffd75a"))
+			_dust(foe.root, 14)
+			_noise.play("crash", 2.0, 0.5 if counter == "catch" else 0.8)
+			met = -1
 		if t > 0.35 and car not in _solid: _solid.append(car)
 		var bent := false
 		while not made.is_empty() and made[0][7] <= step:
@@ -2659,10 +3119,21 @@ func _throw_car(e: Dictionary) -> void:
 	car.let_go()
 	await _wait(0.9)             # long enough to see what is left of it
 	_chase = null
+	_busy.erase(foe.id)
 	_busy.erase(me.id)
 
 
 ## Somebody is under or in front of it.
+## Somebody who is not getting out of its way: turned to it, feet set, hands up. Arms over their head if they cannot take it.
+func _brace(who: Fighter, from: Fighter, counter: String) -> void:
+	who.heading = _toward(who, from)
+	match counter:
+		"catch": who.pose({"drop": 0.26, "lean": 0.18, "stance": 0.6, "l": Vector3(0.42, 0.5, 0.5), "r": Vector3(-0.42, 0.5, 0.5)}, 12.0)
+		"punch": who.pose({"drop": 0.24, "lean": 0.1, "twist": -0.8, "stance": 0.62, "l": Vector3(0.2, 0.5, 0.4), "r": Vector3(-0.5, 0.4, -0.35)}, 12.0)
+		"smash": who.pose({"drop": 0.1, "lean": -0.25, "stance": 0.5, "l": Vector3(0.2, 1.0, -0.1), "r": Vector3(-0.2, 1.0, -0.1)}, 12.0)
+		_: who.pose({"drop": 0.4, "lean": -0.25, "twist": 0.6, "stance": 0.5, "l": Vector3(0.16, 0.78, 0.36), "r": Vector3(-0.16, 0.7, 0.42)}, 16.0)
+
+
 func _car_lands(e: Dictionary) -> void:
 	main.say(e.id)
 	_noise.play("heavy", 2.0, 0.6)
@@ -2714,6 +3185,9 @@ func _ending(e: Dictionary) -> void:
 			_busy[winner.id] = true
 			winner.rest({"lean": 0.22, "drop": 0.08, "l": Vector3(0.34, -0.42, 0.12), "r": Vector3(-0.34, -0.42, 0.12)}, 4.0)
 			await _wait(1.0)
+			if _follow == loser.id:          # and last of all, whoever is still standing
+				_follow = winner.id
+				await _wait(1.4)
 		"gave_up", "pinned":
 			_busy[loser.id] = true
 			if d.how == "pinned":
@@ -2741,6 +3215,7 @@ func _ending(e: Dictionary) -> void:
 
 ## Hands everybody back to the ordinary view, standing where the fight left them.
 func _leave() -> void:
+	if _pools: _pools.hide()
 	for id in cast:
 		var g: Fighter = cast[id]
 		g.get_node("Tag").queue_free()
@@ -2773,7 +3248,7 @@ func _choose_view(at_once: bool) -> void:
 	var tilt := _tilt
 	for i in 24:
 		var t := i * TAU / 24.0
-		for up in [0.34, 0.55, 0.85, 1.1]:
+		for up in [0.14, 0.34, 0.55, 0.85, 1.1] if _wings.is_empty() else [0.02, 0.16, 0.34, 0.55, 0.85]:      # from low down, somebody in the air has the sky behind them
 			var score: float = absf(sin(t - line)) * 1.6 - up * 0.9
 			if not at_once: score -= absf(angle_difference(t, _turn)) * 1.1
 			score -= _in_the_way(mid, t, up) * 4.0
@@ -2796,6 +3271,43 @@ func _choose_view(at_once: bool) -> void:
 	elif drives and absf(angle_difference(turn, main.cam.turn)) > 1.3:    # too far to swing round, so cut to it
 		main.cam.turn = turn
 		main.cam.tilt = tilt
+		_drift.clear()
+
+
+## Down and blowing hard: the chest heaves where they lie or kneel.
+func _pant(who: Fighter) -> void:
+	for i in 5:
+		await _wait(0.45)
+		if who.ragdoll: continue
+		who.pose({"drop": 0.62 if i % 2 == 0 else 0.54, "lean": 0.5 if i % 2 == 0 else 0.34, "l": Vector3(0.22, -0.45, 0.35), "r": Vector3(-0.22, -0.45, 0.35), "stance": 0.3}, 8.0)
+
+
+## A new shot from beside the two of them, mostly from low down, that nothing stands in the way of.
+func _cut_to_side(mid: Vector3, line: float) -> void:
+	_shot_age = 0.0
+	_held_view = 0.0
+	_shot_len = _luck.randf_range(3.6, 5.6)
+	_orbit = -_orbit
+	_find_blocks(mid)
+	var best := -INF
+	var turn := _turn
+	var tilt := _tilt
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.07, 0.18, 0.34, 0.6]:
+			var moved := absf(angle_difference(t, _turn))
+			var score: float = absf(sin(t - line)) * 2.2 - up * 0.8 - _in_the_way(mid, t, up) * 5.0 + (1.0 if moved > 0.8 and moved < 2.4 else 0.0) + _luck.randf() * 0.5
+			if score > best:
+				best = score
+				turn = t
+				tilt = up
+	_turn = turn
+	_tilt = tilt
+	if drives:
+		main.cam.turn = turn
+		main.cam.tilt = tilt
+		main.cam.focus = mid
+		main.cam.zoom_to(_reach_for_two() * 1.14)
 		_drift.clear()
 
 
@@ -2844,15 +3356,16 @@ func _eye(mid: Vector3, turn: float, tilt: float, reach: float) -> Vector3:
 func _hidden_from(eye: Vector3) -> float:
 	var hidden := 0.0
 	for b in _blocks:            # anything is better than standing inside a wall
-		if b[2] >= 0 and b[2] not in main.opened and eye.y < b[1] and b[0].has_point(Vector2(eye.x, eye.z)): return 3.0
+		if b[2] >= 0 and eye.y < (b[1] if b[2] not in main.opened else 3.6) and b[0].has_point(Vector2(eye.x, eye.z)): return 3.0
 	for who: Fighter in [cast[f.a], cast[f.b]]:
 		var chest: Vector3 = who.middle() * Vector3(1, 0, 1) + Vector3.UP * (0.9 + _over(who))
 		var steps := ceili(chest.distance_to(eye) / 0.8)
 		for b in _blocks:
-			if b[2] in main.opened: continue
+			var top: float = b[1] if b[2] not in main.opened else 3.4      # its roof is off, and its walls still stand
+			if b[2] in main.opened and b[0].grow(-1.5).has_point(Vector2(chest.x, chest.z)): continue      # really inside it, not just beside it
 			for k in range(1, steps):
 				var at := chest.lerp(eye, float(k) / steps)
-				if at.y < b[1] and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)):
+				if at.y < top and at.y > b[3] and b[0].has_point(Vector2(at.x, at.z)):
 					hidden += 0.5
 					break
 			if hidden >= 1.0: return 1.0
@@ -2882,25 +3395,38 @@ func _film(dt: float) -> void:
 	_lamp.position = (cast[f.a].middle() + cast[f.b].middle()) * 0.5 + Vector3(sin(_turn), 0, cos(_turn)) * 2.5 + Vector3.UP * 3.6
 	_lamp.light_energy = lerpf(_lamp.light_energy, 1.6 if hour < 6.5 or hour > 19.5 else 0.0, 1.0 - exp(-3.0 * dt))
 	if not drives: return
+	if not _gunline.is_empty():          # held on the shooter and the target until the shot has been seen
+		var between: Vector3 = (_gunline[0].middle() + _gunline[1].middle()) * 0.5
+		main.cam.focus = _ease("focus", main.cam.focus, between, 8.0, dt)
+		return
 	var a: Vector3 = cast[f.a].middle()
 	var b: Vector3 = cast[f.b].middle()
 	var with := _follow if _follow >= 0 else _fallen
 	var mid := (a + b) * 0.5
 	mid.y = -0.15 + 0.75 * _larger() + (_over(cast[f.a]) + _over(cast[f.b])) * 0.5
+	if a.distance_to(b) > 10.0 and cast.has(_lead):      # too far apart for one picture: stay with whoever is doing something
+		var doer: Fighter = cast[_lead]
+		mid = doer.middle().move_toward(cast[_other(_lead)].middle(), 3.0)
+		mid.y = -0.15 + 0.75 * _larger() + _over(doer)
 	if with >= 0: mid = cast[with].middle() * Vector3(1, 0, 1) + Vector3.UP * _over(cast[with])
 	if _chase: mid = _between_throw(_chase.position, cast[_other(_lead)].middle())
-	_pull = move_toward(_pull, 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, 12.0 * dt)
+	_pull = move_toward(_pull, 26.0 if _rush > 0.0 else 14.0 if _fallen >= 0 else 7.0 if with >= 0 else 5.0 if not _wings.is_empty() else 3.0, (60.0 if _rush > 0.0 else 12.0) * dt)
 	var cam: GodCamera = main.cam
 	_held_view += dt
-	var far := with < 0 and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0) and absf(a.y - b.y) < (5.0 if _behind else 4.0)      # one far above the other: both have to be in the picture
+	var far := with < 0 and not _clash_view and _chase == null and _lead >= 0 and a.distance_to(b) > (9.0 if _behind else 12.0) and (_wings.is_empty() or absf(a.y - b.y) < 4.0)
 	if far: mid = _look_past(_lead, not _behind)
-	elif with < 0 and _chase == null and (_held_view > 2.5 or _behind): _choose_view(false)
+	elif with < 0 and not _clash_view and _chase == null:
+		# Cut like a film does: a new side every few seconds, sooner if one of them is standing in front of the other.
+		_shot_age += dt
+		var line := atan2(b.x - a.x, b.z - a.z)
+		if _behind or _shot_age > _shot_len or _shot_age > 1.6 and (absf(sin(_turn - line)) < 0.45 or _in_the_way(mid, _turn, _tilt) > 0.0): _cut_to_side(mid, line)
+		_turn += 0.11 * _orbit * dt      # the camera is always slowly going somewhere
 	_behind = far
 	cam.focus = _ease("focus", cam.focus, mid, _pull, dt)
 	cam.turn = _ease("turn", cam.turn, cam.turn + angle_difference(cam.turn, _turn), 1.6 if with < 0 else 3.0, dt)
 	cam.tilt = _ease("tilt", cam.tilt, _tilt, 1.6 if with < 0 else 3.0, dt)
-	cam.zoom_to(_ease("reach", cam.reach, 17.0 * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two(), 1.8 if with < 0 else 3.0, dt))
-	cam.fov = _ease("fov", cam.fov, 35.0 if _close > 0.0 else 38.0, 3.0, dt)
+	cam.zoom_to(_ease("reach", cam.reach, _follow_reach(with) * clampf(_sizes[with].now if _sizes.has(with) else 1.0, 0.45, 2.4) if with >= 0 else _reach_for_throw() + 2.9 * _larger() if _chase else BEHIND + 5.0 * _larger() if far else _reach_for_two() * lerpf(1.14, 0.9, clampf(_shot_age / _shot_len, 0.0, 1.0)), 1.8 if with < 0 else 3.0, dt))
+	cam.fov = _ease("fov", cam.fov, 30.0 if _close > 0.0 else 45.0 if _rush > 0.0 else 38.0, 5.0 if _rush > 0.0 else 3.0, dt)
 	# Whatever stands between the camera and the nearest of them fade out of the way.
 	var eye := _eye(cam.focus, cam.turn, cam.tilt, cam.reach)
 	var near: float = cast[with].middle().distance_to(eye) if with >= 0 else minf(a.distance_to(eye), b.distance_to(eye))
@@ -2908,11 +3434,35 @@ func _film(dt: float) -> void:
 	Mesher.material().set_shader_parameter("clear_to", _clear)
 
 
+## Close to somebody who races in through the air, a little back from somebody who falls out of it.
+func _follow_reach(id: int) -> float:
+	if _wings.is_empty(): return 11.0 if cast[id].ragdoll and _flights.has(id) else 8.0
+	return 10.0 if cast[id].ragdoll else 7.5 if _rush > 0.0 else 9.0
+
+
+## A place beside the way somebody is about to fly, low down, near to where the camera is already.
+func _beside_dash(me: Fighter, foe: Fighter) -> void:
+	var line := atan2(foe.root.x - me.root.x, foe.root.z - me.root.z)
+	var mid := me.middle().lerp(foe.middle(), 0.5) * Vector3(1, 0, 1) + Vector3.UP * lerpf(_over(me), _over(foe), 0.5)
+	_held_view = 0.0
+	_find_blocks(mid)
+	var best := -INF
+	for i in 24:
+		var t := i * TAU / 24.0
+		for up in [0.05, 0.2, 0.4, 0.7]:
+			var score: float = minf(absf(sin(t - line)), 0.8) * 1.6 - up * 0.6 - absf(angle_difference(t, _turn)) * 0.7 - _hidden_from(_eye(mid, t, up, 9.0)) * 4.0
+			if score > best:
+				best = score
+				_turn = t
+				_tilt = up
+
+
 ## People with powers fight across a street, so the camera stands farther back for them.
 func _reach_for_two() -> float:
 	var apart: float = cast[f.a].middle().distance_to(cast[f.b].middle())
 	var high := absf(_over(cast[f.a]) - _over(cast[f.b]))
-	return clampf(7.4 + apart + high * 0.7, 8.4, 14.0 if apart < 9.0 and high < 2.0 else 34.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
+	if not _wings.is_empty(): return clampf(5.5 + apart * 0.95, 8.0, 13.0)
+	return clampf(4.4 + apart * 0.95 + high * 0.7, 5.6, 14.0) * (_nearer() if apart < 6.0 and high < 2.0 else 1.0) + 2.9 * _larger()
 
 
 ## Far apart, the camera stands behind the one who shoots and looks past them at the other.
@@ -2926,7 +3476,8 @@ func _look_past(id: int, fresh: bool) -> Vector3:
 		_held_view = 0.0
 		_find_blocks(mid)
 		var best := INF
-		for up in [0.22, 0.4, 0.62]:
+		var ideal := clampf(atan2(me.y - foe.y, maxf(Vector2(me.x - foe.x, me.z - foe.z).length(), 2.0)) * 0.7 + 0.12, 0.0, 1.0)
+		for up in [0.22, 0.4, 0.62] if _wings.is_empty() else [ideal, ideal + 0.2, ideal + 0.45]:      # looks up at somebody who hangs above them
 			for aside in [0.38, -0.38, 0.65, -0.65]:
 				var cost: float = _hidden_from(_eye(mid, line + aside, up, BEHIND)) * 4.0 + up + absf(aside) + 0.4 * absf(angle_difference(line + aside, _turn))
 				if cost < best:

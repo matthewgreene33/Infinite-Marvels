@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Which redone look a power's shots have. A power that is not here has none yet.
 const KINDS := {"force_blast": "force", "fire": "fire", "cold": "ice", "lightning": "arc", "water": "water", "heat_eyes": "eyes", "light": "light", "sun": "light",
-	"life_energy": "life", "explosions": "boom", "glass": "glass", "cutting": "cut", "charge_things": "card", "scream": "scream", "constructs": "hammer", "mind_blast": "mind",
+	"life_energy": "life", "explosions": "boom", "glass": "glass", "cutting": "cut", "charge_things": "card", "scream": "scream", "constructs": "hammer", "mind_blast": "mind_bolt",
 	"pain": "mind", "doll": "mind", "strange_fire": "odd_fire", "heat": "fire", "oil": "fire", "plasma": "plasma", "radiation": "rays", "steam": "steam", "mud": "mud", "lava": "lava",
 	"wind": "wind", "spinning": "wind", "pressure": "wind", "push_pull": "wind", "shaking": "wind", "momentum": "force", "absorb_energy": "life", "gold": "coins", "paper": "paper", "cards": "cards",
 	"make_weapons": "blades", "sharpen": "blades", "mind_weapon": "mind_blade", "body_guns": "gun", "fireworks": "rocket",
@@ -43,7 +43,7 @@ const LOOKS := {
 	"coins": {"travel": 0.24, "hit": "gold_hit", "flies": "coin", "colour": "#ffc935", "many": 9},
 	"paper": {"travel": 0.34, "hit": "paper_hit", "flies": "sheet", "colour": "#fbf6e6", "many": 9},
 	"cards": {"travel": 0.28, "hit": "paper_hit", "flies": "card", "colour": "#ffffff", "many": 5},
-	"blades": {"travel": 0.26, "hit": "steel_hit", "flies": "blade", "colour": "#dfe8f0", "many": 3},
+	"blades": {"travel": 0.26, "hit": "steel_hit", "flies": "blade", "colour": "#dfe8f0", "many": 4},
 	"mind_blade": {"travel": 0.2, "hit": "cut_hit", "flies": "blade", "colour": "#ff6ad0", "glows": true, "many": 1},
 	"gun": {"travel": 0.05, "hit": "steel_hit", "muzzle": "muzzle", "flies": "bullet", "colour": "#ffd27a", "glows": true, "many": 3},
 	"rocket": {"travel": 0.4, "hit": "sparkle_hit", "flies": "bullet", "colour": "#ffd93d", "glows": true, "many": 1},
@@ -52,7 +52,8 @@ const LOOKS := {
 	"acid": {"travel": 0.33, "jet": "acid_jet", "hit": "acid_hit"},
 	"quills": {"travel": 0.24, "hit": "steel_hit", "flies": "quill", "colour": "#e8dcc4", "many": 7},
 	"hammer": {"travel": 0.16, "hit": "blow"},
-	"mind": {"travel": 0.05},          # nothing crosses the street. What it does shows on the one it hurts
+	"mind": {"travel": 0.05, "wraps": "dark_coil", "colours": ["#8a3a9a", "#3a1448", "#ff8ad8"]},          # nothing crosses the street. What it does shows on the one it hurts
+	"mind_bolt": {"travel": 0.4, "fly": "comets", "wraps": "coil", "colours": ["#d070ff", "#7a2ae0", "#ffd0ff"]},
 }
 
 var kind: String
@@ -110,9 +111,10 @@ func fire(to: Vector3) -> void:
 		show.between("eye_beam", from + side, to, strength)
 		show.between("eye_beam", from - side, to, strength)
 	elif look.has("beam"): show.between(look.beam, from, to, strength)
-	elif look.has("jet"): _jet(look.jet, from, to)
+	elif look.has("jet"): show.jet(look.jet, from, to, strength, start)
 	if look.has("muzzle"): show.play(look.muzzle, from, strength, to - from)
 	if look.has("flies"): _volley(look, from, to, size)
+	if look.has("fly"): show.home(look.fly, from, to, strength, look.colours)
 	match kind:
 		"glass":
 			for i in roundi(6 + strength * 0.16):
@@ -136,10 +138,12 @@ func _volley(look: Dictionary, from: Vector3, to: Vector3, size: float) -> void:
 	var many: int = roundi(look.many * (0.7 + strength * 0.012)) if look.many > 1 else 1
 	for i in many:
 		var off := Vector3(randf_range(-0.3, 0.3), randf_range(-0.35, 0.35), randf_range(-0.3, 0.3)) * size * (1.5 if look.flies == "blade" else 1.0) if many > 1 else Vector3.ZERO
-		var piece := PowerShow.solid(_piece(look.flies, size), Color(look.colour), 2.4 if look.has("glows") else 0.25)
-		var spin: Vector3 = {"coin": Vector3(24, 0, 0), "sheet": Vector3(5, 9, 7), "card": Vector3(0, 26, 0), "blade": Vector3(26, 0, 0) if not look.has("glows") else Vector3.ZERO}.get(look.flies, Vector3.ZERO)
+		var steel: bool = look.flies == "blade" and not look.has("glows")
+		var piece: MeshInstance3D = PowerShow.thing("dagger" if i % 2 else "sword", 0.62 if i % 2 else 0.95) if steel else PowerShow.solid(_piece(look.flies, size), Color(look.colour), 2.4 if look.has("glows") else 0.25)
+		var spin: Vector3 = {"coin": Vector3(24, 0, 0), "sheet": Vector3(5, 9, 7), "card": Vector3(0, 26, 0), "blade": Vector3(0, 0, 14) if steel else Vector3.ZERO}.get(look.flies, Vector3.ZERO)
 		var late := 0.05 * i if many > 1 else 0.0        # one after the other, so they don't fly as one lump
-		show.fling(piece, from + off * 0.3, to + off * 0.6, seconds(), spin * randf_range(0.8, 1.2), 1.0, 1.0, late)
+		var k := 0.7 + 0.5 * size if steel else 1.0
+		show.fling(piece, from + off * 0.3, to + off * 0.6, seconds(), spin * randf_range(0.8, 1.2), k, k, late)
 		if look.flies in ["bullet", "coin", "quill", "blade"] or look.has("glows"): show.trail(from + off * 0.3, to + off * 0.6, seconds(), 0.09 * size, Color(look.colour), 0.8, late)
 
 
@@ -178,12 +182,6 @@ static func _piece(what: String, size: float) -> Mesh:
 	return b
 
 
-## A jet is made to cross about four metres, so a longer way needs a longer jet.
-func _jet(effect: String, from: Vector3, to: Vector3) -> void:
-	var p := show.play(effect, from, strength, to - from, start)
-	if p: p.basis = p.basis * Basis.from_scale(Vector3(maxf(1.0, from.distance_to(to) / (4.0 * PowerShow.size(strength))), 1, 1))
-
-
 ## It arrived. `who` is the Fighter it hit, or null if it met a wall, a window or the road.
 ## Flames stay on somebody only if their clothes really caught fire (`alight`).
 func land(at: Vector3, way: Vector3, who: Fighter = null, alight := true) -> void:
@@ -195,6 +193,7 @@ func land(at: Vector3, way: Vector3, who: Fighter = null, alight := true) -> voi
 		if kind == "boom": spot = Vector3(at.x, who.root.y if who else maxf(at.y - 1.0, 0.0), at.z) - way * 0.4
 		elif kind in ["force", "life", "card"]: spot = at - way * 0.15
 		show.play(look.hit, spot, strength, Vector3.ZERO if kind in ["boom", "fire", "breath", "arc", "odd_fire", "lava"] else way, who.middle if who and kind in ["fire", "breath", "arc", "odd_fire", "lava"] else Callable())
+	if who and look.has("wraps"): show.resize_to(show.play(look.wraps, who.middle(), strength, way, who.middle, look.colours), 0.55 + 0.45 * PowerShow.size(strength))
 	if who == null or not look.has("skin"): return
 	var skin := show.skin(who)
 	skin.set_shader_parameter("origin", at)

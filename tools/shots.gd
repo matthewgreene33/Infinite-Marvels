@@ -29,6 +29,76 @@ func _snap(folder: String, shot: String) -> void:
 
 func powers() -> void: main.panel.show_powers()
 
+func _ordinary() -> int:
+	for p in main.live.w.people:
+		if p.status == "free" and not p.visitor and not main.live.w.powers.state.known.has(p.id) and not main.live.w.powers.state.roles.has(p.id): return p.id
+	return 0
+
+func pick() -> void: main.panel.show_above()
+
+func everybody() -> void: main.panel.show_people()
+
+func ask() -> void: main.panel.show_person(_ordinary())
+
+func give() -> void:
+	main.panel.strength = 60
+	main.panel.show_give(_ordinary())
+
+func kind() -> void: main.panel.show_kind(_ordinary(), "well known")
+
+func mind() -> void: main.panel.show_mind(_ordinary(), "thought")
+
+## Plants a thought and runs two game minutes.
+func thought() -> void:
+	var w = main.live.w
+	var who := _ordinary()
+	var friend: int = w.people[who].rel.keys().filter(func(q): return w.people[who].rel[q] > 15 and q != who)[0]
+	var ev: int = w.above.thought(who, "see", {"who": friend})
+	for i in 60: main.tick_view(0.05)
+	main.panel.show_person(who, main.live.story.line(w.events[ev]) if ev >= 0 else "not sent")
+	print(ev, " ", w.people[who].act.get("k", ""), " ", main.live.story.line(w.events[ev]) if ev >= 0 else "")
+
+## The card of somebody with a wedding ring.
+func owns() -> void:
+	for it in main.live.w.items:
+		if it.kind == "wedding ring" and it.owner[0] == "p":
+			main.panel.show_person(it.owner[1])
+			break
+	await process_frame
+	await process_frame
+	for c in main.panel.body.get_children():
+		if c is Label and c.text == "Belongings": main.panel.scroll.scroll_vertical = int(c.position.y) - 8
+
+## A tower's ground-floor walls are broken until it goes, then pictures on the way down.
+func towerfall() -> void:
+	var w = main.live.w
+	var l = w.map.lots.filter(func(x): return x.kind == "flats")[0]
+	var who: int = w.people.filter(func(p): return p.status == "free")[-1].id
+	var start: int = w.event("fight_start", [who, who], -1, [], {"over": "grudge", "tool": ""})
+	var blow: int = w.event("bystander", [who, who], -1, [start], {"dmg": 0, "tool": "", "over": "grudge", "beat": 0})
+	var r: Rect2i = w.collapse.floors(l.id)[0]
+	for x in range(r.position.x, r.end.x):
+		for y in [r.position.y, r.end.y - 1]:
+			var c := Vector2i(x, y)
+			if w.map.tile(c) == w.map.WALL and w.groaning.is_empty(): w.walls.told(w.walls.smash("wall", w.map.place_of(c), c), [who, who], blow, 0)
+	while not w.groaning.is_empty(): main.live.run_to(w.tick + 1)
+	main.city._bring_down(l.id)
+	main.caption_left = 0.0
+	var p: Dictionary = main.city.map.places[l.id]
+	main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2.0, 8.0, p.rect[1] + p.rect[3] / 2.0), 62.0, 0.5 + (PI if int(p.facing) == 0 else 0.0), 0.45)
+	for it in main.city.falling: it.set_process(false)
+	for n in 3:
+		for i in 30:
+			for it in main.city.falling: if is_instance_valid(it): it.advance(1.0 / 30.0)
+		await _snap(OS.get_cmdline_user_args()[0], "fall%d" % n)
+
+func given() -> void:
+	var who := _ordinary()
+	main.panel.give(who, "flight")
+	for i in 20: main.tick_view(0.05)
+	print(main.live.story.line(main.live.w.events[-1]), " | ", main.live.w.powers.state.roles[who].choice)
+	print(main.live.gifts(who))
+
 ## How a new city opens: the hero, then the villain.
 func intro() -> void:
 	for i in 60:
@@ -80,7 +150,7 @@ func dream() -> void:
 	main.live.run_to(main.live.next_crime() + 720 * 8)
 	_until(12.0)
 	for p in main.live.w.people:
-		if p.role == "detective": main.panel.show_dreams(p.id)
+		if p.role == "detective": main.panel.show_mind(p.id, "dream")
 
 func _sky(kind: String, hour: float) -> void:
 	_until(hour)
@@ -458,3 +528,29 @@ func newspaper() -> void:
 		main.city.open_places([int(p.id)])
 		main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2, 0.5, p.rect[1] + p.rect[3] / 2), 27, 0.35 + (PI if int(p.facing) == 0 else 0.0), 0.85)
 		break
+
+## Sets a house alight in the street and waits for the fire service.
+func blaze() -> void:
+	_until(14.0)
+	var w = main.live.w
+	var home = w.places.filter(func(l): return l.kind == "home")[1]
+	var lit := 0
+	var r: Array = main.city.map.places[home.id].rect
+	for tx in range(int(r[0] / 2), int((r[0] + r[2]) / 2)):
+		for ty in range(int(r[1] / 2), int((r[1] + r[3]) / 2)):
+			if lit < 3 and w.fire.light(Vector2i(tx, ty), w.people[0].id, w.events.size() - 1): lit += 1
+	print("lit ", lit)
+	main.opened = [home.id]
+	main._open_places()
+	var from: int = w.events.size() - 1
+	for i in 900:
+		w.step()
+		if w.people.any(func(p): return p.act.get("k", "") == "fight_fire"): break
+	for i in 6: w.step()
+	for e in w.events.slice(from): if e.kind.begins_with("fire") or e.kind in ["burnt", "rescued"]: print((e.t - w.events[from].t) / 12, " min: ", main.live.story.line(e))
+	main.live.speed = 1.0
+	main.city.apply_snapshot(main.live.snapshot(), false)
+	for i in 60: main.city._process(0.05)
+	print("fires ", w.fires.size(), " crew ", w.people.filter(func(p): return p.act.get("k", "") == "fight_fire").size())
+	main.cam.look(Vector3(r[0] + r[2] / 2.0, 1.0, r[1] + r[3] / 2.0), 34, 0.7, 0.55)
+	main.cam._fly_to = Vector3.INF

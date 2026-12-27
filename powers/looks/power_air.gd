@@ -22,6 +22,13 @@ const POSES := {
 		[-0.29, 0.13, 0.06], [-0.29, -0.13, 0.06], [-0.62, 0.14, 0.2], [-0.6, -0.14, 0.26], [-0.9, 0.12, 0.42], [-0.84, -0.12, 0.52]],
 	"hang": [[-0.24, 0, 0.0], [0.22, 0, 0.0], [0.5, 0, -0.1], [0.36, 0.25, 0.0], [0.36, -0.25, 0.0], [0.66, 0.24, 0.02], [0.66, -0.24, 0.02], [0.94, 0.2, 0.0], [0.94, -0.2, 0.0],
 		[-0.29, 0.13, 0.0], [-0.29, -0.13, 0.0], [-0.63, 0.16, -0.14], [-0.66, -0.12, 0.02], [-0.96, 0.16, 0.06], [-1.02, -0.13, 0.14]]}
+## Ready-made moves from view/moves.json, for the rest: [clip, how fast it plays or the one moment of it they hold,
+## whether they lie along the way they fly, how far they lean into it].
+const CLIPS := {
+	"glide": ["Fly_Loop", 0.8, true, 0.0], "rush": ["Fly_Super_Loop", 1.0, true, 0.0],
+	"hover": ["Levitate_Loop", 1.0, false, 0.0], "guard": ["Levitate_Enter", 1.0, false, 0.04],
+	"wind": ["Melee_Hook", -0.24, false, 0.25], "kick": ["Kick_Side", -0.43, false, 0.15],
+	"drop": ["Freefall_Loop", 1.3, false, 0.0], "tumble": ["Fall_Tumbling_Loop", 1.4, false, 0.0]}
 const UPRIGHT := ["hover", "carry", "hang"]      # these keep their head up, the others lie along the way they fly
 
 var who: Fighter
@@ -37,7 +44,7 @@ func _init(fighter: Fighter) -> void:
 ## `fast` is how quickly they change from one pose to the next.
 func tick(dt: float, how: String, at: Vector3, way: Vector3, bank := 0.0, fast := 11.0) -> void:
 	_clock += dt
-	var goal := PowerAir.points(how, way, bank, _clock, who.tall)
+	var goal := _moved(how, way, bank) if CLIPS.has(how) else PowerAir.points(how, way, bank, _clock, who.tall)
 	var u := 1.0 - exp(-fast * dt)
 	for i in 15: _off[i] = _off[i].lerp(goal[i], u)
 	for turn in 3:                # limbs keep their length while they change
@@ -51,6 +58,25 @@ func tick(dt: float, how: String, at: Vector3, way: Vector3, bank := 0.0, fast :
 	if Vector2(way.x, way.z).length() > 0.05: who.heading = atan2(way.x, way.z)
 	who.root = Vector3(at.x, who.root.y, at.z)
 	who.draw(dt)
+
+
+## The same from a ready-made move, turned the way they fly.
+func _moved(how: String, way: Vector3, bank: float) -> PackedVector3Array:
+	var c: Array = CLIPS[how]
+	var m: Dictionary = Fighter.moves()[c[0]]
+	var p := Fighter.frame(m, -c[1] if c[1] < 0.0 else fposmod(_clock * c[1] / m.seconds, 1.0), who.tall, who.wide)
+	var front := way.normalized() if c[2] else (way * Vector3(1, 0, 1)).normalized()
+	if front.length() < 0.5: front = who.ahead()
+	var left := Vector3.UP.cross(front)
+	left = left.normalized() if left.length() > 0.05 else Vector3.RIGHT
+	var turn := Basis(left, front.cross(left), front)
+	turn = (Basis(front, bank) * Basis(left, c[3]) if not c[2] else Basis(front, bank)) * turn
+	var mid := (p[PELVIS] + p[CHEST]) * 0.5
+	if how != "tumble":           # looks where they are going, not at the ground
+		p[HEAD] = p[CHEST] + ((p[HEAD] - p[CHEST]).normalized() + Vector3.UP * (0.55 if c[2] else 0.9)).normalized() * p[CHEST].distance_to(p[HEAD])
+	var sway := (left * sin(_clock * 1.7) * 0.09 + Vector3.UP * sin(_clock * 2.3) * 0.07) if not c[2] and c[1] > 0.0 else Vector3.ZERO
+	for i in 15: p[i] = turn * (p[i] - mid) + sway
+	return p
 
 
 ## Where the 15 points are from the middle of the body. Any figure that shares Fighter's points can use this.

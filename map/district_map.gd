@@ -4,7 +4,8 @@ extends RefCounted
 ## The simulation walks and looks through these tiles, and the 3D view draws the same ones.
 ## Nothing else hard-codes a location. It asks this map.
 
-const SIZES := {"small": Vector2i(1, 1), "medium": Vector2i(2, 2), "large": Vector2i(3, 3)}   # in districts
+const SIZES := {"small": Vector2i(1, 1), "medium": Vector2i(2, 2), "large": Vector2i(3, 3),
+	"downtown": Vector2i(1, 1)}                                                            # in districts. Downtown is one, built upward
 const DISTRICT := Vector2i(3, 2)                                                             # in blocks
 const ROAD_W := 4        # tiles, 2 metres each
 const LOTS_W := 24       # tiles of building space along one side of a block
@@ -16,7 +17,7 @@ const BLOCK_H := DEPTH * 2 + 4
 enum { OUT, WALL, WINDOW, DOOR, FLOOR, ROAD, CROSSING, GRASS, SOLID, RUBBLE }
 const COST := {ROAD: 5.0, GRASS: 1.4, RUBBLE: 12.0}
 
-const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware"]
+const BUSINESSES := ["bank", "bar", "police", "grocery", "diner", "clinic", "pawnshop", "hardware", "firehouse"]
 const MAKERS := ["greenhouse", "workshop"]        # where food is grown and worn things are mended
 const STREETS := ["Alder", "Mercer", "Juniper", "Foundry", "Quarry", "Harbor", "Lantern", "Tanner", "Orchard", "Cooper"]
 const THEMES := ["port", "lab_boom", "old_town"]
@@ -24,7 +25,7 @@ const THEMES := ["port", "lab_boom", "old_town"]
 ## In bigger cities every district has these, and its character decides the rest.
 const EVERYWHERE := ["police", "bar", "grocery", "diner"] + MAKERS   # one greenhouse feeds about 30 people
 const CHARACTER := {
-	"downtown": {"kinds": ["bank", "newspaper", "office", "office", "cityhall"], "homes": 12, "theme": "lab_boom"},
+	"downtown": {"kinds": ["bank", "newspaper", "office", "firehouse", "cityhall"], "homes": 12, "theme": "lab_boom"},
 	"science": {"kinds": ["lab", "school", "clinic", "hardware"], "homes": 14, "theme": "lab_boom"},
 	"harbor": {"kinds": ["factory", "firehouse", "garage", "hardware"], "homes": 14, "theme": "port"},
 	"old_quarter": {"kinds": ["hospital", "bank", "pawnshop", "office"], "homes": 14, "theme": "old_town"},
@@ -32,6 +33,9 @@ const CHARACTER := {
 	"midtown": {"kinds": ["office", "garage", "bank", "lab"], "homes": 13, "theme": "port"}}
 const WIDE := {"home": [6, 7], "factory": [14, 16], "hospital": [13, 15], "school": [13, 15], "cityhall": [13, 14], "lab": [11, 13]}
 const FLATS := {"downtown": [4, 6], "midtown": [3, 5], "old_quarter": [3, 4], "science": [3, 3]}   # floors of the apartment building there
+const DOWNTOWN := ["bank", "clinic", "pawnshop", "hardware", "firehouse", "newspaper", "office", "office", "diner", "bar", "grocery"]   # a second of some, and two offices: more people to employ
+const TOWERS := 3                    # of them in a downtown city
+const HIGH := [7, 11]                # floors of each
 const FLATS_W := 14                  # two flats with a stairwell between them
 const STAIRS := 3                    # tiles of walking that one flight takes
 const DISTRICT_NAMES := {
@@ -95,13 +99,11 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	_shuffle(names, rng)
 	_plan_districts(rng)
 	for d in districts:
-		if size == "small":
-			if not _fill_district(d, BUSINESSES + MAKERS, homes, names, rng): return false
-			continue
-		var kinds: Array = EVERYWHERE + CHARACTER[d.kind].kinds
+		var small: bool = size == "small"
+		var kinds: Array = BUSINESSES + MAKERS if small else EVERYWHERE + (DOWNTOWN if size == "downtown" else CHARACTER[d.kind].kinds)
 		var done := false
-		for i in 60:
-			if _fill_district(d, kinds, CHARACTER[d.kind].homes, names, rng):
+		for i in 60:       # a small town has hardly any room to spare, so a bad shuffle is dealt again
+			if _fill_district(d, kinds, homes if small else 0 if size == "downtown" else CHARACTER[d.kind].homes, names, rng):
 				done = true
 				break
 		if not done: return false
@@ -115,7 +117,9 @@ func _plan_districts(rng: RandomNumberGenerator) -> void:
 	districts = []
 	var across: Vector2i = SIZES[size]
 	var kinds := []
-	if size != "small":
+	if size == "downtown":
+		kinds = ["downtown"]
+	elif size != "small":
 		# The first four hold one of every kind of building. Water is to the south, so the harbor is too.
 		var rest := ["suburb", "midtown", "suburb", "old_quarter", "science"]
 		_shuffle(rest, rng)
@@ -167,11 +171,13 @@ func _fill_district(d: Dictionary, kinds: Array, homes: int, names: Array, rng: 
 			rows.append({"x": b.position.x + 1, "y": b.end.y - 1 - DEPTH, "front": 1, "street": names[r + 1], "kinds": [], "left": LOTS_W})
 	# Shops first because they are wide. Each building goes to a random side that still has room.
 	var wanted: Array = kinds.duplicate()
-	var levels := 0
-	if tall and size != "small" and FLATS.has(d.kind):
-		levels = rng.randi_range(FLATS[d.kind][0], FLATS[d.kind][1])
-		homes = maxi(0, homes - levels * 2)      # as many households as before, on less ground
-		wanted.append("flats")
+	var levels := []      # floors of each apartment building here
+	if size == "downtown":
+		for i in TOWERS: levels.append(rng.randi_range(HIGH[0], HIGH[1]))
+	elif tall and size != "small" and FLATS.has(d.kind):
+		levels.append(rng.randi_range(FLATS[d.kind][0], FLATS[d.kind][1]))
+		homes = maxi(0, homes - levels[0] * 2)   # as many households as before, on less ground
+	for n in levels: wanted.append("flats")
 	_shuffle(wanted, rng)
 	if size != "small": wanted.sort_custom(func(a, b): return WIDE.get(a, [9])[0] > WIDE.get(b, [9])[0])
 	for i in homes: wanted.append("home")
@@ -191,7 +197,7 @@ func _fill_district(d: Dictionary, kinds: Array, homes: int, names: Array, rng: 
 			var gap := rng.randi_range(0, spare)
 			spare -= gap
 			x += gap
-			if k[0] == "flats": _build_flats(x, row, levels, rng, d.id)
+			if k[0] == "flats": _build_flats(x, row, levels.pop_back(), rng, d.id)
 			else: _build(k[0], x, row, k[1], rng, d.id)
 			x += k[1] + 1
 	return true
@@ -540,8 +546,9 @@ func _build(kind: String, x: int, row: Dictionary, w: int, rng: RandomNumberGene
 func kinds_wanted() -> Array:
 	var out: Array = BUSINESSES + ["home"]
 	out += MAKERS
-	if tall and size != "small": out.append("flats")
-	if size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
+	if tall and size != "small" or size == "downtown": out.append("flats")
+	if size == "downtown": out += ["newspaper", "firehouse", "office"]
+	elif size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
 	return out
 
 

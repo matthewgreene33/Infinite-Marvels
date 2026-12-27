@@ -662,7 +662,7 @@ func _booked(o, a: Dictionary) -> void:
 	_clear_innocent(c, q, a.ev)
 	for id in plan.crew:
 		var r = w.people[id]
-		if id == q.id or r.status != "free" or c.has("gave_%d" % q.id):
+		if id == q.id or r.status != "free" or c.has("gave_%d" % q.id) or not (w.reached(q, o) or w.reached(o, q)):      # names are given to someone's face
 			continue
 		c["gave_%d" % q.id] = true
 		if q.loyalty + q.rel.get(id, 0.0) / 250.0 + w.rng.randf() * 0.3 < 0.75:

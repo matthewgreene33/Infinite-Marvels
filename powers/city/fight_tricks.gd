@@ -466,7 +466,7 @@ func helper_strikes(f: Dictionary, me: Object, foe: Object) -> void:
 	var k := KnownPowers.by(fight._known(me), "helper")
 	var more := {"known": k.id, "power": ["helper"], "look": KnownPowers.look(k.id, k.strength, "helper", me.pos, [[foe.pos.x, foe.pos.y]])}
 	f.n += 1
-	if w.rng.randf() < 0.45 + its / 300.0 - fight.slips(foe) * 0.5:
+	if w.brawl.on_target(f, me, foe, 0.05, 0.12 + its / 400.0, 12.0) != "":
 		w.brawl._wound(f, me, foe, "power", fight._held_back(me, foe, (3.0 + its * 0.22) * w.rng.randf_range(0.6, 1.2)), "", "", more.merged({"force": fight._force(its * 6.0, foe)}))
 	else:
 		w.brawl._blow(f, me, foe, "power", false, "", 0, false, "", "", more)
@@ -517,7 +517,7 @@ func leap(f: Dictionary, me: Object, foe: Object) -> Dictionary:
 	f.speed = minf(5.0 + gap * 0.8, FightPowers.braked(k.strength))
 	f.n += 1
 	var more := {"known": k.id, "power": ["leap"], "look": KnownPowers.look(k.id, k.strength, "leap", from, [[me.pos.x, me.pos.y]])}
-	var hit: bool = w.rng.randf() < clampf(0.6 + 0.5 * (w.brawl.skill(me) - w.brawl.skill(foe)), 0.2, 0.9) * (1.0 - fight.slips(foe))
+	var hit: bool = not w.brawl.gets_clear(f, me, foe, 0.3)
 	if hit:
 		w.brawl._wound(f, me, foe, "strike", w.brawl._punch(me, ""), "", "", more)
 	else:
@@ -545,7 +545,7 @@ func answer(f: Dictionary, p: Object, ev: int) -> void:
 	if raised(f, p, "reflect") > 0.0:
 		back += e.d.dmg * raised(f, p, "reflect")
 	if guard(p, "spikes") > 0.0 and e.d.move not in ["power", "shoot", "hurl", "gadget"]:
-		back += guard(p, "spikes") * 100.0 * w.rng.randf_range(0.5, 1.0)
+		back += guard(p, "spikes") * 100.0 * w.rng.randf_range(0.5, 1.0) * (0.15 if e.d.has("effort") else 1.0)      # a quick jab barely touches them
 	back /= habits.known.tough(other.id)
 	if back < 1.0:
 		return
