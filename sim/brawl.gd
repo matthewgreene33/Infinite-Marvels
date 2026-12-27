@@ -9,7 +9,8 @@ extends RefCounted
 const MIN := 12
 const DAY := 17280
 const PARTS := ["head", "body", "body", "body", "arm", "arm", "leg", "leg"]
-const HARM := {"": [4, 12], "kitchen knife": [10, 24], "crowbar": [12, 26], "pistol": [32, 58]}
+const HARM := {"": [4, 12], "kitchen knife": [10, 24], "crowbar": [12, 26], "bat": [11, 24], "fake gun": [5, 13], "pistol": [32, 58], "shotgun": [46, 76]}
+const Arms := preload("res://sim/arms.gd")
 const LONGEST := 60          # blows
 const BEATS := 5             # in one tick
 const TIRED_OUT := 150       # beats
@@ -185,6 +186,7 @@ func busy(p) -> bool:
 ## `after` is handed back with the result, so the caller can pick up where it left off.
 func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 	var here: int = w.map.place_of(b.pos)
+	if tool >= 0 and w.items[tool].kind not in Arms.WEAPONS: tool = -1          # a note is no weapon
 	var kind: String = w.items[tool].kind if tool >= 0 else ""
 	var ev: int = w.event("fight_start", [a.id, b.id], here, causes, {"over": over, "tool": kind, "styles": [style(a), style(b)]})
 	w.events[ev].seen = w.who_sees(b.pos)
@@ -528,7 +530,7 @@ func _decide(f: Dictionary, me, foe) -> bool:
 	if f.heart[me.id] < 0.5 and me.id not in f.shouted and w.habits.fight.sturdy(me) < 1.5 and w.rng.randf() < 0.35:
 		_shout(f, me)
 		return false
-	if _armed(f, me) == "pistol":
+	if _armed(f, me) in Arms.GUNS:
 		return _aim(f, me, foe)
 	var flying = w.habits.fight.flying
 	if flying.up(foe) > 1.5 and flying.up(me) <= 0.0 and not flying.can(me):
@@ -738,7 +740,7 @@ func _give_chase(f: Dictionary, me, foe) -> bool:
 		if _far(me, foe) >= 4 or w.map.room_of(me.pos) != w.map.room_of(foe.pos):
 			_end(f, me.id, "fled")
 		return false
-	if _armed(f, me) == "pistol" and f.over != "stop" and me.temper > 0.6 and w.can_see(me, foe.pos) and w.rng.randf() < 0.15:
+	if _armed(f, me) in Arms.GUNS and f.over != "stop" and me.temper > 0.6 and w.can_see(me, foe.pos) and w.rng.randf() < 0.15:
 		return _aim(f, me, foe)
 	if _far(me, foe) > 1: _walk(f, me, foe.pos, _pace(me), true)
 	f.breath[me.id] -= 1
@@ -885,15 +887,15 @@ func _aim(f: Dictionary, me, foe) -> bool:
 	if empty or f.heart[me.id] >= 0.55 and w.rng.randf() >= 0.14 + 0.35 * me.temper * (1.0 - me.honesty):
 		f.heart[foe.id] -= 0.12 + 0.18 * w.rng.randf()       # pointing it is enough for some
 		f.n += 1
-		_blow(f, me, foe, "draw", true, "", 0, f.n > 1, "pistol")
+		_blow(f, me, foe, "draw", true, "", 0, f.n > 1, gun.kind)
 		return true
 	f.shot = true
 	f.n += 1
 	if gun.has("charge"): gun.charge -= 1
-	if hit: _wound(f, me, foe, "shoot", w.rng.randi_range(HARM.pistol[0], HARM.pistol[1]), "pistol", "", {"part": met, "pass": passed.duplicate()})
+	if hit: _wound(f, me, foe, "shoot", w.rng.randi_range(HARM[gun.kind][0], HARM[gun.kind][1]), gun.kind, "", {"part": met, "pass": passed.duplicate()})
 	else:
 		var past: Array = passed.duplicate()
-		_blow(f, me, foe, "shoot", false, "", 0, false, "pistol", "", {"pass": past})
+		_blow(f, me, foe, "shoot", false, "", 0, false, gun.kind, "", {"pass": past})
 		_in_the_way(f, me, foe, past[0])
 	f.heart[foe.id] -= 0.4
 	if f.over in ["robbery", "stop", "arrest"]: w.crime._noise(w.plans[f.after.plan], me.pos, 60, "shot")
@@ -963,7 +965,7 @@ func _in_reach(f: Dictionary, me, foe) -> bool:
 
 ## Can they do anything about the next blow?
 func _ready(f: Dictionary, p) -> bool:
-	return f.on and f.held < 0 and f.pin == 0 and f.floor != p.id and f.wait[p.id] == 0 and p.status == "free" and _armed(f, p) != "pistol"
+	return f.on and f.held < 0 and f.pin == 0 and f.floor != p.id and f.wait[p.id] == 0 and p.status == "free" and _armed(f, p) not in Arms.GUNS
 
 
 ## A second of real fighting, both at once. Nothing here is a roll to hit. Each of them throws their own quick blows at
@@ -1461,7 +1463,7 @@ func _floored(f: Dictionary, p, ev: int, beats: int) -> void:
 ## Weapons kill. Fists almost never do, and then only someone already in a bad way.
 func _fatal(p, dmg: int, part: String, tool: String) -> bool:
 	var total: float = p.injury + dmg
-	if tool == "pistol":
+	if tool in Arms.GUNS:
 		return total >= 95.0 or w.rng.randf() < {"head": 0.55, "body": 0.22}.get(part, 0.0)
 	if tool != "":
 		return total >= 95.0 or total >= 82.0 and w.rng.randf() < 0.35 or part in ["head", "body"] and dmg >= 16 and w.rng.randf() < 0.3

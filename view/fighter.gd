@@ -156,6 +156,16 @@ static func weapon(what: String) -> Mesher:
 		"kitchen knife":
 			g.box(Vector3(0, 0, 0.0), Vector3(0.05, 0.06, 0.16), Color("#4a3328"), 1.0, 0.0, true)
 			g.box(Vector3(0, 0.01, 0.24), Vector3(0.02, 0.08, 0.34), Color("#dfe6ea"), 1.0, 0.0, true)
+		"shotgun":
+			g.box(Vector3(0, 0.05, 0.32), Vector3(0.07, 0.07, 0.7), Palettes.DARK, 1.0, 0.0, true)
+			g.box(Vector3(0, 0.0, -0.14), Vector3(0.07, 0.13, 0.3), Color("#6b4a32"), 1.0, 0.0, true)
+		"fake gun":
+			g.box(Vector3(0, 0.05, 0.12), Vector3(0.07, 0.09, 0.3), Palettes.DARK, 1.0, 0.0, true)
+			g.box(Vector3(0, -0.04, 0.02), Vector3(0.06, 0.16, 0.08), Palettes.DARK, 1.0, 0.0, true)
+			g.box(Vector3(0, 0.05, 0.28), Vector3(0.08, 0.1, 0.04), Color("#e8742c"), 1.0, 0.0, true)
+		"bat":
+			g.box(Vector3(0, 0, 0.12), Vector3(0.05, 0.05, 0.36), Color("#5a4030"), 1.0, 0.0, true)
+			g.box(Vector3(0, 0, 0.52), Vector3(0.1, 0.1, 0.46), Color("#c49a66"), 1.0, 0.0, true)
 		"crowbar":
 			g.box(Vector3(0, 0, 0.22), Vector3(0.06, 0.06, 0.72), Color("#a8433a"), 1.0, 0.0, true)
 			g.box(Vector3(0, -0.05, 0.57), Vector3(0.06, 0.14, 0.06), Color("#a8433a"), 1.0, 0.0, true)
@@ -377,7 +387,7 @@ const BODY := {
 	"leg": [[HIP_L, KN_L, 0.12], [KN_L, FT_L, 0.1], [HIP_R, KN_R, 0.12], [KN_R, FT_R, 0.1]]}
 ## What hits: the end of a limb and how thick it is.
 const FIST := 0.09
-const REACHES := {"pistol": 0.27, "kitchen knife": 0.41, "crowbar": 0.6}
+const REACHES := {"pistol": 0.27, "fake gun": 0.3, "shotgun": 0.68, "kitchen knife": 0.41, "crowbar": 0.6, "bat": 0.75}
 
 
 ## The end of a limb, or the weapon in that hand, as a line from [0] to [1].
@@ -568,7 +578,7 @@ func _draw_tool() -> void:
 
 func _tool_way() -> Vector3:
 	var arm := (pts[HA_R] - pts[EL_R]).normalized()
-	return arm if tool == "pistol" else (arm + Vector3.UP * 0.7).normalized()
+	return arm if tool in ["pistol", "shotgun"] else (arm + Vector3.UP * 0.7).normalized()
 
 
 ## y runs along the limb and x toward the left shoulder, so z is forward.

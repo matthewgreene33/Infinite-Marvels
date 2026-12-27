@@ -5,6 +5,7 @@ extends RefCounted
 ## Whoever watches may run the clock ahead one step at a time; the city takes it over at the same moment either
 ## way, so watching a fight does not change how it comes out.
 
+const Arms := preload("res://sim/arms.gd")
 const TICKS := 150            # of the live clock in one tick of the world, which is five seconds
 const TIRED := 40             # world ticks, after which they have had enough
 ## The powers the live clock can act out, by what they make of a body. Anything else is left to the older rules.
@@ -269,14 +270,14 @@ func _flush(victim: int) -> void:
 	elif how in ["fire", "bolt", "breath", "spike", "slab", "car"]: move = how
 	if how in ["kick", "lashkick", "stomp", "tail"]: limb = "kick"
 	# A blade or a bar counts when the hand holding it lands. A pistol only counts when it fires.
-	if tool == "pistol":
+	if tool in Arms.GUNS:
 		if how != "bullet": tool = ""
 	elif how not in ["jab", "cross", "hook", "launcher", "claw", "haymaker"]: tool = ""
 	var part: String = hit.part
 	var lasting := dmg >= 8
 	var more := {"limb": limb, "how": how, "metres": 0.0, "speed": 0.0}
 	var ev: int = brawl._blow(f, me, foe, move, true, part, dmg, not lasting, tool, "", more)
-	if tool == "pistol": f.shot = true
+	if tool in Arms.GUNS: f.shot = true
 	if how in ["fire", "breath"]:          # what misses nothing catches whatever will burn
 		w.fire.ignite(foe.pos, me.id, ev, float(arena.fighters[hit.by].fire))
 	var fatal: bool = dmg > 0 and brawl._fatal(foe, dmg, part, "" if tool == "shock baton" else tool)

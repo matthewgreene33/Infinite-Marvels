@@ -201,6 +201,7 @@ func _of_robbery(out: Array, e: Dictionary) -> void:
 	var robber = w.people[e.who[0]]
 	match e.kind:
 		"holdup":
+			if e.d.tool == "note": return          # nothing is said out loud
 			var staff: Array = e.d.staff.filter(func(id): return _able(w.people[id]))
 			_say(out, e, robber, w.people[staff[0]] if not staff.is_empty() else null, "holdup.a", {}, 3)
 			if not staff.is_empty(): _say(out, e, w.people[staff[0]], robber, "holdup.b", {}, 3)
@@ -424,7 +425,7 @@ func _from_event(t: Dictionary, me, foe, e: Dictionary, flag: Callable, fact: Ca
 				var known := _heard_of(me, w.people[id]) if d.saw else -1
 				if known >= 0: fact.call("mask", mask_name(me, w.people[id]), [known])
 		"holdup":
-			if me.id in e.who and d.tool != "" and me.id == e.who[0]: fact.call("mytool", d.tool)
+			if me.id in e.who and d.tool not in ["", "note"] and me.id == e.who[0]: fact.call("mytool", "gun" if d.tool == "fake gun" else d.tool)
 	if me.id in _staff_of(e): _robbed_before(me, e, flag, fact)
 
 

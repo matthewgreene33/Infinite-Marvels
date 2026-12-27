@@ -6,7 +6,7 @@ const FACE_TO_FACE := ["cards", "friend_loan", "friend_refused", "bank_loan", "b
 	"refused_job", "bought_tool", "interviewed", "asked_shop", "questioned", "acts_wrong", "bought_gear", "mended_gear", "took_gear", "confessed", "let_go", "hunch", "search_hit", "treated", "gave_up", "says_innocent",
 	"rumor", "lie", "owned_up", "fired_rumor", "split", "shortchanged", "mask_visit", "believed", "gave_back", "arrest", "sold_vial", "teamed_up", "alibi", "put_together", "funeral", "found_body", "told_of_mask", "asks_damage", "demand", "judgment", "city_covers"]
 ## Every kind of line that has been read against the code. A new kind fails until someone does that for it.
-const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
+const READ := ["lent_gun", "no_loan_gun", "stole_gun", "street_gun", "spotted_fake", "note_refused", "alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
 	"bought_tool", "breakage", "broke_in", "broken_up", "buried", "bystander", "called", "cards", "cased", "chase", "cleaned_out", "cleared", "cold", "confessed", "crate",
 	"crate_collected", "cut_out", "death", "debt_dies", "debt_paid", "discovered", "dream", "dropped", "eyed_till", "fight", "fight_start", "fired", "fired_rumor", "found_body",
 	"found_tool", "friend_loan", "friend_refused", "funeral", "gave_back", "gave_up", "got_home", "guess", "held_tongue", "hired", "holdup", "hunch", "interrupted", "interviewed",
@@ -581,6 +581,15 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"loot":
 			for q in plans:
 				if q.loot_ev < 0 and q.step == "act" and q.crime_ev in e.causes and q.motive == "greed" and "not enough" in text: note("loot: 'not enough' for someone who needed nothing", id)
+		"lent_gun", "no_loan_gun":
+			if map.place_of(people[who[0]].pos) != place or people[who[1]].home != place: note(kind + ": not at the lender's home", id)
+		"stole_gun":
+			if map.place_of(people[who[0]].pos) != place or people[who[1]].home != place: note("stole_gun: not in the owner's home", id)
+			elif inside(place).any(func(x): return x != who[0]): note("stole_gun: 'the empty home', and somebody is in", id)
+		"street_gun":
+			if not reached(people[who[0]], people[who[1]]): note("street_gun: they are nowhere near each other", id)
+		"spotted_fake", "note_refused":
+			if map.place_of(people[who[0]].pos) != place: note(kind + ": not at the counter", id)
 		"holdup":
 			for x in d.others:
 				if "inside too" in story.line(e):
