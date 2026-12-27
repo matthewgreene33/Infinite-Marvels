@@ -33,6 +33,7 @@ var t := 0.0
 var rng := RandomNumberGenerator.new()
 var map                      # for walls and roofs; null is open ground
 var fighters: Array = []     # of Dictionary
+var waves: Array = []        # shocks still travelling along the ground: {by, at, r, hit}
 var shots: Array = []        # things in the air: fire, bolts, slabs
 var events: Array = []       # {t, kind, a, b, at, ...}, in the order they happened
 var over := -1.0             # when one side had nobody left
@@ -72,13 +73,13 @@ func run_speed(f: Dictionary) -> float: return (5.2 + 0.11 * f.speed) * (1.0 if 
 func quick(f: Dictionary) -> float: return (1.0 + f.speed / (32.0 if f.speed >= 90.0 else 110.0)) / pow(f.size, 0.25)          # a speedster's hands are a blur
 func ahead(f: Dictionary) -> Vector3: return Vector3(sin(f.face), 0, cos(f.face))
 func middle(f: Dictionary) -> Vector3:
-	return f.pos + Vector3.UP * (0.35 if f.state in ["down", "out"] else 0.75 if f.state == "guard" and f.guard == "duck" else 1.05) * f.size
+	return f.pos + Vector3.UP * (0.35 if f.state in ["down", "out", "pinned"] else 0.75 if f.state == "guard" and f.guard == "duck" else 1.05) * f.size
 
 ## The parts of a body as it stands right now, for whatever is flying at it: [name, bottom, top, thickness].
 func body(f: Dictionary) -> Array:
 	var p: Vector3 = f.pos
 	var k: float = f.size
-	if f.state in ["down", "out"]:
+	if f.state in ["down", "out", "pinned"]:
 		var along := ahead(f) * 0.6 * k
 		return [["body", p - along + Vector3.UP * 0.2 * k, p + along + Vector3.UP * 0.2 * k, 0.22 * k]]
 	if f.state == "launched": return [["body", p + Vector3(0, 0.55, 0) * k, p + Vector3(0, 1.45, 0) * k, 0.3 * k]]
@@ -116,14 +117,14 @@ func indoors(p: Vector3) -> bool:
 
 
 ## Something hits a wall hard enough to go through it. The hole is the city's from now on.
-func smash_wall(x: float, z: float, by: Dictionary) -> bool:
+func smash_wall(x: float, z: float, by: Dictionary, how := "body") -> bool:
 	var tile := Vector2i(floori(x / 2.0), floori(z / 2.0))
 	if map == null or not map.inside(tile) or map.place_of(tile) < 0 or map.walkable(tile): return false
 	var place: int = map.place_of(tile)
 	broken[tile] = true
 	if city: city.walls.smash("wall", place, tile)
 	else: map.change(tile, map.RUBBLE)
-	_note("wall breaks", by, {}, {"at": Vector3(tile.x * 2.0 + 1.0, 1.2, tile.y * 2.0 + 1.0), "place": place, "tile": [tile.x, tile.y]})
+	_note("wall breaks", by, {}, {"at": Vector3(tile.x * 2.0 + 1.0, 1.2, tile.y * 2.0 + 1.0), "place": place, "tile": [tile.x, tile.y], "how": how})
 	var hole := Vector3(tile.x * 2.0 + 1.0, 0, tile.y * 2.0 + 1.0)
 	for p: Dictionary in folk:
 		if p.state != "hurt" and p.pos.distance_to(hole) < 2.6: _knock(p, (p.pos - hole).normalized() * 3.0, 15.0)
@@ -164,6 +165,7 @@ func tick() -> void:
 		for i: int in order: _move(fighters[i], dt, now)
 		_fists(now)
 		_shots(dt)
+		_waves(dt)
 		_cars(dt)
 		_bystanders(now)
 	_apart()
@@ -216,7 +218,7 @@ func choose(f: Dictionary) -> int:
 
 
 func _think(f: Dictionary) -> void:
-	if f.state in ["out", "launched", "down", "stun", "held"]: return
+	if f.state in ["out", "launched", "down", "stun", "held", "pinned", "pin"]: return
 	_watch(f)
 	if f.state != "free": return
 	f.think -= DT
@@ -230,6 +232,18 @@ func _think(f: Dictionary) -> void:
 	var to: Vector3 = o.pos - f.pos
 	var flat := Vector3(to.x, 0, to.z)
 	var d := flat.length()
+	# Somebody on their back is there to be got on top of.
+	if o.state == "down" and d < 4.0 and o.pos.y < 0.3 and f.pos.y < 0.3 and f.size < 1.5 and o.size < 1.5 and f.stam > 12.0 and t > f.get("pin_at", 0.0) and wall(o.pos.x, o.pos.z) <= 0.0:
+		f.pin_at = t + 6.0
+		f.target = o.id
+		f.pos = o.pos
+		f.vel = Vector3.ZERO
+		f.blows = 0
+		_be(f, "pin", 1.8)
+		o.pinned_by = f.id
+		_be(o, "pinned")
+		_note("pins", f, o, {"at": o.pos})
+		return
 	# Somebody heavy cannot spin as fast as a speedster can run round them.
 	f.face = lerp_angle(f.face, atan2(flat.x, flat.z), 1.0 - exp((-4.5 if mighty(f) and fast(o) else -14.0) * DT))
 	if fast(f):
@@ -566,6 +580,10 @@ func _move(f: Dictionary, dt: float, now: float) -> void:
 		_be(f, "free")
 		f.cool = 0.3
 	elif f.state == "carry": _carry(f, dt)
+	elif f.state == "pin": _pinning(f, now)
+	elif f.state == "pinned":          # up again if whoever was on them is not any more
+		var on: Dictionary = fighters[f.pinned_by]
+		if on.state != "pin" or on.target != f.id: _be(f, "down", 0.3)
 	elif f.state == "attack": _swing(f, now)
 
 
@@ -641,8 +659,9 @@ func _swing(f: Dictionary, now: float) -> void:
 			_clap(f)
 		if f.move == "stomp" and tp.u >= 1.0 and -1 not in f.struck:          # the street jumps under it
 			f.struck.append(-1)
-			_pulse(f, f.tip, 2.5 + f.size, 9.0, 6.0)
+			if not (mighty(f) or f.size > 1.5): _pulse(f, f.tip, 2.5 + f.size, 9.0, 6.0)
 			if mighty(f) or f.size > 1.5:
+				waves.append({"by": f.id, "at": Vector3(f.tip.x, 0.0, f.tip.z), "r": 0.0, "hit": [f.id]})
 				_shake_walls(f, f.tip, 3.0)
 				_shake_cars(f, f.tip, 5.0, Vector3.ZERO)
 				_note("ground cracks", f, {}, {"at": Vector3(f.tip.x, 0.0, f.tip.z)})
@@ -938,6 +957,73 @@ func _shots(dt: float) -> void:
 			_note("smashes", by, {}, {"by_what": s.kind, "at": s.pos})
 
 
+## A stamp that hard goes out along the ground as a ring. Whoever is standing where it passes is thrown off
+## their feet, parked cars hop, and only being in the air or further off than it reaches saves anybody.
+const QUAKE := 11.0
+
+func _waves(dt: float) -> void:
+	for w: Dictionary in waves.duplicate():
+		var was: float = w.r
+		w.r += 24.0 * dt
+		var by: Dictionary = fighters[w.by]
+		for o: Dictionary in fighters:
+			if o.id in w.hit or o.state in ["held", "out"] or o.pos.y > 0.5: continue
+			var off: Vector3 = (o.pos - w.at) * Vector3(1, 0, 1)
+			var d: float = off.length()
+			if d > w.r or d < was - 0.6 or d > QUAKE: continue
+			w.hit.append(o.id)
+			var share: float = 1.0 - d / (QUAKE + 3.0)
+			_note("knocked off their feet", o, by)
+			_breaks_up(o, by)
+			_harm(o, 11.0 * share, by)
+			_launch(o, off.normalized() * 9.0 * share + Vector3.UP * 10.0 * share * sqrt(78.0 / o.mass), by)
+		for p: Dictionary in folk:
+			var off: Vector3 = (p.pos - w.at) * Vector3(1, 0, 1)
+			if p.state != "hurt" and off.length() <= w.r and off.length() >= was - 0.6 and off.length() < QUAKE * 0.7: _knock(p, off.normalized() * 4.0, 8.0)
+		for c: Dictionary in cars:
+			var off: Vector3 = (c.pos - w.at) * Vector3(1, 0, 1)
+			if c.state not in ["parked", "resting"] or off.length() > w.r or off.length() < was - 0.6 or off.length() > QUAKE: continue
+			c.state = "flying"
+			c.by = w.by
+			c.hit = [w.by]
+			c.vel = off.normalized() * 3.0 + Vector3.UP * 6.0
+			c.spin = rng.randf_range(-1.5, 1.5)
+		if w.r >= QUAKE: waves.erase(w)
+
+
+## Sat on top and hitting. It ends when somebody stronger throws them off, somebody quicker wriggles out,
+## somebody else knocks them off, or they run out of time.
+func _pinning(f: Dictionary, now: float) -> void:
+	var o: Dictionary = fighters[f.target]
+	if o.state != "pinned" or o.pinned_by != f.id:
+		_be(f, "free")
+		return
+	f.pos = o.pos
+	f.vel = Vector3.ZERO
+	var on: float = now - f.since
+	if f.blows < int((on - 0.15) / (0.16 if fast(f) else 0.34)) + 1 and on > 0.15:
+		f.blows += 1
+		f.stam = maxf(0.0, f.stam - 1.5)
+		_note("ground punch", f, o, {"at": o.pos + Vector3.UP * 0.35})
+		_harm(o, 3.0 * (1.0 + f.strength / 70.0) * (1.6 if mighty(f) else 1.0) * (0.7 if mighty(o) and not mighty(f) else 1.0), f)
+	if o.hp <= 0.0:
+		_be(o, "out")
+		_be(f, "free")
+	elif o.strength > f.strength + 30.0 and on > 0.45:
+		_note("throws them off", o, f, {"at": o.pos})
+		_be(o, "free")
+		_launch(f, Vector3(sin(o.face), 0, cos(o.face)) * 10.0 + Vector3.UP * 8.0, o)
+	elif fast(o) and on > 0.7:
+		_note("wriggles free", o, f, {"at": o.pos})
+		o.pos += Vector3(sin(o.face), 0, cos(o.face)) * 1.6 if wall(o.pos.x + sin(o.face) * 1.6, o.pos.z + cos(o.face) * 1.6) <= 0.0 else Vector3.ZERO
+		_be(o, "free")
+		_be(f, "free")
+		f.cool = 0.4
+	elif on > f.for:
+		_be(o, "down", 0.3)
+		_be(f, "free")
+
+
 # ---- carrying ----
 
 func can_carry(f: Dictionary) -> float: return 60.0 + 2.2 * f.flight + 3.0 * f.strength
@@ -1126,7 +1212,7 @@ func _cars(dt: float) -> void:
 				var end: Vector3 = c.pos + Basis(Vector3.UP, c.yaw) * Vector3(CAR.x * x, 0, 0)
 				var high := wall(end.x, end.z)
 				if high > end.y:
-					if speed > 8.0 and smash_wall(end.x, end.z, fighters[c.by]):
+					if speed > 8.0 and smash_wall(end.x, end.z, fighters[c.by], "car"):
 						c.vel *= 0.55
 						_dent(c, end, -Vector3(c.vel).normalized(), 0.3)
 					else:
@@ -1446,9 +1532,9 @@ func _against_speed(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> vo
 			_attack(f, ["kick"])
 			return
 		# Crowded from behind or the side: stamp, and everything near goes up.
-		if t > f.slam_at and d < 3.2 and f.hp < 96.0 and f.power >= 18.0:
-			f.slam_at = t + 4.5
-			f.power -= 18.0
+		if t > f.slam_at and d < 7.0 and o.pos.y < 0.5 and f.power >= 30.0:
+			f.slam_at = t + 8.0
+			f.power -= 30.0
 			_attack(f, ["stomp"])
 			_note("stamps", f, o)
 			return
@@ -1498,7 +1584,7 @@ func _against_speed(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> vo
 func _shake_walls(f: Dictionary, at: Vector3, far: float) -> void:
 	for i in 8:
 		var p: Vector3 = at + Vector3(sin(i * TAU / 8.0), 0, cos(i * TAU / 8.0)) * far * 0.75
-		if wall(p.x, p.z) > 0.0: smash_wall(p.x, p.z, f)
+		if wall(p.x, p.z) > 0.0: smash_wall(p.x, p.z, f, "blow")
 
 
 ## And cars by it jump off their wheels, dented. `way` is which way they are thrown; none is straight out from it.
@@ -1550,7 +1636,7 @@ func _clap(f: Dictionary) -> void:
 	for turn: float in [-0.5, 0.0, 0.5]:          # what is close by gives way; further off it only rattles
 		for far: float in [2.0, 3.5]:
 			var p: Vector3 = f.pos + ahead(f).rotated(Vector3.UP, turn) * far
-			if wall(p.x, p.z) > 0.0: smash_wall(p.x, p.z, f)
+			if wall(p.x, p.z) > 0.0: smash_wall(p.x, p.z, f, "blow")
 	_shake_cars(f, f.pos + ahead(f) * 3.0, 4.5, ahead(f))
 	for o: Dictionary in fighters:
 		if o.id == f.id or o.state == "held": continue

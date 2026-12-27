@@ -171,7 +171,7 @@ func tick() -> void:
 func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 	var up: float = FLOOR if f.pos.y < 0.3 else 0.0
 	var at: Vector3 = f.pos + Vector3.UP * up
-	var loose: bool = f.state in ["launched", "down", "out", "held"]
+	var loose: bool = f.state in ["launched", "down", "out", "held", "pinned"]
 	if loose:
 		var ground: float = arena.floor_under(f.pos) + FLOOR
 		if not g.ragdoll:
@@ -179,10 +179,10 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 			g.root = Vector3(at.x, ground, at.z)
 			g.let_go(f.vel / f.size, spin)
 		g.root = Vector3(at.x, ground, at.z)
-		var high: float = 0.28 if f.state in ["down", "out"] else 0.9 if f.state == "held" else 0.95
+		var high: float = 0.28 if f.state in ["down", "out", "pinned"] else 0.9 if f.state == "held" else 0.95
 		g.follow(at + Vector3.UP * high, dt)
 		g.draw()
-		_pivot[f.id] = at + Vector3.UP * (0.0 if f.state in ["down", "out"] else high)
+		_pivot[f.id] = at + Vector3.UP * (0.0 if f.state in ["down", "out", "pinned"] else high)
 		_was[f.id] = f.state
 		return
 	if g.ragdoll:
@@ -204,6 +204,9 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 				"duck": g.rest(GUARD.merged({"drop": 0.52, "lean": 0.34, "nod": 0.12, "wide": 0.3}, true), 30.0)
 				"back": g.rest(GUARD.merged({"lean": -0.36, "nod": -0.1, "stance": 0.42}, true), 26.0)
 				"side": g.rest(GUARD.merged({"side": 0.34, "drop": 0.2, "wide": 0.34}, true), 26.0)
+		"pin":          # knees down, one fist after the other
+			var left: bool = f.blows % 2 == 0
+			g.rest({"drop": 0.5, "lean": 0.75, "nod": 0.2, "wide": 0.36, "l": Vector3(0.14, -0.35, 0.55) if left else Vector3(0.3, 0.45, 0.0), "r": Vector3(-0.3, 0.45, 0.0) if left else Vector3(-0.14, -0.35, 0.55)}, 40.0)
 		"stun": g.rest({"lean": -0.34, "nod": -0.2, "drop": 0.12, "stance": 0.34, "l": Vector3(0.45, -0.1, 0.0), "r": Vector3(-0.45, -0.2, -0.1)}, 30.0)
 		"shoot": g.rest({"lean": 0.18, "twist": 0.3, "stance": 0.4, "l": Vector3(0.12, 0.05, 0.62), "r": Vector3(-0.12, 0.05, 0.62)}, 16.0)
 		"throw": g.rest({"lean": -0.18, "twist": -0.6, "stance": 0.4, "l": Vector3(0.22, 0.6, -0.1), "r": Vector3(-0.22, 0.6, -0.1)} if arena.t - f.since < 0.45 else {"lean": 0.5, "stance": 0.4, "l": Vector3(0.15, 0.1, 0.7), "r": Vector3(-0.15, 0.1, 0.7)}, 22.0)
@@ -572,7 +575,8 @@ func _tell() -> void:
 				_puffs(at, 14, Color("#cdbfae"), 0.24, 4.0)
 				_chunks(at, 12, Color("#b0705a"), arena.fighters[e.a].vel)
 				_shake = maxf(_shake, 0.25)
-				_say("%s goes through the wall" % a, 2)
+				var how: String = e.get("how", "body")
+				_say("%s goes through the wall" % a if how == "body" else "The car goes through the wall" if how == "car" else "%s brings down the wall" % a, 2)
 			"picks up a car":
 				_noise.play("crash", -8.0, 0.6)
 				_say("%s picks up a car" % a, 4)
@@ -624,7 +628,20 @@ func _tell() -> void:
 				_shake = maxf(_shake, 0.2)
 			"claps": _say("%s claps the air at %s" % [a, b], 4)
 			"stamps": _say("%s stamps the street" % a, 3)
+			"knocked off their feet": _say("The shock takes %s off their feet" % a, 3)
+			"pins": _say("%s gets on top of %s" % [a, b], 3)
+			"ground punch":
+				_noise.play("thud", -2.0, randf_range(0.8, 1.2))
+				_puffs(at, 5, Color("#fff3d0"), 0.07, 2.5)
+				_shake = maxf(_shake, 0.08)
+			"throws them off": _say("%s throws %s off" % [a, b], 3)
+			"wriggles free": _say("%s wriggles free" % a, 3)
 			"ground cracks":
+				_ring(Vector3(at.x, 0.25, at.z), LiveArena.QUAKE, Color("#ffe2b0"), 0.46)
+				_ring(Vector3(at.x, 0.5, at.z), LiveArena.QUAKE * 0.85, Color("#c9a070"), 0.5)
+				for i in 28:          # the street jumping all the way out
+					var turn: float = i * TAU / 28.0
+					for far: float in [3.0, 6.0, 9.0]: _puffs(Vector3(at.x + sin(turn) * far, 0.2, at.z + cos(turn) * far), 1, Color("#a89a86"), 0.2, 1.2)
 				_noise.play("deep", 0.0, 0.5)
 				_noise.play("crash", -6.0, 0.7)
 				_cracks(Vector3(at.x, 0.0, at.z))
