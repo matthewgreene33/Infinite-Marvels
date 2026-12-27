@@ -124,7 +124,7 @@ func snapshot() -> Dictionary:
 				q.spray = best[1]
 				q.toward = best[1]
 		if p.act.get("k", "") == "print" and p.path.is_empty(): q.toward = [q.pos[0], q.pos[1] + (-2.0 if w.map.facing(p.job) == 2 else 2.0)]
-		if p.act.get("k", "") == "write_up" and p.path.is_empty():
+		if (p.act.get("k", "") == "write_up" or p.act.get("k", "") == "work" and p.job >= 0 and w.places[p.job].kind == "office") and p.path.is_empty():
 			for d in Furniture.desks(w, p.job):
 				if d.tile == p.pos: q.chair = [d.chair.x, d.chair.y, d.desk.x, d.desk.y]
 		q.jumped = q.id in _jumped

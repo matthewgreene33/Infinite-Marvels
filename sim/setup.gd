@@ -25,6 +25,8 @@ const SHOPS := {
 	"greenhouse": [[7, 18], 900, false, [["head grower", 7, 15, [6], 100], ["grower", 9, 17, [2], 85], ["carrier", 10, 18, [0], 85]]],
 	"newspaper": [[7, 22], 3500, false, [["editor", 9, 15, [6], 62], ["reporter", 8, 13, [5], 46], ["reporter", 13, 18, [0], 46], ["printer", 18, 22, [6], 34], ["newspaper seller", 8, 12, [0], 34]]],
 	"workshop": [[8, 13], 800, false, [["mender", 8, 13, [0, 6], 55]]],
+	# The downtown offices keep the books for firms in the next town, which pays for every hour worked.
+	"office": [[9, 17], 0, false, [["office manager", 9, 17, [5, 6], 110], ["office clerk", 9, 17, [5, 6], 80], ["office clerk", 9, 17, [5, 6], 80], ["office clerk", 9, 17, [5, 6], 80], ["office clerk", 9, 17, [5, 6], 80], ["office clerk", 9, 17, [5, 6], 80], ["office clerk", 9, 17, [5, 6], 80], ["office clerk", 9, 17, [5, 6], 80]]],
 	"firehouse": [[0, 24], 0, false, [["fire captain", 9, 18, [6], 120], ["firefighter", 6, 14, [], 100], ["firefighter", 14, 22, [], 100], ["firefighter", 22, 30, [], 105]]]}
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
 ## What stands on the shelves on the first day. After that, only what people hand in and the workshop mends comes back.
@@ -34,7 +36,7 @@ const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair
 	"clinic": {"field kit": 4}}
 const EMPTY := {"cityhall": "city hall", "office": "office building"}
 const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Union Street Bank"], "bar": ["the Rusty Anchor", "the Low Lamp", "Finnegan's"],
-	"police": ["the police station"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
+	"police": ["the police station"], "office": ["Meridian Accounts", "Fairway Accounts", "Union Accounts"], "grocery": ["Sunrise Grocery", "Ortega's Grocery"], "diner": ["the Blue Plate Diner", "the Morning Star Diner"],
 	"clinic": ["the walk-in clinic"], "pawnshop": ["Second Chance Pawn", "Golden Door Pawn"], "hardware": ["Bolt & Hammer Hardware", "Fixit Hardware"],
 	"greenhouse": ["the Glasshouse", "Second Leaf Greenhouse"], "newspaper": ["the Harbor Lantern", "the Morning Ledger", "the Street Courier"],
 	"workshop": ["Good As New Repairs", "the Mending Room"],
@@ -67,7 +69,7 @@ func fill(w) -> bool:
 			if l.kind == "flats":
 				l.name = "the stairs at " + lot.address
 				continue
-			if not SHOPS.has(l.kind):          # no real work is done here yet, so nobody works here and it stays shut
+			if not SHOPS.has(l.kind) or l.kind == "office" and w.map.size != "downtown":          # no real work is done here yet, so nobody works here and it stays shut
 				l.name = "the empty " + EMPTY.get(l.kind, l.kind)
 				continue
 			var s: Array = SHOPS[l.kind]

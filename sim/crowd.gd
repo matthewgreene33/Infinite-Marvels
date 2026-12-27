@@ -145,7 +145,7 @@ func _choose(f: Dictionary, p, far: float, there: int, sees: bool) -> void:
 		"watch", "film":
 			if sees and far < _safe(f): at = _step_back(f, p, int(_safe(f)))
 		"help": at = w.people[other].pos
-	if at.x < 0:                 # nowhere to go: down, with their arms over their head
+	if at.x < 0 or how in ["run", "hide"] and not w.map.walkable(at):                 # nowhere to go: down, with their arms over their head
 		how = "duck"
 		at = p.pos
 	var loud: bool = how in ["run", "duck", "hide"] and sees and turns == 0 and f.scare >= 0.3 and fear > 0.4 and w.rng.randf() < 1.0 - p.nerve
