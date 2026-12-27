@@ -69,7 +69,7 @@ func fill(w) -> bool:
 			if l.kind == "flats":
 				l.name = "the stairs at " + lot.address
 				continue
-			if not SHOPS.has(l.kind) or l.kind == "office" and w.map.size != "downtown":          # no real work is done here yet, so nobody works here and it stays shut
+			if not SHOPS.has(l.kind) or l.kind == "office" and w.map.size not in ["downtown", "metro"]:          # no real work is done here yet, so nobody works here and it stays shut
 				l.name = "the empty " + EMPTY.get(l.kind, l.kind)
 				continue
 			var s: Array = SHOPS[l.kind]

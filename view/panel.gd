@@ -489,6 +489,7 @@ func give(id: int, power: String) -> void:
 const SIZES := [["small", "Small", "One district, about 30 people. The best choice for a phone."],
 	["medium", "Medium", "Several districts, about 100 people."],
 	["downtown", "Downtown", "Towers of seven to eleven floors, every one lived in."],
+	["metro", "Metro", "Four districts under towers of up to eighteen floors, about 300 people. Best on a computer."],
 	["large", "Large", "The biggest so far, about 260 people. It needs a computer."]]
 
 ## Asks how big the next city should be.
