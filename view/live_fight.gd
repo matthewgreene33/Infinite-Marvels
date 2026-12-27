@@ -991,7 +991,7 @@ func _camera(dt: float) -> void:
 		var b: Dictionary = live[1] if a == live[0] else live[0]
 		near = live
 		centre = a.pos.lerp(b.pos, 0.4)
-		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 6.5, 9.0, 19.0)
+		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 5.0, 7.5, 18.0)
 	var chase := 2.2
 	for f in live:          # somebody sent flying is what there is to see
 		if f.state == "launched" and Vector2(f.vel.x, f.vel.z).length() > 14.0:

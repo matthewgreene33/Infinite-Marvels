@@ -317,10 +317,19 @@ func _flush_wall(e: Dictionary) -> void:
 
 ## People are where the fight has carried them.
 func _place() -> void:
+	var taken := {}
 	for x: Dictionary in arena.fighters:
 		var p = w.people[ids[x.id]]
 		var tile := Vector2i(floori(x.pos.x / 2.0), floori(x.pos.z / 2.0))
-		if p.status != "dead" and w.map.walkable(tile): p.pos = tile
+		if p.status != "dead" and w.map.walkable(tile):
+			if taken.has(tile):          # two people do not stand inside one another: the second takes the next spot over
+				for side in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+					var next: Vector2i = tile + side
+					if w.map.walkable(next) and not taken.has(next) and w.map.place_of(next) == w.map.place_of(tile):
+						tile = next
+						break
+			taken[tile] = true
+			p.pos = tile
 	for c: Dictionary in arena.folk:
 		var p = w.people[c.id]
 		var tile := Vector2i(floori(c.pos.x / 2.0), floori(c.pos.z / 2.0))
