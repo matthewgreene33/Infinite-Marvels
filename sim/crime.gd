@@ -432,6 +432,10 @@ func _holdup(plan: Dictionary, l, lead) -> void:
 		_take(plan, l)
 		return
 	plan.rounds += 1
+	if plan.get("fought", false):          # they have had it out once, and nobody behind the counter wants another go
+		plan.clerk = staff[0]
+		_take(plan, l)
+		return
 	var c = w.people[staff[0]]
 	for id in staff:
 		if w.map.apart(w.people[id].pos, lead.pos) < w.map.apart(c.pos, lead.pos):
@@ -468,6 +472,7 @@ func after_fight(after: Dictionary, ev: int, lead, c) -> void:
 	if plan.step != "act":
 		return
 	plan.fight_ev = ev
+	plan.fought = true
 	plan.end_ev = ev
 	plan.loud = plan.loud or d.shot
 	if d.shot: plan.shots = plan.get("shots", 0) + 1

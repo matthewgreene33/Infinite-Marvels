@@ -96,7 +96,7 @@ func _play(lines: Array, scene: bool) -> void:
 	if not _next.is_empty(): _wait = _next[0][1]
 
 
-func seconds(l: Dictionary) -> float: return clampf(0.85 + l.words.length() * 0.042, 1.3, 3.4)
+func seconds(l: Dictionary) -> float: return clampf(0.75 + l.words.length() * 0.035, 1.2, 2.6)
 
 
 ## Real seconds, also while the fight is in slow motion, because reading takes as long as it takes.

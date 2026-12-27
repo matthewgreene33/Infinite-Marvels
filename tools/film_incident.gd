@@ -42,15 +42,17 @@ func go() -> void:
 	main.bar.hide()
 	main.live.speed = 1.0
 	main.follow = who.id
+	main.cine = true
 	main.cam.look(main.city.person_pos(who.id), 16.0, 0.5, 0.75)
 	while f < 30 * 180:
 		var fighting: bool = main.ring != null or main.bout != null or not main.live.fight_now().is_empty()
 		main.auto = fighting
+		main.company = names.slice(1)
 		if not fighting:
 			main.follow = who.id
 			main.live.speed = 1.0
 		# Only what happens to the people in this story is told.
-		main.waiting = main.waiting.filter(func(id): return w.events[id].who.any(func(x): return x in names))
+		main.waiting = main.waiting.filter(func(id): return w.events[id].who.any(func(x): return x in names) and w.events[id].kind not in ["has_power", "awakened", "second_power", "power_surge", "onlookers", "gawk"])
 		if stills != "": RenderingServer.render_loop_enabled = f % 45 >= 42
 		await process_frame
 		f += 1

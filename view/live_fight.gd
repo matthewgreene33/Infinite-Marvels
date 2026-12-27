@@ -40,6 +40,10 @@ var _ghost_at := {}
 
 var stepper: Callable        # in the city, whoever keeps the clock. It says whether there was another step to take.
 var drives := true           # whether this moves the camera
+var held := false            # this frame the picture is held still, so the clock has not moved
+var _freeze := 0             # frames to hold after a heavy blow lands
+var _slow := 0               # frames of half speed, when somebody is put down
+var _punch := 0.0            # the camera lunging in at a heavy blow
 var _hud: CanvasLayer
 var _top := 0
 var _doubled: Array = []     # the city's own figures of these people, hidden while this is on
@@ -82,10 +86,11 @@ func _cast(f: Dictionary) -> void:
 	add_child(tag)
 	_tags.append(tag)
 	var row: int = arena.fighters.filter(func(o): return o.team == f.team and o.id < f.id).size()
-	var x := 18.0 if f.team == 0 else get_viewport().get_visible_rect().size.x - 238.0
+	var x := 18.0 if f.team == 0 else get_viewport().get_visible_rect().size.x - 338.0
 	var name := Label.new()
 	name.text = f.name
-	name.position = Vector2(x, _top + 14 + row * 34)
+	name.position = Vector2(x, _top + 12 + row * 48)
+	name.add_theme_font_size_override("font_size", 21)
 	name.add_theme_color_override("font_color", TEAM[f.team])
 	name.add_theme_color_override("font_outline_color", Color.BLACK)
 	name.add_theme_constant_override("outline_size", 5)
@@ -94,8 +99,8 @@ func _cast(f: Dictionary) -> void:
 	for i in 3:
 		var back := ColorRect.new()
 		back.color = Color(0, 0, 0, 0.55)
-		back.position = Vector2(x + 80, _top + 17 + row * 34 + i * 7)
-		back.size = Vector2(140, 5)
+		back.position = Vector2(x + 110, _top + 15 + row * 48 + [0, 14, 24][i])
+		back.size = Vector2(210, [11, 7, 7][i])
 		_hud.add_child(back)
 		var bar := ColorRect.new()
 		bar.color = [Color("#e8473c"), Color("#f2c440"), Color("#57b8ff")][i]
@@ -121,7 +126,7 @@ func begin(view: Node3D, fight) -> void:
 	_top = top
 	for f: Dictionary in arena.fighters: _cast(f)
 	_caption = Label.new()
-	_caption.position = Vector2(0, 650)
+	_caption.position = Vector2(0, 92)
 	_caption.size = Vector2(1280, 40)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.add_theme_font_size_override("font_size", 32)
@@ -155,6 +160,13 @@ func _paint(colour: Color, glow := false, metal := 0.0) -> StandardMaterial3D:
 
 ## One frame: the arena moves on by exactly this much, then everything is put where it says.
 func tick() -> void:
+	held = _freeze > 0 or _slow > 0 and _slow % 2 == 0
+	_slow = maxi(_slow - 1, 0)
+	if held:          # a beat on the blow that lands: nothing moves but the sparks and the camera
+		_freeze = maxi(_freeze - 1, 0)
+		_age(LiveArena.DT * 0.3)
+		if drives: _camera(LiveArena.DT)
+		return
 	if not stepper.is_valid(): arena.tick()
 	elif not stepper.call(): return
 	var dt: float = LiveArena.DT
@@ -168,6 +180,24 @@ func tick() -> void:
 	_others()
 	_things(dt)
 	_tell()
+	_age(dt)
+	for f: Dictionary in arena.fighters:          # somebody sent flying draws a line through the air
+		var at: Vector3 = f.pos + Vector3.UP * (FLOOR + 0.9 * f.size)
+		if f.state == "launched" and f.vel.length() > 8.0:
+			for i in 2: _streak(at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.9, at - f.vel * 0.07 + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.9, Color("#ffffff"))
+			if f.pos.y < 0.25: _puffs(f.pos + Vector3.UP * FLOOR, 1, Color("#cfc4b0"), 0.2, 0.8)
+	for f: Dictionary in arena.fighters:
+		_tags[f.id].position = drawn(f.id, cast[f.id].pts[Fighter.HEAD]) + Vector3.UP * 0.55 * sqrt(f.size)
+		_tags[f.id].modulate.a = 0.4 if f.state == "out" else 1.0
+		for i in 3: _bars[f.id][i].size.x = 210.0 * clampf([f.hp, f.stam, f.power][i] / 100.0, 0.0, 1.0)
+	_caption_for -= dt
+	if _caption_for <= 0.0:
+		_caption.text = ""
+		_caption_rank = 0
+	if drives: _camera(dt)
+
+
+func _age(dt: float) -> void:
 	for one in _show.duplicate():
 		one[1] -= dt
 		var u: float = 1.0 - one[1] / one[2]
@@ -188,15 +218,33 @@ func tick() -> void:
 		if one[1] <= 0.0:
 			node.queue_free()
 			_show.erase(one)
-	for f: Dictionary in arena.fighters:
-		_tags[f.id].position = drawn(f.id, cast[f.id].pts[Fighter.HEAD]) + Vector3.UP * 0.55 * sqrt(f.size)
-		_tags[f.id].modulate.a = 0.4 if f.state == "out" else 1.0
-		for i in 3: _bars[f.id][i].size.x = 140.0 * clampf([f.hp, f.stam, f.power][i] / 100.0, 0.0, 1.0)
-	_caption_for -= dt
-	if _caption_for <= 0.0:
-		_caption.text = ""
-		_caption_rank = 0
-	if drives: _camera(dt)
+
+
+## A blow that is felt: the picture stops on it for a moment, the camera lunges and a star of light marks the spot.
+func _impact(at: Vector3, weight: float, colour := Color("#fff6d8")) -> void:
+	_freeze = maxi(_freeze, int(1.0 + weight * 3.0))
+	_punch = maxf(_punch, minf(weight, 1.0))
+	_shake = maxf(_shake, 0.1 + 0.22 * weight)
+	_star(at + Vector3.UP * 0.2, 0.7 + weight * 1.1, colour)
+
+
+func _star(at: Vector3, size: float, colour: Color) -> void:
+	var star := Node3D.new()
+	add_child(star)
+	var eye: Camera3D = main.get_viewport().get_camera_3d()
+	star.global_transform = Transform3D(Basis.looking_at((at - eye.global_position).normalized(), Vector3.UP), at)
+	for i in 9:
+		var turn := TAU * i / 9.0 + randf() * 0.5
+		var long := randf_range(0.5, 1.0)
+		var ray := _box(Vector3(long, 0.07, 0.02), colour, true, star)
+		ray.position = Vector3(cos(turn), sin(turn), 0) * (0.35 + long * 0.5)
+		ray.rotation.z = turn
+		ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	star.scale = Vector3.ONE * 0.4
+	_show.append([star, 0.16, 0.16, "flash", size])
+	var core := _ball(0.22 * size, Color("#ffffff"))
+	core.position = at
+	_show.append([core, 0.09, 0.09, "flash", 1.5])
 
 
 func _body(f: Dictionary, g: Fighter, dt: float) -> void:
@@ -530,7 +578,10 @@ func _things(_dt: float) -> void:
 			elif s.kind == "bullet":
 				node = _ball(0.07, Color("#fff2b0"))
 			else:
-				node = _ball(0.16, Color("#8fe8ff"))
+				node = _ball(0.3, Color("#e8fdff"))
+				var halo := _ball(0.52, Color(0.35, 0.85, 1.0, 0.45))
+				halo.reparent(node, false)
+				_noise.play("deep", -6.0, 1.9)
 			_shot_nodes[key] = node
 		var n: Node3D = _shot_nodes[key]
 		n.position = s.pos + Vector3.UP * FLOOR
@@ -540,9 +591,14 @@ func _things(_dt: float) -> void:
 		elif s.kind == "breath":
 			n.scale = Vector3.ONE * (0.8 + (0.7 - s.life) * 2.6)
 			if randf() < 0.4: _puffs(n.position, 1, Color("#ff5a14"), 0.2, 0.6)
-		else:
+		elif s.kind == "bullet":
 			n.look_at_from_position(n.position, n.position + s.vel, Vector3.UP)
 			n.scale = Vector3(1, 1, 6)
+		else:          # a blast: a bright head, rings of shoved air behind it and a long tail
+			n.look_at_from_position(n.position, n.position + s.vel, Vector3.UP)
+			n.scale = Vector3(1, 1, 2.2)
+			_wall_of_air(n.position, s.vel.normalized(), 0.75, 0.18)
+			for i in 3: _streak(n.position + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.6, n.position - s.vel.normalized() * randf_range(1.0, 2.6), Color("#aef2ff"))
 	for key in _shot_nodes.keys():
 		if not here.has(key):
 			_shot_nodes[key].queue_free()
@@ -638,6 +694,7 @@ func _tell() -> void:
 				_chunks(at, 12, Color("#b0705a"), arena.fighters[e.a].vel)
 				_shake = maxf(_shake, 0.25)
 				var how: String = e.get("how", "body")
+				_impact(at, 0.8, Color("#ffe2c0"))
 				_say("%s goes through the wall" % a if how == "body" else "The car goes through the wall" if how == "car" else "%s brings down the wall" % a, 2)
 			"picks up a car":
 				_noise.play("crash", -8.0, 0.6)
@@ -645,7 +702,12 @@ func _tell() -> void:
 			"throws a car":
 				_noise.play("swish", 3.0, 0.4)
 				_say("%s throws a car at %s" % [a, b], 4)
+			"slams down":
+				_impact(at, clampf(e.v / 18.0, 0.3, 1.0), Color("#ffe2c0"))
+				_puffs(at, 10, Color("#b9ab98"), 0.18, 3.0)
+				_ring(Vector3(at.x, 0.25, at.z), 2.0, Color("#e8dcc8"), 0.3)
 			"car hits":
+				_impact(at, 1.0)
 				_noise.play("slam", 1.0)
 				_noise.play("crash", 0.0, 0.9)
 				_puffs(at, 14, Color("#d9e8f0"), 0.09, 4.5)
@@ -770,9 +832,11 @@ func _tell() -> void:
 				var big: bool = e.move in ["launcher", "dive", "kick", "hook"]
 				_noise.play("heavy" if e.move in ["launcher", "dive"] else "thud", -1.0 if big else -5.0, randf_range(0.9, 1.15))
 				_puffs(at, 5 if big else 3, Color("#fff3d0"), 0.07, 3.0)
-				if e.move in ["launcher", "dive"]:
-					_ring(at, 1.8, Color("#fff8e0"))
-					_shake = maxf(_shake, 0.14)
+				if e.move in ["launcher", "dive", "haymaker", "sling"]:
+					_ring(at, 2.4, Color("#fff8e0"))
+					_impact(at, 1.0)
+				elif big: _impact(at, 0.45)
+				else: _star(at + Vector3.UP * 0.2, 0.45, Color("#fff6d8"))
 			"block":
 				_noise.play("block", -3.0)
 				_puffs(at, 3, Color("#dfe8ff"), 0.05, 2.5)
@@ -781,6 +845,7 @@ func _tell() -> void:
 				_noise.play("heavy", -4.0, 1.2)
 				_noise.play("deep", -2.0 + e.force, 1.4)
 				_burst(at, e.force)
+				_impact(at, clampf(e.force, 0.4, 1.0), Color("#dff0ff"))
 				_mark(at + Vector3.UP * (0.7 + e.force * 0.2), "CLASH", Color("#ffffff"))
 			"launches": _noise.play("swish", 0.0, 0.7)
 			"hits a wall":
@@ -827,7 +892,15 @@ func _tell() -> void:
 			"struck":
 				_noise.play("heavy", 0.0)
 				_puffs(at, 4 if e.by_what == "spike" else 12, {"spike": Color("#ff5a4a"), "fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22"), "bullet": Color("#b3322a")}[e.by_what], 0.06 if e.by_what == "spike" else 0.14, 3.5)
-				if e.by_what != "spike": _ring(at, 1.4, Color("#ffffff"), 0.3)
+				if e.by_what == "bolt":          # a blast lands like a door slammed on them
+					_noise.play("deep", 0.0, 1.3)
+					_burst(at, 0.8)
+					_impact(at, 1.0, Color("#aef2ff"))
+					_chunks(Vector3(at.x, 0.3, at.z), 8, Color("#8d8f94"), e.get("way", Vector3.ZERO) * 14.0)
+					_ring(Vector3(at.x, 0.3, at.z), 3.5, Color("#aef2ff"), 0.4)
+				elif e.by_what != "spike":
+					_ring(at, 1.4, Color("#ffffff"), 0.3)
+					_impact(at, 0.6 if e.by_what != "bullet" else 0.35)
 			"smashes":
 				if e.by_what == "spike":
 					_noise.play("thud", -14.0, 2.2)
@@ -847,6 +920,8 @@ func _tell() -> void:
 			"goes down":
 				_say("%s is down" % a, 6)
 				_shake = maxf(_shake, 0.12)
+				_slow = 30
+				_punch = 1.0
 
 
 ## Close enough to see it. It stays with where most of it is happening; somebody who has been knocked a long way
@@ -870,13 +945,13 @@ func _camera(dt: float) -> void:
 	for f in near: spread = maxf(spread, f.pos.distance_to(centre))
 	var big := 0.0
 	for f in near: big = maxf(big, (f.size - 1.0) * 2.5)
-	var want_reach: float = clampf(spread * 1.6 + 6.5 + big, 10.0, 23.0)
+	var want_reach: float = clampf(spread * 1.5 + 5.5 + big, 9.0, 22.0)
 	if arena.fighters.size() == 2 and live.size() == 2:          # a duel: hold both, leaning to the slower one
 		var a: Dictionary = live[0] if live[0].speed < live[1].speed else live[1]
 		var b: Dictionary = live[1] if a == live[0] else live[0]
 		near = live
 		centre = a.pos.lerp(b.pos, 0.4)
-		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 8.0, 11.0, 20.0)
+		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 6.5, 9.0, 19.0)
 	var chase := 2.2
 	for f in live:          # somebody sent flying is what there is to see
 		if f.state == "launched" and Vector2(f.vel.x, f.vel.z).length() > 14.0:
@@ -888,9 +963,10 @@ func _camera(dt: float) -> void:
 	for f in near: points.append(f.pos + Vector3.UP * 1.0 * f.size)
 	# It holds its side of the street. Buildings in the way are cut down rather than swinging round them.
 	_turn += 0.025 * dt
-	_tilt = move_toward(_tilt, 0.9, 0.3 * dt)
+	_tilt = move_toward(_tilt, 0.7, 0.3 * dt)
 	_shake = maxf(0.0, _shake - dt * 0.9)
-	main.cam.look(_focus + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake, _reach, _turn, _tilt)
+	_punch = maxf(0.0, _punch - dt * 1.6)
+	main.cam.look(_focus + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake, _reach * (1.0 - 0.24 * ease(_punch, 0.5)), _turn, _tilt)
 	# Nothing leafy between the eye and the fight.
 	var close := INF
 	for f in live: close = minf(close, main.cam.global_position.distance_to(f.pos + Vector3.UP * f.size))

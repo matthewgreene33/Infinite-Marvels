@@ -123,8 +123,10 @@ func tick_view(dt: float) -> void:
 		_tell()
 	_lift_fallen()
 	if follow >= 0:
-		cam.focus = cam.focus.lerp(city.person_pos(follow), 1.0 - exp(-4.0 * dt))
-		_open_places()
+		if cine: _shot([follow] + company, dt)
+		else:
+			cam.focus = cam.focus.lerp(city.person_pos(follow), 1.0 - exp(-4.0 * dt))
+			_open_places()
 	cam.h_offset = lerpf(cam.h_offset, cam.reach * 0.13 if panel.visible and get_viewport().get_visible_rect().size.x > 900 else 0.0, 1.0 - exp(-4.0 * dt))
 	_finish_view(dt)
 
@@ -306,7 +308,7 @@ func _show_bout(dt: float) -> void:
 		_owed -= LiveArena.DT
 		var before := clash.ran
 		bout.tick()
-		if clash.ran == before: _end_bout()
+		if clash.ran == before and not bout.held: _end_bout()
 	_finish_view(dt)
 
 
@@ -483,6 +485,23 @@ func _direct(dt: float) -> void:
 		scene_until = 0
 	elif scene_place >= 0 and live.w.tick >= scene_until and (not waiting.is_empty() or caption_left > 2.5):
 		_speed(1)   # let the viewer finish reading before time runs on
+	elif live.w.tick < scene_until and scene_place >= 0 and (runner >= 0 or not crime.is_empty() and crime.step in ["act", "flee"]):
+		_speed(2)
+		var lead: int = runner if runner >= 0 else crime.leader
+		var them: Array = [lead]
+		var tint := {lead: InfoPanel.TINT.crime}
+		if not crime.is_empty():
+			for id in crime.crew:
+				them.append(id)
+				tint[id] = InfoPanel.TINT.crime
+		for p in live.w.people:
+			if p.act.get("k", "") in ["respond", "take_in", "chase", "escort"] or live.w.map.place_of(p.pos) == scene_place:
+				them.append(p.id)
+				if p.act.get("k", "") in ["respond", "take_in", "chase", "escort"]: tint[p.id] = InfoPanel.TINT.police
+		if runner >= 0: scene_until = maxi(scene_until, live.w.tick + 30)
+		city.name_people(tint)
+		_shot(them, dt)
+		return
 	elif live.w.tick < scene_until and scene_place >= 0:
 		_speed(2)
 		var who := {}
@@ -508,6 +527,77 @@ func _direct(dt: float) -> void:
 		_speed(3 if live.crime_near() else 4)
 		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), maxf(175.0, city.map.size[0] * 0.8), dt, 0.62, NAN)
 	_open_places()
+
+
+# --- a camera that stays with people ---
+
+var cine := false            # filming: close on the people in the story, never losing them behind a roof
+var company: Array = []      # others who belong in the picture when they are near
+var _shot_at := Vector3.INF
+var _shot_reach := 16.0
+var _shot_turn := 0.5
+var _cut := {}               # place -> seconds it stays cut away
+var _cut_now: Array = []
+
+
+## The first of `ids` is who it is about. The others are in the picture while they are close by.
+func _shot(ids: Array, dt: float) -> void:
+	var first := city.person_pos(ids[0])
+	if first == Vector3.ZERO: return
+	var near: Array = [first]
+	for id in ids.slice(1):
+		var p := city.person_pos(id)
+		if p != Vector3.ZERO and p.distance_to(first) < 13.0: near.append(p)
+	var centre := first
+	for p: Vector3 in near: centre += p
+	centre /= near.size() + 1.0
+	var spread := 0.0
+	for p: Vector3 in near: spread = maxf(spread, p.distance_to(centre))
+	if not _shot_at.is_finite() or _shot_at.distance_to(centre) > 24.0:          # too far to swing there: cut to it
+		_shot_at = centre
+		_shot_reach = 16.0
+	_shot_at = _shot_at.lerp(centre, 1.0 - exp(-3.5 * dt))
+	_shot_reach = lerpf(_shot_reach, clampf(spread * 1.7 + 12.0, 13.0, 26.0), 1.0 - exp(-1.5 * dt))
+	# Low and close while it can be. Something in the way: first look from higher up, then from another side.
+	var best := [_in_the_way(_shot_turn, 0.68, near).size(), 0.0, 0.68]
+	if best[0] > 0:
+		for way: Array in [[0.0, 0.95], [0.6, 0.68], [-0.6, 0.68], [0.6, 0.95], [-0.6, 0.95], [1.5, 0.68], [-1.5, 0.68], [0.0, 1.2], [1.5, 0.95], [-1.5, 0.95], [3.14, 0.95], [3.14, 1.2]]:
+			var blocked := _in_the_way(_shot_turn + way[0], way[1], near).size()
+			if blocked < best[0]: best = [blocked, way[0], way[1]]
+			if blocked == 0: break
+	_shot_turn += best[1]
+	var tilt: float = best[2]
+	cam.turn = lerp_angle(cam.turn, _shot_turn, 1.0 - exp(-2.0 * dt))
+	cam.look(_shot_at, _shot_reach, cam.turn, lerpf(cam.tilt, tilt, 1.0 - exp(-3.0 * dt)))
+	# Whatever is still in the way comes off, and stays off a moment so that nothing blinks.
+	for id in _cut.keys():
+		_cut[id] -= dt
+		if _cut[id] <= 0.0: _cut.erase(id)
+	for id in _in_the_way(cam.turn, cam.tilt, near): _cut[id] = 2.5
+	var here := _cut.keys()
+	here.sort()
+	if here != _cut_now:
+		_cut_now = here
+		city.open_places(here)
+	var close := INF
+	for p: Vector3 in near: close = minf(close, cam.global_position.distance_to(p + Vector3.UP))
+	Mesher.material().set_shader_parameter("clear_to", maxf(close - 1.0, 0.0))
+
+
+## The buildings that stand between the eye and these spots, or over their heads.
+func _in_the_way(turn: float, tilt: float, spots: Array) -> Array:
+	var out := []
+	var back := Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)) * _shot_reach
+	for p: Vector3 in spots:
+		var at := p + Vector3.UP
+		var to := _shot_at + Vector3.UP + back
+		for k in 24:
+			var q := at.lerp(to, k / 24.0)
+			var tile := Vector2i(floori(q.x / 2.0), floori(q.z / 2.0))
+			if not live.w.map.inside(tile): continue
+			var place: int = live.w.map.place_of(tile)
+			if place >= 0 and place not in out and maxf(live.w.map.roof_height(place, q.x, q.z), 3.5) + 0.5 > q.y: out.append(place)
+	return out
 
 
 func _glide(at: Vector3, far: float, dt: float, tilt: float, turn: float) -> void:
