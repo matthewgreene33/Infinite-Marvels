@@ -27,6 +27,8 @@ var _tilt := 0.8
 var _shake := 0.0
 var _pivot: Array = []         # what each body is scaled about, when its owner is bigger than life
 var _extra := {}               # id -> the dragon's horns, wings and tail
+var _quills := {}              # id -> [[node, point, offset direction]]
+var _arms := {}                # id -> [the stretched arm, the fist on the end of it]
 var _cars := {}                # the arena's car -> [its node in the city, how many bends it has been drawn with]
 var _people := {}              # resident -> the jointed body standing in for them
 var _trail: Array = []
@@ -56,6 +58,8 @@ func begin(view: Node3D, fight) -> void:
 		_pivot.append(g.root)
 		_trail.append(Vector3.INF)
 		if f.dragon: _make_dragon(f, g)
+		if f.spikes > 0.0: _make_quills(f.id)
+		if f.stretch > 0.0: _make_arm(f.id, g)
 		var tag := Label3D.new()
 		tag.text = f.name
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -283,7 +287,9 @@ func _grow(f: Dictionary, g: Fighter) -> void:
 		var k: float = f.size
 		var by := Transform3D(Basis.from_scale(Vector3.ONE * k), _pivot[f.id] * (1.0 - k))
 		for part in g._parts: part[0].global_transform = by * part[0].global_transform
-	if _extra.has(f.id): _pose_dragon(f, g)
+	if f.dragon: _pose_dragon(f, g)
+	if _quills.has(f.id): _pose_quills(f, g)
+	if _arms.has(f.id): _pose_arm(f, g)
 	if f.speed >= 60.0:
 		var now: Vector3 = drawn(f.id, g.pts[Fighter.CHEST])
 		var was: Vector3 = _trail[f.id]
@@ -463,6 +469,8 @@ func _things(_dt: float) -> void:
 				node.scale = Vector3.ONE * 1.5
 			elif s.kind == "fire":
 				node = _ball(0.26, Color("#ffb02e"))
+			elif s.kind == "spike":
+				node = _cone(0.07, 0.75, Color("#f2ead0"))
 			elif s.kind == "breath":
 				node = _ball(0.22, Color("#ffc23a") if randf() < 0.5 else Color("#ff7a1e"))
 			else:
@@ -471,6 +479,7 @@ func _things(_dt: float) -> void:
 		var n: Node3D = _shot_nodes[key]
 		n.position = s.pos + Vector3.UP * FLOOR
 		if s.kind == "slab": n.rotation += Vector3(0.3, 0.1, 0.2)
+		elif s.kind == "spike": _point(n, n.position, s.vel.normalized())
 		elif s.kind == "fire": _puffs(n.position, 2, Color("#ff6a1e"), 0.14, 0.8)
 		elif s.kind == "breath":
 			n.scale = Vector3.ONE * (0.8 + (0.7 - s.life) * 2.6)
@@ -672,6 +681,24 @@ func _tell() -> void:
 				_say("%s hits the wall" % a, 2)
 			"harm": _number(e.a, at + Vector3.UP * 2.3, e.n)
 			"staggers": _say("%s is rocked by the flurry" % a, 3)
+			"bristles": _say("%s bristles all over" % a, 3)
+			"spike burst":
+				_noise.play("swish", 0.0, 1.6)
+				_noise.play("block", -4.0, 1.5)
+				_ring(at, 5.0, Color("#f2ead0"), 0.4)
+				_say("SPIKE BURST", 3)
+			"throws spikes": _noise.play("swish", -6.0, 2.0)
+			"pricked":
+				_puffs(at, 4, Color("#ff5a4a"), 0.05, 2.0)
+				_say("%s gets a fistful of quills" % a, 2)
+			"wraps up":
+				_noise.play("swish", 0.0, 0.5)
+				_say("%s wraps up %s and hauls them over" % [a, b], 3)
+			"slingshots":
+				_noise.play("swish", 0.0, 0.4)
+				_say("%s slingshots across" % a, 3)
+			"smashes":
+				if e.get("by_what", "") == "spike": _stick(at)
 			"slams down":
 				_noise.play("thud", 0.0, 0.7)
 				_puffs(at, 9, Color("#b9ab98"), 0.18, 2.5)
@@ -817,6 +844,80 @@ func _cracks(at: Vector3) -> void:
 			m.position = from + way * long * 0.5
 			m.rotation.y = turn
 			from += way * long
+
+
+func _cone(r: float, long: float, colour: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var shape := CylinderMesh.new()
+	shape.top_radius = 0.0
+	shape.bottom_radius = r
+	shape.height = long
+	shape.radial_segments = 6
+	shape.rings = 1
+	m.mesh = shape
+	m.material_override = _paint(colour, false)
+	add_child(m)
+	return m
+
+
+## A cone stood so that its point goes `way`.
+func _point(n: Node3D, at: Vector3, way: Vector3) -> void:
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.95 else Vector3.RIGHT).normalized()
+	n.global_transform = Transform3D(Basis(side, way, side.cross(way)), at)
+
+
+## A spike that missed stays where it went in.
+func _stick(at: Vector3) -> void:
+	var n := _cone(0.07, 0.75, Color("#d9cfae"))
+	_point(n, at + Vector3.UP * (FLOOR + 0.22), Vector3(randf() - 0.5, 1.2, randf() - 0.5).normalized())
+
+
+func _make_quills(id: int) -> void:
+	var list: Array = []
+	for i in 34:
+		var high: bool = i % 5 == 0
+		var turn: float = i * 2.4
+		var way := Vector3(sin(turn) * 0.8, 1.0 if high else randf_range(-0.1, 0.7), -absf(cos(turn)) - 0.1 if i % 3 else cos(turn)).normalized()
+		list.append([_cone(0.055, randf_range(0.34, 0.55), Color("#f2ead0")), Fighter.HEAD if high else Fighter.CHEST if i % 2 else Fighter.PELVIS, way])
+	_quills[id] = list
+
+
+func _pose_quills(f: Dictionary, g: Fighter) -> void:
+	var out: float = 1.9 if f.state == "shoot" and f.get("burst", false) else 1.0          # standing on end
+	var turn := Basis(Vector3.UP, g.heading)
+	for q: Array in _quills[f.id]:
+		var way: Vector3 = turn * q[2]
+		var on: Vector3 = drawn(f.id, g.pts[q[1]])
+		_point(q[0], on + way * 0.26 * out, way)
+		q[0].scale = Vector3(1, out, 1)
+
+
+func _make_arm(id: int, g: Fighter) -> void:
+	var tube := MeshInstance3D.new()
+	var shape := CylinderMesh.new()
+	shape.top_radius = 0.09
+	shape.bottom_radius = 0.11
+	shape.height = 1.0
+	shape.radial_segments = 8
+	tube.mesh = shape
+	tube.material_override = _paint(g.colours.get("coat", Color("#c0392b")), false)
+	add_child(tube)
+	var fist := _ball(0.19, g.colours.get("skin", Color("#e0b090")))
+	_arms[id] = [tube, fist]
+
+
+## The arm goes wherever the blow actually is: what you see reach somebody is what hit them.
+func _pose_arm(f: Dictionary, g: Fighter) -> void:
+	var on: bool = f.state == "attack" and f.move in ["lash", "yank"] and arena.t - f.since > 0.1
+	for n: Node3D in _arms[f.id]: n.visible = on
+	if not on: return
+	var from: Vector3 = drawn(f.id, g.pts[Fighter.CHEST])
+	var to: Vector3 = f.tip + Vector3.UP * FLOOR
+	var way := to - from
+	if way.length() < 0.2: return
+	_point(_arms[f.id][0], from + way * 0.5, way.normalized())
+	_arms[f.id][0].scale = Vector3(1, way.length(), 1)
+	_arms[f.id][1].position = to
 
 
 func _wall_of_air(at: Vector3, way: Vector3, wide: float, lasts: float) -> void:

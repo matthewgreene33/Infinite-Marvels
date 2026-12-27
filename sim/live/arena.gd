@@ -23,6 +23,8 @@ const MOVES := {
 	"tail": {"start": 0.28, "active": 0.22, "rest": 0.3, "reach": 2.3, "high": 0.5, "arc": 0.0, "dmg": 8.0, "push": 6.0, "stun": 0.5, "stam": 9.0, "limb": "tail"},
 	"stomp": {"start": 0.55, "active": 0.14, "rest": 0.5, "reach": 0.55, "high": 0.1, "arc": 0.0, "dmg": 10.0, "push": 5.0, "stun": 0.5, "stam": 10.0, "limb": "foot"},
 	"clap": {"start": 0.42, "active": 0.08, "rest": 0.4, "reach": 0.7, "high": 1.4, "arc": 0.0, "dmg": 0.0, "push": 6.0, "stun": 0.5, "stam": 12.0, "limb": "r"},
+	"lash": {"start": 0.2, "active": 0.14, "rest": 0.22, "reach": 6.5, "high": 1.4, "arc": 0.9, "dmg": 12.0, "push": 3.4, "stun": 0.32, "stam": 4.0, "limb": "r"},
+	"yank": {"start": 0.3, "active": 0.14, "rest": 0.3, "reach": 6.5, "high": 1.2, "arc": 0.4, "dmg": 2.0, "push": 0.0, "stun": 0.3, "stam": 9.0, "limb": "l"},
 	"dive": {"start": 0.05, "active": 0.3, "rest": 0.25, "reach": 0.9, "high": 1.1, "arc": 0.0, "dmg": 10.0, "push": 9.0, "stun": 0.6, "stam": 10.0, "limb": "r"},
 }
 const COMBOS := [["jab", "cross", "hook"], ["jab", "cross", "launcher"], ["jab", "kick"], ["cross", "hook", "launcher"], ["jab", "jab", "kick", "launcher"], ["kick"], ["hook", "launcher"]]
@@ -49,7 +51,7 @@ func _init(seed_: int, district = null) -> void:
 
 ## who: {name, team, coat, strength, flight, speed, fire, blast, metal, skill, build}
 func add(who: Dictionary, at: Vector3) -> Dictionary:
-	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false}
+	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0}
 	f.merge(who, true)
 	f.merge({"id": fighters.size(), "pos": at, "vel": Vector3.ZERO, "face": 0.0, "hp": 100.0, "stam": 100.0, "power": 100.0,
 		"state": "free", "since": 0.0, "for": 0.0, "move": "", "combo": [], "step": 0, "serial": 0, "struck": [], "aim": Vector3.ZERO,
@@ -237,7 +239,17 @@ func _think(f: Dictionary) -> void:
 		_against_speed(f, o, flat, d)
 		return
 	var facing: bool = ahead(f).dot(flat.normalized()) > 0.7
-	var ranged: bool = f.blast > 0.0 or f.fire > 0.0
+	if f.stretch > 0.0:
+		_stretcher(f, o, flat, d)
+		return
+	if f.spikes > 0.0 and d < 5.5 and f.power >= 26.0 and t > f.get("burst_at", 4.0):
+		f.burst_at = t + 8.0
+		f.burst = true
+		f.vel = Vector3.ZERO
+		_be(f, "shoot", 0.55)
+		_note("bristles", f, o)
+		return
+	var ranged: bool = f.blast > 0.0 or f.fire > 0.0 or f.spikes > 0.0
 	var big: float = maxf(f.size, o.size)
 	var close: float = 1.25 if big <= 1.0 else 0.85 * f.size if f.size > 1.5 else 0.8 + 0.2 * o.size
 	# Badly hurt, or faced with something far bigger: get a wall between, or a door.
@@ -310,7 +322,7 @@ func _think(f: Dictionary) -> void:
 			_note("breathes fire", f, o)
 		return
 	if ranged and f.shoot_cool <= 0.0 and f.power >= 22.0 and d > 3.0 * maxf(1.0, o.size) and d < 22.0 and facing and _clear(f, o):
-		f.shoot_cool = (2.6 if f.dragon else 1.3) + rng.randf()
+		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 1.3) + rng.randf()
 		_be(f, "shoot", 1.3 if f.dragon else 0.42)
 		if f.dragon: _note("breathes fire", f, o)
 		f.vel = Vector3.ZERO
@@ -436,7 +448,7 @@ func _watch(f: Dictionary) -> void:
 		if t - f.since > f.for: _be(f, "free")
 		return
 	for o: Dictionary in foes(f):
-		if o.state != "attack" or o.move == "dive" and o.pos.distance_to(f.pos) > 6.0 or o.move != "dive" and o.pos.distance_to(f.pos) > 1.7 * maxf(o.size, f.size): continue
+		if o.state != "attack" or o.move == "dive" and o.pos.distance_to(f.pos) > 6.0 or o.move != "dive" and o.pos.distance_to(f.pos) > maxf(1.7 * maxf(o.size, f.size), MOVES[o.move].reach * o.size + 0.5): continue
 		if ahead(f).dot((o.pos - f.pos).normalized()) < 0.25: continue          # from behind, or the side: unseen
 		var key: int = o.id * 10000 + o.serial
 		if f.saw.has(o.id) and f.saw[o.id] == key: continue
@@ -570,7 +582,7 @@ func _land(f: Dictionary, v: float) -> void:
 	var impact: float = sqrt(v * v + pow(0.3 * Vector2(f.vel.x, f.vel.z).length(), 2.0))
 	if not flyer_brakes and impact > 5.0:
 		_note("slams down", f, {}, {"v": impact})
-		_harm(f, (impact - 5.0) * 2.2 * (0.3 if f.metal else 1.0), {})
+		_harm(f, (impact - 5.0) * 2.2 * (0.3 if f.metal or f.stretch > 0.0 else 1.0), {})
 	if f.mass >= 130.0 and v >= 5.0:
 		var far := clampf(f.mass * v / 700.0, 2.0, 7.0)
 		_note("shockwave", f, {}, {"far": far})
@@ -583,9 +595,9 @@ func _land(f: Dictionary, v: float) -> void:
 			_harm(o, 8.0 * share, f)
 			_launch(o, away * 6.0 * share * 78.0 / o.mass + Vector3.UP * 4.5 * share * 78.0 / o.mass, f)
 	if f.state == "launched":
-		if impact > 7.0 and f.get("bounces", 0) < 3:          # up again, and down again, each one smaller
+		if impact > 7.0 and f.get("bounces", 0) < (6 if f.stretch > 0.0 else 3):          # up again, and down again, each one smaller
 			f.bounces = f.get("bounces", 0) + 1
-			f.vel.y = impact * 0.34
+			f.vel.y = impact * (0.6 if f.stretch > 0.0 else 0.34)          # rubber
 			f.vel.x *= 0.7
 			f.vel.z *= 0.7
 			f.pos.y += 0.02
@@ -613,7 +625,7 @@ func _swing(f: Dictionary, now: float) -> void:
 	var m: Dictionary = MOVES[f.move]
 	var q := quick(f)
 	if f.move == "dive":
-		var v: float = 13.0 + f.flight * 0.1 + f.speed * 0.12
+		var v: float = 13.0 + f.flight * 0.1 + f.speed * 0.12 + f.stretch * 0.11
 		if now - f.since <= (m.start + m.active) / q:
 			f.vel = f.aim * v
 			f.tip = middle(f) + f.aim * 0.75
@@ -639,7 +651,7 @@ func _swing(f: Dictionary, now: float) -> void:
 	# The next of the combination comes whether or not they are still there, once. After that it is plainly pointless.
 	f.step += 1
 	var o: Dictionary = fighters[f.target] if f.target >= 0 else {}
-	var gone: bool = o.is_empty() or o.pos.distance_to(f.pos) > 2.0 or o.state in ["out", "down"]
+	var gone: bool = o.is_empty() or o.pos.distance_to(f.pos) > maxf(2.0, MOVES[f.move].reach + 0.5) or o.state in ["out", "down"]
 	if f.move != "dive" and f.step < f.combo.size() and f.stam > 4.0 and not (gone and f.combo_hits < 0):
 		if gone:
 			_note("swings at air", f, o)
@@ -727,6 +739,15 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	var third: bool = o.last_hit_by >= 0 and o.last_hit_by != f.id and t - o.last_hit_at < 0.6 and fighters[o.last_hit_by].team == o.team
 	_note("hit", f, o, {"part": part, "move": f.move, "at": at})
 	_breaks_up(o, f)
+	if o.spikes > 0.0:          # whoever punches them regrets it
+		_note("pricked", f, o, {"at": at})
+		_harm(f, 3.0, o)
+	if f.move == "yank":          # got hold: up, over, and down on the other side
+		_note("wraps up", f, o, {"at": at})
+		_harm(o, 4.0, f)
+		var over: Vector3 = ((f.pos - o.pos) * Vector3(1, 0, 1)).normalized()
+		_launch(o, over * 13.0 + Vector3.UP * 14.0, f)
+		return
 	var run: float = 1.0
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
 	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
@@ -796,8 +817,20 @@ func _launch(o: Dictionary, vel: Vector3, by: Dictionary) -> void:
 # ---- what is thrown and shot ----
 
 func _fire(f: Dictionary) -> void:
+	if f.get("burst", false):
+		f.burst = false
+		_burst_spikes(f)
+		return
 	if f.target < 0: return
 	var o: Dictionary = fighters[f.target]
+	if f.spikes > 0.0:
+		var out: Vector3 = f.pos + Vector3.UP * 1.4 + ahead(f) * 0.5
+		var soon: Vector3 = middle(o) + o.vel * (out.distance_to(middle(o)) / 30.0)
+		for turn: float in [-0.07, 0.0, 0.07]:          # three at once, a little apart
+			_loose(f, out, (soon - out).normalized().rotated(Vector3.UP, turn + rng.randfn(0.0, 0.03)) * 30.0, 1.2)
+		f.power -= 9.0
+		_note("throws spikes", f, o)
+		return
 	var fire: bool = f.fire > f.blast
 	var speed: float = 19.0 if fire else 30.0
 	var from: Vector3 = f.pos + Vector3.UP * 1.45 + ahead(f) * 0.6
@@ -808,6 +841,43 @@ func _fire(f: Dictionary) -> void:
 	f.power -= 22.0
 	shots.append({"kind": "fire" if fire else "bolt", "by": f.id, "team": f.team, "pos": from, "vel": (aim - from).normalized() * speed, "r": 0.24 if fire else 0.18, "life": 1.6, "power": f.fire if fire else f.blast, "saw": {}})
 	_note("fires" if fire else "blasts", f, o)
+
+
+func _loose(f: Dictionary, from: Vector3, vel: Vector3, life: float) -> void:
+	shots.append({"kind": "spike", "by": f.id, "team": f.team, "pos": from, "vel": vel, "r": 0.09, "life": life, "power": f.spikes, "saw": {}})
+
+
+## Every quill on them at once, in every direction.
+func _burst_spikes(f: Dictionary) -> void:
+	f.power = maxf(0.0, f.power - 26.0)
+	for i in 20:
+		var turn: float = i * TAU / 20.0 + rng.randf() * 0.1
+		_loose(f, f.pos + Vector3.UP * (1.4 if i % 2 == 0 else 0.9) + Vector3(sin(turn), 0, cos(turn)) * 0.4, Vector3(sin(turn), 0.02, cos(turn)) * 26.0, 0.55)
+	_note("spike burst", f, {}, {"at": f.pos + Vector3.UP})
+
+
+## A body that goes as far as it likes: hit from across the street, haul people over the top, throw itself.
+func _stretcher(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
+	var to := flat.normalized()
+	var facing: bool = ahead(f).dot(to) > 0.7
+	if f.cool <= 0.0 and f.stam > 8.0 and facing and o.state != "down" and _clear(f, o):
+		if d < 6.2 and t > f.get("yank_at", 3.0) and o.state != "launched":
+			f.yank_at = t + 4.0
+			_attack(f, ["yank"])
+			return
+		if d > 5.0 and d < 13.0 and t > f.get("sling_at", 5.0) and f.stam > 25.0:
+			f.sling_at = t + 9.0
+			_attack(f, ["dive"])
+			f.aim = to
+			_note("slingshots", f, o)
+			return
+		if d < 6.6:
+			_attack(f, [["lash"], ["lash", "lash"], ["lash", "lash", "lash"]][rng.randi_range(0, 2)].duplicate())
+			return
+	# Just out of reach of anything but them.
+	var want: Vector3 = to * clampf(d - 4.5, -1.0, 1.0) + Vector3(-to.z, 0, to.x) * f.side * 0.7
+	f.vel = f.vel.lerp((_toward(f, o.pos) if d > 8.0 else want.normalized()) * run_speed(f), 1.0 - exp(-9.0 * DT))
+	if rng.randf() < 0.5 * DT: f.side = -f.side
 
 
 func _hurl(f: Dictionary) -> void:
@@ -843,9 +913,15 @@ func _shots(dt: float) -> void:
 			_breaks_up(met, by)
 			met.last_hit_at = t
 			if met.carry >= 0: _let_go(met)
-			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0, "breath": 2.6}[s.kind] * (0.6 + s.power / 110.0)
+			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0, "breath": 2.6, "spike": 3.0}[s.kind] * (0.6 + s.power / 110.0)
 			_harm(met, dmg, by)
-			if s.kind == "breath":          # it burns and drives them back; it does not knock them flat
+			if s.kind == "spike":          # in, and it stings
+				if met.state not in ["launched", "out"]:
+					met.vel += way * 1.0
+					if s.power > 0.0 and met.stretch > 0.0: _note("sticks", met, by)
+					met.move = ""
+					_be(met, "stun", 0.14)
+			elif s.kind == "breath":          # it burns and drives them back; it does not knock them flat
 				met.burn = 2.0
 				met.vel += way * 1.2
 			elif s.kind == "fire":
