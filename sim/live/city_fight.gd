@@ -169,13 +169,21 @@ func one() -> bool:
 	return true
 
 
+## Puts anybody newly in it on the live clock. Whoever watches has already run this tick's share when the city
+## gets to it, so they come in from the next one, watched or not.
+func enlist() -> void:
+	var before := ids.size()
+	for f in records():
+		for id in [f.a, f.b]: _join(f, id)
+	if ids.size() > before: arena.over = -1.0
+
+
 ## The world's tick: finish this tick's share of the fight and write it down.
 func advance() -> void:
-	for f in records():          # somebody may have come in since
-		for id in [f.a, f.b]: _join(f, id)
 	while one(): pass
 	due += TICKS
 	_take_in()
+	enlist()
 	_place()
 	_endings()
 	_gather()

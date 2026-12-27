@@ -527,6 +527,8 @@ func _things(_dt: float) -> void:
 				node = _cone(0.07, 0.75, Color("#f2ead0"))
 			elif s.kind == "breath":
 				node = _ball(0.22, Color("#ffc23a") if randf() < 0.5 else Color("#ff7a1e"))
+			elif s.kind == "bullet":
+				node = _ball(0.07, Color("#fff2b0"))
 			else:
 				node = _ball(0.16, Color("#8fe8ff"))
 			_shot_nodes[key] = node
@@ -814,14 +816,17 @@ func _tell() -> void:
 				_puffs(at, 26, Color("#b9ab98"), 0.24, e.far)
 				_shake = maxf(_shake, 0.35)
 				_say("%s hits the street like a truck" % a, 4)
-			"fires": _noise.play("swish", 2.0, 0.6)
+			"fires":
+				var gunman: Dictionary = arena.fighters[e.a]
+				if LiveArena.has_gun(gunman) and gunman.blast <= 0.0 and gunman.fire <= 0.0: _noise.play("shot", 0.0)
+				else: _noise.play("swish", 2.0, 0.6)
 			"blasts": _noise.play("shot", -4.0, 1.7)
 			"throws":
 				_noise.play("swish", 2.0, 0.5)
 				_say("%s tears up the street and throws it at %s" % [a, b], 3)
 			"struck":
 				_noise.play("heavy", 0.0)
-				_puffs(at, 4 if e.by_what == "spike" else 12, {"spike": Color("#ff5a4a"), "fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.06 if e.by_what == "spike" else 0.14, 3.5)
+				_puffs(at, 4 if e.by_what == "spike" else 12, {"spike": Color("#ff5a4a"), "fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22"), "bullet": Color("#b3322a")}[e.by_what], 0.06 if e.by_what == "spike" else 0.14, 3.5)
 				if e.by_what != "spike": _ring(at, 1.4, Color("#ffffff"), 0.3)
 			"smashes":
 				if e.by_what == "spike":
@@ -829,7 +834,7 @@ func _tell() -> void:
 					_stick(at, e.way, e.get("quill", -1))
 					continue
 				_noise.play("crash", -6.0)
-				_puffs(at, 8, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.12, 2.5)
+				_puffs(at, 8, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22"), "bullet": Color("#c9b9a0")}[e.by_what], 0.12, 2.5)
 			"cuts in":
 				_mark(at + Vector3.UP * 2.6, "COMBO BROKEN", Color("#ffd75a"))
 				_say("%s blasts %s right out of %s's combo" % [a, arena.fighters[e.off].name, b], 5)
