@@ -350,7 +350,7 @@ func _think(f: Dictionary) -> void:
 			_be(f, "shoot", 1.3)
 			_note("breathes fire", f, o)
 		return
-	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (3.0 if f.gun else 1.2 if f.tool in Arms.GUNS else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
+	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (3.0 if f.gun else 1.2 if f.tool in Arms.GUNS or f.blast > f.fire else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
 		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 2.5 if f.gun else 2.0 if f.tool == "shotgun" else 1.3) + rng.randf()
 		_be(f, "shoot", 1.3 if f.dragon else 0.42)
 		if f.dragon: _note("breathes fire", f, o)
