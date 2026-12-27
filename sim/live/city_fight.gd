@@ -73,7 +73,7 @@ static func fits(world, p) -> bool:
 	var habits = world.habits
 	if habits.get("gear"):
 		for it: Dictionary in habits.gear.all_of(p):
-			if it.kind != "armored vest": return false
+			if it.kind not in ["armored vest", "shock baton", "smoke pellets", "field kit"]: return false          # smoke and kits stay in the pocket
 	var known: Dictionary = world.powers.state.known.get(p.id, {})
 	if known.is_empty():          # one of the older powers, of which the live clock only knows speed
 		return world.powers.state.held.get(p.id, []).is_empty() or world.powers.state.fast.has(p.id)
@@ -111,6 +111,7 @@ func _join(f: Dictionary, id: int) -> void:
 	if not sides.is_empty(): team = 1 if id in sides[1] else 0
 	elif not ids.is_empty(): team = 1 if id == f.b else 0
 	var tool: String = w.items[f.tool].kind if f.tool >= 0 and w.items[f.tool].holder == id else ""
+	if tool == "" and w.habits.get("gear") != null and not w.habits.gear.carried(p, "shock baton").is_empty(): tool = "shock baton"
 	var fire := _power(p, "fire")
 	var blast := _power(p, "blast")
 	var strength: float = maxf(brawl.strength(p), _power(p, "strength"))
@@ -265,7 +266,7 @@ func _flush(victim: int) -> void:
 	if tool == "pistol": f.shot = true
 	if how in ["fire", "breath"]:          # what misses nothing catches whatever will burn
 		w.fire.ignite(foe.pos, me.id, ev, float(arena.fighters[hit.by].fire))
-	var fatal: bool = dmg > 0 and brawl._fatal(foe, dmg, part, tool)
+	var fatal: bool = dmg > 0 and brawl._fatal(foe, dmg, part, "" if tool == "shock baton" else tool)
 	foe.injury = minf(90.0, foe.injury + dmg * 0.7)
 	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev
 	f.hurt[foe.id] = f.hurt.get(foe.id, 0.0) + dmg

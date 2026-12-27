@@ -875,7 +875,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		_pulse(f, at, 4.0, 0.0, 5.0, [f.id, o.id])
 		_shake_walls(f, at, 2.5)
 	var run: float = 1.0
-	if f.tool in ["kitchen knife", "crowbar"] and m.limb in ["l", "r"]: run = 2.2 if f.tool == "kitchen knife" else 2.4
+	if f.tool in ["kitchen knife", "crowbar", "shock baton"] and m.limb in ["l", "r"]: run = {"kitchen knife": 2.2, "crowbar": 2.4, "shock baton": 2.0}[f.tool]
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
 	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
 		 (1.0 if o.pos.y < 1.0 else 1.1), f)
