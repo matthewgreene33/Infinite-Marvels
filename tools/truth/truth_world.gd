@@ -840,7 +840,8 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 						if map.tile(Vector2i(x, y)) == map.RUBBLE: broken += 1
 						elif map.tile(Vector2i(x, y)) in [map.WALL, map.WINDOW]: stood += 1
 			for b in events: if b.kind in ["smashed", "burnt", "eaten", "wiring_blown"] and b.id == causes[0] and events[b.causes[0]].who.has(who[0]): by_them = true
-			if broken * get("collapse").floors(place).size() < stood * 0.2: note("groans: 'broken too much', and most of it is whole", id)
+			var high: int = get("collapse").floors(place).size()      # the taller it is, the less it can lose
+			if broken * high < stood * (0.4 - 0.02 * (high - 1)) / 2.0: note("groans: 'broken too much', and most of it is whole", id)
 			if not by_them: note("groans: blames somebody who broke nothing there", id)
 			fells.append([tick + 10 * MIN, id])
 		"collapse":
