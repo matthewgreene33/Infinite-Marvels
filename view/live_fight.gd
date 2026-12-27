@@ -25,6 +25,12 @@ var _reach := 16.0
 var _turn := 0.0
 var _tilt := 0.34
 var _shake := 0.0
+var _pivot: Array = []         # what each body is scaled about, when its owner is bigger than life
+var _extra := {}               # id -> the dragon's horns, wings and tail
+var _cars := {}                # the arena's car -> [its node in the city, how many bends it has been drawn with]
+var _people := {}              # resident -> the jointed body standing in for them
+var _trail: Array = []
+var _inside: Array = []
 
 
 func begin(view: Node3D, fight) -> void:
@@ -42,6 +48,9 @@ func begin(view: Node3D, fight) -> void:
 			for part in g._parts: part[0].material_override = _paint(Color("#c99a96") if f.team == 1 else Color("#96a8c9"), false, 0.85)
 		cast.append(g)
 		_was.append(f.state)
+		_pivot.append(g.root)
+		_trail.append(Vector3.INF)
+		if f.dragon: _make_dragon(f, g)
 		var tag := Label3D.new()
 		tag.text = f.name
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -86,6 +95,20 @@ func begin(view: Node3D, fight) -> void:
 	var middle := Vector3.ZERO
 	for f in arena.fighters: middle += f.pos / arena.fighters.size()
 	_focus = middle
+	for c: Dictionary in arena.cars:
+		var node: Car = main.city.car_of(c.car)
+		if node == null: continue
+		node.held = true
+		_cars[c.id] = [node, node.bends.size()]
+	var seen := {}
+	for q in main.live.snapshot().get("people", []): seen[int(q.id)] = q
+	for p: Dictionary in arena.folk:
+		if not seen.has(p.id): continue
+		var g := Fighter.new()
+		add_child(g)
+		g.setup(p.id, seen[p.id], p.pos + Vector3.UP * FLOOR, 0.0)
+		_people[p.id] = g
+	_others()
 
 
 func _paint(colour: Color, glow := false, metal := 0.0) -> StandardMaterial3D:
@@ -105,23 +128,33 @@ func tick() -> void:
 	var dt: float = LiveArena.DT
 	for f: Dictionary in arena.fighters: _body(f, cast[f.id], dt)
 	_contact()
+	for f: Dictionary in arena.fighters: _grow(f, cast[f.id])
+	_look_in()
+	_others()
 	_things(dt)
 	_tell()
 	for one in _show.duplicate():
 		one[1] -= dt
 		var u: float = 1.0 - one[1] / one[2]
 		var node: Node3D = one[0]
-		if one[3] == "ring": node.scale = Vector3(1, 0.4, 1) * lerpf(0.3, one[4], 1.0 - pow(1.0 - u, 3.0))
+		if one[3] == "flash": node.scale = Vector3.ONE * lerpf(0.4, one[4], 1.0 - pow(1.0 - u, 3.0))
+		elif one[3] == "wall": node.scale = Vector3.ONE * lerpf(0.3, one[4], 1.0 - pow(1.0 - u, 2.0))
+		elif one[3] == "chunk":
+			one[4].y -= 14.0 * dt
+			node.position += one[4] * dt
+			node.position.y = maxf(node.position.y, 0.15)
+			if node.position.y > 0.16: node.rotation += Vector3(7, 5, 3) * dt
+		elif one[3] == "ring": node.scale = Vector3(1, 0.4, 1) * lerpf(0.3, one[4], 1.0 - pow(1.0 - u, 3.0))
 		elif one[3] == "puff":
 			node.scale = Vector3.ONE * (0.4 + u)
 			node.position += one[4] * dt
-		if node is MeshInstance3D: node.material_override.albedo_color.a = 0.8 * (1.0 - u)
+		if node is MeshInstance3D and one[3] != "chunk": node.material_override.albedo_color.a = (0.5 if one[3] in ["flash", "fade"] else 0.8) * (1.0 - u)
 		if node is Label3D: node.position.y += dt
 		if one[1] <= 0.0:
 			node.queue_free()
 			_show.erase(one)
 	for f: Dictionary in arena.fighters:
-		_tags[f.id].position = cast[f.id].pts[Fighter.HEAD] + Vector3.UP * 0.55
+		_tags[f.id].position = drawn(f.id, cast[f.id].pts[Fighter.HEAD]) + Vector3.UP * 0.55 * sqrt(f.size)
 		_tags[f.id].modulate.a = 0.4 if f.state == "out" else 1.0
 		for i in 3: _bars[f.id][i].size.x = 140.0 * clampf([f.hp, f.stam, f.power][i] / 100.0, 0.0, 1.0)
 	_caption_for -= dt
@@ -140,17 +173,19 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 		if not g.ragdoll:
 			var spin: Vector3 = Vector3.UP.cross(f.vel.normalized()) * -(1.0 + f.vel.length() * 0.35)
 			g.root = Vector3(at.x, ground, at.z)
-			g.let_go(f.vel, spin)
+			g.let_go(f.vel / f.size, spin)
 		g.root = Vector3(at.x, ground, at.z)
 		var high: float = 0.28 if f.state in ["down", "out"] else 0.9 if f.state == "held" else 0.95
 		g.follow(at + Vector3.UP * high, dt)
 		g.draw()
+		_pivot[f.id] = at + Vector3.UP * (0.0 if f.state in ["down", "out"] else high)
 		_was[f.id] = f.state
 		return
 	if g.ragdoll:
 		g.root = at
 		g.rise()
 	g.root = at
+	_pivot[f.id] = at
 	g.heading = f.face
 	g.airborne = f.airy or f.pos.y > 0.6
 	g.arms_free = f.state == "free"
@@ -168,13 +203,14 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 		"stun": g.rest({"lean": -0.34, "nod": -0.2, "drop": 0.12, "stance": 0.34, "l": Vector3(0.45, -0.1, 0.0), "r": Vector3(-0.45, -0.2, -0.1)}, 30.0)
 		"shoot": g.rest({"lean": 0.18, "twist": 0.3, "stance": 0.4, "l": Vector3(0.12, 0.05, 0.62), "r": Vector3(-0.12, 0.05, 0.62)}, 16.0)
 		"throw": g.rest({"lean": -0.18, "twist": -0.6, "stance": 0.4, "l": Vector3(0.22, 0.6, -0.1), "r": Vector3(-0.22, 0.6, -0.1)} if arena.t - f.since < 0.45 else {"lean": 0.5, "stance": 0.4, "l": Vector3(0.15, 0.1, 0.7), "r": Vector3(-0.15, 0.1, 0.7)}, 22.0)
+		"hoist": g.rest({"lean": -0.1 if arena.t - f.since > 0.4 else 0.55, "drop": 0.1 if arena.t - f.since > 0.4 else 0.45, "stance": 0.4, "l": Vector3(0.3, 0.62, 0.15), "r": Vector3(-0.3, 0.62, 0.15)}, 16.0)
 		"carry": g.rest({"lean": 0.2, "l": Vector3(0.24, -0.1, 0.55), "r": Vector3(-0.24, -0.1, 0.55)}, 14.0)
 		"attack":
 			strike = f.move
-			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3}[f.move]
+			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "claw": -0.8, "tail": 1.6, "stomp": 0.1}[f.move]
 			g.rest(GUARD.merged({"lean": -0.15 if f.move == "kick" else 0.32, "twist": -turn, "drop": 0.3 if f.move == "launcher" and arena.t - f.since < 0.3 else 0.12, "stance": 0.4}, true), 24.0)
 	g.advance(dt)
-	if strike != "": _limb(f, g)
+	if strike != "" and strike != "tail": _limb(f, g)
 	_was[f.id] = f.state
 
 
@@ -189,7 +225,7 @@ func _limb(f: Dictionary, g: Fighter) -> void:
 	want.y += FLOOR if f.pos.y < 0.3 else 0.0
 	var foot: bool = m.limb == "foot"
 	var end := Fighter.FT_R if foot else Fighter.HA_L if m.limb == "l" else Fighter.HA_R
-	_reach_to(g, end, want.lerp(g.pts[end], back))
+	_reach_to(g, end, unscaled(f.id, want).lerp(g.pts[end], back))
 
 
 ## Puts a fist or foot at a point, and takes the body along as far as the limb is too short.
@@ -209,16 +245,154 @@ func _reach_to(g: Fighter, end: int, want: Vector3) -> void:
 	g.draw()
 
 
+## A point of a body as it is posed -> where it is on screen, for those bigger than life, and back again.
+func drawn(id: int, p: Vector3) -> Vector3: return _pivot[id] + (p - _pivot[id]) * arena.fighters[id].size
+func unscaled(id: int, p: Vector3) -> Vector3: return _pivot[id] + (p - _pivot[id]) / arena.fighters[id].size
+
+
+func _end(move: String) -> int:
+	var limb: String = LiveArena.MOVES[move].limb
+	return Fighter.FT_R if limb == "foot" else Fighter.HA_L if limb == "l" else Fighter.HA_R
+
+
+## Where on the one who was hit the blow is drawn landing.
+func _surface(e: Dictionary) -> Vector3:
+	var q: Vector3 = unscaled(e.b, e.at + Vector3.UP * FLOOR)
+	return drawn(e.b, cast[e.b].gap_to([q, q])[1])
+
+
+## How far the drawn fist is from the drawn body, for the check.
+func gap(e: Dictionary) -> float:
+	if e.move == "tail" or cast[e.a].ragdoll: return 0.0
+	return drawn(e.a, cast[e.a].pts[_end(e.move)]).distance_to(_surface(e))
+
+
 ## Whatever was counted this instant is drawn touching.
 func _contact() -> void:
 	for e: Dictionary in arena.events.slice(_seen):
-		if e.kind != "hit": continue
-		var me: Fighter = cast[e.a]
-		if me.ragdoll: continue
-		var move: Dictionary = LiveArena.MOVES[e.move]
-		var end := Fighter.FT_R if move.limb == "foot" else Fighter.HA_L if move.limb == "l" else Fighter.HA_R
-		var touch: Array = cast[e.b].gap_to([e.at + Vector3.UP * FLOOR, e.at + Vector3.UP * FLOOR])
-		_reach_to(me, end, touch[1])
+		if e.kind != "hit" or e.move == "tail" or cast[e.a].ragdoll: continue
+		_reach_to(cast[e.a], _end(e.move), unscaled(e.a, _surface(e)))
+
+
+func _grow(f: Dictionary, g: Fighter) -> void:
+	if f.size != 1.0:
+		g.draw()
+		var k: float = f.size
+		var by := Transform3D(Basis.from_scale(Vector3.ONE * k), _pivot[f.id] * (1.0 - k))
+		for part in g._parts: part[0].global_transform = by * part[0].global_transform
+	if _extra.has(f.id): _pose_dragon(f, g)
+	if f.speed >= 60.0:
+		var now: Vector3 = drawn(f.id, g.pts[Fighter.CHEST])
+		var was: Vector3 = _trail[f.id]
+		if was != Vector3.INF and was.distance_to(now) > 0.16 and was.distance_to(now) < 3.0:
+			for h in [0.25, -0.35]: _streak(was + Vector3.UP * h, now + Vector3.UP * h, Color("#7fd8ff"))
+		_trail[f.id] = now
+
+
+func _streak(a: Vector3, b: Vector3, colour: Color) -> void:
+	var m := _box(Vector3(0.09, 0.22, a.distance_to(b)), colour, true)
+	m.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+	_show.append([m, 0.22, 0.22, "fade"])
+
+
+func _box(size: Vector3, colour: Color, glow := false, parent: Node3D = null) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	m.mesh = b
+	m.material_override = _paint(colour, glow)
+	if glow: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(parent if parent else self).add_child(m)
+	return m
+
+
+## Green scales, a long head with horns, wings folded on the back and a tail that does half the fighting.
+func _make_dragon(f: Dictionary, g: Fighter) -> void:
+	var hide := Color("#3f7d4a")
+	for part in g._parts: part[0].material_override = _paint(hide.darkened(0.25) if part[3] in ["hand", "foot"] else hide)
+	var head := Node3D.new()
+	add_child(head)
+	_box(Vector3(0.3, 0.2, 0.36), hide, false, head).position = Vector3(0, -0.04, 0.34)
+	_box(Vector3(0.24, 0.06, 0.3), Color("#e8b04a"), false, head).position = Vector3(0, -0.17, 0.32)
+	for side in [-1.0, 1.0]:
+		var horn := _box(Vector3(0.08, 0.34, 0.08), Color("#e9e0c8"), false, head)
+		horn.position = Vector3(side * 0.17, 0.34, -0.12)
+		horn.rotation = Vector3(-0.6, 0, -side * 0.3)
+		_box(Vector3(0.08, 0.06, 0.04), Color("#ffd23c"), true, head).position = Vector3(side * 0.11, 0.08, 0.23)
+	var back := Node3D.new()
+	add_child(back)
+	for side in [-1.0, 1.0]:
+		var wing := _box(Vector3(0.62, 0.78, 0.05), Color("#a8532f"), false, back)
+		wing.position = Vector3(side * 0.42, 0.18, -0.34)
+		wing.rotation = Vector3(0.15, side * 0.7, -side * 0.45)
+		var bone := _box(Vector3(0.07, 1.05, 0.07), hide.darkened(0.3), false, back)
+		bone.position = Vector3(side * 0.68, 0.4, -0.45)
+		bone.rotation = Vector3(0, 0, -side * 0.55)
+	var tail := []
+	for i in 9:
+		var seg := _box(Vector3(0.26 - i * 0.022, 0.24 - i * 0.02, 1.0), hide.darkened(0.04 * (i % 2)))
+		tail.append(seg)
+	_extra[f.id] = {"head": head, "back": back, "tail": tail, "tip": Vector3.INF}
+
+
+func _pose_dragon(f: Dictionary, g: Fighter) -> void:
+	var x: Dictionary = _extra[f.id]
+	for part in g._parts:
+		if part[3] == "head": x.head.global_transform = part[0].global_transform
+		if part[3] == "torso": x.back.global_transform = part[0].global_transform
+	var from: Vector3 = drawn(f.id, g.pts[Fighter.PELVIS])
+	var rest: Vector3 = from - arena.ahead(f) * 2.2 + Vector3(sin(arena.t * 2.4) * 0.6, 0, 0)
+	rest.y = FLOOR + 0.2 + f.pos.y
+	var swinging: bool = f.state == "attack" and f.move == "tail" and arena.t - f.since > 0.12
+	var want: Vector3 = f.tip + Vector3.UP * FLOOR if swinging else rest
+	if x.tip == Vector3.INF or swinging: x.tip = want
+	else: x.tip = x.tip.lerp(want, 0.3)
+	var bend: Vector3 = (from + x.tip) * 0.5 + Vector3.DOWN * 0.5
+	var was := from
+	for i in x.tail.size():
+		var u: float = (i + 1.0) / x.tail.size()
+		var p: Vector3 = from.lerp(bend, u).lerp(bend.lerp(x.tip, u), u)
+		p.y = maxf(p.y, 0.3)
+		var seg: MeshInstance3D = x.tail[i]
+		if was.distance_to(p) > 0.02:
+			seg.look_at_from_position((was + p) * 0.5, p, Vector3.UP)
+			seg.scale = Vector3(f.size, f.size, was.distance_to(p) * 1.15)
+		was = p
+	if swinging: _streak(x.tail[-2].position, x.tip, Color("#d8ffd0"))
+
+
+## Cars go where the arena has them and residents do what it says they are doing.
+func _others() -> void:
+	for c: Dictionary in arena.cars:
+		if not _cars.has(c.id): continue
+		var node: Car = _cars[c.id][0]
+		node.held = true
+		node.place(c.pos, Quaternion(Vector3.UP, c.yaw) * Quaternion(Vector3.RIGHT, c.roll))
+		if c.bends.size() != _cars[c.id][1]:
+			_cars[c.id][1] = c.bends.size()
+			node._dents = c.dents
+			node.bend_to(c.bends.duplicate())
+	for p: Dictionary in arena.folk:
+		if not _people.has(p.id): continue
+		var g: Fighter = _people[p.id]
+		var shown: Figure = main.city.figure_of(p.id)
+		if shown: shown.visible = false
+		var at: Vector3 = p.pos + Vector3.UP * FLOOR
+		if p.state == "hurt":
+			if not g.ragdoll:
+				g.root = Vector3(at.x, FLOOR, at.z)
+				g.let_go(p.vel, Vector3(randf() - 0.5, 0, randf() - 0.5) * 8.0)
+			g.root = Vector3(at.x, FLOOR, at.z)
+			g.follow(at + Vector3.UP * (0.28 if arena.t - p.since > 0.8 else 0.8), LiveArena.DT)
+			g.draw()
+			continue
+		g.root = at
+		if p.state != "watch": g.heading = p.face
+		else: g.heading = lerp_angle(g.heading, p.face, 0.2)
+		if p.state == "in": g.rest({"drop": 0.45, "lean": 0.35, "nod": 0.15, "l": Vector3(0.16, 0.35, 0.3), "r": Vector3(-0.16, 0.35, 0.3)}, 10.0)
+		elif p.state == "run": g.rest({"lean": 0.3, "nod": -0.05}, 10.0)
+		else: g.rest({"lean": -0.05, "l": Vector3(0.3, -0.35, 0.1), "r": Vector3(-0.3, -0.35, 0.1)}, 6.0)
+		g.advance(LiveArena.DT)
 
 
 func _ball(r: float, colour: Color) -> MeshInstance3D:
@@ -270,6 +444,8 @@ func _things(_dt: float) -> void:
 				node.scale = Vector3.ONE * 1.5
 			elif s.kind == "fire":
 				node = _ball(0.26, Color("#ffb02e"))
+			elif s.kind == "breath":
+				node = _ball(0.22, Color("#ffc23a") if randf() < 0.5 else Color("#ff7a1e"))
 			else:
 				node = _ball(0.16, Color("#8fe8ff"))
 			_shot_nodes[key] = node
@@ -277,6 +453,9 @@ func _things(_dt: float) -> void:
 		n.position = s.pos + Vector3.UP * FLOOR
 		if s.kind == "slab": n.rotation += Vector3(0.3, 0.1, 0.2)
 		elif s.kind == "fire": _puffs(n.position, 2, Color("#ff6a1e"), 0.14, 0.8)
+		elif s.kind == "breath":
+			n.scale = Vector3.ONE * (0.8 + (0.7 - s.life) * 2.6)
+			if randf() < 0.4: _puffs(n.position, 1, Color("#ff5a14"), 0.2, 0.6)
 		else:
 			n.look_at_from_position(n.position, n.position + s.vel, Vector3.UP)
 			n.scale = Vector3(1, 1, 6)
@@ -314,10 +493,51 @@ func _tell() -> void:
 	while _seen < arena.events.size():
 		var e: Dictionary = arena.events[_seen]
 		_seen += 1
-		var a: String = arena.fighters[e.a].name
+		var a: String = arena.fighters[e.a].name if e.a >= 0 else ""
 		var b: String = arena.fighters[e.b].name if e.b >= 0 else ""
 		var at: Vector3 = e.at + Vector3.UP * FLOOR
 		match e.kind:
+			"wall breaks":
+				_noise.play("crash", 1.0, randf_range(0.8, 1.1))
+				main.city.smash(e.place, [e.tile[0], e.tile[1], 0], "", -1)
+				_puffs(at, 14, Color("#cdbfae"), 0.24, 4.0)
+				_chunks(at, 12, Color("#b0705a"), arena.fighters[e.a].vel)
+				_shake = maxf(_shake, 0.25)
+				_say("%s goes through the wall" % a, 2)
+			"picks up a car":
+				_noise.play("crash", -8.0, 0.6)
+				_say("%s picks up a car" % a, 4)
+			"throws a car":
+				_noise.play("swish", 3.0, 0.4)
+				_say("%s throws a car at %s" % [a, b], 4)
+			"car hits":
+				_noise.play("slam", 1.0)
+				_noise.play("crash", 0.0, 0.9)
+				_puffs(at, 14, Color("#d9e8f0"), 0.09, 4.5)
+				_ring(at, 2.2, Color("#ffffff"), 0.35)
+				_shake = maxf(_shake, 0.3)
+			"car lands":
+				_noise.play("crash", -2.0, 0.8)
+				_puffs(at, 12, Color("#b9ab98"), 0.2, 3.0)
+				_chunks(at, 5, Color("#30343c"), Vector3.ZERO)
+				_shake = maxf(_shake, 0.18)
+			"into a car":
+				_noise.play("slam", -2.0, 1.1)
+				_noise.play("crash", -3.0, 1.2)
+				_puffs(at, 10, Color("#d9e8f0"), 0.08, 3.5)
+			"punches the car back":
+				_noise.play("clang", 0.0, 0.5)
+				_mark(at + Vector3.UP, "SENT BACK", Color("#ffd75a"))
+				_say("%s punches the car back" % a, 5)
+			"pulse":
+				_ring(Vector3(at.x, 0.3, at.z), e.far, Color("#e8f4ff"), 0.45)
+				_puffs(Vector3(at.x, 0.3, at.z), int(e.far * 2.0), Color("#b9ab98"), 0.16, e.far)
+			"ducks inside": _say("%s ducks inside" % a, 3)
+			"breathes fire":
+				_noise.play("deep", -4.0, 2.2)
+				_say("%s breathes fire" % a, 2)
+			"streaks in": _noise.play("swish", -2.0, 1.6)
+			"bystander hurt": _mark(at + Vector3.UP * 2.0, "!", Color("#ff5a4a"))
 			"hit":
 				var big: bool = e.move in ["launcher", "dive", "kick", "hook"]
 				_noise.play("heavy" if e.move in ["launcher", "dive"] else "thud", -1.0 if big else -5.0, randf_range(0.9, 1.15))
@@ -331,8 +551,9 @@ func _tell() -> void:
 			"clash":
 				_noise.play("clang", -6.0, 0.7)
 				_noise.play("heavy", -4.0, 1.2)
-				_ring(at, 1.2, Color("#ffffff"), 0.3)
-				_mark(at + Vector3.UP * 0.5, "CLASH", Color("#ffffff"))
+				_noise.play("deep", -2.0 + e.force, 1.4)
+				_burst(at, e.force)
+				_mark(at + Vector3.UP * (0.7 + e.force * 0.2), "CLASH", Color("#ffffff"))
 			"launches": _noise.play("swish", 0.0, 0.7)
 			"hits a wall":
 				_noise.play("slam")
@@ -356,11 +577,11 @@ func _tell() -> void:
 				_say("%s tears up the street and throws it at %s" % [a, b], 3)
 			"struck":
 				_noise.play("heavy", 0.0)
-				_puffs(at, 12, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94")}[e.by_what], 0.14, 3.5)
+				_puffs(at, 12, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.14, 3.5)
 				_ring(at, 1.4, Color("#ffffff"), 0.3)
 			"smashes":
 				_noise.play("crash", -6.0)
-				_puffs(at, 8, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94")}[e.by_what], 0.12, 2.5)
+				_puffs(at, 8, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.12, 2.5)
 			"cuts in":
 				_mark(at + Vector3.UP * 2.6, "COMBO BROKEN", Color("#ffd75a"))
 				_say("%s blasts %s right out of %s's combo" % [a, arena.fighters[e.off].name, b], 5)
@@ -395,30 +616,118 @@ func _camera(dt: float) -> void:
 	var spread := 1.5
 	for f in near: spread = maxf(spread, f.pos.distance_to(centre))
 	_focus = _focus.lerp(centre, 1.0 - exp(-3.0 * dt))
-	_reach = lerpf(_reach, clampf(spread * 1.6 + 6.5, 9.0, 21.0), 1.0 - exp(-1.6 * dt))
+	var big := 0.0
+	for f in near: big = maxf(big, (f.size - 1.0) * 2.5)
+	_reach = lerpf(_reach, clampf(spread * 1.6 + 6.5 + big, 9.0, 23.0), 1.0 - exp(-1.6 * dt))
 	_turn += 0.07 * dt
 	# Round to where nothing built is in the way, and higher if there is no such side.
 	var turn := _turn
-	var tilt := 0.5
-	var found := false
-	for high: float in [0.5, 0.65, 0.85, 1.1]:
+	var tilt := 0.72
+	var most_seen := -INF
+	var points: Array = [_focus + Vector3.UP]
+	for f in near: points.append(f.pos + Vector3.UP * 1.0 * f.size)
+	for high: float in [0.72, 0.9, 1.05, 1.25]:
 		for off: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.7, -1.7, 2.5, -2.5, PI]:
-			if _sees(_turn + off, high):
+			# As many of them in sight as can be, and otherwise the gentlest move.
+			var score: float = points.filter(func(q): return _sees(_turn + off, high, q)).size() * 10.0 - absf(off) - (high - 0.72) * 2.0
+			if score > most_seen:
+				most_seen = score
 				turn = _turn + off
 				tilt = high
-				found = true
-				break
-		if found: break
 	_turn = lerp_angle(_turn, turn, 1.0 - exp(-2.0 * dt))
 	_tilt = lerpf(_tilt, tilt, 1.0 - exp(-3.0 * dt))
 	_shake = maxf(0.0, _shake - dt * 0.9)
 	main.cam.look(_focus + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake, _reach, _turn, _tilt)
 
 
-func _sees(turn: float, tilt: float) -> bool:
-	var at := _focus + Vector3.UP * 1.2
+func _sees(turn: float, tilt: float, at: Vector3) -> bool:
 	var from := at + Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)) * _reach
 	for i in range(1, 17):
 		var p := at.lerp(from, i / 16.0)
-		if arena.wall(p.x, p.z) > p.y - 0.4: return false
+		if _roof(p.x, p.z) > p.y - 0.4: return false
 	return true
+
+
+## How high whatever is built here stands to the eye: inside a building there is a roof overhead too.
+func _roof(x: float, z: float) -> float:
+	if arena.map == null: return 0.0
+	var tile := Vector2i(floori(x / 2.0), floori(z / 2.0))
+	if not arena.map.inside(tile): return 0.0
+	var place: int = arena.map.place_of(tile)
+	return maxf(arena.map.roof_height(place, x, z), 3.5) if place >= 0 else 0.0
+
+
+## Where one of them has gone indoors, the roof comes off so that they can be seen.
+func _look_in() -> void:
+	var here := []
+	for f: Dictionary in arena.fighters:
+		if f.state == "out" or not arena.indoors(f.pos): continue
+		var place: int = arena.map.place_of(Vector2i(floori(f.pos.x / 2.0), floori(f.pos.z / 2.0)))
+		if place not in here: here.append(place)
+	here.sort()
+	if here != _inside:
+		_inside = here
+		main.city.open_places(here)
+
+
+## Two blows meet: a flash, a wall of air facing us and rings running out across the street.
+func _burst(at: Vector3, force: float) -> void:
+	var flash := _ball(0.5, Color("#ffffff"))
+	flash.position = at
+	_show.append([flash, 0.16, 0.16, "flash", 1.0 + force * 0.6])
+	var shell := _ball(1.0, Color("#bfe4ff"))
+	shell.position = at
+	_show.append([shell, 0.34, 0.34, "flash", 1.4 + force * 0.8])
+	var cam := main.get_viewport().get_camera_3d()
+	for i in 3:
+		var m := MeshInstance3D.new()
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = 0.92
+		hoop.outer_radius = 1.0
+		hoop.ring_segments = 4
+		m.mesh = hoop
+		m.material_override = _paint(Color("#ffffff"), true)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		var to: Vector3 = (cam.global_position - at).normalized()
+		m.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, to)), at)
+		_show.append([m, 0.3 + i * 0.12, 0.3 + i * 0.12, "wall", (1.0 + force * 0.6) * (1.0 + i * 0.55)])
+	_ring(Vector3(at.x, 0.25, at.z), 2.5 + force * 1.4, Color("#ffffff"), 0.5)
+	_puffs(at, 14, Color("#fff6d8"), 0.08, 3.0 + force)
+	_shake = maxf(_shake, 0.1 + force * 0.08)
+
+
+func _chunks(at: Vector3, count: int, colour: Color, way: Vector3) -> void:
+	for i in count:
+		var m := _box(Vector3.ONE * randf_range(0.14, 0.42), colour.darkened(randf() * 0.3))
+		m.position = at + Vector3(randf() - 0.5, randf() * 1.4, randf() - 0.5)
+		var v := Vector3(randf() - 0.5, randf() * 0.8 + 0.2, randf() - 0.5) * 7.0 + Vector3(way.x, 0, way.z) * 0.3
+		_show.append([m, 40.0, 40.0, "chunk", v])          # it lies there
+
+
+## The fight is over. The cars belong to the city again.
+func done() -> void:
+	for id in _cars:
+		_cars[id][0].held = false
+		_cars[id][0]._rest = []
+	_caption.visible = false
+
+
+## A slow look round at what it left.
+func after(u: float) -> void:
+	var middle := Vector3.ZERO
+	var n := 0
+	for e: Dictionary in arena.events:
+		if e.kind in ["wall breaks", "car lands", "car hits"]:
+			middle += e.at
+			n += 1
+	if n: middle /= n
+	_focus = _focus.lerp(Vector3(middle.x, 0, middle.z), 0.04)
+	_reach = lerpf(_reach, 30.0, 0.03)
+	_tilt = lerpf(_tilt, 1.15, 0.04)
+	_turn += 0.006
+	main.cam.look(_focus, _reach, _turn, _tilt)
+	for one in _show.duplicate():
+		if one[3] == "chunk": continue
+		one[0].queue_free()
+		_show.erase(one)

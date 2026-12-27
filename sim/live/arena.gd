@@ -19,6 +19,9 @@ const MOVES := {
 	"hook": {"start": 0.16, "active": 0.1, "rest": 0.16, "reach": 0.8, "high": 1.56, "arc": 0.5, "dmg": 6.0, "push": 3.0, "stun": 0.34, "stam": 5.0, "limb": "l"},
 	"kick": {"start": 0.2, "active": 0.11, "rest": 0.2, "reach": 1.1, "high": 1.05, "arc": 0.3, "dmg": 7.0, "push": 3.6, "stun": 0.36, "stam": 7.0, "limb": "foot"},
 	"launcher": {"start": 0.36, "active": 0.11, "rest": 0.36, "reach": 0.98, "high": 1.35, "arc": 0.2, "dmg": 12.0, "push": 10.0, "stun": 0.6, "stam": 16.0, "limb": "r"},
+	"claw": {"start": 0.15, "active": 0.11, "rest": 0.14, "reach": 1.05, "high": 1.4, "arc": 0.55, "dmg": 7.0, "push": 3.2, "stun": 0.34, "stam": 4.0, "limb": "r"},
+	"tail": {"start": 0.28, "active": 0.22, "rest": 0.3, "reach": 2.3, "high": 0.5, "arc": 0.0, "dmg": 8.0, "push": 6.0, "stun": 0.5, "stam": 9.0, "limb": "tail"},
+	"stomp": {"start": 0.55, "active": 0.14, "rest": 0.5, "reach": 0.55, "high": 0.1, "arc": 0.0, "dmg": 10.0, "push": 5.0, "stun": 0.5, "stam": 10.0, "limb": "foot"},
 	"dive": {"start": 0.05, "active": 0.3, "rest": 0.25, "reach": 0.9, "high": 1.1, "arc": 0.0, "dmg": 10.0, "push": 9.0, "stun": 0.6, "stam": 10.0, "limb": "r"},
 }
 const COMBOS := [["jab", "cross", "hook"], ["jab", "cross", "launcher"], ["jab", "kick"], ["cross", "hook", "launcher"], ["jab", "jab", "kick", "launcher"], ["kick"], ["hook", "launcher"]]
@@ -30,6 +33,12 @@ var fighters: Array = []     # of Dictionary
 var shots: Array = []        # things in the air: fire, bolts, slabs
 var events: Array = []       # {t, kind, a, b, at, ...}, in the order they happened
 var over := -1.0             # when one side had nobody left
+var city                     # the running world, when there is one: walls, cars and people stay as they are left
+var cars: Array = []         # {id, pos, yaw, vel, spin, roll, state: parked/held/flying/resting, by, hit, dents, bends}
+var folk: Array = []         # everybody else who is out here: {id, pos, vel, state: watch/run/in/hurt}
+var broken := {}             # wall tiles that have been broken through
+var hardness := 0.34         # these are fighters at the top of the scale: a share of every harm that gets through
+const CAR := Vector3(2.2, 0.6, 1.0)          # half a car: long, high, wide
 
 
 func _init(seed_: int, district = null) -> void:
@@ -39,13 +48,13 @@ func _init(seed_: int, district = null) -> void:
 
 ## who: {name, team, coat, strength, flight, speed, fire, blast, metal, skill, build}
 func add(who: Dictionary, at: Vector3) -> Dictionary:
-	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium"}
+	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false}
 	f.merge(who, true)
 	f.merge({"id": fighters.size(), "pos": at, "vel": Vector3.ZERO, "face": 0.0, "hp": 100.0, "stam": 100.0, "power": 100.0,
 		"state": "free", "since": 0.0, "for": 0.0, "move": "", "combo": [], "step": 0, "serial": 0, "struck": [], "aim": Vector3.ZERO,
 		"tip": Vector3.ZERO, "target": -1, "think": 0.0, "saw": {}, "guard": "", "burn": 0.0, "cool": 0.0, "shoot_cool": 1.0, "airy": false,
-		"air_for": 0.0, "carry": -1, "held_by": -1, "helping": -1, "last_hit_by": -1, "last_hit_at": -9.0, "combo_hits": 0, "too_heavy": [], "slab": false, "side": 1.0 if fighters.size() % 2 == 0 else -1.0}, true)
-	f.mass = {"slim": 62.0, "medium": 78.0, "heavy": 98.0}[f.build] * (2.6 if f.metal else 1.0)
+		"air_for": 0.0, "carry": -1, "held_by": -1, "helping": -1, "last_hit_by": -1, "last_hit_at": -9.0, "combo_hits": 0, "too_heavy": [], "slab": false, "car": -1, "fetch": -1, "fetch_at": 3.0, "hid": -99.0, "cover": Vector3.INF, "path": [], "pathed": -9.0, "side": 1.0 if fighters.size() % 2 == 0 else -1.0}, true)
+	f.mass = {"slim": 62.0, "medium": 78.0, "heavy": 98.0}[f.build] * (2.6 if f.metal else 1.0) * pow(f.size, 2.4)
 	fighters.append(f)
 	return f
 
@@ -54,23 +63,24 @@ func add(who: Dictionary, at: Vector3) -> Dictionary:
 
 static func up(f: Dictionary) -> bool: return f.state != "out"
 func flies(f: Dictionary) -> bool: return f.flight > 0.0
-func run_speed(f: Dictionary) -> float: return (5.2 + 0.07 * f.speed) * (1.0 if f.stam > 20.0 else 0.6) * (0.85 if f.metal else 1.0)
-func quick(f: Dictionary) -> float: return 1.0 + f.speed / 160.0
+func run_speed(f: Dictionary) -> float: return (5.2 + 0.11 * f.speed) * (1.0 if f.stam > 20.0 else 0.6) * (0.85 if f.metal else 1.0)
+func quick(f: Dictionary) -> float: return (1.0 + f.speed / 110.0) / pow(f.size, 0.25)
 func ahead(f: Dictionary) -> Vector3: return Vector3(sin(f.face), 0, cos(f.face))
 func middle(f: Dictionary) -> Vector3:
-	return f.pos + Vector3.UP * (0.35 if f.state in ["down", "out"] else 0.75 if f.state == "guard" and f.guard == "duck" else 1.05)
+	return f.pos + Vector3.UP * (0.35 if f.state in ["down", "out"] else 0.75 if f.state == "guard" and f.guard == "duck" else 1.05) * f.size
 
 ## The parts of a body as it stands right now, for whatever is flying at it: [name, bottom, top, thickness].
 func body(f: Dictionary) -> Array:
 	var p: Vector3 = f.pos
+	var k: float = f.size
 	if f.state in ["down", "out"]:
-		var along := ahead(f) * 0.6
-		return [["body", p - along + Vector3.UP * 0.2, p + along + Vector3.UP * 0.2, 0.22]]
-	if f.state == "launched": return [["body", p + Vector3(0, 0.55, 0), p + Vector3(0, 1.45, 0), 0.3]]
+		var along := ahead(f) * 0.6 * k
+		return [["body", p - along + Vector3.UP * 0.2 * k, p + along + Vector3.UP * 0.2 * k, 0.22 * k]]
+	if f.state == "launched": return [["body", p + Vector3(0, 0.55, 0) * k, p + Vector3(0, 1.45, 0) * k, 0.3 * k]]
 	var duck: float = 0.55 if f.state == "guard" and f.guard == "duck" and t - f.since > 0.08 else 0.0
-	return [["head", p + Vector3(0, 1.58 - duck, 0), p + Vector3(0, 1.64 - duck, 0), 0.17],
-		["body", p + Vector3(0, 0.98 - duck * 0.6, 0), p + Vector3(0, 1.36 - duck * 0.8, 0), 0.22],
-		["leg", p + Vector3(0, 0.12, 0), p + Vector3(0, 0.86 - duck * 0.3, 0), 0.15]]
+	return [["head", p + Vector3(0, 1.58 - duck, 0) * k, p + Vector3(0, 1.64 - duck, 0) * k, 0.17 * k],
+		["body", p + Vector3(0, 0.98 - duck * 0.6, 0) * k, p + Vector3(0, 1.36 - duck * 0.8, 0) * k, 0.22 * k],
+		["leg", p + Vector3(0, 0.12, 0) * k, p + Vector3(0, 0.86 - duck * 0.3, 0) * k, 0.15 * k]]
 
 
 ## The part of `f` that a ball of `r` at `at` overlaps, "" for none.
@@ -82,18 +92,34 @@ func touching(f: Dictionary, at: Vector3, r: float) -> String:
 
 # ---- the city ----
 
-## How high whatever is built here stands, 0 for open ground.
+## How high whatever is built here stands, 0 for open ground. The floor inside a building is open: it is the
+## walls that are in the way.
 func wall(x: float, z: float) -> float:
 	if map == null: return 0.0
 	var tile := Vector2i(floori(x / 2.0), floori(z / 2.0))
 	if not map.inside(tile): return 60.0
 	var place: int = map.place_of(tile)
-	if place < 0: return 0.0
-	return maxf(map.roof_height(place, x, z), 0.0)
+	if place < 0 or broken.has(tile) or map.walkable(tile): return 0.0
+	return maxf(map.roof_height(place, x, z), 3.0)
 
-func floor_under(p: Vector3) -> float:
-	var h := wall(p.x, p.z)
-	return h if h > 0.0 and p.y >= h - 0.4 else 0.0
+func floor_under(_p: Vector3) -> float: return 0.0
+
+func indoors(p: Vector3) -> bool:
+	if map == null: return false
+	var tile := Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))
+	return map.inside(tile) and map.place_of(tile) >= 0
+
+
+## Something hits a wall hard enough to go through it. The hole is the city's from now on.
+func smash_wall(x: float, z: float, by: Dictionary) -> bool:
+	var tile := Vector2i(floori(x / 2.0), floori(z / 2.0))
+	if map == null or not map.inside(tile) or map.place_of(tile) < 0 or map.walkable(tile): return false
+	var place: int = map.place_of(tile)
+	broken[tile] = true
+	if city: city.walls.smash("wall", place, tile)
+	else: map.change(tile, map.RUBBLE)
+	_note("wall breaks", by, {}, {"at": Vector3(tile.x * 2.0 + 1.0, 1.2, tile.y * 2.0 + 1.0), "place": place, "tile": [tile.x, tile.y]})
+	return true
 
 
 func _note(kind: String, a: Dictionary, b := {}, more := {}) -> void:
@@ -130,7 +156,9 @@ func tick() -> void:
 		for i: int in order: _move(fighters[i], dt, now)
 		_fists(now)
 		_shots(dt)
+		_cars(dt)
 	_apart()
+	_folk(DT)
 	if over < 0.0:
 		for team in 2:
 			if fighters.all(func(f): return f.team != team or f.state == "out"): over = t
@@ -196,28 +224,57 @@ func _think(f: Dictionary) -> void:
 	f.face = lerp_angle(f.face, atan2(flat.x, flat.z), 1.0 - exp(-14.0 * DT))
 	var facing: bool = ahead(f).dot(flat.normalized()) > 0.7
 	var ranged: bool = f.blast > 0.0 or f.fire > 0.0
-	# A flier picks its moment in the air: up, then down onto somebody, or off with them.
-	if flies(f):
-		if f.airy:
-			f.air_for -= DT
-			if f.air_for <= 0.0 or f.stam < 12.0 or f.power < 8.0: f.airy = false
-		elif f.cool <= 0.0 and f.stam > 30.0 and f.power > 30.0 and rng.randf() < 1.4 * DT:
-			f.airy = true
-			f.air_for = 2.0 + rng.randf() * 2.0
-			_note("takes off", f, o)
-	if f.airy:
-		f.power = maxf(0.0, f.power - 5.0 * DT)
-		var high: float = 4.0 + f.flight * 0.04
-		if f.cool <= 0.0 and f.pos.y > 2.5 and d < 12.0:
-			_attack(f, ["dive"])
-			f.aim = (middle(o) + o.vel * 0.25 - middle(f)).normalized()
+	var big: float = maxf(f.size, o.size)
+	var close: float = 1.25 if big <= 1.0 else 0.85 * f.size if f.size > 1.5 else 0.8 + 0.2 * o.size
+	# Badly hurt, or faced with something far bigger: get a wall between, or a door.
+	if f.size < 1.5 and t - f.hid > 14.0 and (f.hp < 45.0 or o.size > 1.5 and f.hp < 75.0 and rng.randf() < 0.5 * DT):
+		var door := _door_near(f.pos)
+		if door != Vector3.INF:
+			f.cover = door
+			f.hid = t
+			_note("ducks inside", f, o, {"at": door})
+	if f.cover != Vector3.INF:
+		if indoors(f.pos) and f.pos.distance_to(f.cover) < 1.5 or t - f.hid > 7.0: f.cover = Vector3.INF
+		else:
+			f.vel = f.vel.lerp(_toward(f, f.cover) * run_speed(f), 1.0 - exp(-9.0 * DT))
+			f.face = atan2(f.vel.x, f.vel.z)
 			return
-		var want: Vector3 = o.pos + Vector3(sin(t * 1.3 + f.id), 0, cos(t * 1.3 + f.id)) * 6.0 + Vector3.UP * high
-		f.vel = f.vel.lerp((want - f.pos).limit_length(1.0) * (8.0 + f.flight * 0.08), 1.0 - exp(-4.0 * DT))
-		return
-	if ranged and f.shoot_cool <= 0.0 and f.power >= 22.0 and d > 3.0 and d < 22.0 and facing and _clear(f, o):
-		f.shoot_cool = 1.3 + rng.randf()
-		_be(f, "shoot", 0.42)
+	# Somebody strong enough goes and gets a car, and puts it on somebody.
+	if f.strength >= 70.0 or f.size > 1.5:
+		if f.fetch < 0 and t > f.fetch_at and f.stam > 30.0 and d > 3.0:
+			var near := 14.0
+			for c: Dictionary in cars:
+				var far: float = Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z).length()
+				if c.state in ["parked", "resting"] and far < near and fighters.all(func(m): return m.fetch != c.id):
+					near = far
+					f.fetch = c.id
+			f.fetch_at = t + 2.0
+		if f.fetch >= 0:
+			var c: Dictionary = cars[f.fetch]
+			var far: float = Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z).length()
+			if c.state not in ["parked", "resting"] or t > f.fetch_at + 3.0 or d < 2.0:
+				f.fetch = -1
+				f.fetch_at = t + 4.0
+			elif far < 2.6 + 1.4 * f.size:
+				c.state = "held"
+				c.by = f.id
+				c.from = c.pos
+				f.car = c.id
+				f.fetch = -1
+				f.fetch_at = t + 12.0
+				f.stam -= 14.0
+				_be(f, "hoist", 0.75)
+				f.vel = Vector3.ZERO
+				_note("picks up a car", f, o)
+				return
+			else:
+				f.vel = f.vel.lerp(_toward(f, c.pos) * run_speed(f), 1.0 - exp(-9.0 * DT))
+				f.face = atan2(f.vel.x, f.vel.z)
+				return
+	if ranged and f.shoot_cool <= 0.0 and f.power >= 22.0 and d > 3.0 * maxf(1.0, o.size) and d < 22.0 and facing and _clear(f, o):
+		f.shoot_cool = (2.6 if f.dragon else 1.3) + rng.randf()
+		_be(f, "shoot", 1.3 if f.dragon else 0.42)
+		if f.dragon: _note("breathes fire", f, o)
 		f.vel = Vector3.ZERO
 		return
 	var overhead: bool = o.pos.y - f.pos.y > 2.2
@@ -232,29 +289,60 @@ func _think(f: Dictionary) -> void:
 			return
 		f.vel = f.vel.lerp(Vector3(-flat.z, 0, flat.x).normalized() * f.side * run_speed(f) * 0.8, 1.0 - exp(-8.0 * DT))
 		return
-	if d < 1.25 and not overhead:
+	# The very fast go through somebody rather than up to them.
+	if f.speed >= 60.0 and d > 4.0 and d < 16.0 and f.cool <= 0.0 and f.stam > 30.0 and facing and rng.randf() < 2.5 * DT and _clear(f, o):
+		_attack(f, ["dive"])
+		f.aim = ((o.pos - f.pos) * Vector3(1, 0, 1)).normalized()
+		_note("streaks in", f, o)
+		return
+	if d < close and not overhead:
 		if o.state == "down":          # they let them up, or keep after them
 			f.vel = -flat.normalized() * 1.5
 			return
 		if f.cool <= 0.0 and f.stam > 6.0 and facing:
 			var choices: Array = COMBOS.filter(func(c): return "launcher" not in c or f.stam > 34.0)
+			if f.size > 1.5: choices = [["hook"], ["stomp"], ["cross", "hook"], ["kick"], ["launcher"]]
+			elif f.dragon: choices = [["claw", "claw", "tail"], ["claw", "claw", "launcher"], ["tail"], ["kick", "claw"]]
+			elif f.speed >= 60.0: choices = [["jab", "jab", "cross", "jab", "cross", "kick"], ["jab", "cross", "hook", "jab", "kick", "launcher"], ["jab", "jab", "jab", "hook"]]
 			_attack(f, choices[rng.randi_range(0, choices.size() - 1)].duplicate())
 			return
 		# Between combinations they keep moving round the other one.
-		f.vel = f.vel.lerp(Vector3(-flat.z, 0, flat.x).normalized() * f.side * 2.4 - flat.normalized() * (1.5 if f.stam < 20.0 else -0.3 if d > 0.95 else 0.8), 1.0 - exp(-10.0 * DT))
+		f.vel = f.vel.lerp(Vector3(-flat.z, 0, flat.x).normalized() * f.side * (7.0 if f.speed >= 60.0 else 2.4) - flat.normalized() * (1.5 if f.stam < 20.0 else -0.3 if d > close - 0.3 else 0.8), 1.0 - exp(-10.0 * DT))
 		if rng.randf() < 0.6 * DT: f.side = -f.side
 		return
-	f.vel = f.vel.lerp(_way(f, o) * run_speed(f), 1.0 - exp(-9.0 * DT))
+	f.vel = f.vel.lerp(_toward(f, o.pos) * run_speed(f), 1.0 - exp(-9.0 * DT))
 
 
-## Straight at them, or round whatever is in between.
-func _way(f: Dictionary, o: Dictionary) -> Vector3:
-	var want: Vector3 = ((o.pos - f.pos) * Vector3(1, 0, 1)).normalized()
-	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]:
-		var way: Vector3 = want.rotated(Vector3.UP, turn * f.side)
-		var ahead_at: Vector3 = f.pos + way * 1.6
-		if wall(ahead_at.x, ahead_at.z) <= f.pos.y + 0.3: return way
-	return -want
+## Straight there if the way is open, and by the doors and corners if not.
+func _toward(f: Dictionary, to: Vector3) -> Vector3:
+	var want: Vector3 = ((to - f.pos) * Vector3(1, 0, 1)).normalized()
+	if map == null: return want
+	var far: float = Vector2(to.x - f.pos.x, to.z - f.pos.z).length()
+	var open := true
+	for i in range(1, int(far) + 1):
+		var p: Vector3 = f.pos + want * i
+		if wall(p.x, p.z) > 0.0: open = false
+	if open or f.size > 1.5: return want          # a giant goes through what is in the way
+	if t - f.pathed > 0.5:
+		f.pathed = t
+		f.path = map.path(Vector2i(floori(f.pos.x / 2.0), floori(f.pos.z / 2.0)), Vector2i(floori(to.x / 2.0), floori(to.z / 2.0))).duplicate()
+	while not f.path.is_empty() and Vector2(f.path[0].x * 2.0 + 1.0 - f.pos.x, f.path[0].y * 2.0 + 1.0 - f.pos.z).length() < 1.2: f.path.pop_front()
+	if f.path.is_empty(): return want
+	return Vector3(f.path[0].x * 2.0 + 1.0 - f.pos.x, 0, f.path[0].y * 2.0 + 1.0 - f.pos.z).normalized()
+
+
+## The nearest floor inside a building, or INF.
+func _door_near(at: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var near := 22.0
+	if city == null: return best
+	for l in city.places:
+		var p := Vector3(l.safe.x * 2.0 + 1.0, 0, l.safe.y * 2.0 + 1.0)
+		var far := p.distance_to(at)
+		if far < near and map.walkable(l.safe) and map.place_of(l.safe) >= 0:
+			near = far
+			best = p
+	return best
 
 
 func _clear(f: Dictionary, o: Dictionary) -> bool:
@@ -279,17 +367,21 @@ func _strike(f: Dictionary, move: String) -> void:
 	f.move = move
 	f.serial += 1
 	f.struck = []
-	f.stam = maxf(0.0, f.stam - m.stam * (0.6 if f.strength > 40.0 else 1.0))
+	f.stam = maxf(0.0, f.stam - m.stam * (0.5 if f.strength > 40.0 or f.speed >= 60.0 else 1.0))
 	_be(f, "attack", (m.start + m.active + m.rest) / quick(f))
 	# Aimed where they are now. Where they are by the time it arrives is their business.
 	var o: Dictionary = fighters[f.target] if f.target >= 0 else {}
-	var reach: float = m.reach
+	var reach: float = m.reach * f.size
+	var high: float = m.high
 	if not o.is_empty():
 		var lead: Vector3 = o.pos + o.vel * (m.start / quick(f))
 		var flat: Vector3 = (lead - f.pos) * Vector3(1, 0, 1)
 		f.face = atan2(flat.x, flat.z)
-		reach = minf(m.reach, flat.length())
-	f.aim = Vector3(0, 0, reach)
+		reach = minf(m.reach * f.size, maxf(flat.length(), 0.5 * f.size))
+		# Somebody big has to come down to whoever they are hitting.
+		if f.size > 1.5 and move not in ["stomp", "tail"]: high = clampf((middle(o).y + 0.2) / f.size, 0.35, m.high)
+	if move == "tail": reach = m.reach
+	f.aim = Vector3(0, high, reach / f.size)          # in their own body's measure
 
 
 ## Seeing something coming and doing something about it. They only see what is in front of them, and it takes a moment.
@@ -299,15 +391,22 @@ func _watch(f: Dictionary) -> void:
 		if t - f.since > f.for: _be(f, "free")
 		return
 	for o: Dictionary in foes(f):
-		if o.state != "attack" or o.move == "dive" and o.pos.distance_to(f.pos) > 6.0 or o.move != "dive" and o.pos.distance_to(f.pos) > 1.7: continue
+		if o.state != "attack" or o.move == "dive" and o.pos.distance_to(f.pos) > 6.0 or o.move != "dive" and o.pos.distance_to(f.pos) > 1.7 * maxf(o.size, f.size): continue
 		if ahead(f).dot((o.pos - f.pos).normalized()) < 0.25: continue          # from behind, or the side: unseen
 		var key: int = o.id * 10000 + o.serial
 		if f.saw.has(o.id) and f.saw[o.id] == key: continue
-		var sees: float = o.since + maxf(0.04, 0.2 - 0.09 * f.skill - f.speed * 0.0012)
+		var sees: float = o.since + maxf(0.01, 0.2 - 0.09 * f.skill - f.speed * 0.0018)
 		if t < sees: continue
 		f.saw[o.id] = key
 		# What they choose to do. Whether it works is up to where the fist goes.
 		var r := rng.randf()
+		# Two who hit as hard as this would as soon meet it with their own, started the same instant.
+		if f.state == "free" and o.move in ["jab", "cross", "hook", "claw", "launcher"] and f.strength >= 60.0 and o.strength >= 60.0 and f.stam > 8.0 and r < 0.5 and f.size < 1.5 and o.size < 1.5 and f.pos.distance_to(o.pos) < 2.0:
+			f.target = o.id
+			f.cool = 0.0
+			_attack(f, ["claw" if f.dragon else o.move if o.move != "claw" else "hook"])
+			f.since = o.since
+			return
 		if r > 0.25 + 0.5 * f.skill: continue          # too busy with their own
 		var high: float = MOVES[o.move].high
 		var pick := "block" if o.move in ["jab", "cross"] else "duck" if high > 1.45 and r < 0.4 else "back"
@@ -343,14 +442,19 @@ func _move(f: Dictionary, dt: float, now: float) -> void:
 		f.vel.z *= 1.0 - 0.25 * dt
 	elif f.state in ["stun", "attack"] and not f.airy and f.move != "dive":
 		f.vel = f.vel.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * dt))
-	elif f.state in ["shoot", "throw", "down", "out"]:
+	elif f.state in ["shoot", "throw", "hoist", "down", "out"]:
 		f.vel.x *= exp(-10.0 * dt)
 		f.vel.z *= exp(-10.0 * dt)
 	var next: Vector3 = f.pos + f.vel * dt
 	# Into a wall.
 	var high: float = wall(next.x, next.z)
-	if high > 0.0 and next.y < high - 0.4:
-		var speed: float = Vector2(f.vel.x, f.vel.z).length()
+	var speed: float = Vector2(f.vel.x, f.vel.z).length()
+	var through: bool = f.state == "launched" and speed > 9.0 or f.size > 1.5 and f.state in ["free", "attack"] and speed > 0.5
+	if high > 0.0 and next.y < high - 0.4 and through and smash_wall(next.x, next.z, f):
+		if f.state == "launched": _harm(f, speed * 0.6, {})
+		f.vel.x *= 0.6
+		f.vel.z *= 0.6
+	elif high > 0.0 and next.y < high - 0.4:
 		if f.state == "launched" and speed > 5.0:
 			_note("hits a wall", f, {}, {"v": speed, "at": next})
 			_harm(f, speed * speed * 0.045, {})
@@ -379,8 +483,14 @@ func _move(f: Dictionary, dt: float, now: float) -> void:
 	elif f.state == "stun" and now - f.since > f.for:
 		_be(f, "free")
 		f.cool = 0.08
+	elif f.state == "hoist" and now - f.since > f.for:
+		_heave(f)
+		_be(f, "free")
+		f.cool = 1.4
+	elif f.state == "shoot" and f.dragon and now - f.since <= f.for:
+		_breathe(f, now)
 	elif f.state == "shoot" and now - f.since > f.for:
-		_fire(f)
+		if not f.dragon: _fire(f)
 		_be(f, "free")
 		f.cool = 0.2
 	elif f.state == "throw" and now - f.since > f.for:
@@ -403,7 +513,7 @@ func _land(f: Dictionary, v: float) -> void:
 	if not flyer_brakes and v > 7.0:
 		_note("slams down", f, {}, {"v": v})
 		_harm(f, (v - 7.0) * (v - 7.0) * 0.12 * (0.3 if f.metal else 1.0), {})
-	if f.mass >= 150.0 and v >= 5.0:
+	if f.mass >= 130.0 and v >= 5.0:
 		var far := clampf(f.mass * v / 700.0, 2.0, 7.0)
 		_note("shockwave", f, {}, {"far": far})
 		for o: Dictionary in fighters:
@@ -429,19 +539,22 @@ func tip(f: Dictionary, now: float) -> Dictionary:
 	var q := quick(f)
 	var u: float = clampf((now - f.since - m.start / q) / (m.active / q), 0.0, 1.0)
 	var live: bool = now - f.since >= m.start / q and now - f.since <= (m.start + m.active) / q
+	if m.limb == "tail":          # all the way round behind them and across
+		var turn: float = f.face + PI * 0.6 + u * TAU * 0.9
+		return {"at": f.pos + Vector3(sin(turn), 0, cos(turn)) * m.reach * f.size + Vector3.UP * m.high, "live": live, "u": u}
 	var from := Vector3(0.2 if m.limb == "l" else -0.2, 1.4, 0.15)
 	if m.limb == "foot": from = Vector3(-0.15, 0.4, 0.1)
-	var to := Vector3(0, m.high, f.aim.z)
+	var to := Vector3(0, f.aim.y, f.aim.z)
 	var at := from.lerp(to, u * u * (3.0 - 2.0 * u))
 	at.x += sin(u * PI) * m.arc * (1.0 if m.limb == "l" else -1.0)
-	return {"at": f.pos + Basis(Vector3.UP, f.face) * at, "live": live, "u": u}
+	return {"at": f.pos + Basis(Vector3.UP, f.face) * at * f.size, "live": live, "u": u}
 
 
 func _swing(f: Dictionary, now: float) -> void:
 	var m: Dictionary = MOVES[f.move]
 	var q := quick(f)
 	if f.move == "dive":
-		var v: float = 13.0 + f.flight * 0.1
+		var v: float = 13.0 + f.flight * 0.1 + f.speed * 0.12
 		if now - f.since <= (m.start + m.active) / q:
 			f.vel = f.aim * v
 			f.tip = middle(f) + f.aim * 0.75
@@ -452,6 +565,9 @@ func _swing(f: Dictionary, now: float) -> void:
 		f.tip = tp.at
 		# A step into it.
 		if now - f.since < m.start / q: f.vel = ahead(f) * 1.6
+		if f.move == "stomp" and tp.u >= 1.0 and -1 not in f.struck:          # the street jumps under it
+			f.struck.append(-1)
+			_pulse(f, f.tip, 2.5 + f.size, 9.0, 6.0)
 	if now - f.since <= f.for: return
 	# The next of the combination comes whether or not they are still there, once. After that it is plainly pointless.
 	f.step += 1
@@ -478,23 +594,29 @@ func _fists(now: float) -> void:
 		for j in range(i + 1, live.size()):
 			var a: Dictionary = live[i]
 			var b: Dictionary = live[j]
-			if a.state != "attack" or b.state != "attack" or a.team == b.team or a.tip.distance_to(b.tip) > FIST * 2.4: continue
-			var one: float = MOVES[a.move].push * (1.0 + a.strength / 25.0) * a.mass
-			var two: float = MOVES[b.move].push * (1.0 + b.strength / 25.0) * b.mass
-			_note("clash", a, b, {"at": (a.tip + b.tip) * 0.5})
+			if a.state != "attack" or b.state != "attack" or a.team == b.team or a.tip.distance_to(b.tip) > FIST * 2.4 * maxf(1.0, (a.size + b.size) * 0.5) or b.id in a.struck or a.id in b.struck: continue
+			var one: float = MOVES[a.move].push * (1.0 + a.strength / 25.0) * sqrt(a.mass)
+			var two: float = MOVES[b.move].push * (1.0 + b.strength / 25.0) * sqrt(b.mass)
+			var force: float = clampf((a.strength + b.strength) / 60.0 + a.size + b.size - 2.0, 0.5, 6.0)
+			_note("clash", a, b, {"at": (a.tip + b.tip) * 0.5, "force": force})
+			_pulse(a, (a.tip + b.tip) * 0.5, 1.5 + force, 0.0, 2.0 + force, [a.id, b.id])
 			var apart: Vector3 = ((a.pos - b.pos) * Vector3(1, 0, 1)).normalized()
 			for pair in [[a, one, two, apart], [b, two, one, -apart]]:
 				var p: Dictionary = pair[0]
 				p.struck.append(b.id if p.id == a.id else a.id)
-				if pair[2] > pair[1] * 1.7: _launch(p, pair[3] * minf(10.0, pair[2] / p.mass) + Vector3.UP * 2.0, b if p.id == a.id else a)
-				else: p.vel = pair[3] * 2.5
+				if pair[2] > pair[1] * 1.7: _launch(p, pair[3] * minf(14.0, pair[2] / sqrt(p.mass) / 3.0) + Vector3.UP * 2.0, b if p.id == a.id else a)
+				else:
+					p.vel = pair[3] * (3.0 + force)
+					p.move = ""
+					_be(p, "stun", 0.18)
 	for f: Dictionary in live:
 		if f.state != "attack": continue
 		var at: Vector3 = f.tip
+		_punch_car(f, at)
 		for o: Dictionary in fighters:
 			if o.id == f.id or o.state in ["held"] or o.id in f.struck or o.id == f.carry: continue
 			var blocked: bool = o.state == "guard" and o.guard == "block" and now - o.since > 0.05 and ahead(o).dot((f.pos - o.pos).normalized()) > 0.4
-			if blocked and at.distance_to(o.pos + Vector3.UP * 1.4 + ahead(o) * 0.35) < 0.34:
+			if blocked and at.distance_to(o.pos + (Vector3.UP * 1.4 + ahead(o) * 0.35) * o.size) < 0.34 * o.size:
 				f.struck.append(o.id)
 				var v: float = MOVES[f.move].push * (1.0 + f.strength / 25.0) * 78.0 / o.mass
 				_note("block", o, f, {"at": at})
@@ -503,7 +625,7 @@ func _fists(now: float) -> void:
 				o.vel = ahead(f) * minf(v * 0.7, 9.0)
 				if v > 11.0: _launch(o, ahead(f) * v * 0.55 + Vector3.UP * 2.0, f)
 				continue
-			var part := touching(o, at, FIST)
+			var part := touching(o, at, FIST * f.size)
 			if part == "": continue
 			f.struck.append(o.id)
 			_hit(f, o, part, at)
@@ -511,7 +633,7 @@ func _fists(now: float) -> void:
 
 func _harm(f: Dictionary, dmg: float, by: Dictionary) -> void:
 	if f.state == "out": return
-	f.hp = maxf(0.0, f.hp - dmg * (0.44 if f.metal else 0.52))          # these are people who can take it
+	f.hp = maxf(0.0, f.hp - dmg * hardness * (0.65 if f.metal or f.dragon else 0.95 if f.size > 1.5 else 1.0) / (1.0 + f.strength / 250.0) * f.get("tough", 1.0))
 	if not by.is_empty(): f.last_hit_by = by.id
 	if f.hp <= 0.0 and not f.has("downed"):
 		f.downed = t
@@ -532,14 +654,17 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	_harm(o, m.dmg * strong * head * (1.0 if o.pos.y < 1.0 else 1.1), f)
 	o.last_hit_at = t
 	var way: Vector3 = f.aim if f.move == "dive" else (ahead(f))
-	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass
+	# The strong stand up to the strong: what sends an ordinary body across the street rocks one of these on its heels.
+	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass / (1.0 + o.strength / 60.0)
+	if o.car >= 0: _drop_car(o)
 	if o.carry >= 0: _let_go(o)
-	if f.move in ["launcher", "dive"] or v > 8.0 or o.state in ["launched"] or o.hp <= 0.0 or o.pos.y > 1.0:
+	if o.size < 2.0 and (f.move in ["launcher", "dive", "tail"] or v > 8.0 or o.state == "launched" or o.pos.y > 1.0) or o.hp <= 0.0 or v > 6.0:
 		_launch(o, way * v + Vector3.UP * (2.5 + v * 0.25 if f.move == "launcher" else 2.0 if o.pos.y < 1.0 else way.y * v), f)
 	else:
 		o.vel = way * v
+		if o.size > 1.5 and f.move not in ["launcher", "dive", "kick"]: return          # it takes more than that to stop a giant
 		o.move = ""
-		_be(o, "stun", m.stun * (0.6 if o.metal else 1.0))
+		_be(o, "stun", m.stun * (0.6 if o.metal or o.dragon else 1.0))
 
 
 ## Somebody else was in the middle of laying into the one who has just been hit, or has just been hit themselves.
@@ -553,6 +678,7 @@ func _breaks_up(o: Dictionary, by: Dictionary) -> void:
 
 func _launch(o: Dictionary, vel: Vector3, by: Dictionary) -> void:
 	if o.state == "held": return
+	if o.car >= 0: _drop_car(o)
 	if o.carry >= 0: _let_go(o)
 	o.vel = vel
 	o.airy = false
@@ -613,9 +739,12 @@ func _shots(dt: float) -> void:
 			_breaks_up(met, by)
 			met.last_hit_at = t
 			if met.carry >= 0: _let_go(met)
-			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0}[s.kind] * (0.6 + s.power / 110.0)
+			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0, "breath": 2.6}[s.kind] * (0.6 + s.power / 110.0)
 			_harm(met, dmg, by)
-			if s.kind == "fire":
+			if s.kind == "breath":          # it burns and drives them back; it does not knock them flat
+				met.burn = 2.0
+				met.vel += way * 1.2
+			elif s.kind == "fire":
 				met.burn = 3.0
 				if met.state != "launched" and met.state != "out":
 					met.vel = way * 3.0
@@ -689,9 +818,233 @@ func _apart() -> void:
 			var b: Dictionary = fighters[j]
 			if a.state in ["out", "down", "held", "carry", "launched"] or b.state in ["out", "down", "held", "carry", "launched"] or absf(a.pos.y - b.pos.y) > 1.5: continue
 			var d: Vector3 = (b.pos - a.pos) * Vector3(1, 0, 1)
-			var gap := 0.72 - d.length()
+			var gap: float = 0.36 * (a.size + b.size) - d.length()
 			if gap <= 0.0: continue
 			var way := d.normalized() if d.length() > 0.001 else Vector3.RIGHT
-			for pair in [[a, -way * gap * 0.5], [b, way * gap * 0.5]]:
+			var share: float = b.mass / (a.mass + b.mass)
+			for pair in [[a, -way * gap * share], [b, way * gap * (1.0 - share)]]:
 				var to: Vector3 = pair[0].pos + pair[1]
 				if wall(to.x, to.z) <= pair[0].pos.y + 0.3: pair[0].pos = to
+
+
+# ---- fire, shock, cars
+
+func _breathe(f: Dictionary, now: float) -> void:
+	if f.target < 0 or int(now * 12.0) == int((now - DT / SUB) * 12.0) or now - f.since < 0.25: return
+	var o: Dictionary = fighters[f.target]
+	var from: Vector3 = f.pos + Vector3.UP * 1.5 + ahead(f) * 0.5
+	var aim: Vector3 = (middle(o) - from).normalized()
+	aim = aim.rotated(Vector3.UP, sin((now - f.since) * 5.0) * 0.22 + rng.randfn(0.0, 0.05))          # swept across them
+	f.face = lerp_angle(f.face, atan2(aim.x, aim.z), 0.3)
+	f.power = maxf(0.0, f.power - 1.2)
+	shots.append({"kind": "breath", "by": f.id, "team": f.team, "pos": from, "vel": aim * 17.0, "r": 0.35, "life": 0.7, "power": f.fire, "saw": {}})
+
+
+## Something that hits the air so hard that it goes out in a ring and takes people and loose things with it.
+func _pulse(by: Dictionary, at: Vector3, far: float, dmg: float, push: float, spare := []) -> void:
+	_note("pulse", by, {}, {"at": at, "far": far})
+	for o: Dictionary in fighters:
+		if o.id == by.id or o.id in spare or o.state == "held" or o.pos.y > 2.0: continue
+		var d: float = Vector2(o.pos.x - at.x, o.pos.z - at.z).length()
+		if d > far: continue
+		var share := 1.0 - d / (far + 1.0)
+		var away: Vector3 = Vector3(o.pos.x - at.x, 0, o.pos.z - at.z).normalized()
+		if o.team != by.team and dmg > 0.0: _harm(o, dmg * share, by)
+		if o.size < 1.5:
+			if dmg > 0.0 and share > 0.35: _launch(o, away * push * share + Vector3.UP * 3.0 * share, by)
+			else: o.vel += away * push * share
+	for p: Dictionary in folk:
+		if p.pos.distance_to(at) < far and p.state not in ["hurt", "in"]: _knock(p, Vector3(p.pos.x - at.x, 0, p.pos.z - at.z).normalized() * push, 6.0 * (1.0 - p.pos.distance_to(at) / (far + 1.0)))
+
+
+func _box(c: Dictionary, at: Vector3) -> Vector3: return Basis(Vector3.UP, c.yaw).inverse() * (at - c.pos)
+
+
+## The nearest point of a car to `at`.
+func car_point(c: Dictionary, at: Vector3) -> Vector3:
+	return c.pos + Basis(Vector3.UP, c.yaw) * _box(c, at).clamp(-CAR, CAR)
+
+
+func _heave(f: Dictionary) -> void:
+	if f.car < 0: return
+	var c: Dictionary = cars[f.car]
+	f.car = -1
+	c.state = "flying"
+	c.by = f.id
+	c.hit = []
+	if f.target < 0: return
+	var o: Dictionary = fighters[f.target]
+	var speed := 20.0
+	var lead: float = c.pos.distance_to(middle(o)) / speed
+	var aim: Vector3 = middle(o) + o.vel * lead + Vector3.UP * (0.5 * G * lead * lead)
+	c.vel = (aim - c.pos).normalized() * speed
+	c.spin = rng.randf_range(2.0, 4.0) * (1.0 if rng.randf() < 0.5 else -1.0)
+	_note("throws a car", f, o, {"at": c.pos})
+
+
+func _drop_car(f: Dictionary) -> void:
+	var c: Dictionary = cars[f.car]
+	f.car = -1
+	c.state = "flying"
+	c.vel = Vector3.ZERO
+	c.hit = [f.id]
+	if f.state == "hoist": _be(f, "free")
+
+
+## A fist strong enough sends a flying car back the way it came.
+func _punch_car(f: Dictionary, at: Vector3) -> void:
+	if f.strength < 60.0 and f.size < 1.5: return
+	for c: Dictionary in cars:
+		if c.state != "flying" or c.by == f.id or f.id in c.hit or car_point(c, at).distance_to(at) > 0.3 * f.size: continue
+		c.hit = [f.id]
+		c.by = f.id
+		c.vel = ahead(f) * maxf(16.0, Vector3(c.vel).length()) + Vector3.UP * 4.0
+		c.spin = -c.spin
+		_dent(c, at, ahead(f), 0.5)
+		_note("punches the car back", f, {}, {"at": at})
+		_pulse(f, at, 3.5, 0.0, 4.0, [f.id])
+
+
+func _dent(c: Dictionary, at: Vector3, way: Vector3, deep: float) -> void:
+	var l := _box(c, at).clamp(-CAR, CAR)
+	var d := Basis(Vector3.UP, c.yaw).inverse() * way
+	if c.bends.size() < 14: c.bends.append([snappedf(l.x, 0.01), snappedf(l.y, 0.01), snappedf(l.z, 0.01), snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.01), snappedf(deep, 0.01)])
+	c.dents += 1
+
+
+func _cars(dt: float) -> void:
+	for c: Dictionary in cars:
+		if c.state == "held":
+			var f: Dictionary = fighters[c.by]
+			var up: float = clampf((t - f.since) / 0.4, 0.0, 1.0)
+			c.pos = Vector3(c.from).lerp(f.pos + Vector3.UP * (2.45 * f.size + CAR.y * 0.4), up)
+			c.yaw = lerp_angle(c.yaw, f.face + PI / 2, 0.15)
+			continue
+		if c.state == "flying":
+			c.vel.y -= G * dt
+			c.pos += c.vel * dt
+			c.roll += c.spin * dt
+			var speed: float = Vector3(c.vel).length()
+			if speed > 6.0:
+				for o: Dictionary in fighters:
+					if o.id == c.by or o.id in c.hit or o.state in ["held", "out"]: continue
+					var near := car_point(c, middle(o))
+					if touching(o, near, 0.15) == "": continue
+					c.hit.append(o.id)
+					_note("car hits", fighters[c.by], o, {"at": near})
+					_breaks_up(o, fighters[c.by])
+					_harm(o, speed * 1.5, fighters[c.by])
+					var send: float = minf(speed * 0.8 * 78.0 / o.mass * 1.6, 16.0)
+					if o.size < 2.0 or send > 4.0: _launch(o, Vector3(c.vel).normalized() * send + Vector3.UP * 3.0, fighters[c.by])
+					_dent(c, near, -Vector3(c.vel).normalized(), 0.35)
+					c.vel *= 0.65
+				for p: Dictionary in folk:
+					if p.state not in ["hurt", "in"] and car_point(c, p.pos + Vector3.UP).distance_to(p.pos + Vector3.UP) < 0.4: _knock(p, Vector3(c.vel) * 0.5, 40.0)
+			for x in [-1.0, 1.0]:          # either end into a wall
+				var end: Vector3 = c.pos + Basis(Vector3.UP, c.yaw) * Vector3(CAR.x * x, 0, 0)
+				var high := wall(end.x, end.z)
+				if high > end.y:
+					if speed > 8.0 and smash_wall(end.x, end.z, fighters[c.by]):
+						c.vel *= 0.55
+						_dent(c, end, -Vector3(c.vel).normalized(), 0.3)
+					else:
+						c.pos -= Vector3(c.vel.x, 0, c.vel.z) * dt * 2.0
+						c.vel = Vector3(-c.vel.x * 0.2, c.vel.y, -c.vel.z * 0.2)
+			if c.pos.y <= CAR.y:
+				c.pos.y = CAR.y
+				if c.vel.y < -5.0:
+					_note("car lands", fighters[c.by], {}, {"at": c.pos, "v": -c.vel.y})
+					_dent(c, c.pos + Vector3.DOWN * CAR.y, Vector3.UP, 0.25)
+					c.vel.y *= -0.28
+				else: c.vel.y = 0.0
+				c.vel.x *= exp(-2.2 * dt)
+				c.vel.z *= exp(-2.2 * dt)
+				c.spin *= exp(-4.0 * dt)
+				c.roll = lerp_angle(c.roll, roundf(c.roll / PI) * PI, 1.0 - exp(-7.0 * dt))          # onto its wheels or its back
+				if Vector3(c.vel).length() < 0.6: c.state = "resting"
+			continue
+		# A car that stands there is solid. Bodies flung into it dent it and shove it, and a giant kicks it aside.
+		for f: Dictionary in fighters:
+			if f.state == "held" or f.car == c.id or f.pos.y > 1.3: continue
+			var l := _box(c, f.pos)
+			var r: float = 0.3 * f.size
+			if absf(l.x) >= CAR.x + r or absf(l.z) >= CAR.z + r: continue
+			var speed: float = Vector2(f.vel.x, f.vel.z).length()
+			if f.size > 1.5 and speed > 1.0 or f.state == "launched" and speed > 6.0:
+				c.state = "flying"
+				c.by = f.id if f.last_hit_by < 0 or f.size > 1.5 else f.last_hit_by
+				c.hit = [f.id]
+				c.vel = f.vel * (1.3 if f.size > 1.5 else 0.5) + Vector3.UP * (5.0 if f.size > 1.5 else 2.0)
+				c.spin = rng.randf_range(-3.0, 3.0)
+				_dent(c, f.pos + Vector3.UP * 0.6, f.vel.normalized(), 0.4)
+				_note("into a car", f, {}, {"at": f.pos + Vector3.UP * 0.6, "v": speed})
+				if f.state == "launched":
+					_harm(f, speed * 0.7, {})
+					f.vel *= -0.2
+				break
+			if absf(l.x) - CAR.x > absf(l.z) - CAR.z: l.x = signf(l.x) * (CAR.x + r)
+			else: l.z = signf(l.z) * (CAR.z + r)
+			var out: Vector3 = c.pos + Basis(Vector3.UP, c.yaw) * l
+			if wall(out.x, out.z) <= 0.0: f.pos = Vector3(out.x, f.pos.y, out.z)
+
+
+# ---- everybody else
+
+func add_folk(id: int, at: Vector3) -> void:
+	folk.append({"id": id, "pos": at, "vel": Vector3.ZERO, "state": "watch", "face": 0.0, "goal": Vector3.INF, "path": [], "hurt": 0.0, "since": 0.0, "nerve": rng.randf()})
+
+
+func _knock(p: Dictionary, vel: Vector3, dmg: float) -> void:
+	if dmg < 2.0:
+		p.state = "run"
+		return
+	p.state = "hurt"
+	p.vel = vel + Vector3.UP * 3.0
+	p.hurt = minf(90.0, p.hurt + dmg)
+	p.since = t
+	events.append({"t": t, "kind": "bystander hurt", "a": -1, "b": -1, "at": p.pos, "who": p.id})
+
+
+## They stop and stare, then they run for a door once it comes too close.
+func _folk(dt: float) -> void:
+	for p: Dictionary in folk:
+		if p.state == "in": continue
+		if p.state == "hurt":
+			p.vel.y -= G * dt
+			var to: Vector3 = p.pos + p.vel * dt
+			if wall(to.x, to.z) <= 0.0: p.pos = to
+			if p.pos.y <= 0.0:
+				p.pos.y = 0.0
+				p.vel = Vector3.ZERO
+			continue
+		var near := INF
+		var from := Vector3.ZERO
+		for f: Dictionary in fighters:
+			var d: float = f.pos.distance_to(p.pos)
+			if d < near and f.state != "out":
+				near = d
+				from = f.pos
+		if p.state == "watch" and near < 7.0 + 12.0 * (1.0 - p.nerve) and t > 0.3 + p.nerve * 1.5:
+			p.state = "run"
+			p.path = []
+			p.goal = _door_near(p.pos)
+			if p.goal != Vector3.INF:
+				if p.goal.distance_to(from) < p.pos.distance_to(from) - 4.0: p.goal = Vector3.INF
+				else: p.path = map.path(Vector2i(floori(p.pos.x / 2.0), floori(p.pos.z / 2.0)), Vector2i(floori(p.goal.x / 2.0), floori(p.goal.z / 2.0))).duplicate()
+		if p.state == "run":
+			var way: Vector3 = ((p.pos - from) * Vector3(1, 0, 1)).normalized()
+			if p.goal != Vector3.INF:
+				while not p.path.is_empty() and Vector2(p.path[0].x * 2.0 + 1.0 - p.pos.x, p.path[0].y * 2.0 + 1.0 - p.pos.z).length() < 0.7: p.path.pop_front()
+				if p.path.is_empty():
+					p.state = "in"
+					p.vel = Vector3.ZERO
+					continue
+				way = Vector3(p.path[0].x * 2.0 + 1.0 - p.pos.x, 0, p.path[0].y * 2.0 + 1.0 - p.pos.z).normalized()
+			p.vel = way * (3.4 + p.nerve)
+			p.face = atan2(way.x, way.z)
+			var next: Vector3 = p.pos + p.vel * dt
+			if wall(next.x, next.z) <= 0.0: p.pos = next
+			if p.goal == Vector3.INF and near > 30.0:
+				p.state = "watch"
+				p.vel = Vector3.ZERO
+		else: p.face = atan2(from.x - p.pos.x, from.z - p.pos.z)
