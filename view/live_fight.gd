@@ -793,6 +793,10 @@ func _camera(dt: float) -> void:
 	_tilt = move_toward(_tilt, 0.9, 0.3 * dt)
 	_shake = maxf(0.0, _shake - dt * 0.9)
 	main.cam.look(_focus + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake, _reach, _turn, _tilt)
+	# Nothing leafy between the eye and the fight.
+	var close := INF
+	for f in live: close = minf(close, main.cam.global_position.distance_to(f.pos + Vector3.UP * f.size))
+	Mesher.material().set_shader_parameter("clear_to", maxf(close - 1.0, 0.0))
 
 
 func _sees(turn: float, tilt: float, at: Vector3) -> bool:
