@@ -76,7 +76,6 @@ static func stage(w, seed_: int) -> Array:
 		else: yaw = (1 - c.heading) * PI / 2.0
 		if c.driver >= 0:          # they pull up, get out and run
 			var driver = w.people[c.driver]
-			driver.car = -1
 			driver.pos = c.pos
 			drivers.append(c.driver)
 			c.driver = -1
@@ -105,9 +104,10 @@ static func gather(w, arena, middle: Vector3) -> Array:
 	var have := {}
 	for p in arena.folk: have[p.id] = true
 	for p in w.people:
-		if have.has(p.id) or p.status != "free" or p.car >= 0 or w.map.level(p.pos) != 0: continue
+		if have.has(p.id) or p.status != "free" or w.map.level(p.pos) != 0 or p.car >= 0 and w.cars[p.car].driver == p.id: continue          # (owning a car is not being in it)
 		var at := metres(p.pos)
-		if at.distance_to(middle) < 40.0:
+		# Wherever the fight has got to by now, not only where it began.
+		if at.distance_to(middle) < 30.0 or arena.fighters.any(func(f): return f.pos.distance_to(at) < 26.0):
 			arena.add_folk(p.id, at)
 			added.append(p.id)
 	return added
@@ -167,7 +167,7 @@ func _go() -> void:
 		if main.live.advance(LiveArena.DT) > 0: main.city.apply_snapshot(main.live.snapshot(), true)
 		main.city.follow_camera(main.cam)
 		var known: int = arena.events.size()
-		if int(arena.t / LiveArena.DT) % 30 == 0: view.welcome(gather(w, arena, made[1]))
+		if int(arena.t / LiveArena.DT) % 10 == 0: view.welcome(gather(w, arena, made[1]))
 		view.tick()
 		if check:
 			for e in arena.events.slice(known):

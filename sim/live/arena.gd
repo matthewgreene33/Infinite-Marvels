@@ -1158,7 +1158,7 @@ func _away(at: Vector3, from: Vector3) -> Array:
 			var tile := Vector2i(floori(to.x / 2.0), floori(to.z / 2.0))
 			if not map.inside(tile) or not map.walkable(tile): continue
 			var path: Array = map.path(here, tile)
-			if not path.is_empty() and path.size() < reach * 1.5: return path.duplicate()
+			if not path.is_empty() and path.size() < reach * 3.0: return path.duplicate()          # the way out of a room is not straight
 	return []
 
 # ---- a car that has had too much
