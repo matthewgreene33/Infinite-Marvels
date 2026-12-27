@@ -392,7 +392,9 @@ func _others() -> void:
 		if not _people.has(p.id): continue
 		var g: Fighter = _people[p.id]
 		var shown: Figure = main.city.figure_of(p.id)
-		if shown: shown.visible = false
+		if shown:
+			shown.doubled = true          # the city stops drawing their old self where they were standing
+			shown.visible = false
 		var at: Vector3 = p.pos + Vector3.UP * FLOOR
 		if p.state == "hurt":
 			if not g.ragdoll:
@@ -409,6 +411,7 @@ func _others() -> void:
 		elif p.state == "run": g.rest({"lean": 0.3, "nod": -0.05}, 10.0)
 		else: g.rest({"lean": -0.05, "l": Vector3(0.3, -0.35, 0.1), "r": Vector3(-0.3, -0.35, 0.1)}, 6.0)
 		g.advance(LiveArena.DT)
+		g.draw()
 
 
 func _ball(r: float, colour: Color) -> MeshInstance3D:
