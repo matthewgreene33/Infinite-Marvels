@@ -892,7 +892,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	var run: float = 1.0
 	if f.tool in ["kitchen knife", "crowbar", "shock baton"] and m.limb in ["l", "r"]: run = {"kitchen knife": 2.2, "crowbar": 2.4, "shock baton": 2.0}[f.tool]
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
-	_harm(o, m.dmg * strong * head * run * edge(f, o) * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
+	_harm(o, m.dmg * strong * head * run * (minf(1.0, edge(f, o)) if run > 1.0 else edge(f, o)) * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
 		 (1.0 if o.pos.y < 1.0 else 1.1), f)
 	o.last_hit_at = t
 	if t - f.get("sonic", -9.0) < 0.5:          # everything they were carrying, arriving at once
