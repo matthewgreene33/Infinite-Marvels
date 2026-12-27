@@ -69,7 +69,7 @@ func fill(w) -> bool:
 			if l.kind == "flats":
 				l.name = "the stairs at " + lot.address
 				continue
-			if not SHOPS.has(l.kind) or l.kind == "office" and w.map.size != "downtown":          # no real work is done here yet, so nobody works here and it stays shut
+			if not SHOPS.has(l.kind) or l.kind == "office" and w.map.size not in ["downtown", "metro"]:          # no real work is done here yet, so nobody works here and it stays shut
 				l.name = "the empty " + EMPTY.get(l.kind, l.kind)
 				continue
 			var s: Array = SHOPS[l.kind]
@@ -78,7 +78,11 @@ func fill(w) -> bool:
 			l.close = s[0][1]
 			l.cash = s[1]
 			l.alarm = s[2]
-			for j in (s[3].slice(0, 1) if small and l.kind == "firehouse" else s[3]):       # a small town has a captain and volunteers
+			var jobs: Array = s[3].slice(0, 1) if small and l.kind == "firehouse" else s[3]       # a small town has a captain and volunteers
+			if l.kind == "greenhouse" and w.map.size in ["downtown", "metro"]:     # three times the beds, so more hands and vans
+				jobs = jobs + [["grower", 7, 15, [2], 85], ["grower", 9, 17, [5], 85], ["grower", 8, 16, [0], 85], ["carrier", 8, 16, [3], 85], ["carrier", 12, 20, [6], 85]]
+				l.cash = s[1] * 3
+			for j in jobs:
 				w.slots.append({"place": l.id, "role": j[0], "shift": Vector2i(j[1], j[2]), "off": j[3], "wage": j[4]})
 	w.map._shuffle(homes, rng)
 	var last := LAST.duplicate()

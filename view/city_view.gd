@@ -387,6 +387,9 @@ func _init() -> void:
 	_env.background_mode = Environment.BG_COLOR
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_env.adjustment_enabled = true
+	_env.adjustment_contrast = 1.1
+	_env.adjustment_saturation = 1.22
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.55
 	_env.glow_hdr_threshold = 1.0
@@ -420,7 +423,7 @@ func set_time(minute: float) -> void:
 	_env.background_color = sky
 	_env.fog_light_color = sky
 	_env.ambient_light_color = Color("#7d8cc8").lerp(Color("#b4c8ea"), day).lerp(Color("#a3a2d0"), low * 0.7)
-	_env.ambient_light_energy = lerpf(0.46, 0.58, day)
+	_env.ambient_light_energy = lerpf(0.46, 0.5, day)
 	_sun.light_color = Color("#8fa6f0").lerp(Color("#fff0d2"), day).lerp(Color("#ffc08a"), low * 0.9)
 	_sun.light_energy = lerpf(0.4, 1.2, day) + low * 0.25
 	_sun.light_energy *= 1.0 - air.gloom * 0.62 - air.haze * 0.15
@@ -428,7 +431,8 @@ func set_time(minute: float) -> void:
 	_sun.shadow_opacity = 1.0 - air.gloom * 0.45 - air.haze * 0.3
 	_env.ambient_light_energy += weather.flash * 0.9 + air.haze * 0.12
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		_sun.light_energy *= lerpf(1.0, 0.56, day)   # this renderer adds light up differently
+		_sun.light_energy *= lerpf(1.0, 0.52, day)   # this renderer adds light up differently
+		_env.ambient_light_energy *= lerpf(1.0, 0.84, day)
 	var swing := clampf((hour - 12.0) / 6.0, -1, 1) if up > -0.1 else 0.4
 	_sun.rotation = Vector3(-lerpf(0.45, 0.95, clampf(up, 0, 1) if up > -0.1 else 0.8), 0.6 + swing * 0.9, 0)
 	night = maxf(1.0 - smoothstep(0.0, 0.45, up), air.gloom * 0.7)   # lights come on under a dark sky
@@ -452,7 +456,7 @@ func _draw_beyond() -> void:
 	var w: float = map.size[0]
 	var land: float = map.water[1] if not map.water.is_empty() else float(map.size[1])
 	var g := Mesher.new()
-	var grass := Color(pal.ground).lerp(Color(pal.sky), 0.18)
+	var grass := Color(pal.ground).lerp(Color(pal.sky), 0.08).darkened(0.2)
 	var south := land if not map.water.is_empty() else land + 900
 	g.box(Vector3(w / 2, -0.2, (south - 900) / 2), Vector3(3600, 0.1, south + 900), grass, Mesher.GRAIN)
 	if not map.water.is_empty(): g.box(Vector3(w / 2, -1.5, land + 700), Vector3(3600, 0.1, 1400), Color("#3f8fa8"))

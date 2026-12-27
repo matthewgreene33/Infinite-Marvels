@@ -31,8 +31,13 @@ func open_up() -> void:
 	for l in w.places:
 		l.food = START.get(l.kind, 0)
 		if l.kind == "greenhouse":
-			for i in BEDS: l.beds.append([w.rng.randi_range(0, RIPE), -1])      # [days watered, the last day]
+			for i in BEDS * big(): l.beds.append([w.rng.randi_range(0, RIPE), -1])      # [days watered, the last day]
 	for l in w.places: w.food.start += l.food + l.pantry
+
+
+## A district with towers holds three times the people, and its greenhouse is run to match.
+func big() -> int:
+	return 3 if w.map.size in ["downtown", "metro"] else 1
 
 
 func eat(n: int) -> void:
@@ -62,7 +67,7 @@ func _tend(l) -> void:
 	for i in l.beds.size():
 		var b: Array = l.beds[i]
 		if b[0] >= RIPE:
-			if l.food < HOLD:
+			if l.food < HOLD * big():
 				l.food += YIELD
 				w.food.grown += YIELD
 				l.beds[i] = [0, w.day()]
