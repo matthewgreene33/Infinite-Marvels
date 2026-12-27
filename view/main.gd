@@ -581,7 +581,7 @@ func _shot(ids: Array, dt: float) -> void:
 		city.open_places(here)
 	var close := INF
 	for p: Vector3 in near: close = minf(close, cam.global_position.distance_to(p + Vector3.UP))
-	Mesher.material().set_shader_parameter("clear_to", maxf(close - 1.0, 0.0))
+	Mesher.material().set_shader_parameter("clear_to", maxf(close * 0.7, 0.0))
 
 
 ## The buildings that stand between the eye and these spots, or over their heads.

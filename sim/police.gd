@@ -542,7 +542,8 @@ func _chase(o) -> void:
 	if k == "down" and o.act.lost <= 18:
 		return
 	var gone: bool = k not in ["flee", "fight", "down"]
-	if not gone and (o.pos - q.pos).length_squared() <= 2:
+	# Getting indoors is no escape from somebody who is looking at you across the room.
+	if (o.pos - q.pos).length_squared() <= (4 if gone else 2) and (not gone or o.act.lost == 0):
 		_catch(o, q, c)
 	elif o.act.lost > 18 or gone:
 		w.event("lost_chase", [o.id, q.id], w.map.place_of(o.pos), [w.plans[c.crime].crime_ev, w.above.blame(["fog", "storm"])], {"sky": w.sky.kind})
