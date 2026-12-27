@@ -476,7 +476,7 @@ func _stand_guard(g: Fighter) -> void:
 	if _clinch < 0 and _pinned >= 0 and _pinned == _other(g.id) and g.id != _helper:       # kneeling on them
 		g.rest({"drop": 0.46, "lean": 0.5, "stance": 0.24, "wide": 0.3, "l": Vector3(0.2, -0.42, 0.4), "r": Vector3(-0.2, -0.42, 0.4)}, 12.0)
 		return
-	if g.tool == "pistol": p.r = Vector3(-0.1, 0.14, 0.62)
+	if g.tool in ["pistol", "shotgun"]: p.r = Vector3(-0.1, 0.14, 0.62)
 	elif g.tool != "": p.r += Vector3(-0.08, -0.1, 0.1)
 	if _clinch >= 0 and g.id != _helper:
 		var held := _clinch == g.id
@@ -2146,7 +2146,7 @@ func _hit(e: Dictionary, me: Fighter, foe: Fighter, at: Vector3, hard: bool) -> 
 	_freeze = clampf(0.02 + dmg * 0.001, 0.02, 0.06)
 	_star(at + (me.root - foe.root).normalized() * 0.16, minf(0.2 + dmg * 0.022, 0.75), Color("#ffd75a"))
 	_noise.play("heavy" if hard else "thud", 0.0 if hard else -2.0, _luck.randf_range(0.9, 1.12))
-	if e.d.tool == "crowbar": _noise.play("clang", -6.0)
+	if e.d.tool in ["crowbar", "bat"]: _noise.play("clang", -6.0)
 	if hard:
 		_noise.play("deep", -3.0)
 		_slow = 0.45
@@ -2193,7 +2193,7 @@ func _after(e: Dictionary, me: Fighter, foe: Fighter, hard: bool) -> void:
 		return
 	if hard:
 		_let_loose()
-		if foe.tool not in ["", "pistol", "crowbar", "kitchen knife"]: _let_fall(foe, foe.root)
+		if foe.tool not in ["", "pistol", "crowbar", "shotgun", "bat", "fake gun", "kitchen knife"]: _let_fall(foe, foe.root)
 		if d.get("down", false) or not f.on and f.beat == d.beat: _knock_down(foe, way, maxf(far, 0.5), _point_id(d.part), 0.12 + far * 0.09, _stop(e) if d.has("stop") else Vector3.INF)
 		else:       # hurt, but still up: reels back
 			foe.pose({"lean": -0.4, "nod": -0.4, "drop": 0.2, "side": 0.25, "twist": -0.8, "l": Vector3(0.5, 0.1, 0.1), "r": Vector3(-0.5, -0.1, 0.0)}, 24.0)
@@ -2242,10 +2242,10 @@ func _swing_and_miss(me: Fighter, foe: Fighter, pick: int) -> void:
 	if me.tool == "":
 		await _slip_past(me, foe, pick)
 		return
-	var kind: String = "slash" if me.tool == "kitchen knife" else "hammer" if me.tool == "crowbar" else ["cross", "hook"][hash(pick) & 1]
+	var kind: String = "slash" if me.tool == "kitchen knife" else "hammer" if me.tool in ["crowbar", "bat", "fake gun"] else ["cross", "hook"][hash(pick) & 1]
 	await _wind_up(me, foe, kind, false)
 	_busy[foe.id] = true
-	var duck := kind != "cross" and me.tool != "crowbar"
+	var duck := kind != "cross" and me.tool not in ["crowbar", "bat"]
 	foe.pose({"drop": 0.42, "lean": 0.3, "side": 0.12} if duck else {"side": 0.42, "drop": 0.16, "lean": -0.06, "twist": 0.4}, 24.0)
 	if not duck: _run_to(foe.id, _floor_at(foe.root + foe.to_world(Vector3(0.35, 0, -0.1)), _spot(foe.id)), 0.2)
 	_keep_clear(me, foe, BLOWS[kind][3], 0.35)
@@ -2809,7 +2809,7 @@ func _grab(e: Dictionary, me: Fighter, foe: Fighter) -> void:
 		_noise.play("block", -2.0, 0.65)
 		_clinch = foe.id
 		_hold = e.d.get("hold", "bear hug")
-		if foe.tool != "" and foe.tool not in ["pistol", "crowbar", "kitchen knife"]: _let_fall(foe, foe.root)
+		if foe.tool != "" and foe.tool not in ["pistol", "crowbar", "shotgun", "bat", "fake gun", "kitchen knife"]: _let_fall(foe, foe.root)
 		_busy.clear()
 		await _wait(0.45)
 		return

@@ -2,6 +2,7 @@ extends RefCounted
 ## Turns events into sentences. It only reads. Every fact in a line comes from the event or
 ## from the people in it, so a line can never claim something that did not happen.
 
+const Arms := preload("res://sim/arms.gd")
 const SAY := {"no job": "with no job there would be no loan", "a police record": "the bank does not lend to people with a record", "a loan still unpaid": "the first loan is still unpaid", "too small a wage": "the wage is too small to cover it", "a debt never paid": "the bank knows about a debt that was never paid", "an empty vault": "there is not enough left in the vault"}
 
 var w
@@ -120,7 +121,7 @@ func line(e: Dictionary) -> String:
 		"fight_start": return _start(e, d)
 		"blow": return _blow(e, d) if d.move == "clash" else w.powers.tell(e.id) if d.move in ["gadget", "power"] or "fly" in d.get("power", []) or "leap" in d.get("power", []) or d.has("known") and not d.hit else _blow(e, d)
 		"fight": return _fight(e, d)
-		"bystander": return "%s is caught in it when %s's power goes off." % [a, b] if d.has("power") else "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
+		"bystander": return "%s is caught in it when %s's power goes off." % [a, b] if d.has("power") else "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "shotgun": "the shot", "": "the blow"}.get(d.tool, "the " + d.tool)]
 		"got_supplies": return "%s buys %s at %s for %s: %s, from %s." % [a, d.label, pl, at(d.place), money(d.amt), {"till": "the till", "bank": "the bank, which owns the house", "city": "the city budget"}[d.payer]]
 		"mended": return "%s mends %s %s." % [a, {"wall": "the hole in the wall of", "window": "the broken window of"}.get(d.what, "the broken %s in" % d.what), pl]
 		"smashed":
@@ -246,6 +247,12 @@ func line(e: Dictionary) -> String:
 			return "%s spends a few minutes in %s, looking. %s%s" % [a, pl, "Nobody is behind the counter" if d.staff == 0 else "%d behind the counter" % d.staff, (", the guard." if d.staff == 1 else ", one of them a guard.") if d.guard else (", and an alarm by the door." if d.alarm else ", no alarm.")]
 		"joined": return "%s asks %s to come in on it. %s says yes%s." % [a, b, b, ", being broke too" if d.broke else ""]
 		"refused_job": return "%s asks %s to come in on it. %s says no, and now knows." % [a, b, b]
+		"lent_gun": return "%s lends %s a %s." % [b, a, d.item]
+		"no_loan_gun": return "%s asks to borrow %s's %s. %s says no." % [a, b, d.item, b]
+		"stole_gun": return "%s takes %s's %s from the empty home." % [a, b, d.item]
+		"street_gun": return "%s buys a %s with no receipt from %s for %s." % [a, d.item, b, money(d.amt)]
+		"spotted_fake": return "%s sees that %s's gun is a fake." % [a, b]
+		"note_refused": return "%s reads the note and says no. %s leaves with nothing." % [a, b]
 		"bought_tool": return "%s buys a %s from %s at %s for %s." % [a, d.item, b, pl, money(d.amt)]
 		"postponed": return "%s puts it off: %s." % [a, "nobody goes out in this storm" if d.why == "storm" else "an officer is on the street" if d.why == "police around" else "%s has not turned up" % names(d.missing)]
 		"no_show": return "%s never turns up. %s goes ahead without %s." % [b, a, him(j)]
@@ -254,11 +261,12 @@ func line(e: Dictionary) -> String:
 				"thought": "thinks better of it, and lets the idea go", "no tool": "has nothing left to break in with, and gives up", "never showed up": "does not turn up for %s own robbery" % his(i), "police around": "gives up after finding police on the street again", "partner missing": "will not do it alone, and gives up", "money turned up": "does not need to do it any more, and lets the idea go", "closed": "finds the door shut, and goes home", "dream": "wakes from a dream about it, and lets the idea go", "dead": "will not be robbing anyone now"}[d.why]
 			return "%s %s." % [a, end]
 		"holdup":
-			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife", "shock baton": "with a shock baton"}[d.tool]
+			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "shotgun": "with a shotgun", "fake gun": "with a fake gun that looks real", "bat": "with a baseball bat", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife", "shock baton": "with a shock baton", "note": "with a note for the teller"}[d.tool]
+			if d.get("power", "") != "": arm = "with no weapon, counting on %s" % Arms.POWERS[d.power]
 			var crowd := ""
 			if not d.others.is_empty(): crowd = " %s %s inside too." % [names(d.others), "is" if d.others.size() == 1 else "are"]
 			return "%s %s into %s in %s, %s.%s%s" % [names(e.who), "walks" if e.who.size() == 1 else "walk", pl, "a mask" if e.who.size() == 1 else "masks", arm, " %s %s on shift." % [names(d.staff), "is" if d.staff.size() == 1 else "are"] if not d.staff.is_empty() else " The counter is empty.", crowd]
-		"broke_in": return "%s %s the lock of %s%s." % [names(e.who), "forces" if e.who.size() == 1 else "force", pl, " with a crowbar" if d.tool == "crowbar" else ""] + _secret(e)
+		"broke_in": return "%s %s the lock of %s%s." % [names(e.who), "forces" if e.who.size() == 1 else "force", pl, " with a %s" % d.tool if d.tool in ["crowbar", "bat"] else ""] + _secret(e)
 		"alarm": return "%s presses the silent alarm." % a if d.silent else "The alarm goes off."
 		"stalled": return "%s stalls, slow with the keys." % a
 		"loot":
@@ -280,12 +288,12 @@ func line(e: Dictionary) -> String:
 		"chase": return "%s spots %s running and goes after %s." % [a, b, him(j)]
 		"lost_chase": return "%s loses the runner in the %s, and never sees a face." % [a, d.sky if d.sky in ["fog", "storm"] else "streets"]
 		"found_casing": return "%s finds a bullet casing on the floor." % a
-		"found_tool": return "%s picks up the %s from the floor." % [a, d.item]
+		"found_tool": return "%s takes the robber's note as evidence." % a if d.item == "note" else "%s picks up the %s from the floor." % [a, d.item]
 		"interviewed": return "%s takes a statement from %s." % [a, b]
 		"named": return "%s gives the police a name: %s." % [a, b]
 		"kept_quiet": return "%s tells the police about the %s, but not that it was %s." % [a, "killing" if d.killing else "robbery", b]
 		"tipped": return "%s walks into the police station and names %s." % [a, b]
-		"asked_shop": return "%s asks %s who bought the %s. %s" % [a, b, d.item + (" it came from" if d.casing else ""), "%s remembers: %s." % [b, n(e.who[2])] if d.tells else "%s says %s cannot recall." % [b, he(j)]]
+		"asked_shop": return "%s asks %s who %s the %s. %s" % [a, b, "borrowed" if d.get("lent", false) else "bought", d.item + (" it came from" if d.casing else ""), "%s remembers: %s." % [b, n(e.who[2])] if d.tells else "%s says %s cannot recall." % [b, he(j)]]
 		"questioned": return "%s questions %s%s" % [a, b, {"named": ", who has been named.", "thought": ", because of a thought that would not leave." + ("" if d.guilty else " It was not %s." % him(j)), "dream": ", because of a dream." + ("" if d.guilty else " It was not %s." % him(j)), "rumor": ", who people are talking about." + ("" if d.guilty else " It was not %s." % him(j)), "looks": ", who fits the description." + ("" if d.guilty else " It was not %s." % him(j))}[d.basis]]
 		"alibi":
 			var how := " on the phone" if d.phone else ""
@@ -461,7 +469,7 @@ func _killed(e: Dictionary, d: Dictionary) -> String:
 
 ## What did it, read from the event that killed them. Where nothing fits, it says only who.
 func _how_killed(e: Dictionary, d: Dictionary, b: String, them: String) -> String:
-	var tool: String = {"pistol": "%s shot %s." % [b, them], "kitchen knife": "%s had the knife." % b, "crowbar": "%s had the crowbar." % b, "car": "%s threw a car, and it hit %s." % [b, them]}.get(d.tool, "")
+	var tool: String = {"pistol": "%s shot %s." % [b, them], "kitchen knife": "%s had the knife." % b, "shotgun": "%s shot %s." % [b, them], "bat": "%s had the bat." % b, "fake gun": "%s had a fake gun to hit with." % b, "crowbar": "%s had the crowbar." % b, "car": "%s threw a car, and it hit %s." % [b, them]}.get(d.tool, "")
 	if tool != "": return tool
 	var c: Dictionary = w.events[e.causes[0]] if not e.causes.is_empty() else {"kind": "", "d": {}}
 	if d.over == "fire": return "%s set %s on fire." % [b, them]

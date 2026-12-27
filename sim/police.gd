@@ -159,7 +159,7 @@ func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 
 ## Is anybody in on it carrying something to hurt with, or able to do more than a person can?
 func _dangerous(plan: Dictionary) -> bool:
-	if plan.tool >= 0 and w.crime.THREAT.has(w.items[plan.tool].kind): return true
+	if plan.tool >= 0 and w.items[plan.tool].kind != "note" and w.crime.THREAT.has(w.items[plan.tool].kind): return true
 	return plan.crew.any(func(id): return not w.powers.state.known.get(id, {}).is_empty())
 
 
@@ -581,7 +581,7 @@ func _ask_shop(o, c: Dictionary, seller) -> void:
 	var it: Dictionary = w.items[c.tool]
 	var buyer: int = w.events[it.sold].who[0]
 	var tells: bool = seller.honesty > 0.3
-	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "tells": tells, "casing": it.place < 0 or w.places[it.place].kind != "police"})
+	var ev: int = w.event("asked_shop", [o.id, seller.id, buyer], w.map.place_of(o.pos), [c.get("tool_ev", c.ev), it.sold], {"item": it.kind, "lent": w.events[it.sold].kind == "lent_gun", "tells": tells, "casing": it.place < 0 or w.places[it.place].kind != "police"})
 	c.last_ev = ev
 	if tells:
 		c.done.erase(buyer)

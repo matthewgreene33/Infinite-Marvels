@@ -14,6 +14,7 @@ func _init() -> void:
 	_exposed_again(seed_at)
 	_struck(seed_at)
 	_sets(seed_at)
+	_shocked_into_a_mix(seed_at)
 	_fights(seed_at)
 	print("%d checks, %d problems" % [_done, _failed])
 	quit(1 if _failed else 0)
@@ -165,3 +166,16 @@ func _fights(number: int) -> void:
 		w.close()
 	print("     used in fights: ", used)
 	_check(used.size() >= 3, "too few different powers used")
+
+
+## A hard hit that wakes somebody with none of the known powers still gives them one.
+func _shocked_into_a_mix(number: int) -> void:
+	var rules: Dictionary = PowerParts.data().awaken
+	var kept: float = rules.known_share
+	rules.known_share = 0.0
+	var w := _city(number)
+	var people := _adults(w).slice(0, 6)
+	var changed: Array = w.habits.expose(people.map(func(p: Object) -> int: return p.id), "power_shock", 0, 1.0)
+	_check(changed.size() == 6 and changed.all(func(id: int) -> bool: return not w.powers.powers_of(id).is_empty()), "a hard hit left somebody with no power: %s" % [changed])
+	rules.known_share = kept
+	w.close()

@@ -31,8 +31,8 @@ const SHOPS := {
 const GOODS := {"hardware": ["lamp", "toolbox", "kettle", "garden chair", "paint set", "radio"], "pawnshop": ["watch", "bracelet", "painting", "clock", "guitar", "record player"]}
 ## What stands on the shelves on the first day. After that, only what people hand in and the workshop mends comes back.
 ## Bricks, glass and timber are not restocked: once sold they are gone.
-const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10, "smoke pellets": 3, "cable": 6},
-	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4, "shock baton": 2, "armored vest": 2},
+const SHELF := {"hardware": {"lamp": 5, "toolbox": 4, "kettle": 5, "garden chair": 6, "paint set": 5, "radio": 4, "crowbar": 5, "car battery": 6, "boiler valve": 5, "copper pipe": 5, "bricks": 10, "window glass": 8, "timber": 10, "smoke pellets": 3, "cable": 6, "bat": 5},
+	"pawnshop": {"watch": 5, "bracelet": 5, "painting": 5, "clock": 5, "guitar": 4, "record player": 3, "pistol": 4, "shotgun": 2, "fake gun": 3, "shock baton": 2, "armored vest": 2},
 	"clinic": {"field kit": 4}}
 const EMPTY := {"cityhall": "city hall", "office": "office building"}
 const PLACE_NAMES := {"bank": ["First Harbor Bank", "Corner Savings Bank", "Union Street Bank"], "bar": ["the Rusty Anchor", "the Low Lamp", "Finnegan's"],
@@ -147,6 +147,11 @@ func fill(w) -> bool:
 				b.rel[a.id] = warm + rng.randf_range(-8, 8)
 	for h in homes:
 		w.new_item("kitchen knife", ["l", h], -1, h)
+		var lot := absi(hash([w.seed_used, "arms", h]))          # no draw on the city's dice
+		if lot % 4 == 1: w.new_item("bat", ["l", h], -1, h)
+		var living: Array = w.people.filter(func(q): return q.home == h and q.role not in ["officer", "detective"] and q.age >= 21)
+		if not living.is_empty() and (lot >> 8) % 6 == 0:
+			w.new_item("shotgun" if (lot >> 16) % 4 == 0 else "pistol", ["p", living[(lot >> 24) % living.size()].id], -1, h).charge = 2 if (lot >> 16) % 4 == 0 else 6
 	for p in w.people:
 		if rng.randf() < 0.45:
 			w.new_item(_pick(KEEPSAKES, rng), ["p", p.id], p.id, -1)

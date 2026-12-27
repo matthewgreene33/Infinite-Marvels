@@ -207,4 +207,4 @@ func _catalog() -> void:
 	var order: Array = missing.keys()
 	order.sort_custom(func(a: String, b: String) -> bool: return missing[a] > missing[b])
 	print("     most wanted: ", order.slice(0, 30).map(func(k: String) -> String: return "%s %d" % [k, missing[k]]))
-	FileAccess.open("res://data/works.json", FileAccess.WRITE).store_string(JSON.stringify({"note": "Written by tests/run_effect_tests.gd. One number for each use, in order: 2 works in the test world, 1 works but something is missing, 0 does nothing yet.", "works": works}, " "))
+	FileAccess.open("res://powers/data/works.json", FileAccess.WRITE).store_string(JSON.stringify({"note": "Written by tests/run_effect_tests.gd. One number for each use, in order: 2 works in the test world, 1 works but something is missing, 0 does nothing yet.", "works": works}, " "))

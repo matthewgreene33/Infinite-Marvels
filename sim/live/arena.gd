@@ -6,6 +6,8 @@ extends RefCounted
 ## there now. Whoever draws this reads the same positions, so what is seen is what was judged.
 ## The same seed always plays out the same way.
 
+const Arms := preload("res://sim/arms.gd")
+const SWUNG := {"kitchen knife": 2.2, "crowbar": 2.4, "bat": 2.3, "fake gun": 1.5, "shock baton": 2.0}     # what a hand holding it multiplies a blow by
 const DT := 1.0 / 30.0
 const SUB := 3               # contact is tested this many times a tick, so a quick fist does not skip over anybody
 const G := 14.0
@@ -348,8 +350,8 @@ func _think(f: Dictionary) -> void:
 			_be(f, "shoot", 1.3)
 			_note("breathes fire", f, o)
 		return
-	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (3.0 if f.gun else 1.2 if f.tool == "pistol" or f.blast > f.fire else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
-		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 2.5 if f.gun else 1.3) + rng.randf()
+	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (3.0 if f.gun else 1.2 if f.tool in Arms.GUNS or f.blast > f.fire else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
+		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 2.5 if f.gun else 2.0 if f.tool == "shotgun" else 1.3) + rng.randf()
 		_be(f, "shoot", 1.3 if f.dragon else 0.42)
 		if f.dragon: _note("breathes fire", f, o)
 		f.vel = Vector3.ZERO
@@ -875,7 +877,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		_pulse(f, at, 4.0, 0.0, 5.0, [f.id, o.id])
 		_shake_walls(f, at, 2.5)
 	var run: float = 1.0
-	if f.tool in ["kitchen knife", "crowbar", "shock baton"] and m.limb in ["l", "r"]: run = {"kitchen knife": 2.2, "crowbar": 2.4, "shock baton": 2.0}[f.tool]
+	if f.tool in SWUNG and m.limb in ["l", "r"]: run = SWUNG[f.tool]
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
 	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
 		 (1.0 if o.pos.y < 1.0 else 1.1), f)
@@ -964,7 +966,7 @@ func _fire(f: Dictionary) -> void:
 		var muzzle: Vector3 = f.pos + Vector3.UP * 1.4 + ahead(f) * 0.6
 		var spread: float = (1.0 - f.skill) * 0.7
 		var at: Vector3 = middle(o) + o.vel * (muzzle.distance_to(middle(o)) / 75.0) + Vector3(rng.randfn(0.0, spread), rng.randfn(0.0, spread * 0.5), rng.randfn(0.0, spread))
-		shots.append({"kind": "bullet", "by": f.id, "team": f.team, "pos": muzzle, "vel": (at - muzzle).normalized() * 75.0, "r": 0.05, "life": 0.7, "power": 40.0, "saw": {}})
+		shots.append({"kind": "bullet", "by": f.id, "team": f.team, "pos": muzzle, "vel": (at - muzzle).normalized() * 75.0, "r": 0.05, "life": 0.7, "power": 80.0 if f.tool == "shotgun" else 40.0, "saw": {}})
 		_note("fires", f, o)
 		return
 	var fire: bool = f.fire > f.blast
@@ -980,7 +982,7 @@ func _fire(f: Dictionary) -> void:
 
 
 ## In the hand, or on the hip of somebody who is also carrying a baton.
-static func has_gun(f: Dictionary) -> bool: return f.tool == "pistol" or f.gun
+static func has_gun(f: Dictionary) -> bool: return f.tool in Arms.GUNS or f.gun
 
 
 func _loose(f: Dictionary, from: Vector3, vel: Vector3, life: float) -> void:

@@ -3,7 +3,7 @@
 ## Decided
 - Death happens.
 - City names are randomized.
-- About 1 person in 1,000 has powers, depending on city size. Superhero teams must be possible. Powers can also come from freak accidents or serums.
+- About 1 person in 20 has a power (it was 1 in 1,000 at first), and one person can have up to four. Superhero teams must be possible. Powers can also come from freak accidents or serums.
 - No playing as a character for now. Only influence from above, such as a dream that tells someone something, or changing the weather.
 - Target: a gaming laptop with a 9th-gen Core i7, a GTX 1660 Ti (6 GB) and 32 GB of memory.
 
