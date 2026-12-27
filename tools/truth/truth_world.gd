@@ -518,7 +518,7 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 	var text: String = story.line(e) if kind in WORDED else ""
 	if kind == "called" and d.how == "power" and not people[who[0]].act.get("k", "") == "call" and events.slice(maxi(0, id - 6)).any(func(q): return q.kind == "uses_power" and q.t == tick and q.who[0] == who[0] and q.d.effect == "talk_mind"): note("called: 'calls the police', but only spoke into their minds", id)
 	if kind == "called" and d.how == "foresaw" and (people[who[0]].status != "free" or asleep(people[who[0]])): note("called: 'calls the police at once', while asleep or not free", id)
-	if kind == "blow" and d.has("out") and (map.place_of(people[who[1]].pos) >= 0 and people[who[1]].status != "dead" or d.get("from_up", 0.0) <= 0.0 or d.dmg <= 0): note("blow: 'falls to the street', and did not", id)
+	if kind == "blow" and d.has("out") and (map.place_of(people[who[1]].pos) >= 0 and people[who[1]].status != "dead" or d.get("from_up", 0.0) <= 0.0 or d.dmg <= 0 and get("habits").known.tough(who[1]) <= 1.0): note("blow: 'falls to the street', and did not", id)
 	if kind == "blow" and not d.get("power", []).is_empty() and d.hit and d.move == "power": tricks.append([tick + 1, id])
 	if kind == "death":
 		var c: Dictionary = events[causes[0]]

@@ -86,6 +86,9 @@ func advance(dt: float) -> void:
 		_noise.play("deep", 2.0, 0.8)
 	_time += dt
 	var down := 0.5 * PULL * _time * _time
+	if _high > 4.0 * Geo.FLOOR_H:      # a tower goes a storey at a time: each one holds for a moment, then is crushed
+		var storeys := down / Geo.FLOOR_H
+		down = (floorf(storeys) + smoothstep(0.0, 1.0, pow(storeys - floorf(storeys), 2.0))) * Geo.FLOOR_H
 	var share := clampf(down / _high, 0.0, 1.0)
 	if is_instance_valid(_old):
 		if share >= 1.0: _old.queue_free()

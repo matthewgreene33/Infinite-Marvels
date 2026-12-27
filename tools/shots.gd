@@ -69,6 +69,29 @@ func owns() -> void:
 	for c in main.panel.body.get_children():
 		if c is Label and c.text == "Belongings": main.panel.scroll.scroll_vertical = int(c.position.y) - 8
 
+## A tower's ground-floor walls are broken until it goes, then pictures on the way down.
+func towerfall() -> void:
+	var w = main.live.w
+	var l = w.map.lots.filter(func(x): return x.kind == "flats")[0]
+	var who: int = w.people.filter(func(p): return p.status == "free")[-1].id
+	var start: int = w.event("fight_start", [who, who], -1, [], {"over": "grudge", "tool": ""})
+	var blow: int = w.event("bystander", [who, who], -1, [start], {"dmg": 0, "tool": "", "over": "grudge", "beat": 0})
+	var r: Rect2i = w.collapse.floors(l.id)[0]
+	for x in range(r.position.x, r.end.x):
+		for y in [r.position.y, r.end.y - 1]:
+			var c := Vector2i(x, y)
+			if w.map.tile(c) == w.map.WALL and w.groaning.is_empty(): w.walls.told(w.walls.smash("wall", w.map.place_of(c), c), [who, who], blow, 0)
+	while not w.groaning.is_empty(): main.live.run_to(w.tick + 1)
+	main.city._bring_down(l.id)
+	main.caption_left = 0.0
+	var p: Dictionary = main.city.map.places[l.id]
+	main.cam.look(Vector3(p.rect[0] + p.rect[2] / 2.0, 8.0, p.rect[1] + p.rect[3] / 2.0), 62.0, 0.5 + (PI if int(p.facing) == 0 else 0.0), 0.45)
+	for it in main.city.falling: it.set_process(false)
+	for n in 3:
+		for i in 30:
+			for it in main.city.falling: if is_instance_valid(it): it.advance(1.0 / 30.0)
+		await _snap(OS.get_cmdline_user_args()[0], "fall%d" % n)
+
 func given() -> void:
 	var who := _ordinary()
 	main.panel.give(who, "flight")

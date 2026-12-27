@@ -266,6 +266,10 @@ func go(p: Person, kind: String, to: Vector2i, dur: int, extra := {}, speed := 3
 		p.path = []
 		p.next = tick + 5 * MIN
 		return
+	# What was an address upstairs may be a heap now: they get as far as the street in front of it.
+	if not fallen.is_empty() and not map.walkable(to) and map.place_of(to) >= 0 and collapse.is_down(map.place_of(to)):
+		var shell: int = map.lots[map.place_of(to)].get("tower", map.place_of(to))
+		to = habits.fight.flying._street_by(places[shell].front)
 	p.act = {"k": kind, "dur": dur, "speed": speed}
 	p.act.merge(extra, true)
 	things.get_out(p)
