@@ -64,10 +64,10 @@ func settle() -> void:
 		car.rest = [c.pos.x, maxf(c.pos.y, LiveArena.CAR.y), c.pos.z, turn.x, turn.y, turn.z, turn.w]
 		car.pos = Vector2i(floori(c.pos.x / 2.0), floori(c.pos.z / 2.0))
 		car.bends = c.bends
-		car.dents += c.dents
+		car.dents += maxi(c.dents, 1)          # thrown about, even one that came down whole has a mark to show for it
 		car.state = "wrecked" if c.dents >= 4 or c.get("blown", false) else "bent"
 		if c.get("blown", false): car.color = "black"
-		if c.dents > 0: _car_left(car, c)
+		_car_left(car, c)
 
 
 ## A car that was damaged here is on the record, so that its owner can ask for the money and whoever
