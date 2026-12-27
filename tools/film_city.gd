@@ -145,6 +145,7 @@ func _go() -> void:
 	print("fighting at ", made[1], " with ", arena.folk.size(), " residents and ", arena.cars.size(), " cars")
 	var longest: float = float(a[1]) if a.size() > 1 else 90.0
 	var check := OS.get_environment("CHECK") != ""
+	var tail := OS.get_environment("TAIL") != ""
 	while arena.t < longest and (arena.over < 0.0 or arena.t < arena.over + 2.5):
 		main.live.speed = 0.2          # the rest of the city goes about its day, at the pace of the clock
 		if main.live.advance(LiveArena.DT) > 0: main.city.apply_snapshot(main.live.snapshot(), true)
@@ -155,7 +156,7 @@ func _go() -> void:
 			for e in arena.events.slice(known):
 				if e.kind == "hit": print("GAP %.2f %s %s" % [view.gap(e), e.move, arena.fighters[e.a].name])
 		main.cam.move(LiveArena.DT)
-		await process_frame
+		if not tail: await process_frame          # to film only the look round afterwards
 	settle(w, arena)
 	view.done()
 	main.live.speed = 0.0

@@ -722,6 +722,17 @@ func after(u: float) -> void:
 			middle += e.at
 			n += 1
 	if n: middle /= n
+	if u == 0.0:          # the roofs come off all round it, to show the holes and what is lying about
+		var here := []
+		for dx in range(-24, 25, 2):
+			for dz in range(-24, 25, 2):
+				var tile := Vector2i(floori((middle.x + dx) / 2.0), floori((middle.z + dz) / 2.0))
+				if arena.map.inside(tile) and arena.map.place_of(tile) >= 0 and arena.map.place_of(tile) not in here: here.append(arena.map.place_of(tile))
+		main.city.open_places(here)
+		var cars: int = arena.cars.filter(func(c): return c.dents > 0).size()
+		_caption.text = "Afterwards: %d pieces of wall broken through, %d cars wrecked or bent" % [arena.broken.size(), cars]
+		_caption.visible = true
+		for f: Dictionary in arena.fighters: _tags[f.id].visible = false
 	_focus = _focus.lerp(Vector3(middle.x, 0, middle.z), 0.04)
 	_reach = lerpf(_reach, 30.0, 0.03)
 	_tilt = lerpf(_tilt, 1.15, 0.04)
