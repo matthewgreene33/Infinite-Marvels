@@ -984,7 +984,7 @@ func _camera(dt: float) -> void:
 	var spread := 1.5
 	for f in near: spread = maxf(spread, f.pos.distance_to(centre))
 	var big := 0.0
-	for f in near: big = maxf(big, (f.size - 1.0) * 2.5)
+	for f in near: big = maxf(big, (f.size - 1.0) * 4.5)
 	var want_reach: float = clampf(spread * 1.5 + 5.5 + big, 9.0, 22.0)
 	if arena.fighters.size() == 2 and live.size() == 2:          # a duel: hold both, leaning to the slower one
 		var a: Dictionary = live[0] if live[0].speed < live[1].speed else live[1]

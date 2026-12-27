@@ -5,7 +5,7 @@ extends RefCounted
 ## Nothing else hard-codes a location. It asks this map.
 
 const SIZES := {"small": Vector2i(1, 1), "medium": Vector2i(2, 2), "large": Vector2i(3, 3),
-	"downtown": Vector2i(1, 1)}                                                            # in districts. Downtown is one, built upward
+	"downtown": Vector2i(1, 1), "metro": Vector2i(2, 2)}                                   # in districts. Downtown is one, built upward
 const DISTRICT := Vector2i(3, 2)                                                             # in blocks
 const ROAD_W := 4        # tiles, 2 metres each
 const LOTS_W := 24       # tiles of building space along one side of a block
@@ -36,6 +36,8 @@ const FLATS := {"downtown": [4, 6], "midtown": [3, 5], "old_quarter": [3, 4], "s
 const DOWNTOWN := ["bank", "clinic", "pawnshop", "hardware", "firehouse", "newspaper", "office", "office", "diner", "bar", "grocery"]   # a second of some, and two offices: more people to employ
 const TOWERS := 3                    # of them in a downtown city
 const HIGH := [7, 11]                # floors of each
+## The metro: [towers, lowest, highest, houses left] in each kind of district. The middle one is the skyline.
+const METRO := {"downtown": [3, 12, 18, 0], "midtown": [2, 6, 11, 4], "old_quarter": [1, 4, 6, 9], "science": [1, 4, 7, 9], "suburb": [0, 0, 0, 16], "harbor": [0, 0, 0, 10]}
 const FLATS_W := 14                  # two flats with a stairwell between them
 const STAIRS := 3                    # tiles of walking that one flight takes
 const DISTRICT_NAMES := {
@@ -100,10 +102,10 @@ func _try(rng: RandomNumberGenerator, homes: int) -> bool:
 	_plan_districts(rng)
 	for d in districts:
 		var small: bool = size == "small"
-		var kinds: Array = BUSINESSES + MAKERS if small else EVERYWHERE + (DOWNTOWN if size == "downtown" else CHARACTER[d.kind].kinds)
+		var kinds: Array = BUSINESSES + MAKERS if small else EVERYWHERE + (DOWNTOWN if size == "downtown" or size == "metro" and d.kind == "downtown" else CHARACTER[d.kind].kinds)
 		var done := false
 		for i in 60:       # a small town has hardly any room to spare, so a bad shuffle is dealt again
-			if _fill_district(d, kinds, homes if small else 0 if size == "downtown" else CHARACTER[d.kind].homes, names, rng):
+			if _fill_district(d, kinds, homes if small else 0 if size == "downtown" else METRO[d.kind][3] if size == "metro" else CHARACTER[d.kind].homes, names, rng):
 				done = true
 				break
 		if not done: return false
@@ -127,6 +129,10 @@ func _plan_districts(rng: RandomNumberGenerator) -> void:
 		_shuffle(middle, rng)
 		var harbor := across.x * (across.y - 1) + rng.randi_range(0, across.x - 1)
 		var center := (across.x * across.y) / 2 if size == "large" else rng.randi_range(0, across.x - 1)
+		if size == "metro":                  # one downtown in the back middle, the harbor on the water, two midtowns beside it
+			middle = ["midtown", "old_quarter"]
+			_shuffle(middle, rng)
+			center = rng.randi_range(0, 1)
 		for i in across.x * across.y:
 			kinds.append("harbor" if i == harbor else ("downtown" if i == center else middle.pop_back()))
 	var used := {}
@@ -174,6 +180,8 @@ func _fill_district(d: Dictionary, kinds: Array, homes: int, names: Array, rng: 
 	var levels := []      # floors of each apartment building here
 	if size == "downtown":
 		for i in TOWERS: levels.append(rng.randi_range(HIGH[0], HIGH[1]))
+	elif size == "metro":
+		for i in METRO[d.kind][0]: levels.append(rng.randi_range(METRO[d.kind][1], METRO[d.kind][2]))
 	elif tall and size != "small" and FLATS.has(d.kind):
 		levels.append(rng.randi_range(FLATS[d.kind][0], FLATS[d.kind][1]))
 		homes = maxi(0, homes - levels[0] * 2)   # as many households as before, on less ground
@@ -548,6 +556,7 @@ func kinds_wanted() -> Array:
 	out += MAKERS
 	if tall and size != "small" or size == "downtown": out.append("flats")
 	if size == "downtown": out += ["newspaper", "firehouse", "office"]
+	elif size == "metro": out += ["lab", "newspaper", "hospital", "firehouse", "factory", "office", "garage"]
 	elif size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
 	return out
 
@@ -770,7 +779,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 		 "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
 		"gate": (COLS / 2 * PITCH.x + ROAD_W / 2) * M, "blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
 		"tiles": {"w": W, "h": H, "metres": M, "data": Array(tiles), "key": ["outside", "wall", "window", "door", "floor", "road", "crossing", "grass", "solid"]}}
-	if theme == "port":
+	if theme == "port" or size == "metro":      # a metro always stands on the water
 		out.water = [0.0, H * M, W * M, 26.0]
 		out.size[1] += 26.0
 	for i in COLS + 1: out.roads.append({"rect": [i * (BLOCK_W + ROAD_W) * M, 0.0, ROAD_W * M, H * M]})
