@@ -347,7 +347,7 @@ func go(p: Person, kind: String, to: Vector2i, dur: int, extra := {}, speed := 3
 
 ## Goods may only exist from the first day, or be the old part that came out of a car or a home.
 func new_item(kind: String, owner: Array, holder: int, place: int) -> Dictionary:
-	if first_items > 0 and kind not in ["", "bag of cash"] and not get_stack().any(func(f): return f.source.ends_with("life_tricks.gd")): made[kind] = made.get(kind, 0) + 1
+	if first_items > 0 and kind not in ["", "bag of cash", "note"] and not get_stack().any(func(f): return f.source.ends_with("life_tricks.gd") or f.function == "_street_gun"): made[kind] = made.get(kind, 0) + 1          # a robber writes a note, and a street gun comes in from out of town
 	return super(kind, owner, holder, place)
 
 

@@ -210,7 +210,7 @@ func _sources(p, plan: Dictionary) -> Array:
 		"street": 1.3 if p.honesty < 0.35 else 0.0, "buy pistol": 1.0 if flush and fierce > 0.75 else 0.0,
 		"buy shotgun": 0.8 if flush and fierce > 1.1 else 0.0, "buy fake gun": 1.2 if p.temper < 0.55 else 0.2,
 		"bat": 0.4 + p.temper, "knife": 0.7,
-		"note": 2.0 if w.places[plan.target].kind == "bank" and p.nerve < 0.65 and p.temper < 0.65 else 0.0}
+		"note": 2.4 - p.nerve - p.temper if w.places[plan.target].kind == "bank" else 0.0}
 	var scored := []
 	for how in want:
 		if want[how] > 0.0:
@@ -626,6 +626,9 @@ func _holdup(plan: Dictionary, l, lead) -> void:
 	# A note is quietly refused, and only a hot head makes a scene of it.
 	if kind == "note" and grit > 0.4 and lead.temper < 0.5:
 		plan.end_ev = w.event("note_refused", [c.id, lead.id], l.id, [plan.crime_ev], {})
+		var it: Dictionary = w.items[plan.tool]          # it stays on the counter
+		it.history.append(plan.end_ev)
+		w.give(it, -1, l.id, plan.end_ev)
 		_run(plan)
 		return
 	if grit > 0.4 and plan.rounds <= 3:

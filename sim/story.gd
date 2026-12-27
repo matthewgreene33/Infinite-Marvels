@@ -288,7 +288,7 @@ func line(e: Dictionary) -> String:
 		"chase": return "%s spots %s running and goes after %s." % [a, b, him(j)]
 		"lost_chase": return "%s loses the runner in the %s, and never sees a face." % [a, d.sky if d.sky in ["fog", "storm"] else "streets"]
 		"found_casing": return "%s finds a bullet casing on the floor." % a
-		"found_tool": return "%s picks up the %s from the floor." % [a, d.item]
+		"found_tool": return "%s takes the robber's note as evidence." % a if d.item == "note" else "%s picks up the %s from the floor." % [a, d.item]
 		"interviewed": return "%s takes a statement from %s." % [a, b]
 		"named": return "%s gives the police a name: %s." % [a, b]
 		"kept_quiet": return "%s tells the police about the %s, but not that it was %s." % [a, "killing" if d.killing else "robbery", b]
