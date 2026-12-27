@@ -102,7 +102,7 @@ func _jump(dt: float) -> void:
 	main.live.speed = 0.0
 	_jump_left -= dt
 	var t0 := Time.get_ticks_msec()
-	while not _arrived() and Time.get_ticks_msec() - t0 < 9:
+	while not _arrived() and Time.get_ticks_msec() - t0 < 24:      # a glide can lose a frame or two, a long wait cannot be won back
 		for i in 8:
 			w.step()
 			if _something(): break
@@ -121,12 +121,12 @@ func _jump(dt: float) -> void:
 
 
 ## A jump goes on until there is something to tell: a crime being planned, a mask, a power. If two days bring nothing,
-## it ends anyway. It never ends in the small hours.
+## it ends anyway, sooner in a bigger city, where a day takes longer to work out. It never ends in the small hours.
 func _arrived() -> bool:
 	var w = main.live.w
 	if _something(): return true
 	if w.tick < goal or w.hour() < 7.0 or w.hour() >= 21.0: return false
-	return _news >= 0 and _weight(w.events[_news]) >= 4 or w.tick - _set_out >= w.DAY * 2
+	return _news >= 0 and _weight(w.events[_news]) >= 4 or w.tick - _set_out >= w.DAY * (2 if w.map.size == "small" else 1)
 
 
 ## Something that has to be watched as it happens.
