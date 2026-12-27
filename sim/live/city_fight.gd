@@ -127,6 +127,7 @@ func _join(f: Dictionary, id: int) -> void:
 	var vest: bool = w.habits.get("gear") != null and not w.habits.gear.carried(p, "armored vest").is_empty()
 	var who := {"person": id, "name": p.name, "team": team, "coat": COATS[id % COATS.size()], "build": p.build, "skill": clampf(brawl.skill(p), 0.15, 0.95),
 		"strength": strength, "speed": speed, "fire": fire, "blast": blast, "flight": flight, "spikes": spikes, "stretch": stretch, "tool": tool, "gun": gun,
+		"powered": maxf(strength, speed) >= 10.0 or fire + blast + spikes + stretch + flight > 0.0 or _power(p, "metal") + _power(p, "tough") > 0.0,
 		"metal": _power(p, "metal") > 0.0, "tough": (0.7 if vest else 1.0) / (1.0 + 0.012 * _power(p, "tough")),
 		"ordinary": maxf(strength, maxf(speed, fire + blast + stretch + spikes)) < 20.0}
 	var at := metres(p.pos)

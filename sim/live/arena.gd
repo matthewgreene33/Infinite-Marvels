@@ -57,7 +57,7 @@ func _init(seed_: int, district = null) -> void:
 
 ## who: {name, team, coat, strength, flight, speed, fire, blast, metal, skill, build}
 func add(who: Dictionary, at: Vector3) -> Dictionary:
-	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0, "tool": "", "gun": false, "ordinary": false}
+	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0, "tool": "", "gun": false, "powered": false, "ordinary": false}
 	f.merge(who, true)
 	f.merge({"id": fighters.size(), "pos": at, "vel": Vector3.ZERO, "face": 0.0, "hp": 100.0, "stam": 100.0, "power": 100.0,
 		"state": "free", "since": 0.0, "for": 0.0, "move": "", "combo": [], "step": 0, "serial": 0, "struck": [], "aim": Vector3.ZERO,
@@ -242,7 +242,7 @@ func _think(f: Dictionary) -> void:
 	var flat := Vector3(to.x, 0, to.z)
 	var d := flat.length()
 	# Somebody on their back is there to be got on top of.
-	if o.state == "down" and d < 4.0 and o.pos.y < 0.3 and f.pos.y < 0.3 and f.size < 1.5 and o.size < 1.5 and f.stam > 12.0 and t > f.get("pin_at", 0.0) and wall(o.pos.x, o.pos.z) <= 0.0:
+	if o.state == "down" and edge(f, o) >= 1.0 and d < 4.0 and o.pos.y < 0.3 and f.pos.y < 0.3 and f.size < 1.5 and o.size < 1.5 and f.stam > 12.0 and t > f.get("pin_at", 0.0) and wall(o.pos.x, o.pos.z) <= 0.0:
 		if d >= PIN_REACH:          # they have to get there first
 			f.face = atan2(flat.x, flat.z)
 			f.vel = f.vel.lerp(_toward(f, o.pos) * run_speed(f), 1.0 - exp(-12.0 * DT))
@@ -354,7 +354,7 @@ func _think(f: Dictionary) -> void:
 			_be(f, "shoot", 1.3)
 			_note("breathes fire", f, o)
 		return
-	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (3.0 if f.gun else 1.2 if f.tool == "pistol" or f.blast > f.fire else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
+	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (0.8 if f.blast > 0.0 or f.fire > 0.0 or f.spikes > 0.0 else 1.2) and d < 22.0 and facing and _clear(f, o):
 		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 2.5 if f.gun else 1.3) + rng.randf()
 		_be(f, "shoot", 1.3 if f.dragon else 0.42)
 		if f.dragon: _note("breathes fire", f, o)
@@ -802,10 +802,19 @@ func _fists(now: float) -> void:
 			_hit(f, o, part, at)
 
 
+## Hand to hand, somebody with powers is not somebody an ordinary person can beat: what ordinary fists and batons
+## do to them is slight, and theirs land harder. Guns are another matter.
+static func edge(f: Dictionary, o: Dictionary) -> float:
+	if o.powered and not f.powered: return 0.3
+	if f.powered and not o.powered: return 1.5
+	return 1.0
+
+
 func _harm(f: Dictionary, dmg: float, by: Dictionary) -> void:
 	if f.state == "out": return
 	var before: float = f.hp
-	f.hp = maxf(0.0, f.hp - dmg * hardness * (0.65 if f.metal or f.dragon else 0.95 if f.size > 1.5 else 1.0) / (1.0 + f.strength / 250.0) * f.get("tough", 1.0) * (0.35 if not by.is_empty() and by.id != f.id and by.team == f.team else 1.0))
+	var takes: float = 1.0 if not by.is_empty() and by.powered and not f.powered else hardness          # an ordinary body is no harder for who they face
+	f.hp = maxf(0.0, f.hp - dmg * takes * (0.65 if f.metal or f.dragon else 0.95 if f.size > 1.5 else 1.0) / (1.0 + f.strength / 250.0) * f.get("tough", 1.0) * (0.35 if not by.is_empty() and by.id != f.id and by.team == f.team else 1.0))
 	if not by.is_empty(): f.last_hit_by = by.id
 	f.shown = f.get("shown", 0.0) + before - f.hp          # said as soon as it adds up to something
 	if f.shown >= 1.0:
@@ -883,7 +892,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	var run: float = 1.0
 	if f.tool in ["kitchen knife", "crowbar", "shock baton"] and m.limb in ["l", "r"]: run = {"kitchen knife": 2.2, "crowbar": 2.4, "shock baton": 2.0}[f.tool]
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
-	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
+	_harm(o, m.dmg * strong * head * run * edge(f, o) * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
 		 (1.0 if o.pos.y < 1.0 else 1.1), f)
 	o.last_hit_at = t
 	if t - f.get("sonic", -9.0) < 0.5:          # everything they were carrying, arriving at once
@@ -899,6 +908,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	# The strong stand up to the strong: what sends an ordinary body across the street rocks one of these on its heels.
 	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass / (1.0 + o.strength / 60.0)
 	if f.ordinary: v *= 0.5          # an ordinary arm knocks somebody down, not across the street
+	v *= minf(1.0, edge(f, o))
 	if mighty(f) and o.size < 2.0: v *= 2.0          # there is no such thing as a light tap from this one
 	if o.car >= 0: _drop_car(o)
 	if o.carry >= 0: _let_go(o)
@@ -978,7 +988,7 @@ func _fire(f: Dictionary) -> void:
 	var from: Vector3 = f.pos + Vector3.UP * 1.45 + ahead(f) * 0.6
 	var lead: float = from.distance_to(middle(o)) / speed
 	var aim: Vector3 = middle(o) + o.vel * lead
-	var stray: float = (1.0 - f.skill) * 0.9
+	var stray: float = (1.0 - f.skill) * 0.9 * clampf(from.distance_to(middle(o)) / 12.0, 0.08, 1.0)
 	aim += Vector3(rng.randfn(0.0, stray), rng.randfn(0.0, stray * 0.5), rng.randfn(0.0, stray))
 	f.power -= 22.0
 	shots.append({"kind": "fire" if fire else "bolt", "by": f.id, "team": f.team, "pos": from, "vel": (aim - from).normalized() * speed, "r": 0.24 if fire else 0.18, "life": 1.6, "power": f.fire if fire else f.blast, "saw": {}})
@@ -1091,7 +1101,8 @@ func _shots(dt: float) -> void:
 			_breaks_up(met, by)
 			met.last_hit_at = t
 			if met.carry >= 0: _let_go(met)
-			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0, "breath": 2.6, "spike": 3.0, "bullet": 38.0}[s.kind] * (0.6 + s.power / 110.0)
+			var dmg: float = {"fire": 20.0, "bolt": 22.0, "slab": 20.0, "breath": 4.0, "spike": 7.0, "bullet": 38.0}[s.kind] * (0.6 + s.power / 110.0)
+			if s.kind == "bullet" and part == "head": dmg *= 3.0          # one lucky shot
 			_harm(met, dmg, by)
 			if s.kind == "spike":          # in, and it stings
 				if met.state not in ["launched", "out"]:
