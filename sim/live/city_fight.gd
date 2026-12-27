@@ -82,19 +82,6 @@ func _car_left(car: Dictionary, c: Dictionary) -> void:
 	w.court.car_hurt(car, me, ev)
 
 
-static func fits(world, p) -> bool:
-	var habits = world.habits
-	if habits.get("gear"):
-		for it: Dictionary in habits.gear.all_of(p):
-			if it.kind not in ["armored vest", "shock baton", "smoke pellets", "field kit"]: return false          # smoke and kits stay in the pocket
-	var known: Dictionary = world.powers.state.known.get(p.id, {})
-	if known.is_empty():          # one of the older powers, of which the live clock only knows speed
-		return world.powers.state.held.get(p.id, []).is_empty() or world.powers.state.fast.has(p.id)
-	for k: Dictionary in KnownPowers.each(known):
-		if not LIVE.has(k.id): return false
-	return true
-
-
 func records() -> Array:
 	return w.fights.filter(func(f): return f.on and f.get("group", f.id) == group)
 
@@ -329,6 +316,7 @@ func _place() -> void:
 
 func _endings() -> void:
 	for f: Dictionary in records():
+		if not f.on: continue          # ended along with another one just now
 		f.beat += brawl.BEATS
 		var a := fighter(f.a)
 		var b := fighter(f.b)

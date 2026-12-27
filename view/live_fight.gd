@@ -40,6 +40,8 @@ var _ghost_at := {}
 
 var stepper: Callable        # in the city, whoever keeps the clock. It says whether there was another step to take.
 var drives := true           # whether this moves the camera
+var _hud: CanvasLayer
+var _top := 0
 var _doubled: Array = []     # the city's own figures of these people, hidden while this is on
 
 
@@ -48,6 +50,59 @@ func _stand_in(person: int) -> void:
 	if figure:
 		figure.doubled = true
 		_doubled.append(person)
+
+
+## A figure, a name over it and bars in the corner for one of the fighters.
+func _cast(f: Dictionary) -> void:
+	var g := Fighter.new()
+	add_child(g)
+	var q := {"name": f.name, "persona": 1, "hidden": true, "look": {"coat": f.coat, "height": "tall" if f.build == "heavy" else "medium", "build": f.build, "role": ""}}
+	var figure: Figure = main.city.figure_of(f.person) if f.has("person") else null
+	if figure:          # they look like themselves
+		q = figure.seen
+		_stand_in(f.person)
+	g.setup(f.id, q, f.pos + Vector3.UP * FLOOR, f.face)
+	if f.metal:
+		for part in g._parts: part[0].material_override = _paint(Color("#c99a96") if f.team == 1 else Color("#96a8c9"), false, 0.85)
+	cast.append(g)
+	_was.append(f.state)
+	_pivot.append(g.root)
+	_trail.append(Vector3.INF)
+	if f.dragon: _make_dragon(f, g)
+	if f.spikes > 0.0: _make_quills(f.id)
+	var tag := Label3D.new()
+	tag.text = f.name
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 60
+	tag.outline_size = 14
+	tag.pixel_size = 0.005
+	tag.modulate = TEAM[f.team]
+	add_child(tag)
+	_tags.append(tag)
+	var row: int = arena.fighters.filter(func(o): return o.team == f.team and o.id < f.id).size()
+	var x := 18.0 if f.team == 0 else get_viewport().get_visible_rect().size.x - 238.0
+	var name := Label.new()
+	name.text = f.name
+	name.position = Vector2(x, _top + 14 + row * 34)
+	name.add_theme_color_override("font_color", TEAM[f.team])
+	name.add_theme_color_override("font_outline_color", Color.BLACK)
+	name.add_theme_constant_override("outline_size", 5)
+	_hud.add_child(name)
+	var bars := []
+	for i in 3:
+		var back := ColorRect.new()
+		back.color = Color(0, 0, 0, 0.55)
+		back.position = Vector2(x + 80, _top + 17 + row * 34 + i * 7)
+		back.size = Vector2(140, 5)
+		_hud.add_child(back)
+		var bar := ColorRect.new()
+		bar.color = [Color("#e8473c"), Color("#f2c440"), Color("#57b8ff")][i]
+		bar.position = back.position
+		bar.size = back.size
+		_hud.add_child(bar)
+		bars.append(bar)
+	_bars.append(bars)
 
 
 func begin(view: Node3D, fight) -> void:
@@ -61,56 +116,9 @@ func begin(view: Node3D, fight) -> void:
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var top := 40 if stepper.is_valid() else 0          # the city's clock sits in the corner
-	for f: Dictionary in arena.fighters:
-		var g := Fighter.new()
-		add_child(g)
-		var q := {"name": f.name, "persona": 1, "hidden": true, "look": {"coat": f.coat, "height": "tall" if f.build == "heavy" else "medium", "build": f.build, "role": ""}}
-		var figure: Figure = main.city.figure_of(f.person) if f.has("person") else null
-		if figure:          # they look like themselves
-			q = figure.seen
-			_stand_in(f.person)
-		g.setup(f.id, q, f.pos + Vector3.UP * FLOOR, f.face)
-		if f.metal:
-			for part in g._parts: part[0].material_override = _paint(Color("#c99a96") if f.team == 1 else Color("#96a8c9"), false, 0.85)
-		cast.append(g)
-		_was.append(f.state)
-		_pivot.append(g.root)
-		_trail.append(Vector3.INF)
-		if f.dragon: _make_dragon(f, g)
-		if f.spikes > 0.0: _make_quills(f.id)
-		var tag := Label3D.new()
-		tag.text = f.name
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.no_depth_test = true
-		tag.font_size = 60
-		tag.outline_size = 14
-		tag.pixel_size = 0.005
-		tag.modulate = TEAM[f.team]
-		add_child(tag)
-		_tags.append(tag)
-		var row: int = arena.fighters.filter(func(o): return o.team == f.team and o.id < f.id).size()
-		var x := 18.0 if f.team == 0 else get_viewport().get_visible_rect().size.x - 238.0
-		var name := Label.new()
-		name.text = f.name
-		name.position = Vector2(x, top + 14 + row * 34)
-		name.add_theme_color_override("font_color", TEAM[f.team])
-		name.add_theme_color_override("font_outline_color", Color.BLACK)
-		name.add_theme_constant_override("outline_size", 5)
-		hud.add_child(name)
-		var bars := []
-		for i in 3:
-			var back := ColorRect.new()
-			back.color = Color(0, 0, 0, 0.55)
-			back.position = Vector2(x + 80, top + 17 + row * 34 + i * 7)
-			back.size = Vector2(140, 5)
-			hud.add_child(back)
-			var bar := ColorRect.new()
-			bar.color = [Color("#e8473c"), Color("#f2c440"), Color("#57b8ff")][i]
-			bar.position = back.position
-			bar.size = back.size
-			hud.add_child(bar)
-			bars.append(bar)
-		_bars.append(bars)
+	_hud = hud
+	_top = top
+	for f: Dictionary in arena.fighters: _cast(f)
 	_caption = Label.new()
 	_caption.position = Vector2(0, 650)
 	_caption.size = Vector2(1280, 40)
@@ -149,6 +157,7 @@ func tick() -> void:
 	if not stepper.is_valid(): arena.tick()
 	elif not stepper.call(): return
 	var dt: float = LiveArena.DT
+	while cast.size() < arena.fighters.size(): _cast(arena.fighters[cast.size()])          # somebody has joined in
 	for f: Dictionary in arena.fighters: _body(f, cast[f.id], dt)
 	_contact()
 	for f: Dictionary in arena.fighters: _grow(f, cast[f.id])
