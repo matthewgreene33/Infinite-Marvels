@@ -41,6 +41,7 @@ var waves: Array = []        # shocks still travelling along the ground: {by, at
 var shots: Array = []        # things in the air: fire, bolts, slabs
 var events: Array = []       # {t, kind, a, b, at, ...}, in the order they happened
 var over := -1.0             # when one side had nobody left
+var deferred := false        # the city takes what happens from the events, on its own clock
 var city                     # the running world, when there is one: walls, cars and people stay as they are left
 var cars: Array = []         # {id, pos, yaw, vel, spin, roll, state: parked/held/flying/resting, by, hit, dents, bends}
 var folk: Array = []         # everybody else who is out here: {id, pos, vel, state: watch/run/in/hurt}
@@ -56,7 +57,7 @@ func _init(seed_: int, district = null) -> void:
 
 ## who: {name, team, coat, strength, flight, speed, fire, blast, metal, skill, build}
 func add(who: Dictionary, at: Vector3) -> Dictionary:
-	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0}
+	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0, "tool": "", "ordinary": false}
 	f.merge(who, true)
 	f.merge({"id": fighters.size(), "pos": at, "vel": Vector3.ZERO, "face": 0.0, "hp": 100.0, "stam": 100.0, "power": 100.0,
 		"state": "free", "since": 0.0, "for": 0.0, "move": "", "combo": [], "step": 0, "serial": 0, "struck": [], "aim": Vector3.ZERO,
@@ -127,7 +128,7 @@ func smash_wall(x: float, z: float, by: Dictionary, how := "body") -> bool:
 	var place: int = map.place_of(tile)
 	broken[tile] = true
 	if city: city.walls.smash("wall", place, tile)
-	else: map.change(tile, map.RUBBLE)
+	elif not deferred: map.change(tile, map.RUBBLE)
 	_note("wall breaks", by, {}, {"at": Vector3(tile.x * 2.0 + 1.0, 1.2, tile.y * 2.0 + 1.0), "place": place, "tile": [tile.x, tile.y], "how": how})
 	var hole := Vector3(tile.x * 2.0 + 1.0, 0, tile.y * 2.0 + 1.0)
 	for p: Dictionary in folk:
@@ -268,7 +269,7 @@ func _think(f: Dictionary) -> void:
 		_be(f, "shoot", 0.55)
 		_note("bristles", f, o)
 		return
-	var ranged: bool = f.blast > 0.0 or f.fire > 0.0 or f.spikes > 0.0
+	var ranged: bool = f.blast > 0.0 or f.fire > 0.0 or f.spikes > 0.0 or f.tool == "pistol"
 	var big: float = maxf(f.size, o.size)
 	var close: float = 1.25 if big <= 1.0 else 0.85 * f.size if f.size > 1.5 else 0.8 + 0.2 * o.size
 	# Badly hurt, or faced with something far bigger: get a wall between, or a door.
@@ -347,7 +348,7 @@ func _think(f: Dictionary) -> void:
 			_be(f, "shoot", 1.3)
 			_note("breathes fire", f, o)
 		return
-	if ranged and f.shoot_cool <= 0.0 and f.power >= 22.0 and d > 3.0 * maxf(1.0, o.size) and d < 22.0 and facing and _clear(f, o):
+	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or f.tool == "pistol") and d > (1.2 if f.tool == "pistol" else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
 		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 1.3) + rng.randf()
 		_be(f, "shoot", 1.3 if f.dragon else 0.42)
 		if f.dragon: _note("breathes fire", f, o)
@@ -792,7 +793,7 @@ func _harm(f: Dictionary, dmg: float, by: Dictionary) -> void:
 	if not by.is_empty(): f.last_hit_by = by.id
 	f.shown = f.get("shown", 0.0) + before - f.hp          # said as soon as it adds up to something
 	if f.shown >= 1.0:
-		_note("harm", f, {}, {"n": int(f.shown), "at": f.pos})
+		_note("harm", f, {}, {"n": int(f.shown), "at": f.pos, "by": by.get("id", -1)})
 		f.shown -= int(f.shown)
 	if f.hp <= 0.0 and not f.has("downed"):
 		f.downed = t
@@ -864,6 +865,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		_pulse(f, at, 4.0, 0.0, 5.0, [f.id, o.id])
 		_shake_walls(f, at, 2.5)
 	var run: float = 1.0
+	if f.tool in ["kitchen knife", "crowbar"] and m.limb in ["l", "r"]: run = 2.2 if f.tool == "kitchen knife" else 2.4
 	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
 	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
 		 (1.0 if o.pos.y < 1.0 else 1.1), f)
@@ -880,6 +882,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	var way: Vector3 = f.aim if f.move in ["dive", "sling"] else (ahead(f))
 	# The strong stand up to the strong: what sends an ordinary body across the street rocks one of these on its heels.
 	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass / (1.0 + o.strength / 60.0)
+	if f.ordinary: v *= 0.5          # an ordinary arm knocks somebody down, not across the street
 	if mighty(f) and o.size < 2.0: v *= 2.0          # there is no such thing as a light tap from this one
 	if o.car >= 0: _drop_car(o)
 	if o.carry >= 0: _let_go(o)
@@ -946,6 +949,13 @@ func _fire(f: Dictionary) -> void:
 			_loose(f, out, (soon - out).normalized().rotated(Vector3.UP, turn + rng.randfn(0.0, 0.03)) * 30.0, 1.2)
 		f.power -= 9.0
 		_note("throws spikes", f, o)
+		return
+	if f.tool == "pistol" and f.blast <= 0.0 and f.fire <= 0.0:
+		var muzzle: Vector3 = f.pos + Vector3.UP * 1.4 + ahead(f) * 0.6
+		var spread: float = (1.0 - f.skill) * 0.7
+		var at: Vector3 = middle(o) + o.vel * (muzzle.distance_to(middle(o)) / 75.0) + Vector3(rng.randfn(0.0, spread), rng.randfn(0.0, spread * 0.5), rng.randfn(0.0, spread))
+		shots.append({"kind": "bullet", "by": f.id, "team": f.team, "pos": muzzle, "vel": (at - muzzle).normalized() * 75.0, "r": 0.05, "life": 0.7, "power": 40.0, "saw": {}})
+		_note("fires", f, o)
 		return
 	var fire: bool = f.fire > f.blast
 	var speed: float = 19.0 if fire else 30.0
@@ -1061,7 +1071,7 @@ func _shots(dt: float) -> void:
 			_breaks_up(met, by)
 			met.last_hit_at = t
 			if met.carry >= 0: _let_go(met)
-			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0, "breath": 2.6, "spike": 3.0}[s.kind] * (0.6 + s.power / 110.0)
+			var dmg: float = {"fire": 9.0, "bolt": 8.0, "slab": 14.0, "breath": 2.6, "spike": 3.0, "bullet": 38.0}[s.kind] * (0.6 + s.power / 110.0)
 			_harm(met, dmg, by)
 			if s.kind == "spike":          # in, and it stings
 				if met.state not in ["launched", "out"]:

@@ -212,8 +212,29 @@ func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 		p.scraps += 1
 
 
+## Fights on the live clock, by the group they belong to. The rest go by the rules below.
+var live := {}
+
+
+func _go_live() -> void:
+	for f in w.fights:
+		if not f.on or f.has("old"): continue
+		var group: int = f.get("group", f.id)
+		if live.has(group): continue
+		var all: Array = w.fights.filter(func(g): return g.on and g.get("group", g.id) == group)
+		if all.all(func(g): return CityFight.fits(w, w.people[g.a]) and CityFight.fits(w, w.people[g.b])):
+			live[group] = CityFight.new(w, self, f)
+		else:
+			for g in all: g.old = true
+
+
 func step() -> void:
-	var due: Array = w.fights.filter(func(f): return f.on and w.tick >= f.next)
+	_go_live()
+	for group: int in live.keys():
+		live[group].advance()
+		if live[group].records().is_empty(): live.erase(group)
+		else: _pile_in(group)
+	var due: Array = w.fights.filter(func(f): return f.on and f.has("old") and w.tick >= f.next)
 	for f in due:
 		f.track = []
 		f.bars = []
@@ -233,7 +254,8 @@ func step() -> void:
 	var groups := {}
 	for f in due:
 		if f.has("group"): groups[f.group] = true
-	for g in groups: _pile_in(g)
+	for g in groups:
+		if not live.has(g): _pile_in(g)
 
 
 ## Somebody else goes for the same person. `first` is the fight they are joining, and the one gone for is its second.
