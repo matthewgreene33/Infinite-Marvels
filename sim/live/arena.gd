@@ -821,6 +821,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		o.pinned_by = f.id
 		o.vel = Vector3.ZERO
 		o.move = ""
+		o.face = atan2(-f.aim.x, -f.aim.z)
 		_be(o, "pinned")
 		f.target = o.id
 		f.blows = 0
@@ -1109,6 +1110,8 @@ func _skidding(f: Dictionary, dt: float, now: float) -> void:
 		_be(f, "free")
 		return
 	f.vel *= exp(-4.5 * dt)
+	var next: Vector3 = f.pos + f.aim * 1.2          # the slide stops short of a wall, with room for both of them
+	if wall(next.x, next.z) > 0.0: f.vel = Vector3.ZERO
 	o.pos = f.pos
 	if now - f.since > f.for: _be(f, "pin", 1.1)
 
