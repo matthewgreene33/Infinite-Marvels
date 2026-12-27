@@ -50,7 +50,9 @@ func go() -> void:
 		main.company = names.slice(1)
 		if not fighting:
 			main.follow = who.id
-			main.live.speed = 1.0
+			# A long run with nobody close is told quickly.
+			var alone: bool = who.act.get("k", "") == "flee" and not w.people.any(func(p): return p.act.get("k", "") == "chase" and w.map.apart(p.pos, who.pos) < 7.0)
+			main.live.speed = 3.5 if alone else 1.0
 		# Only what happens to the people in this story is told.
 		main.waiting = main.waiting.filter(func(id): return w.events[id].who.any(func(x): return x in names) and w.events[id].kind not in ["has_power", "awakened", "second_power", "power_surge", "onlookers", "gawk"])
 		if stills != "": RenderingServer.render_loop_enabled = f % 45 >= 42

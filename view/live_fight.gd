@@ -44,6 +44,7 @@ var held := false            # this frame the picture is held still, so the cloc
 var _freeze := 0             # frames to hold after a heavy blow lands
 var _slow := 0               # frames of half speed, when somebody is put down
 var _punch := 0.0            # the camera lunging in at a heavy blow
+var _doing := {}             # id -> [state, since] already given its recorded move
 var _hud: CanvasLayer
 var _top := 0
 var _doubled: Array = []     # the city's own figures of these people, hidden while this is on
@@ -298,12 +299,51 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 			strike = f.move
 			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "lash": 0.3, "yank": 0.4, "lashkick": 0.2, "sling": 0.0, "haymaker": -1.0, "claw": -0.8, "tail": 1.6, "stomp": 0.1, "clap": 0.0}[f.move]
 			g.rest(GUARD.merged({"lean": -0.15 if f.move == "kick" else 0.32, "twist": -turn, "drop": 0.3 if f.move == "launcher" and arena.t - f.since < 0.3 else 0.12, "stance": 0.4}, true), 24.0)
+	_act_out(f, g)
 	g.advance(dt)
+	if f.state == "shoot" and not f.gun and not f.dragon: _charge(f, g)
 	if strike == "clap":          # arms wide, then together
 		var apart: float = 0.8 if arena.t - f.since < LiveArena.MOVES.clap.start / arena.quick(f) else 0.05
 		g.rest({"lean": -0.1 if apart > 0.5 else 0.35, "stance": 0.45, "wide": 0.28, "l": Vector3(apart, 0.12, 0.25 if apart > 0.5 else 0.6), "r": Vector3(-apart, 0.12, 0.25 if apart > 0.5 else 0.6)}, 30.0)
 	if strike != "" and strike not in ["tail", "clap", "sling"]: _limb(f, g)
 	_was[f.id] = f.state
+
+
+## Recorded moves over the poses: the wind-up of a blast, a head snapping back, a real kick, getting up again.
+func _act_out(f: Dictionary, g: Fighter) -> void:
+	g.tired = clampf(1.0 - f.stam / 40.0, 0.0, 1.0)
+	var now := [f.state, f.since]
+	var was: Array = _doing.get(f.id, ["", 0.0])
+	if now == was: return
+	_doing[f.id] = now
+	match f.state:
+		"attack":
+			if f.move in ["kick", "lashkick"] and f.stretch <= 0.0:          # the leg is half way round when it lands
+				g.play("Kick_Roundhouse", 0.2, 0.45 * arena.quick(f) / float(LiveArena.MOVES[f.move].start), true)
+			else: g.let_pose()
+		"shoot":
+			if f.gun: g.play("Pistol_Shoot", 0.0, 1.0)
+			elif f.blast > 0.0: g.play("Two_Hand_Blast", 0.0, 0.8)
+			else: g.play("Spell_Simple_Shoot", 0.0, 1.0)
+		"throw": g.play("Overhand_Throw", 0.25, 2.0)
+		"stun": g.play("Hit_Head" if int(f.since * 30.0) % 2 else "Hit_Chest", 0.0, 1.0)
+		"free":
+			if was[0] == "down": g.play("Get_Up", 0.5, 2.2, true)
+			else: g.let_pose()
+		_: g.let_pose()
+
+
+## Power gathering in their hands before it goes, so that it can be seen coming.
+func _charge(f: Dictionary, g: Fighter) -> void:
+	var at: Vector3 = drawn(f.id, (g.pts[Fighter.HA_L] + g.pts[Fighter.HA_R]) * 0.5)
+	var colour := Color("#8fe8ff") if f.blast > 0.0 else Color("#ff9a2a") if f.fire > 0.0 else Color("#f2ead0")
+	var grown: float = clampf((arena.t - f.since) / 0.45, 0.1, 1.0)
+	var orb := _ball(0.08 + 0.2 * grown, Color(colour, 0.9))
+	orb.position = at
+	_show.append([orb, 0.05, 0.05, "flash", 1.1])
+	for i in 3:
+		var from := at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5).normalized() * randf_range(0.6, 1.3)
+		_streak(from, from.lerp(at, 0.45), colour)
 
 
 ## The fist or foot goes exactly where the arena has it.
@@ -951,7 +991,7 @@ func _camera(dt: float) -> void:
 		var b: Dictionary = live[1] if a == live[0] else live[0]
 		near = live
 		centre = a.pos.lerp(b.pos, 0.4)
-		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 6.5, 9.0, 19.0)
+		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 5.0, 7.5, 18.0)
 	var chase := 2.2
 	for f in live:          # somebody sent flying is what there is to see
 		if f.state == "launched" and Vector2(f.vel.x, f.vel.z).length() > 14.0:
