@@ -33,7 +33,7 @@ const CHARACTER := {
 	"midtown": {"kinds": ["office", "garage", "bank", "lab"], "homes": 13, "theme": "port"}}
 const WIDE := {"home": [6, 7], "factory": [14, 16], "hospital": [13, 15], "school": [13, 15], "cityhall": [13, 14], "lab": [11, 13]}
 const FLATS := {"downtown": [4, 6], "midtown": [3, 5], "old_quarter": [3, 4], "science": [3, 3]}   # floors of the apartment building there
-const DOWNTOWN := ["bank", "clinic", "pawnshop", "hardware", "firehouse", "newspaper", "office", "cityhall", "diner", "bar", "grocery"]   # a second of some: more people to employ
+const DOWNTOWN := ["bank", "clinic", "pawnshop", "hardware", "firehouse", "newspaper", "office", "office", "diner", "bar", "grocery"]   # a second of some, and two offices: more people to employ
 const TOWERS := 3                    # of them in a downtown city
 const HIGH := [7, 11]                # floors of each
 const FLATS_W := 14                  # two flats with a stairwell between them
@@ -547,7 +547,7 @@ func kinds_wanted() -> Array:
 	var out: Array = BUSINESSES + ["home"]
 	out += MAKERS
 	if tall and size != "small" or size == "downtown": out.append("flats")
-	if size == "downtown": out += ["newspaper", "firehouse", "office", "cityhall"]
+	if size == "downtown": out += ["newspaper", "firehouse", "office"]
 	elif size != "small": out += ["lab", "newspaper", "hospital", "firehouse", "school", "factory", "office", "cityhall", "garage"]
 	return out
 

@@ -131,6 +131,12 @@ func _work(p) -> void:
 	var back: bool = p.role in ["cook", "stock clerk", "detective"]
 	var left: int = shift_ends(p) - w.tick
 	var at: int = p.job if w.fallen.is_empty() or not w.collapse.is_down(p.job) else w.police.desk(p.pos)      # officers without a station
+	if w.places[at].kind == "office":            # a desk of their own, for as long as it stands
+		var mine: int = w.people.filter(func(q): return q.job == at).map(func(q): return q.id).find(p.id)
+		var desks: Array = w.brawl.Furniture.desks(w, at)
+		if mine >= 0 and mine < desks.size():
+			w.go(p, "work", desks[mine].tile, clampi(left, 1, 2 * HOUR))
+			return
 	w.go(p, "work", w.places[at].counter if w.rng.randf() < 0.5 and not back else w.map.floor_tile(at, back, w.rng), clampi(20 * MIN, 1, maxi(1, left)))
 
 
@@ -795,9 +801,9 @@ func _owner_pays_in(l) -> void:
 
 func _payday(p) -> void:
 	var l = w.places[p.job]
-	var from := ["c", 0] if l.kind in ["police", "clinic", "firehouse"] else ["l", l.id]
+	var from := ["c", 0] if l.kind in ["police", "clinic", "firehouse"] else ["t", 0] if l.kind == "office" else ["l", l.id]      # "t": the next town, whose work the offices do
 	# A shop with a thin till pays what it can, not what it promised.
-	var due: int = p.wage if from[0] == "c" else mini(p.wage, maxi(0, l.cash - w.goods.to_restock(l)) / maxi(1, w.people.reduce(func(n, q): return n + int(q.job == l.id and q.worked > 2 * HOUR), 0)))
+	var due: int = p.wage if from[0] != "l" else mini(p.wage, maxi(0, l.cash - w.goods.to_restock(l)) / maxi(1, w.people.reduce(func(n, q): return n + int(q.job == l.id and q.worked > 2 * HOUR), 0)))
 	var thin: bool = mini(due, w.balance(from)) * 2 < p.wage
 	if p.late_ev >= 0:              # hours missed are hours not paid
 		var full: float = (p.shift.y - p.shift.x) * HOUR

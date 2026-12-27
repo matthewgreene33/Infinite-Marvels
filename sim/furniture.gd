@@ -53,6 +53,9 @@ static func pieces(kind: String, room: String, w: float, d: float, door_x: float
 		["front", "office"], ["front", "cityhall"]:
 			for s in [-1.0, 1.0]:
 				for z in [-0.25, 0.25]: _put(out, "desk", s * (hw - 0.95), z * d, 1.5, 0.72, 0.75)
+		["back", "office"]:
+			for s in [-1.0, 1.0]:
+				for z in [-0.25, 0.25]: _put(out, "desk", s * (hw - 0.95), z * d, 1.5, 0.72, 0.75)
 		["back", "newspaper"]:
 			_put(out, "press", 0.0, -hd + 0.75, 3.6, 1.5, 1.3)
 			for s in [-1.0, 1.0]: _put(out, "shelf", s * (hw - 0.35), 0.0, 0.46, 1.2, d * 0.7)      # for the paper
@@ -123,7 +126,10 @@ static func in_room(w, tile: Vector2i) -> Dictionary:
 ## The desks of a newspaper: [{tile (where its writer stands or sits), chair, desk, n}], the last two in metres on the ground.
 static func desks(w, place: int) -> Array:
 	var out := []
-	for q in in_room(w, w.map.lots[place].counter).solid:
+	var lot: Dictionary = w.map.lots[place]
+	var pieces: Array = in_room(w, lot.counter).solid
+	if lot.kind == "office": pieces = pieces + in_room(w, lot.safe).solid
+	for q in pieces:
 		if q.what != "desk": continue
 		var mid: Vector2 = q.box.get_center()
 		var inward := signf(w.map.lots[place].rect.get_center().x * w.TILE_METRES + 1.0 - mid.x)
