@@ -21,6 +21,7 @@ var ids := PackedInt32Array()          # fighter -> person
 var ran := 0                           # ticks of the live clock run so far
 var due := 0                           # and how many the city has taken in
 var seen := 0                          # events taken in
+var quiet := 0                         # ticks of the world since anything landed
 var pending := {}                      # victim -> the blow being counted
 var full := {}                         # victim -> health they came in with
 var watcher: Callable                  # whoever draws it hears of residents who come by
@@ -30,12 +31,42 @@ func _init(world, brawl_, first: Dictionary) -> void:
 	w = world
 	brawl = brawl_
 	group = first.get("group", first.id)
-	arena = LiveArena.new(w.rng.randi(), w.map)
+	arena = LiveArena.new(hash([w.seed_used, group, w.tick]), w.map)          # no draw on the city's dice
 	arena.deferred = true
 	for f in records():
 		for id in [f.a, f.b]:
 			_join(f, id)
+	_cars()
 	_gather()
+
+
+## Parked cars near enough for somebody strong to pick up.
+func _cars() -> void:
+	if not arena.fighters.any(func(f): return f.strength >= 70.0): return
+	for c: Dictionary in w.cars:
+		if c.spot < 0 or c.driver >= 0 or c.get("kind", "car") != "car": continue
+		var s: Dictionary = w.map.spots[c.spot]
+		var at := Vector3((s.tile.x + s.tile2.x) + 1.0, LiveArena.CAR.y, (s.tile.y + s.tile2.y) + 1.0)
+		if not arena.fighters.any(func(f): return f.pos.distance_to(at) < 30.0): continue
+		var yaw := atan2(-float(s.tile2.y - s.tile.y), float(s.tile2.x - s.tile.x))
+		arena.cars.append({"id": arena.cars.size(), "car": c.id, "pos": at, "from": at, "yaw": yaw, "roll": 0.0, "vel": Vector3.ZERO, "spin": 0.0, "state": "parked", "by": 0, "hit": [], "dents": 0, "bends": c.get("bends", []).duplicate(true), "moved": false, "was": at})
+
+
+## What happened to the cars stays.
+func settle() -> void:
+	for c: Dictionary in arena.cars:
+		if c.dents == 0 and c.pos.distance_to(c.was) < 0.5: continue
+		var car: Dictionary = w.cars[c.car]
+		var turn := Quaternion(Vector3.UP, c.yaw) * Quaternion(Vector3.RIGHT, c.roll)
+		car.spot = -1
+		car.driver = -1
+		car.way = []
+		car.rest = [c.pos.x, maxf(c.pos.y, LiveArena.CAR.y), c.pos.z, turn.x, turn.y, turn.z, turn.w]
+		car.pos = Vector2i(floori(c.pos.x / 2.0), floori(c.pos.z / 2.0))
+		car.bends = c.bends
+		car.dents += c.dents
+		car.state = "wrecked" if c.dents >= 4 or c.get("blown", false) else "bent"
+		if c.get("blown", false): car.color = "black"
 
 
 static func fits(world, p) -> bool:
@@ -88,7 +119,7 @@ func _join(f: Dictionary, id: int) -> void:
 	var spikes := _power(p, "spikes")
 	var stretch := _power(p, "stretch")
 	var vest: bool = w.habits.get("gear") != null and not w.habits.gear.carried(p, "armored vest").is_empty()
-	var who := {"name": p.name, "team": team, "coat": COATS[id % COATS.size()], "build": p.build, "skill": clampf(brawl.skill(p), 0.15, 0.95),
+	var who := {"person": id, "name": p.name, "team": team, "coat": COATS[id % COATS.size()], "build": p.build, "skill": clampf(brawl.skill(p), 0.15, 0.95),
 		"strength": strength, "speed": speed, "fire": fire, "blast": blast, "flight": flight, "spikes": spikes, "stretch": stretch, "tool": tool,
 		"metal": _power(p, "metal") > 0.0, "tough": (0.7 if vest else 1.0) / (1.0 + 0.012 * _power(p, "tough")),
 		"ordinary": maxf(strength, maxf(speed, fire + blast + stretch + spikes)) < 20.0}
@@ -145,6 +176,7 @@ func advance() -> void:
 
 
 func _take_in() -> void:
+	quiet += 1
 	while seen < arena.events.size():
 		var e: Dictionary = arena.events[seen]
 		seen += 1
@@ -187,6 +219,7 @@ func _hurt(victim: int, dmg: float) -> void:
 func _flush(victim: int) -> void:
 	var hit: Dictionary = pending[victim]
 	pending.erase(victim)
+	quiet = 0
 	var me = w.people[ids[hit.by]]
 	var foe = w.people[ids[victim]]
 	var f := _record(me.id, foe.id)
@@ -269,6 +302,8 @@ func _endings() -> void:
 			brawl._end(f, f.a, "down")
 		elif _given_up(a, f.a) or _given_up(b, f.b):
 			brawl._end(f, f.b if _given_up(a, f.a) else f.a, "worn_out")
+		elif quiet >= 8:          # they cannot get at each other
+			brawl._end(f, -1, "broken_off")
 		elif f.beat >= TIRED * brawl.BEATS:
 			brawl._end(f, f.a if a.hp >= b.hp else f.b, "worn_out")
 

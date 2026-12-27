@@ -229,10 +229,11 @@ func _go_live() -> void:
 
 
 func step() -> void:
-	_go_live()
 	for group: int in live.keys():
 		live[group].advance()
-		if live[group].records().is_empty(): live.erase(group)
+		if live[group].records().is_empty():
+			live[group].settle()
+			live.erase(group)
 		else: _pile_in(group)
 	var due: Array = w.fights.filter(func(f): return f.on and f.has("old") and w.tick >= f.next)
 	for f in due:
@@ -256,6 +257,7 @@ func step() -> void:
 		if f.has("group"): groups[f.group] = true
 	for g in groups:
 		if not live.has(g): _pile_in(g)
+	_go_live()          # last, so that whoever watches can start on it before the next tick
 
 
 ## Somebody else goes for the same person. `first` is the fight they are joining, and the one gone for is its second.

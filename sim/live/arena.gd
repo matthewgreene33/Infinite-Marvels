@@ -393,8 +393,18 @@ func _think(f: Dictionary) -> void:
 ## Straight there if the way is open, and by the doors and corners if not.
 func _toward(f: Dictionary, to: Vector3) -> Vector3:
 	var want: Vector3 = ((to - f.pos) * Vector3(1, 0, 1)).normalized()
-	if map == null: return want
 	var far: float = Vector2(to.x - f.pos.x, to.z - f.pos.z).length()
+	# A car in the way is walked round: out past the nearer end of it.
+	if f.size <= 1.5 and f.pos.y < 0.5:
+		for c: Dictionary in cars:
+			if c.state not in ["parked", "resting"]: continue
+			var off: Vector3 = (c.pos - f.pos) * Vector3(1, 0, 1)
+			var along := off.dot(want)
+			var aside := off - want * along
+			if along <= 0.0 or along >= far or aside.length() > 2.0: continue
+			var side: Vector3 = -aside.normalized() if aside.length() > 0.1 else Vector3(-want.z, 0, want.x) * f.side
+			return ((off + side * 3.0) * Vector3(1, 0, 1)).normalized()
+	if map == null: return want
 	var open := true
 	for i in range(1, int(far) + 1):
 		var p: Vector3 = f.pos + want * i

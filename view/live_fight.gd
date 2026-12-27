@@ -38,19 +38,37 @@ var _open_for := {}          # place -> until when it stays cut away
 var _ghost_at := {}
 
 
+var stepper: Callable        # in the city, whoever keeps the clock. It says whether there was another step to take.
+var drives := true           # whether this moves the camera
+var _doubled: Array = []     # the city's own figures of these people, hidden while this is on
+
+
+func _stand_in(person: int) -> void:
+	var figure: Figure = main.city.figure_of(person)
+	if figure:
+		figure.doubled = true
+		_doubled.append(person)
+
+
 func begin(view: Node3D, fight) -> void:
 	main = view
 	arena = fight
 	add_child(_noise)
-	var limit := AudioEffectHardLimiter.new()          # however much happens at once, it never distorts
-	limit.ceiling_db = -3.0
-	AudioServer.add_bus_effect(0, limit)
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var limit := AudioEffectHardLimiter.new()          # however much happens at once, it never distorts
+		limit.ceiling_db = -3.0
+		AudioServer.add_bus_effect(0, limit)
 	var hud := CanvasLayer.new()
 	add_child(hud)
+	var top := 40 if stepper.is_valid() else 0          # the city's clock sits in the corner
 	for f: Dictionary in arena.fighters:
 		var g := Fighter.new()
 		add_child(g)
 		var q := {"name": f.name, "persona": 1, "hidden": true, "look": {"coat": f.coat, "height": "tall" if f.build == "heavy" else "medium", "build": f.build, "role": ""}}
+		var figure: Figure = main.city.figure_of(f.person) if f.has("person") else null
+		if figure:          # they look like themselves
+			q = figure.seen
+			_stand_in(f.person)
 		g.setup(f.id, q, f.pos + Vector3.UP * FLOOR, f.face)
 		if f.metal:
 			for part in g._parts: part[0].material_override = _paint(Color("#c99a96") if f.team == 1 else Color("#96a8c9"), false, 0.85)
@@ -71,10 +89,10 @@ func begin(view: Node3D, fight) -> void:
 		add_child(tag)
 		_tags.append(tag)
 		var row: int = arena.fighters.filter(func(o): return o.team == f.team and o.id < f.id).size()
-		var x := 18.0 if f.team == 0 else 1280.0 - 238.0
+		var x := 18.0 if f.team == 0 else get_viewport().get_visible_rect().size.x - 238.0
 		var name := Label.new()
 		name.text = f.name
-		name.position = Vector2(x, 14 + row * 34)
+		name.position = Vector2(x, top + 14 + row * 34)
 		name.add_theme_color_override("font_color", TEAM[f.team])
 		name.add_theme_color_override("font_outline_color", Color.BLACK)
 		name.add_theme_constant_override("outline_size", 5)
@@ -83,7 +101,7 @@ func begin(view: Node3D, fight) -> void:
 		for i in 3:
 			var back := ColorRect.new()
 			back.color = Color(0, 0, 0, 0.55)
-			back.position = Vector2(x + 80, 17 + row * 34 + i * 7)
+			back.position = Vector2(x + 80, top + 17 + row * 34 + i * 7)
 			back.size = Vector2(140, 5)
 			hud.add_child(back)
 			var bar := ColorRect.new()
@@ -128,7 +146,8 @@ func _paint(colour: Color, glow := false, metal := 0.0) -> StandardMaterial3D:
 
 ## One frame: the arena moves on by exactly this much, then everything is put where it says.
 func tick() -> void:
-	arena.tick()
+	if not stepper.is_valid(): arena.tick()
+	elif not stepper.call(): return
 	var dt: float = LiveArena.DT
 	for f: Dictionary in arena.fighters: _body(f, cast[f.id], dt)
 	_contact()
@@ -165,7 +184,7 @@ func tick() -> void:
 	if _caption_for <= 0.0:
 		_caption.text = ""
 		_caption_rank = 0
-	_camera(dt)
+	if drives: _camera(dt)
 
 
 func _body(f: Dictionary, g: Fighter, dt: float) -> void:
@@ -422,6 +441,7 @@ func _others() -> void:
 		var shown: Figure = main.city.figure_of(p.id)
 		if shown:
 			shown.doubled = true          # the city stops drawing their old self where they were standing
+			if p.id not in _doubled: _doubled.append(p.id)
 			shown.visible = false
 		var at: Vector3 = p.pos + Vector3.UP * FLOOR
 		if p.state == "hurt":
@@ -1128,6 +1148,9 @@ func _chunks(at: Vector3, count: int, colour: Color, way: Vector3) -> void:
 
 ## The fight is over. The cars belong to the city again.
 func done() -> void:
+	for id in _doubled:
+		var figure: Figure = main.city.figure_of(id)
+		if figure: figure.doubled = false
 	for id in _cars:
 		_cars[id][0].held = false
 		_cars[id][0]._rest = []

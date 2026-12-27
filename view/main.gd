@@ -28,6 +28,9 @@ var next_marvels: Array = [] # the ones that happened at the same time and wait 
 var caption_left := 0.0
 var waiting: Array = []      # event ids still to be captioned
 var ring: FightScene         # the fight being shown up close, if there is one
+var bout: LiveFight          # or the one on the live clock, with the city's side of it
+var clash: CityFight
+var _owed := 0.0
 var fallen := {}             # stand-ins for people still on the ground after a fight: id -> Fighter
 
 
@@ -101,8 +104,11 @@ func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
 
 
 func tick_view(dt: float) -> void:
-	if ring == null and city.falling.is_empty(): _look_for_fight()
-	live.waits = ring != null
+	if ring == null and bout == null and city.falling.is_empty(): _look_for_fight()
+	live.waits = ring != null or bout != null
+	if bout:
+		_show_bout(dt)
+		return
 	if ring:
 		_show_fight(dt)
 		return
@@ -155,6 +161,7 @@ func _tell() -> void:
 			if live.speed <= 12.0: city.show_blow(e)
 			if e.d.small: continue
 		if ring and _in_ring(e): continue
+		if bout and e.kind == "blow": continue          # seen as it lands, and said there
 		if ring and ring.mine(e) and e.kind in ["react", "brake", "fight_call", "fight_law"] and not _on_screen(e.who[0]): continue
 		var tint := InfoPanel.tint_of(e.kind)
 		fresh.append([i, 4 if e.kind == "death" else 3 if tint in [InfoPanel.TINT.crime, InfoPanel.TINT.police, InfoPanel.TINT.mask, InfoPanel.TINT.power, InfoPanel.TINT.above] else (2 if tint == InfoPanel.TINT.hurt else 1)])
@@ -233,12 +240,18 @@ func _look_for_fight() -> void:
 	if not (auto and live.speed <= 3000.0 or not auto and live.speed > 0.0 and live.speed <= 0.2) or not marvel.is_empty(): return
 	var f := live.fight_now()
 	if f.is_empty() or city.figure_of(f.a) == null or city.figure_of(f.b) == null: return
+	var group: int = f.get("group", f.id)
+	if not f.has("old") and not live.w.brawl.live.has(group): return          # it starts with the next tick
 	for id in [f.a, f.b]: _forget_fallen(id)
 	_speed(1)
 	city.name_people({})
 	var inside: int = live.w.map.place_of(live.w.people[f.b].pos)
 	opened = [inside] if inside >= 0 else []
 	_open_places()
+	if not f.has("old"):
+		_start_bout(group)
+		say(f.start)
+		return
 	ring = FightScene.new()
 	add_child(ring)
 	ring.over.connect(_fight_over)
@@ -256,6 +269,52 @@ func _show_fight(dt: float) -> void:
 	city.tick_seconds = 6.0      # about as long as the fight takes to show one tick, so everybody else keeps walking
 	if live.speed > 0.0: ring.tick(dt)
 	_finish_view(dt)
+
+
+# --- fights on the live clock ---
+
+func _start_bout(group: int) -> void:
+	clash = live.w.brawl.live[group]
+	bout = LiveFight.new()
+	add_child(bout)
+	bout.drives = auto
+	bout.stepper = _bout_step
+	bout.begin(self, clash.arena)
+	clash.watcher = bout.welcome
+	_owed = 0.0
+
+
+## One step of the live clock. When it has caught up with the city, the city takes its own tick.
+func _bout_step() -> bool:
+	if clash.one(): return true
+	if not live.w.brawl.live.has(clash.group): return false
+	fight_tick()
+	return live.w.brawl.live.has(clash.group) and clash.one()
+
+
+func _show_bout(dt: float) -> void:
+	bout.drives = auto
+	if live.speed > 2.0 and not auto:      # the viewer wants to move on
+		_end_bout()
+		return
+	city.tick_seconds = 5.0          # everybody else keeps walking, a tick in the time it takes
+	if live.speed > 0.0: _owed += dt
+	while _owed >= LiveArena.DT and bout:
+		_owed -= LiveArena.DT
+		var before := clash.ran
+		bout.tick()
+		if clash.ran == before: _end_bout()
+	_finish_view(dt)
+
+
+func _end_bout() -> void:
+	clash.watcher = Callable()
+	scene_until = maxi(scene_until, live.w.tick)
+	bout.done()
+	bout.queue_free()
+	bout = null
+	_reset_lens()
+	_open_places()
 
 
 ## Runs one tick of the simulation for the fight scene and returns what happened in it.
@@ -293,6 +352,7 @@ func _fight_over() -> void:
 
 ## Drops the scene part way, for example when the viewer speeds time up. The fight itself goes on.
 func _stop_fight() -> void:
+	if bout: _end_bout()
 	if ring == null: return
 	for id in ring.cast:
 		var figure := city.figure_of(id)
