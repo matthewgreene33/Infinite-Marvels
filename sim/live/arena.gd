@@ -67,7 +67,7 @@ func flies(f: Dictionary) -> bool: return f.flight > 0.0
 static func fast(f: Dictionary) -> bool: return f.speed >= 90.0
 static func mighty(f: Dictionary) -> bool: return f.strength >= 90.0 and f.speed < 90.0 and f.size < 1.5 and not f.dragon and not f.metal
 func run_speed(f: Dictionary) -> float: return (5.2 + 0.11 * f.speed) * (1.0 if f.stam > 20.0 else 0.6) * (0.85 if f.metal else 1.0)
-func quick(f: Dictionary) -> float: return (1.0 + f.speed / 110.0) / pow(f.size, 0.25)
+func quick(f: Dictionary) -> float: return (1.0 + f.speed / (32.0 if f.speed >= 90.0 else 110.0)) / pow(f.size, 0.25)          # a speedster's hands are a blur
 func ahead(f: Dictionary) -> Vector3: return Vector3(sin(f.face), 0, cos(f.face))
 func middle(f: Dictionary) -> Vector3:
 	return f.pos + Vector3.UP * (0.35 if f.state in ["down", "out"] else 0.75 if f.state == "guard" and f.guard == "duck" else 1.05) * f.size
@@ -627,6 +627,11 @@ func _swing(f: Dictionary, now: float) -> void:
 		if f.move == "stomp" and tp.u >= 1.0 and -1 not in f.struck:          # the street jumps under it
 			f.struck.append(-1)
 			_pulse(f, f.tip, 2.5 + f.size, 9.0, 6.0)
+			if mighty(f) or f.size > 1.5:
+				_shake_walls(f, f.tip, 3.0)
+				_shake_cars(f, f.tip, 5.0, Vector3.ZERO)
+				_note("ground cracks", f, {}, {"at": Vector3(f.tip.x, 0.0, f.tip.z)})
+		if f.get("kick_car", -1) >= 0 and tp.u >= 1.0: _boot_car(f)
 	if now - f.since <= f.for: return
 	# The next of the combination comes whether or not they are still there, once. After that it is plainly pointless.
 	f.step += 1
@@ -641,7 +646,7 @@ func _swing(f: Dictionary, now: float) -> void:
 	if f.move == "dive":
 		f.airy = f.airy and f.air_for > 0.6
 		f.cool = 0.9
-	else: f.cool = 0.12 + 0.25 * rng.randf()
+	else: f.cool = 0.02 if fast(f) else 0.12 + 0.25 * rng.randf()
 	_be(f, "free")
 	f.move = ""
 
@@ -714,16 +719,25 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	_note("hit", f, o, {"part": part, "move": f.move, "at": at})
 	_breaks_up(o, f)
 	var run: float = 1.0
-	if fast(f): run = 1.0 + (2.4 if t - f.run_hit < 1.0 else 0.0)
+	if fast(f): run = 1.0 + (2.2 if t - f.run_hit < 1.0 else 0.0)
 	_harm(o, m.dmg * strong * head * run * (1.0 if o.pos.y < 1.0 else 1.1), f)
 	o.last_hit_at = t
+	if t - f.get("sonic", -9.0) < 0.5:          # everything they were carrying, arriving at once
+		f.sonic = -9.0
+		_note("hits at full speed", f, o, {"at": at})
+		_harm(o, 30.0, f)
+		_launch(o, ahead(f) * 15.0 * sqrt(78.0 / o.mass) + Vector3.UP * 4.0, f)
+		_pulse(f, at, 5.0, 0.0, 7.0, [f.id, o.id])
+		_shake_walls(f, at, 3.0)
+		return
 	var way: Vector3 = f.aim if f.move == "dive" else (ahead(f))
 	# The strong stand up to the strong: what sends an ordinary body across the street rocks one of these on its heels.
 	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass / (1.0 + o.strength / 60.0)
+	if mighty(f) and o.size < 2.0: v *= 2.0          # there is no such thing as a light tap from this one
 	if o.car >= 0: _drop_car(o)
 	if o.carry >= 0: _let_go(o)
-	if o.size < 2.0 and (f.move in ["launcher", "dive", "tail"] or v > 8.0 or o.state == "launched" or o.pos.y > 1.0) or o.hp <= 0.0 or v > 6.0:
-		_launch(o, way * v + Vector3.UP * (2.5 + v * 0.25 if f.move == "launcher" else 2.0 if o.pos.y < 1.0 else way.y * v), f)
+	if o.size < 2.0 and (mighty(f) or f.move in ["launcher", "dive", "tail"] or v > 8.0 or o.state == "launched" or o.pos.y > 1.0) or o.hp <= 0.0 or v > 6.0:
+		_launch(o, way * v + Vector3.UP * (minf(2.5 + v * 0.25, 9.0) if f.move == "launcher" else 2.0 if o.pos.y < 1.0 else way.y * v), f)
 	else:
 		o.vel = way * v
 		if o.size > 1.5 and f.move not in ["launcher", "dive", "kick"]: return          # it takes more than that to stop a giant
@@ -747,9 +761,10 @@ func _launch(o: Dictionary, vel: Vector3, by: Dictionary) -> void:
 	if o.car >= 0: _drop_car(o)
 	if o.carry >= 0: _let_go(o)
 	var flat: float = Vector2(vel.x, vel.z).length()
-	if flat > 24.0:          # the hardest hit sends somebody through a building or two, not out of the district
-		vel.x *= 24.0 / flat
-		vel.z *= 24.0 / flat
+	var most: float = 45.0 if not by.is_empty() and mighty(by) else 24.0          # from the very strongest, clean across the block and through what is on it
+	if flat > most:
+		vel.x *= most / flat
+		vel.z *= most / flat
 	o.vel = vel
 	o.airy = false
 	o.move = ""
@@ -1232,10 +1247,39 @@ func _speedster(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
 		"circle":
 			want = (round + to * clampf((d - 7.0) / 4.0, -1.0, 1.0)).normalized() * top * 0.75
 			f.face = atan2(want.x, want.z)
-			if f.stam > 30.0 and o.state != "down" and (busy or behind and t - f.plan_t > 0.4):
+			if f.power >= 30.0 and t > f.get("ring_at", 7.0) and d < 10.0 and o.state not in ["down", "launched"]:
+				f.ring_at = t + 13.0
+				_plan(f, "ring")
+				_note("runs rings round", f, o)
+			elif f.power >= 24.0 and t > f.get("run_up_at", 3.0) and o.state != "down":
+				f.run_up_at = t + 11.0
+				_plan(f, "back off")
+				_note("takes a run up", f, o)
+			elif f.stam > 30.0 and o.state != "down" and (busy or behind and t - f.plan_t > 0.4):
 				_plan(f, "in")
 				_note("sees an opening", f, o, {"why": "behind" if behind else "spent" if spent else "busy"})
 			elif f.stam > 30.0 and t - f.plan_t > 1.1 + rng.randf(): _plan(f, "feint")
+		"ring":          # round and round them, faster than they can turn, until the air takes their feet
+			want = (round + to * clampf(d - 2.6, -1.0, 1.0)).normalized() * 17.0
+			f.face = atan2(want.x, want.z)
+			if t - f.plan_t > 1.5:
+				if d < 4.5 and o.pos.y < 1.5: _whirlwind(f, o)
+				_plan(f, "out")
+		"back off":          # room to get up to speed
+			want = -to * 17.0
+			f.face = atan2(want.x, want.z)
+			if d > 11.0 or t - f.plan_t > 0.8: _plan(f, "charge")
+		"charge":          # all of it, in a straight line, into one blow
+			want = to * 24.0
+			f.face = atan2(flat.x, flat.z)
+			if d < 2.0:
+				f.sonic = t
+				f.run_hit = t
+				f.power = maxf(0.0, f.power - 24.0)
+				_attack(f, ["launcher"])
+				_plan(f, "hit")
+				return
+			if t - f.plan_t > 1.6: _plan(f, "circle")
 		"feint":          # straight at them, and away just outside their reach, to draw the swing
 			want = to * top
 			f.face = atan2(want.x, want.z)
@@ -1260,7 +1304,8 @@ func _speedster(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
 			f.face = atan2(flat.x, flat.z)
 			if d < 1.45:
 				f.run_hit = t
-				_attack(f, [["jab", "cross", "jab", "cross", "hook", "kick"], ["jab", "jab", "cross", "jab", "launcher"], ["cross", "hook", "kick"]][rng.randi_range(0, 2)].duplicate())
+				_attack(f, [["jab", "cross", "jab", "cross", "jab", "cross", "jab", "cross", "hook", "kick"], ["jab", "jab", "cross", "jab", "jab", "cross", "jab", "launcher"], ["cross", "jab", "hook", "jab", "cross", "jab", "hook", "kick"]][rng.randi_range(0, 2)].duplicate())
+				_note("flurry", f, o)
 				_plan(f, "hit")
 				return
 			if t - f.plan_t > 1.6: _plan(f, "circle")
@@ -1275,7 +1320,7 @@ func _speedster(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
 		f.face = atan2(flat.x, flat.z)
 		if f.plan != "circle": _plan(f, "circle")
 	# The fight is here. Keeping out of reach is not leaving: they turn back before they are half a street off.
-	if d > 13.0:
+	if d > 13.0 and f.plan != "back off":
 		f.vel = f.vel.lerp(_toward(f, o.pos) * maxf(want.length(), 10.0), 1.0 - exp(-13.0 * DT))          # by the streets
 		f.face = atan2(f.vel.x, f.vel.z)
 		return
@@ -1296,6 +1341,15 @@ func _against_speed(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> vo
 	var soon: Vector3 = o.pos + o.vel * 0.2
 	var there: float = Vector2(soon.x - f.pos.x, soon.z - f.pos.z).length()
 	if f.cool <= 0.0 and f.stam > 10.0:
+		for c: Dictionary in cars:          # is there a car between us, close enough to put a boot to?
+			if c.state not in ["parked", "resting"] or d > 12.0: continue
+			var near := car_point(c, f.pos + Vector3.UP * 0.6)
+			if Vector2(near.x - f.pos.x, near.z - f.pos.z).length() > 1.4 or to.dot(((c.pos - f.pos) * Vector3(1, 0, 1)).normalized()) < 0.6: continue
+			if ((o.pos - c.pos) * Vector3(1, 0, 1)).dot(to) <= 0.0: continue
+			f.face = atan2(to.x, to.z)
+			f.kick_car = c.id
+			_attack(f, ["kick"])
+			return
 		# Crowded from behind or the side: stamp, and everything near goes up.
 		if t > f.slam_at and d < 3.2 and f.hp < 96.0 and f.power >= 18.0:
 			f.slam_at = t + 4.5
@@ -1345,12 +1399,64 @@ func _against_speed(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> vo
 	f.vel = f.vel.lerp(_toward(f, o.pos) * (3.6 if d > 3.0 else 0.0), 1.0 - exp(-6.0 * DT))
 
 
+## A blow through the ground: walls right by it come down.
+func _shake_walls(f: Dictionary, at: Vector3, far: float) -> void:
+	for i in 8:
+		var p: Vector3 = at + Vector3(sin(i * TAU / 8.0), 0, cos(i * TAU / 8.0)) * far * 0.75
+		if wall(p.x, p.z) > 0.0: smash_wall(p.x, p.z, f)
+
+
+## And cars by it jump off their wheels, dented. `way` is which way they are thrown; none is straight out from it.
+func _shake_cars(f: Dictionary, at: Vector3, far: float, way: Vector3) -> void:
+	for c: Dictionary in cars:
+		if c.state not in ["parked", "resting"]: continue
+		var off: Vector3 = (c.pos - at) * Vector3(1, 0, 1)
+		if off.length() > far: continue
+		var out: Vector3 = way if way != Vector3.ZERO else off.normalized()
+		c.state = "flying"
+		c.by = f.id
+		c.hit = [f.id]
+		c.vel = out * 6.0 + Vector3.UP * 5.0
+		c.spin = rng.randf_range(-2.0, 2.0)
+		_dent(c, c.pos - out * CAR.z, out, 0.25)
+
+
+## A car in the way is not a reason to swing at nothing. It goes, at whoever is behind it.
+func _boot_car(f: Dictionary) -> void:
+	var c: Dictionary = cars[f.kick_car]
+	f.kick_car = -1
+	if c.state not in ["parked", "resting"] or f.target < 0: return
+	var o: Dictionary = fighters[f.target]
+	var way: Vector3 = ((o.pos - c.pos) * Vector3(1, 0, 1)).normalized()
+	c.state = "flying"
+	c.by = f.id
+	c.hit = [f.id]
+	c.vel = way * 19.0 + Vector3.UP * 2.5
+	c.spin = rng.randf_range(-2.0, 2.0)
+	_dent(c, f.pos + Vector3.UP, way, 0.3)
+	_note("kicks the car", f, o, {"at": c.pos})
+
+
+## The air spun up round somebody by a runner who does not stop.
+func _whirlwind(f: Dictionary, o: Dictionary) -> void:
+	f.power = maxf(0.0, f.power - 30.0)
+	_note("whirlwind", f, o, {"at": o.pos})
+	_harm(o, 26.0, f)
+	_launch(o, Vector3.UP * 10.0 * sqrt(78.0 / o.mass) + ahead(f) * 3.0, f)
+	_pulse(f, o.pos, 4.0, 0.0, 3.0, [f.id, o.id])
+
+
 ## Hands brought together so hard that the air in front of them hits like a wall.
 func _clap(f: Dictionary) -> void:
 	for p: Dictionary in folk:
 		var off: Vector3 = (p.pos - f.pos) * Vector3(1, 0, 1)
 		if p.state != "hurt" and off.length() < 9.0 and ahead(f).dot(off.normalized()) > 0.75 and _sight(f.pos, p.pos): _knock(p, off.normalized() * 8.0, 18.0)
 	_note("clap lands", f, {}, {"at": f.pos + ahead(f) * 1.0 + Vector3.UP * 1.3, "way": ahead(f)})
+	for turn: float in [-0.5, 0.0, 0.5]:          # what is close by gives way; further off it only rattles
+		for far: float in [2.0, 3.5]:
+			var p: Vector3 = f.pos + ahead(f).rotated(Vector3.UP, turn) * far
+			if wall(p.x, p.z) > 0.0: smash_wall(p.x, p.z, f)
+	_shake_cars(f, f.pos + ahead(f) * 3.0, 4.5, ahead(f))
 	for o: Dictionary in fighters:
 		if o.id == f.id or o.state == "held": continue
 		var to: Vector3 = (o.pos - f.pos) * Vector3(1, 0, 1)

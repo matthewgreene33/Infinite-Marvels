@@ -589,6 +589,27 @@ func _tell() -> void:
 				_shake = maxf(_shake, 0.2)
 			"claps": _say("%s claps the air at %s" % [a, b], 4)
 			"stamps": _say("%s stamps the street" % a, 3)
+			"ground cracks":
+				_noise.play("deep", 0.0, 0.5)
+				_noise.play("crash", -6.0, 0.7)
+				_cracks(Vector3(at.x, 0.0, at.z))
+				_puffs(Vector3(at.x, 0.2, at.z), 14, Color("#8d8274"), 0.22, 2.5)
+			"flurry": _say("%s unloads a flurry" % a, 2)
+			"takes a run up": _say("%s takes a run up" % a, 3)
+			"hits at full speed":
+				_noise.play("deep", 0.0, 0.8)
+				_noise.play("thud", 0.0, 0.5)
+				_ring(at, 5.0, Color("#bfe9ff"), 0.5)
+				_say("SONIC PUNCH", 3)
+			"runs rings round": _say("%s runs rings round %s" % [a, b], 3)
+			"whirlwind":
+				_noise.play("swish", 0.0, 0.5)
+				for i in 6: _ring(Vector3(at.x, 0.3 + i * 0.6, at.z), 1.4 + i * 0.35, Color("#cfefff"), 0.5 + i * 0.08)
+				_puffs(Vector3(at.x, 0.4, at.z), 20, Color("#b9ab98"), 0.18, 2.0)
+				_say("WHIRLWIND", 3)
+			"kicks the car":
+				_noise.play("clang", 0.0, 0.6)
+				_say("%s boots the car at %s" % [a, b], 3)
 			"rushes past":
 				_noise.play("swish", 0.0, 1.8)
 				_say("%s runs straight through, fist out" % a, 3)
@@ -686,7 +707,12 @@ func _camera(dt: float) -> void:
 		near = live
 		centre = a.pos.lerp(b.pos, 0.4)
 		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 8.0, 11.0, 20.0)
-	_focus = _focus.lerp(centre, 1.0 - exp(-2.2 * dt))
+	var chase := 2.2
+	for f in live:          # somebody sent flying is what there is to see
+		if f.state == "launched" and Vector2(f.vel.x, f.vel.z).length() > 14.0:
+			centre = f.pos
+			chase = 6.0
+	_focus = _focus.lerp(centre, 1.0 - exp(-chase * dt))
 	_reach = lerpf(_reach, want_reach, 1.0 - exp(-1.0 * dt))
 	var points: Array = [_focus + Vector3.UP]
 	for f in near: points.append(f.pos + Vector3.UP * 1.0 * f.size)
@@ -741,6 +767,28 @@ func _fireball(at: Vector3) -> void:
 	_ring(Vector3(at.x, 0.3, at.z), 6.0, Color("#ffd28a"), 0.5)
 	_chunks(at, 9, Color("#2c2f36"), Vector3.ZERO)
 	_shake = maxf(_shake, 0.4)
+
+
+## Where a foot that strong came down, the street stays broken.
+func _cracks(at: Vector3) -> void:
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("#141218")
+	for i in 9:
+		var turn: float = i * TAU / 9.0 + randf() * 0.4
+		var from := at + Vector3.UP * (FLOOR + 0.02)
+		for part in 3:
+			turn += randf_range(-0.5, 0.5)
+			var long: float = randf_range(0.5, 1.0) * (1.0 - part * 0.22)
+			var way := Vector3(sin(turn), 0, cos(turn))
+			var m := MeshInstance3D.new()
+			var slab := BoxMesh.new()
+			slab.size = Vector3(0.13 - part * 0.035, 0.02, long)
+			m.mesh = slab
+			m.material_override = dark
+			add_child(m)
+			m.position = from + way * long * 0.5
+			m.rotation.y = turn
+			from += way * long
 
 
 func _wall_of_air(at: Vector3, way: Vector3, wide: float, lasts: float) -> void:

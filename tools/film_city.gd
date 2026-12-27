@@ -10,7 +10,7 @@ const SIDES := [["Blur", "blue", {"speed": 100.0, "strength": 35.0, "skill": 0.8
 	["Pulse", "red", {"blast": 100.0, "strength": 65.0, "skill": 0.85, "build": "slim", "tough": 0.75}]]
 
 
-const DUEL := [["Blur", "blue", {"speed": 100.0, "skill": 0.9, "build": "slim", "tough": 1.38}],
+const DUEL := [["Blur", "blue", {"speed": 100.0, "skill": 0.9, "build": "slim", "tough": 1.2}],
 	["Titan", "red", {"strength": 100.0, "skill": 0.75, "build": "heavy", "tough": 1.15}]]
 const SIZE := "medium"
 const HOUR := 17.1
