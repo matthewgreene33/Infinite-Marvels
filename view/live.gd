@@ -37,7 +37,7 @@ func advance(dt: float, budget_ms := 11) -> int:
 	while _left >= 1.0:
 		_left -= 1.0
 		var known: int = w.events.size()
-		if speed <= 12.0: step_watched()
+		if speed <= 12.0: step_watched(n > 0)
 		else: w.step()
 		n += 1
 		if not halt_on.is_empty() and w.events.slice(known).any(func(e): return e.kind in halt_on):
@@ -49,13 +49,16 @@ func advance(dt: float, budget_ms := 11) -> int:
 	return n
 
 
-func step_watched() -> void:
+## With `more`, what was walked in this tick is added to what was walked in the ones before it in the same picture,
+## so that two ticks in one frame are not a leap.
+func step_watched(more := false) -> void:
 	var before := {}
 	for p in w.people: before[p.id] = [p.pos, p.path.slice(0, 8)]
 	var known: int = w.events.size()
 	w.step()
-	_way.clear()
-	_jumped = []
+	if not more:
+		_way.clear()
+		_jumped = []
 	var power: bool = w.events.slice(known).any(func(e): return e.kind == "power")
 	for p in w.people:
 		if not before.has(p.id) or before[p.id][0] == p.pos: continue
@@ -63,7 +66,7 @@ func step_watched() -> void:
 		if i < 0 and power:
 			_jumped.append(p.id)
 			continue
-		_way[p.id] = before[p.id][1].slice(0, i + 1) if i >= 0 else w.map.path(before[p.id][0], p.pos).slice(0, 12)
+		_way[p.id] = _way.get(p.id, []) + (before[p.id][1].slice(0, i + 1) if i >= 0 else w.map.path(before[p.id][0], p.pos).slice(0, 12))
 
 
 func run_to(tick: int) -> void:
@@ -92,6 +95,7 @@ func site(it: Dictionary) -> Array:
 
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
+	Figure.ground = w.map
 	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
 	if waits:
 		s.held = w.fallen.filter(func(it): return it.t == w.tick).map(func(it): return it.place)
