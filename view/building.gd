@@ -29,6 +29,8 @@ var done := 0.0               # of clearing the rubble, or of building it up aga
 var waiting := 0              # loads of bricks
 var found := 0                # things dug out that nobody has fetched yet
 var holes := {}               # broken wall panels: Vector3i(side, floor, bay)
+var look := -1                # for a tower of seven floors or more: which of the four ways it is built
+enum {GLASS_TOWER, STONE_TOWER, BRICK_TOWER, BALCONY_TOWER}
 
 
 ## `site` belongs to a building that has come down: how much of the work is done, 0 to 1, how many loads of bricks lie there, and how many things.
@@ -113,6 +115,13 @@ func _run() -> void:
 			wall = _pick(["#7f9db5", "#5f7f9c", "#a9b8c4", "#8a93b0", "#c7b8a4"])
 			roof = Color("#4a5566"); trim = wall.lightened(0.35)
 	skin = _skin()
+	if p.style == "flats" and int(p.floors) >= 7:
+		look = (int(p.id) / 3 + int(p.rect[0]) / 2) % 4
+		match look:
+			GLASS_TOWER: wall = _pick(["#4f7fa8", "#3f8a8f", "#59719c"]); trim = Color("#dbe8f0"); roof = Color("#33465c"); skin = Mesher.PLAIN
+			STONE_TOWER: wall = _pick(["#e6d7b4", "#d9c6a5", "#cfc7bb"]); trim = Color("#f6ecd4"); roof = Color("#5d7a70"); skin = Mesher.PLAIN
+			BRICK_TOWER: wall = _pick(["#a8503e", "#8f4a44", "#b8704a"]); trim = Color("#efe2c4"); roof = Color("#4a3d3d"); skin = Mesher.BRICK
+			BALCONY_TOWER: wall = _pick(["#eef0ee", "#f2e4d2", "#d7e2e6"]); trim = _pick(["#e0814c", "#3f9e93", "#c9556a"]); roof = Color("#4d5b72"); skin = Mesher.PLAIN
 	for q in p.windows:
 		windows[Vector3i(int(q.side), int(q.floor), int(q.bay))] = [float(q.width), int(q.room)]
 	var side: float = p.roof.flip
@@ -189,6 +198,9 @@ func _wall_row(f: int, side: int) -> void:
 			var big: bool = f == 0 and side == 0 and p.group in ["shop", "bar"]
 			var wh := 2.0 if big else 1.5
 			if big: ww = bw - 0.3
+			elif look == GLASS_TOWER:
+				ww = bw - 0.32
+				wh = 2.3
 			var y := Vector3(0, -0.1 if big else 0.1, 0)
 			var smashed := state == DAMAGED and where.distance_to(hit) < reach * 1.8
 			g.box(at + y, Vector3(ww + 0.24, wh + 0.24, 0.1), _burn(trim, where))
@@ -199,7 +211,60 @@ func _wall_row(f: int, side: int) -> void:
 	# A thin band marks each floor on taller buildings.
 	if f > 0 and p.floors > 2 and state == INTACT:
 		g.box(Vector3(0, f * FH, 0.02), Vector3(length + 0.1, 0.16, 0.14), trim if f == 1 else wall.darkened(0.12))
+	if look >= 0 and state != DAMAGED: _trim_wall(f, length, n, bw)
 	g.xf = keep
+
+
+## What runs up and along a tower's walls. Drawn on top of the real windows and changes nothing behind them.
+func _trim_wall(f: int, length: float, n: int, bw: float) -> void:
+	var y := (f + 0.5) * FH
+	match look:
+		GLASS_TOWER:
+			for i in n + 1: g.box(Vector3(i * bw - length / 2, y, 0.05), Vector3(0.1, FH, 0.1), trim)
+			g.box(Vector3(0, f * FH + 0.05, 0.06), Vector3(length + 0.1, 0.12, 0.12), trim)
+		STONE_TOWER:     # piers from the pavement to the sky
+			for i in range(0, n + 1, 2): g.box(Vector3(i * bw - length / 2, y, 0.14), Vector3(0.42, FH, 0.3), wall.lightened(0.18))
+			if f == 1 or f == int(p.floors) - 1: g.box(Vector3(0, f * FH, 0.2), Vector3(length + 0.7, 0.34, 0.44), trim, Mesher.PLAIN, 0.0, true)
+		BRICK_TOWER:
+			if f > 0 and f % 3 == 0: g.box(Vector3(0, f * FH, 0.14), Vector3(length + 0.45, 0.26, 0.32), trim, Mesher.PLAIN, 0.0, true)
+		BALCONY_TOWER:
+			if f > 0 and length > 8.0:
+				for i in range(1, n - 1, 3):
+					var x := (i + 1.0) * bw - length / 2
+					g.box(Vector3(x, f * FH + 0.06, 0.5), Vector3(bw * 1.8, 0.14, 1.0), Palettes.CONCRETE, Mesher.PLAIN, 0.0, true)
+					g.box(Vector3(x, f * FH + 0.62, 0.98), Vector3(bw * 1.8, 0.9, 0.07), trim, Mesher.PLAIN, 0.0, true)
+
+
+## The top of a tower, which is what you know it by from across the city. Plant rooms and ornament: nobody lives up there.
+func _crown() -> void:
+	if _gone(Vector3(0, h, 0), 0.9): return
+	match look:
+		GLASS_TOWER:
+			g.box(Vector3(0, h + 0.9, 0), Vector3(w * 0.72, 1.8, d * 0.72), wall.darkened(0.2))
+			g.box(Vector3(0, h + 1.9, 0), Vector3(w * 0.74, 0.2, d * 0.74), Color("#7ff0e0"), Mesher.GLOW)
+			_mast(Vector3(0, h + 1.8, 0), 7.0)
+		STONE_TOWER:
+			var at := h
+			for k in 3:
+				var s := 0.7 - k * 0.2
+				var tall := 2.2 - k * 0.4
+				g.box(Vector3(0, at + tall / 2, 0), Vector3(w * s, tall, d * s), wall.lightened(0.05 * k))
+				g.box(Vector3(0, at + tall, 0), Vector3(w * s + 0.4, 0.22, d * s + 0.4), trim)
+				at += tall
+			g.drum(Vector3(0, at, 0), 1.1, 0.0, 4.5, 4, roof, Mesher.PLAIN, PI / 4)
+			g.box(Vector3(0, at + 5.2, 0), Vector3(0.16, 1.8, 0.16), Palettes.GOLD, Mesher.GLOW)
+		BRICK_TOWER:
+			g.box(Vector3(0, h + 0.55, d / 2 - 0.05), Vector3(w + 0.9, 0.42, 1.0), trim, Mesher.PLAIN, 0.0, true)
+			g.box(Vector3(0, h + 0.55, -d / 2 + 0.05), Vector3(w + 0.9, 0.42, 1.0), trim, Mesher.PLAIN, 0.0, true)
+			_roof_junk()
+			_water_tank()
+		BALCONY_TOWER:       # a garden on the roof
+			for s in [-1.0, 1.0]:
+				g.box(Vector3(s * w * 0.28, h + 0.35, 0), Vector3(w * 0.3, 0.5, d * 0.6), Color("#8a5a44"))
+				for k in 3: g.blob(Vector3(s * w * 0.28, h + 1.2, (k - 1) * d * 0.2), Vector3(0.9, 0.8, 0.9), Color(pal.leaf[k % 3]), k)
+			g.box(Vector3(0, h + 1.1, -d * 0.3), Vector3(3.0, 2.0, 2.4), wall.darkened(0.15))
+	# A red lamp for aircraft on anything this tall.
+	if int(p.floors) >= 12: g.blob(Vector3(w * 0.42, h + 1.4, -d * 0.42), Vector3.ONE * 0.32, Color("#ff3b30"), 0, Mesher.GLOW)
 
 
 func _slab(y: float, col: Color) -> void:
@@ -344,8 +409,10 @@ func _extras() -> void:
 			g.box(Vector3(dx, 2.75, z + 0.6), Vector3(2.4, 0.16, 1.4), roof, Mesher.PLAIN, 0.0, true)
 			for s in [-1.0, 1.0]: g.box(Vector3(dx + s * 1.05, 1.4, z + 1.15), Vector3(0.14, 2.7, 0.14), trim)
 		"flats":
-			_roof_junk()
-			_water_tank()
+			if look >= 0: _crown()
+			else:
+				_roof_junk()
+				_water_tank()
 			g.box(Vector3(float(p.door_x), 2.75, z + 0.6), Vector3(3.0, 0.18, 1.5), roof, Mesher.PLAIN, 0.0, true)   # a porch
 		"police":
 			for s in [-1.0, 1.0]:
