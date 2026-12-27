@@ -588,6 +588,13 @@ func _mark(at: Vector3, text: String, colour: Color) -> void:
 	_show.append([l, 0.9, 0.9, "word"])
 
 
+## Where this resident's head is in the fight, INF when they are not in it.
+func head(person: int) -> Vector3:
+	for i in cast.size():
+		if arena.fighters[i].get("person", -1) == person: return cast[i].pts[Fighter.HEAD]
+	return _people[person].pts[Fighter.HEAD] if _people.has(person) else Vector3.INF
+
+
 ## Stand a body in for each of these residents.
 func welcome(ids: Array) -> void:
 	if ids.is_empty(): return

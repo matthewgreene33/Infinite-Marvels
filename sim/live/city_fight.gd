@@ -241,6 +241,8 @@ func _flush(victim: int) -> void:
 	var more := {"limb": limb, "how": how, "metres": 0.0, "speed": 0.0}
 	var ev: int = brawl._blow(f, me, foe, move, true, part, dmg, not lasting, tool, "", more)
 	if tool == "pistol": f.shot = true
+	if how in ["fire", "breath"]:          # what misses nothing catches whatever will burn
+		w.fire.ignite(foe.pos, me.id, ev, float(arena.fighters[hit.by].fire))
 	var fatal: bool = dmg > 0 and brawl._fatal(foe, dmg, part, tool)
 	foe.injury = minf(90.0, foe.injury + dmg * 0.7)
 	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev

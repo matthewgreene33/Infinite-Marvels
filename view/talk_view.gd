@@ -48,6 +48,12 @@ func opening(scene: FightScene) -> void:
 	await closing(scene)
 
 
+## The same for a fight on the live clock, which does not wait for them.
+func bout_opening(f: Dictionary) -> void:
+	hush()
+	if voices: _play(voices.opening(f), true)
+
+
 ## Lets whoever is still talking finish. It waits on the clock of the scene, so a scene that is dropped waits for nothing.
 func closing(scene: FightScene) -> void:
 	while _scene: await scene._ticked
@@ -143,12 +149,14 @@ func _tint(id: int) -> Color:
 ## Where their head is, or Vector3.INF.
 func _head(id: int) -> Vector3:
 	if main.ring and main.ring.cast.has(id): return main.ring.cast[id].pts[Fighter.HEAD] + Vector3.UP * 0.85
+	if main.bout and main.bout.head(id) != Vector3.INF: return main.bout.head(id) + Vector3.UP * 0.85
 	var f: Figure = main.city.figure_of(id)
 	return f.position + Vector3.UP * 2.25 if f else Vector3.INF
 
 
 func _visible_to_us(id: int) -> bool:
 	if main.ring and main.ring.cast.has(id): return true
+	if main.bout and main.bout.head(id) != Vector3.INF: return true
 	var f: Figure = main.city.figure_of(id)
 	if f == null or not main.city.shows(f): return false
 	var at := _head(id)

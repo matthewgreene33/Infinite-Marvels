@@ -180,7 +180,9 @@ func _tell() -> void:
 ## People are heard while time runs slowly enough to listen. The fight scene passes on what happens in the fight itself.
 func _let_talk(e: Dictionary) -> void:
 	if live.speed > 12.0 or e.t < live.w.tick - 1: return
-	if ring == null:
+	if bout and e.kind in ["blow", "fight"]:
+		talk.heard(e)
+	elif ring == null:
 		if e.kind not in ["fight_start", "blow", "fight_move", "fight", "bystander", "broken_up", "car_thrown"]: talk.around(e, [])
 	elif not (e.kind == "fight" and ring.group.any(func(g): return e.who == [g.a, g.b]) or ring.mine(e) and e.kind in ["blow", "fight_move", "bystander", "broken_up", "car_thrown"]): talk.around(e, ring.log)
 
@@ -251,6 +253,7 @@ func _look_for_fight() -> void:
 	if not f.has("old"):
 		_start_bout(group)
 		say(f.start)
+		if SPOKEN: talk.bout_opening(f)
 		return
 	ring = FightScene.new()
 	add_child(ring)

@@ -375,6 +375,13 @@ func _blow(e: Dictionary, d: Dictionary) -> String:
 			return "%s %s %s out through %s. %s falls %d feet to the street." % [a, how, b, way, b, roundi(d.from_up * 3.281)]
 		return "%s %s %s through %s." % [a, how, b, ("a window" if d.through.filter(func(q): return q.n < 0)[0].what == "window" else "a wall") if walls == 1 else "%d walls" % walls]
 	match d.move:
+		"fire": return "%s's fire catches %s." % [a, b]
+		"breath": return "%s breathes fire over %s." % [a, b]
+		"bolt": return "%s blasts %s in the %s." % [a, b, on]
+		"spike": return "%s's quills stick in %s's %s." % [a, b, on]
+		"slab": return "%s rips up the street and throws it into %s." % [a, b]
+		"car": return "%s throws a car into %s." % [a, b]
+		"wall": return "A wall comes down in %s's fight with %s." % [a, b]
 		"block": return "%s blocks %s's punch%s." % [b, a, " and slides back %d feet" % roundi(d.metres * 3.281) if d.get("metres", 0.0) >= 0.9 else ""]
 		"catch": return "%s catches %s's fist." % [b, a]
 		"clash":
