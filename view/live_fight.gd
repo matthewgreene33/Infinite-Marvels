@@ -64,6 +64,7 @@ func _cast(f: Dictionary) -> void:
 	g.setup(f.id, q, f.pos + Vector3.UP * FLOOR, f.face)
 	if f.metal:
 		for part in g._parts: part[0].material_override = _paint(Color("#c99a96") if f.team == 1 else Color("#96a8c9"), false, 0.85)
+	g.hold(f.tool)
 	cast.append(g)
 	_was.append(f.state)
 	_pivot.append(g.root)
@@ -158,7 +159,9 @@ func tick() -> void:
 	elif not stepper.call(): return
 	var dt: float = LiveArena.DT
 	while cast.size() < arena.fighters.size(): _cast(arena.fighters[cast.size()])          # somebody has joined in
-	for f: Dictionary in arena.fighters: _body(f, cast[f.id], dt)
+	for f: Dictionary in arena.fighters:
+		if f.gun: cast[f.id].hold("pistol" if f.state == "shoot" else f.tool)
+		_body(f, cast[f.id], dt)
 	_contact()
 	for f: Dictionary in arena.fighters: _grow(f, cast[f.id])
 	_look_in()

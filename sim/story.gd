@@ -254,7 +254,7 @@ func line(e: Dictionary) -> String:
 				"thought": "thinks better of it, and lets the idea go", "no tool": "has nothing left to break in with, and gives up", "never showed up": "does not turn up for %s own robbery" % his(i), "police around": "gives up after finding police on the street again", "partner missing": "will not do it alone, and gives up", "money turned up": "does not need to do it any more, and lets the idea go", "closed": "finds the door shut, and goes home", "dream": "wakes from a dream about it, and lets the idea go", "dead": "will not be robbing anyone now"}[d.why]
 			return "%s %s." % [a, end]
 		"holdup":
-			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife"}[d.tool]
+			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife", "shock baton": "with a shock baton"}[d.tool]
 			var crowd := ""
 			if not d.others.is_empty(): crowd = " %s %s inside too." % [names(d.others), "is" if d.others.size() == 1 else "are"]
 			return "%s %s into %s in %s, %s.%s%s" % [names(e.who), "walks" if e.who.size() == 1 else "walk", pl, "a mask" if e.who.size() == 1 else "masks", arm, " %s %s on shift." % [names(d.staff), "is" if d.staff.size() == 1 else "are"] if not d.staff.is_empty() else " The counter is empty.", crowd]
