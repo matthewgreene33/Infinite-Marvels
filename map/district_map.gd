@@ -779,7 +779,7 @@ func to_im_map(places: Array, seed_used: int) -> Dictionary:
 		 "seed": seed_used, "theme": theme, "size": [W * M, H * M], "floor_height": Geo.FLOOR_H,
 		"gate": (COLS / 2 * PITCH.x + ROAD_W / 2) * M, "blocks": [], "roads": [], "water": [], "yards": [], "places": [], "rooms": [], "doors": [], "nodes": [], "edges": [], "props": [],
 		"tiles": {"w": W, "h": H, "metres": M, "data": Array(tiles), "key": ["outside", "wall", "window", "door", "floor", "road", "crossing", "grass", "solid"]}}
-	if theme == "port":
+	if theme == "port" or size == "metro":      # a metro always stands on the water
 		out.water = [0.0, H * M, W * M, 26.0]
 		out.size[1] += 26.0
 	for i in COLS + 1: out.roads.append({"rect": [i * (BLOCK_W + ROAD_W) * M, 0.0, ROAD_W * M, H * M]})
