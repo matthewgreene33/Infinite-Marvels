@@ -83,19 +83,6 @@ func _car_left(car: Dictionary, c: Dictionary) -> void:
 	w.court.car_hurt(car, me, ev)
 
 
-static func fits(world, p) -> bool:
-	var habits = world.habits
-	if habits.get("gear"):
-		for it: Dictionary in habits.gear.all_of(p):
-			if it.kind not in ["armored vest", "shock baton", "smoke pellets", "field kit"]: return false          # smoke and kits stay in the pocket
-	var known: Dictionary = world.powers.state.known.get(p.id, {})
-	if known.is_empty():          # one of the older powers, of which the live clock only knows speed
-		return world.powers.state.held.get(p.id, []).is_empty() or world.powers.state.fast.has(p.id)
-	for k: Dictionary in KnownPowers.each(known):
-		if not LIVE.has(k.id): return false
-	return true
-
-
 func records() -> Array:
 	return w.fights.filter(func(f): return f.on and f.get("group", f.id) == group)
 
@@ -126,6 +113,11 @@ func _join(f: Dictionary, id: int) -> void:
 	elif not ids.is_empty(): team = 1 if id == f.b else 0
 	var tool: String = w.items[f.tool].kind if f.tool >= 0 and w.items[f.tool].holder == id else ""
 	if tool == "" and w.habits.get("gear") != null and not w.habits.gear.carried(p, "shock baton").is_empty(): tool = "shock baton"
+	var gun := false
+	if p.role in ["officer", "detective"]:          # on the belt: a baton, and a gun for whoever could do real harm
+		if tool == "": tool = "shock baton"
+		var them = w.people[f.b if id == f.a else f.a]
+		gun = them.role not in ["officer", "detective"] and (f.tool >= 0 and w.crime.THREAT.has(w.items[f.tool].kind) or not w.powers.state.known.get(them.id, {}).is_empty())
 	var fire := _power(p, "fire")
 	var blast := _power(p, "blast")
 	var strength: float = maxf(brawl.strength(p), _power(p, "strength"))
@@ -135,7 +127,7 @@ func _join(f: Dictionary, id: int) -> void:
 	var stretch := _power(p, "stretch")
 	var vest: bool = w.habits.get("gear") != null and not w.habits.gear.carried(p, "armored vest").is_empty()
 	var who := {"person": id, "name": p.name, "team": team, "coat": COATS[id % COATS.size()], "build": p.build, "skill": clampf(brawl.skill(p), 0.15, 0.95),
-		"strength": strength, "speed": speed, "fire": fire, "blast": blast, "flight": flight, "spikes": spikes, "stretch": stretch, "tool": tool,
+		"strength": strength, "speed": speed, "fire": fire, "blast": blast, "flight": flight, "spikes": spikes, "stretch": stretch, "tool": tool, "gun": gun,
 		"metal": _power(p, "metal") > 0.0, "tough": (0.7 if vest else 1.0) / (1.0 + 0.012 * _power(p, "tough")),
 		"ordinary": maxf(strength, maxf(speed, fire + blast + stretch + spikes)) < 20.0}
 	var at := metres(p.pos)
@@ -270,6 +262,7 @@ func _flush(victim: int) -> void:
 	elif how in ["fire", "bolt", "breath", "spike", "slab", "car"]: move = how
 	if how in ["kick", "lashkick", "stomp", "tail"]: limb = "kick"
 	# A blade or a bar counts when the hand holding it lands. A pistol only counts when it fires.
+	if how == "bullet" and tool not in Arms.GUNS: tool = "pistol"          # off an officer's belt
 	if tool in Arms.GUNS:
 		if how != "bullet": tool = ""
 	elif how not in ["jab", "cross", "hook", "launcher", "claw", "haymaker"]: tool = ""
@@ -330,6 +323,7 @@ func _place() -> void:
 
 func _endings() -> void:
 	for f: Dictionary in records():
+		if not f.on: continue          # ended along with another one just now
 		f.beat += brawl.BEATS
 		var a := fighter(f.a)
 		var b := fighter(f.b)

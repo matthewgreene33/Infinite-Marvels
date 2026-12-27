@@ -169,6 +169,10 @@ static func weapon(what: String) -> Mesher:
 		"crowbar":
 			g.box(Vector3(0, 0, 0.22), Vector3(0.06, 0.06, 0.72), Color("#a8433a"), 1.0, 0.0, true)
 			g.box(Vector3(0, -0.05, 0.57), Vector3(0.06, 0.14, 0.06), Color("#a8433a"), 1.0, 0.0, true)
+		"shock baton":
+			g.box(Vector3(0, 0, 0.02), Vector3(0.07, 0.07, 0.18), Palettes.DARK, 1.0, 0.0, true)
+			g.box(Vector3(0, 0, 0.32), Vector3(0.05, 0.05, 0.46), Color("#2e3440"), 1.0, 0.0, true)
+			g.box(Vector3(0, 0, 0.58), Vector3(0.07, 0.07, 0.08), Color("#6fd8ff"), 1.0, 0.0, true)
 		_: return Loose.shape(what)
 	return g
 

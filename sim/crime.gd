@@ -11,6 +11,7 @@ const GUESS := {"bank": 2400, "bar": 800, "grocery": 850, "diner": 700, "pawnsho
 const RISK := {"bank": 0.75, "bar": 0.35, "grocery": 0.2, "diner": 0.25, "pawnshop": 0.5, "hardware": 0.2}
 const DRAWER := {"bank": 3200, "pawnshop": 2600}
 const Arms := preload("res://sim/arms.gd")
+const THREAT := Arms.THREAT          # the police read it too
 const SOLD := {"pistol": ["pawnshop", 180], "shotgun": ["pawnshop", 320], "fake gun": ["pawnshop", 25], "bat": ["hardware", 30], "crowbar": ["hardware", 35]}
 const STREET_PRICE := {"pistol": 120, "shotgun": 220}
 

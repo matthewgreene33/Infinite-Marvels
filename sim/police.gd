@@ -10,6 +10,9 @@ var w
 var chasing := true          # recomputed on the first step after a load
 
 
+const BACKUP := 2          # more officers than the first, when whoever it is can do real harm
+
+
 func _init(world) -> void:
 	w = world
 
@@ -145,7 +148,26 @@ func dispatch(plan: Dictionary, ev: int, at := Vector2i(-1, -1)) -> void:
 		return
 	c.sent = true
 	c.waiting = -1
-	w.go(best, "respond", w.places[plan.target].counter if at.x < 0 else at, MIN, {"case": c.id, "ev": ev}, 5)
+	var to: Vector2i = w.places[plan.target].counter if at.x < 0 else at
+	w.go(best, "respond", to, MIN, {"case": c.id, "ev": ev}, 5)
+	if plan.get("kind", "") != "robbery" or plan.step != "act" or not _dangerous(plan): return
+	var spare: Array = on_duty().filter(func(o): return o != best and o.act.get("k", "") not in ["chase", "escort", "respond", "take_in", "fight"])
+	spare.sort_custom(func(x, y): return w.map.apart(x.pos, to) * 1000 + x.id < w.map.apart(y.pos, to) * 1000 + y.id)
+	for o in spare.slice(0, BACKUP):
+		w.go(o, "respond", to, MIN, {"case": c.id, "ev": ev, "backup": true}, 5)
+
+
+## Is anybody in on it carrying something to hurt with, or able to do more than a person can?
+func _dangerous(plan: Dictionary) -> bool:
+	if plan.tool >= 0 and w.items[plan.tool].kind != "note" and w.crime.THREAT.has(w.items[plan.tool].kind): return true
+	return plan.crew.any(func(id): return not w.powers.state.known.get(id, {}).is_empty())
+
+
+## An officer sent as well as the first one keeps an eye out and lends a hand. The case is not theirs to write up.
+func _back_up(o, c: Dictionary, why: int) -> void:
+	if w.plans[c.crime].step != "act" or _spot(o): return
+	if o.pos != w.places[c.place].safe:
+		w.go(o, "respond", w.places[c.place].safe, 1, {"case": c.id, "ev": why, "backup": true}, 4)
 
 
 func tipped(p, plan: Dictionary, b: Dictionary) -> void:
@@ -341,7 +363,9 @@ func _best_match(c: Dictionary) -> int:
 
 func finish(o, a: Dictionary) -> bool:
 	match a.k:
-		"respond": _arrive(o, w.cases[a.case], a.ev)
+		"respond":
+			if a.get("backup", false): _back_up(o, w.cases[a.case], a.ev)
+			else: _arrive(o, w.cases[a.case], a.ev)
 		"patrol", "chase": pass
 		"take_back": _taken_back(o, w.people[a.who])
 		"interview":
@@ -508,7 +532,14 @@ func _chase(o) -> void:
 		w.stop(o)
 		_arrest(o, q, c, "scene", [w.plans[c.crime].end_ev])
 		return
-	if k == "fight" and here or k == "down" and o.act.lost <= 18:
+	if k == "fight" and here:
+		for f: Dictionary in w.fights:          # another officer has hold of them, so pile in
+			if f.on and f.a == q.id and f.over == "arrest" and f.b != o.id:
+				w.stop(o)
+				w.brawl.back_up(f, o, [w.plans[c.crime].crime_ev], {"case": c.id, "plan": c.crime, "backup": true})
+				break
+		return
+	if k == "down" and o.act.lost <= 18:
 		return
 	var gone: bool = k not in ["flee", "fight", "down"]
 	if not gone and (o.pos - q.pos).length_squared() <= 2:
@@ -535,10 +566,12 @@ func after_fight(q, o, after: Dictionary, ev: int) -> void:
 	var c: Dictionary = w.cases[after.case]
 	if w.events[ev].d.winner == o.id and q.status == "free":
 		_arrest(o, q, c, "chase", [ev])
+		for f: Dictionary in w.fights.duplicate():          # whoever else had hold of them lets go
+			if f.on and f.a == q.id and f.over == "arrest": w.brawl._end(f, -1, "broken_off")
 		return
 	if q.status == "free" and q.act.is_empty() and q.plan >= 0:
 		w.crime._send(q, w.places[q.home].safe, "flee", 5)
-	if o.status == "free" and o.act.is_empty() and o.injury < 60.0:
+	if o.status == "free" and o.act.is_empty() and o.injury < 60.0 and not after.get("backup", false):
 		w.go(o, "respond", w.places[c.place].counter, MIN, {"case": c.id, "ev": c.ev})
 
 

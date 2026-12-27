@@ -59,7 +59,7 @@ func _init(seed_: int, district = null) -> void:
 
 ## who: {name, team, coat, strength, flight, speed, fire, blast, metal, skill, build}
 func add(who: Dictionary, at: Vector3) -> Dictionary:
-	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0, "tool": "", "ordinary": false}
+	var f := {"name": "", "team": 0, "coat": "blue", "strength": 0.0, "flight": 0.0, "speed": 0.0, "fire": 0.0, "blast": 0.0, "metal": false, "skill": 0.6, "build": "medium", "size": 1.0, "dragon": false, "spikes": 0.0, "stretch": 0.0, "tool": "", "gun": false, "ordinary": false}
 	f.merge(who, true)
 	f.merge({"id": fighters.size(), "pos": at, "vel": Vector3.ZERO, "face": 0.0, "hp": 100.0, "stam": 100.0, "power": 100.0,
 		"state": "free", "since": 0.0, "for": 0.0, "move": "", "combo": [], "step": 0, "serial": 0, "struck": [], "aim": Vector3.ZERO,
@@ -271,7 +271,7 @@ func _think(f: Dictionary) -> void:
 		_be(f, "shoot", 0.55)
 		_note("bristles", f, o)
 		return
-	var ranged: bool = f.blast > 0.0 or f.fire > 0.0 or f.spikes > 0.0 or f.tool in Arms.GUNS
+	var ranged: bool = f.blast > 0.0 or f.fire > 0.0 or f.spikes > 0.0 or has_gun(f)
 	var big: float = maxf(f.size, o.size)
 	var close: float = 1.25 if big <= 1.0 else 0.85 * f.size if f.size > 1.5 else 0.8 + 0.2 * o.size
 	# Badly hurt, or faced with something far bigger: get a wall between, or a door.
@@ -350,8 +350,8 @@ func _think(f: Dictionary) -> void:
 			_be(f, "shoot", 1.3)
 			_note("breathes fire", f, o)
 		return
-	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or f.tool in Arms.GUNS) and d > (1.2 if f.tool in Arms.GUNS else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
-		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 1.3) + rng.randf()
+	if ranged and f.shoot_cool <= 0.0 and (f.power >= 22.0 or has_gun(f)) and d > (3.0 if f.gun else 1.2 if f.tool in Arms.GUNS else 3.0 * maxf(1.0, o.size)) and d < 22.0 and facing and _clear(f, o):
+		f.shoot_cool = (2.6 if f.dragon else 1.2 if f.spikes > 0.0 else 2.5 if f.gun else 2.0 if f.tool == "shotgun" else 1.3) + rng.randf()
 		_be(f, "shoot", 1.3 if f.dragon else 0.42)
 		if f.dragon: _note("breathes fire", f, o)
 		f.vel = Vector3.ZERO
@@ -962,7 +962,7 @@ func _fire(f: Dictionary) -> void:
 		f.power -= 9.0
 		_note("throws spikes", f, o)
 		return
-	if f.tool in Arms.GUNS and f.blast <= 0.0 and f.fire <= 0.0:
+	if has_gun(f) and f.blast <= 0.0 and f.fire <= 0.0:
 		var muzzle: Vector3 = f.pos + Vector3.UP * 1.4 + ahead(f) * 0.6
 		var spread: float = (1.0 - f.skill) * 0.7
 		var at: Vector3 = middle(o) + o.vel * (muzzle.distance_to(middle(o)) / 75.0) + Vector3(rng.randfn(0.0, spread), rng.randfn(0.0, spread * 0.5), rng.randfn(0.0, spread))
@@ -979,6 +979,10 @@ func _fire(f: Dictionary) -> void:
 	f.power -= 22.0
 	shots.append({"kind": "fire" if fire else "bolt", "by": f.id, "team": f.team, "pos": from, "vel": (aim - from).normalized() * speed, "r": 0.24 if fire else 0.18, "life": 1.6, "power": f.fire if fire else f.blast, "saw": {}})
 	_note("fires" if fire else "blasts", f, o)
+
+
+## In the hand, or on the hip of somebody who is also carrying a baton.
+static func has_gun(f: Dictionary) -> bool: return f.tool in Arms.GUNS or f.gun
 
 
 func _loose(f: Dictionary, from: Vector3, vel: Vector3, life: float) -> void:

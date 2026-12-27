@@ -261,7 +261,7 @@ func line(e: Dictionary) -> String:
 				"thought": "thinks better of it, and lets the idea go", "no tool": "has nothing left to break in with, and gives up", "never showed up": "does not turn up for %s own robbery" % his(i), "police around": "gives up after finding police on the street again", "partner missing": "will not do it alone, and gives up", "money turned up": "does not need to do it any more, and lets the idea go", "closed": "finds the door shut, and goes home", "dream": "wakes from a dream about it, and lets the idea go", "dead": "will not be robbing anyone now"}[d.why]
 			return "%s %s." % [a, end]
 		"holdup":
-			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "shotgun": "with a shotgun", "fake gun": "with a fake gun that looks real", "bat": "with a baseball bat", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife", "note": "with a note for the teller"}[d.tool]
+			var arm: String = {"": "with nothing in %s hands" % his(i), "pistol": "with a pistol", "shotgun": "with a shotgun", "fake gun": "with a fake gun that looks real", "bat": "with a baseball bat", "crowbar": "with a crowbar", "kitchen knife": "with a kitchen knife", "shock baton": "with a shock baton", "note": "with a note for the teller"}[d.tool]
 			if d.get("power", "") != "": arm = "with no weapon, counting on %s" % Arms.POWERS[d.power]
 			var crowd := ""
 			if not d.others.is_empty(): crowd = " %s %s inside too." % [names(d.others), "is" if d.others.size() == 1 else "are"]

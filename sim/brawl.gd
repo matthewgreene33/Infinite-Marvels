@@ -214,7 +214,8 @@ func start(a, b, causes: Array, over: String, after := {}, tool := -1) -> void:
 		p.scraps += 1
 
 
-## Fights on the live clock, by the group they belong to. The rest go by the rules below.
+## Fights on the live clock, by the group they belong to. A power the clock cannot act out yet goes unused.
+## The rules below only finish fights that were saved half way through them.
 var live := {}
 
 
@@ -223,11 +224,7 @@ func _go_live() -> void:
 		if not f.on or f.has("old"): continue
 		var group: int = f.get("group", f.id)
 		if live.has(group): continue
-		var all: Array = w.fights.filter(func(g): return g.on and g.get("group", g.id) == group)
-		if all.all(func(g): return CityFight.fits(w, w.people[g.a]) and CityFight.fits(w, w.people[g.b])):
-			live[group] = CityFight.new(w, self, f)
-		else:
-			for g in all: g.old = true
+		live[group] = CityFight.new(w, self, f)
 
 
 func step() -> void:
@@ -267,6 +264,18 @@ func join(first: Dictionary, a, causes: Array, over: String, tool := -1) -> void
 	start(a, w.people[first.b], causes, over, {}, tool)
 	first.group = first.id
 	w.fights[-1].group = first.id
+
+
+## Another officer goes for somebody who is already fighting one.
+func back_up(first: Dictionary, o, causes: Array, after: Dictionary) -> void:
+	var group: int = first.get("group", first.id)
+	var head: Dictionary = w.fights[group]
+	if not head.has("sides"): head.sides = [[head.a], [head.b]]
+	head.sides[1 if head.a in head.sides[0] else 0].append(o.id)
+	head.group = group
+	first.group = group
+	start(w.people[first.a], o, causes, "arrest", after, first.tool)
+	w.fights[-1].group = group
 
 
 ## Two sides go for each other, pair by pair, all of it one fight. `sides` is two lists of people of the same length.
