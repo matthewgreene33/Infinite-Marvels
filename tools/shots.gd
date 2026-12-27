@@ -58,6 +58,17 @@ func thought() -> void:
 	main.panel.show_person(who, main.live.story.line(w.events[ev]) if ev >= 0 else "not sent")
 	print(ev, " ", w.people[who].act.get("k", ""), " ", main.live.story.line(w.events[ev]) if ev >= 0 else "")
 
+## The card of somebody with a wedding ring.
+func owns() -> void:
+	for it in main.live.w.items:
+		if it.kind == "wedding ring" and it.owner[0] == "p":
+			main.panel.show_person(it.owner[1])
+			break
+	await process_frame
+	await process_frame
+	for c in main.panel.body.get_children():
+		if c is Label and c.text == "Belongings": main.panel.scroll.scroll_vertical = int(c.position.y) - 8
+
 func given() -> void:
 	var who := _ordinary()
 	main.panel.give(who, "flight")
