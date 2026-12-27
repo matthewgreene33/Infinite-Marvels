@@ -28,7 +28,6 @@ var _shake := 0.0
 var _pivot: Array = []         # what each body is scaled about, when its owner is bigger than life
 var _extra := {}               # id -> the dragon's horns, wings and tail
 var _quills := {}              # id -> [[node, point, offset direction]]
-var _arms := {}                # id -> [the stretched arm, the fist on the end of it]
 var _cars := {}                # the arena's car -> [its node in the city, how many bends it has been drawn with]
 var _people := {}              # resident -> the jointed body standing in for them
 var _trail: Array = []
@@ -59,7 +58,6 @@ func begin(view: Node3D, fight) -> void:
 		_trail.append(Vector3.INF)
 		if f.dragon: _make_dragon(f, g)
 		if f.spikes > 0.0: _make_quills(f.id)
-		if f.stretch > 0.0: _make_arm(f.id, g)
 		var tag := Label3D.new()
 		tag.text = f.name
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -182,6 +180,7 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 		var high: float = 0.28 if f.state in ["down", "out", "pinned"] else 0.9 if f.state == "held" else 0.95
 		g.follow(at + Vector3.UP * high, dt)
 		g.draw()
+		if f.stretch > 0.0 and f.state == "launched": _warp(g, f.vel, 1.0 + minf(f.vel.length() * 0.065, 1.2))          # hit hard, they draw out like dough
 		_pivot[f.id] = at + Vector3.UP * (0.0 if f.state in ["down", "out", "pinned"] else high)
 		_was[f.id] = f.state
 		return
@@ -214,13 +213,13 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 		"carry": g.rest({"lean": 0.2, "l": Vector3(0.24, -0.1, 0.55), "r": Vector3(-0.24, -0.1, 0.55)}, 14.0)
 		"attack":
 			strike = f.move
-			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "claw": -0.8, "tail": 1.6, "stomp": 0.1, "clap": 0.0}[f.move]
+			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "lash": 0.3, "yank": 0.4, "lashkick": 0.2, "sling": 0.0, "claw": -0.8, "tail": 1.6, "stomp": 0.1, "clap": 0.0}[f.move]
 			g.rest(GUARD.merged({"lean": -0.15 if f.move == "kick" else 0.32, "twist": -turn, "drop": 0.3 if f.move == "launcher" and arena.t - f.since < 0.3 else 0.12, "stance": 0.4}, true), 24.0)
 	g.advance(dt)
 	if strike == "clap":          # arms wide, then together
 		var apart: float = 0.8 if arena.t - f.since < LiveArena.MOVES.clap.start / arena.quick(f) else 0.05
 		g.rest({"lean": -0.1 if apart > 0.5 else 0.35, "stance": 0.45, "wide": 0.28, "l": Vector3(apart, 0.12, 0.25 if apart > 0.5 else 0.6), "r": Vector3(-apart, 0.12, 0.25 if apart > 0.5 else 0.6)}, 30.0)
-	if strike != "" and strike not in ["tail", "clap"]: _limb(f, g)
+	if strike != "" and strike not in ["tail", "clap", "sling"]: _limb(f, g)
 	_was[f.id] = f.state
 
 
@@ -235,6 +234,10 @@ func _limb(f: Dictionary, g: Fighter) -> void:
 	want.y += FLOOR if f.pos.y < 0.3 else 0.0
 	var foot: bool = m.limb == "foot"
 	var end := Fighter.FT_R if foot else Fighter.HA_L if m.limb == "l" else Fighter.HA_R
+	if f.stretch > 0.0:
+		_stretch_to(g, end, unscaled(f.id, want).lerp(g.pts[end], back))
+		_draw_long(g)
+		return
 	_reach_to(g, end, unscaled(f.id, want).lerp(g.pts[end], back))
 
 
@@ -281,7 +284,11 @@ func gap(e: Dictionary) -> float:
 func _contact() -> void:
 	for e: Dictionary in arena.events.slice(_seen):
 		if e.kind != "hit" or e.move == "tail" or cast[e.a].ragdoll: continue
-		_reach_to(cast[e.a], _end(e.move), unscaled(e.a, _surface(e)))
+		if arena.fighters[e.a].stretch > 0.0:
+			if e.move != "sling":
+				_stretch_to(cast[e.a], _end(e.move), unscaled(e.a, _surface(e)))
+				_draw_long(cast[e.a])
+		else: _reach_to(cast[e.a], _end(e.move), unscaled(e.a, _surface(e)))
 
 
 func _grow(f: Dictionary, g: Fighter) -> void:
@@ -292,7 +299,7 @@ func _grow(f: Dictionary, g: Fighter) -> void:
 		for part in g._parts: part[0].global_transform = by * part[0].global_transform
 	if f.dragon: _pose_dragon(f, g)
 	if _quills.has(f.id): _pose_quills(f, g)
-	if _arms.has(f.id): _pose_arm(f, g)
+	if f.stretch > 0.0: _rubber(f, g)
 	if f.speed >= 60.0:
 		var now: Vector3 = drawn(f.id, g.pts[Fighter.CHEST])
 		var was: Vector3 = _trail[f.id]
@@ -714,8 +721,6 @@ func _tell() -> void:
 			"slingshots":
 				_noise.play("swish", 0.0, 0.4)
 				_say("%s slingshots across" % a, 3)
-			"smashes":
-				if e.get("by_what", "") == "spike": _stick(at)
 			"slams down":
 				_noise.play("thud", 0.0, 0.7)
 				_puffs(at, 9, Color("#b9ab98"), 0.18, 2.5)
@@ -732,9 +737,13 @@ func _tell() -> void:
 				_say("%s tears up the street and throws it at %s" % [a, b], 3)
 			"struck":
 				_noise.play("heavy", 0.0)
-				_puffs(at, 12, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.14, 3.5)
-				_ring(at, 1.4, Color("#ffffff"), 0.3)
+				_puffs(at, 4 if e.by_what == "spike" else 12, {"spike": Color("#ff5a4a"), "fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.06 if e.by_what == "spike" else 0.14, 3.5)
+				if e.by_what != "spike": _ring(at, 1.4, Color("#ffffff"), 0.3)
 			"smashes":
+				if e.by_what == "spike":
+					_noise.play("thud", -14.0, 2.2)
+					_stick(at, e.way)
+					continue
 				_noise.play("crash", -6.0)
 				_puffs(at, 8, {"fire": Color("#ff7a22"), "bolt": Color("#8fe8ff"), "slab": Color("#8d8f94"), "breath": Color("#ff7a22")}[e.by_what], 0.12, 2.5)
 			"cuts in":
@@ -887,10 +896,13 @@ func _point(n: Node3D, at: Vector3, way: Vector3) -> void:
 	n.global_transform = Transform3D(Basis(side, way, side.cross(way)), at)
 
 
-## A spike that missed stays where it went in.
-func _stick(at: Vector3) -> void:
+## A spike that missed stays where it went in: the wall it met, or else the ground under where it gave out.
+func _stick(at: Vector3, way: Vector3) -> void:
 	var n := _cone(0.07, 0.75, Color("#d9cfae"))
-	_point(n, at + Vector3.UP * (FLOOR + 0.22), Vector3(randf() - 0.5, 1.2, randf() - 0.5).normalized())
+	if arena.wall(at.x, at.z) > at.y:
+		_point(n, at + Vector3.UP * FLOOR - way * 0.25, way)
+	else:
+		_point(n, Vector3(at.x, FLOOR + 0.24, at.z), (Vector3.DOWN + way * 0.7).normalized())
 
 
 func _make_quills(id: int) -> void:
@@ -905,40 +917,78 @@ func _make_quills(id: int) -> void:
 
 func _pose_quills(f: Dictionary, g: Fighter) -> void:
 	var out: float = 1.9 if f.state == "shoot" and f.get("burst", false) else 1.0          # standing on end
-	var turn := Basis(Vector3.UP, g.heading)
+	# Rooted in the body, so they lean, fall and tumble with it.
+	var body := Fighter._basis(g.pts[Fighter.CHEST] - g.pts[Fighter.PELVIS], g.pts[Fighter.SH_L] - g.pts[Fighter.SH_R])
 	for q: Array in _quills[f.id]:
-		var way: Vector3 = turn * q[2]
-		var on: Vector3 = drawn(f.id, g.pts[q[1]])
-		_point(q[0], on + way * 0.26 * out, way)
+		var way: Vector3 = (body * q[2]).normalized()
+		var long: float = q[0].mesh.height * out
+		var root_: float = 0.15 if q[1] == Fighter.HEAD else 0.1
+		_point(q[0], drawn(f.id, g.pts[q[1]]) + way * (root_ + long * 0.5), way)
 		q[0].scale = Vector3(1, out, 1)
 
 
-func _make_arm(id: int, g: Fighter) -> void:
-	var tube := MeshInstance3D.new()
-	var shape := CylinderMesh.new()
-	shape.top_radius = 0.09
-	shape.bottom_radius = 0.11
-	shape.height = 1.0
-	shape.radial_segments = 8
-	tube.mesh = shape
-	tube.material_override = _paint(g.colours.get("coat", Color("#c0392b")), false)
-	add_child(tube)
-	var fist := _ball(0.19, g.colours.get("skin", Color("#e0b090")))
-	_arms[id] = [tube, fist]
+## A rubber limb: the hand or foot goes where it is sent and the arm or leg itself gets longer to reach.
+func _stretch_to(g: Fighter, end: int, want: Vector3) -> void:
+	var foot: bool = end >= Fighter.FT_L
+	var i := end - (Fighter.FT_L if foot else Fighter.HA_L)
+	var from := (Fighter.HIP_L if foot else Fighter.SH_L) + i
+	var mid := (Fighter.KN_L if foot else Fighter.EL_L) + i
+	var half := 0.38 if foot else 0.31
+	g.pts[end] = want
+	if g.pts[from].distance_to(want) <= half * 1.96: g.pts[mid] = Fighter._bend(g.pts[from], want, half, g.to_world(Vector3(0.2, 0.1, 1) if foot else Vector3(0.7 if i == 0 else -0.7, -0.8, -0.35)))
+	else: g.pts[mid] = g.pts[from].lerp(want, 0.5) + Vector3.UP * 0.12
 
 
-## The arm goes wherever the blow actually is: what you see reach somebody is what hit them.
-func _pose_arm(f: Dictionary, g: Fighter) -> void:
-	var on: bool = f.state == "attack" and f.move in ["lash", "yank"] and arena.t - f.since > 0.1
-	for n: Node3D in _arms[f.id]: n.visible = on
-	if not on: return
-	var from: Vector3 = drawn(f.id, g.pts[Fighter.CHEST])
-	var to: Vector3 = f.tip + Vector3.UP * FLOOR
-	var way := to - from
-	if way.length() < 0.2: return
-	_point(_arms[f.id][0], from + way * 0.5, way.normalized())
-	_arms[f.id][0].scale = Vector3(1, way.length(), 1)
-	_arms[f.id][1].position = to
+## Draws each part of a limb as long as it now is.
+func _draw_long(g: Fighter) -> void:
+	g.draw()
+	for part: Array in g._parts:
+		if part[3] != "": continue
+		var rest: float = Fighter.LEG if part[1] in [Fighter.HIP_L, Fighter.HIP_R, Fighter.KN_L, Fighter.KN_R] else Fighter.ARM
+		var long: float = g.pts[part[1]].distance_to(g.pts[part[2]]) / rest
+		if long < 1.1: continue
+		var at: Transform3D = part[0].global_transform
+		var thin: float = clampf(1.0 / sqrt(long) * 1.5, 0.7, 1.0)
+		at.basis.x *= thin
+		at.basis.z *= thin
+		at.basis.y *= long
+		part[0].global_transform = at
+
+
+## The whole body drawn out along `way`, `k` times as long, about its own middle.
+func _warp(g: Fighter, way: Vector3, k: float) -> void:
+	if way.length() < 0.1 or k < 1.05: return
+	var n := way.normalized()
+	var mid: Vector3 = g.pts[Fighter.CHEST].lerp(g.pts[Fighter.PELVIS], 0.5)
+	for part: Array in g._parts:
+		var at: Transform3D = part[0].global_transform
+		var off := at.origin - mid
+		at.origin = mid + off + n * off.dot(n) * (k - 1.0)
+		for c in 3: at.basis[c] += n * at.basis[c].dot(n) * (k - 1.0)
+		part[0].global_transform = at
+
+
+## Whatever a rubber body is doing with its arms that is not a blow: hauling somebody over, or pulling itself across.
+func _rubber(f: Dictionary, g: Fighter) -> void:
+	var shoulder := [Fighter.SH_L, Fighter.SH_R]
+	var haul: Array = f.get("haul", [])
+	if not haul.is_empty() and arena.t - haul[1] < 0.55:
+		var o: Dictionary = arena.fighters[haul[0]]
+		_stretch_to(g, Fighter.HA_L, unscaled(f.id, cast[o.id].middle()))
+		_draw_long(g)
+		return
+	if f.state != "attack" or f.move != "sling": return
+	var m: Dictionary = LiveArena.MOVES.sling
+	var on: float = arena.t - f.since
+	var out: float = clampf(on / (m.start * 0.45 / arena.quick(f)), 0.0, 1.0)
+	var anchor: Vector3 = f.anchor + Vector3.UP * FLOOR
+	for i in 2:
+		var from: Vector3 = g.pts[shoulder[i]]
+		var to := from.lerp(anchor + g.to_world(Vector3(0.25 - 0.5 * i, 0, 0)), out)
+		if on > (m.start + m.active) / arena.quick(f): to = from.lerp(to, 0.0)
+		_stretch_to(g, Fighter.HA_L + i, to)
+	_draw_long(g)
+	if on > m.start / arena.quick(f) and f.vel.length() > 8.0: _warp(g, f.aim, 1.55)          # flung
 
 
 func _wall_of_air(at: Vector3, way: Vector3, wide: float, lasts: float) -> void:

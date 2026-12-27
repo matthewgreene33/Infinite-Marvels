@@ -25,6 +25,8 @@ const MOVES := {
 	"clap": {"start": 0.42, "active": 0.08, "rest": 0.4, "reach": 0.7, "high": 1.4, "arc": 0.0, "dmg": 0.0, "push": 6.0, "stun": 0.5, "stam": 12.0, "limb": "r"},
 	"lash": {"start": 0.2, "active": 0.14, "rest": 0.22, "reach": 6.5, "high": 1.4, "arc": 0.9, "dmg": 12.0, "push": 3.4, "stun": 0.32, "stam": 4.0, "limb": "r"},
 	"yank": {"start": 0.3, "active": 0.14, "rest": 0.3, "reach": 6.5, "high": 1.2, "arc": 0.4, "dmg": 2.0, "push": 0.0, "stun": 0.3, "stam": 9.0, "limb": "l"},
+	"lashkick": {"start": 0.24, "active": 0.16, "rest": 0.26, "reach": 6.0, "high": 1.0, "arc": 0.6, "dmg": 12.0, "push": 5.0, "stun": 0.36, "stam": 5.0, "limb": "foot"},
+	"sling": {"start": 0.65, "active": 0.55, "rest": 0.25, "reach": 0.9, "high": 1.1, "arc": 0.0, "dmg": 12.0, "push": 9.0, "stun": 0.6, "stam": 10.0, "limb": "r"},
 	"dive": {"start": 0.05, "active": 0.3, "rest": 0.25, "reach": 0.9, "high": 1.1, "arc": 0.0, "dmg": 10.0, "push": 9.0, "stun": 0.6, "stam": 10.0, "limb": "r"},
 }
 const COMBOS := [["jab", "cross", "hook"], ["jab", "cross", "launcher"], ["jab", "kick"], ["cross", "hook", "launcher"], ["jab", "jab", "kick", "launcher"], ["kick"], ["hook", "launcher"]]
@@ -462,7 +464,7 @@ func _watch(f: Dictionary) -> void:
 		if t - f.since > f.for: _be(f, "free")
 		return
 	for o: Dictionary in foes(f):
-		if o.state != "attack" or o.move == "dive" and o.pos.distance_to(f.pos) > 6.0 or o.move != "dive" and o.pos.distance_to(f.pos) > maxf(1.7 * maxf(o.size, f.size), MOVES[o.move].reach * o.size + 0.5): continue
+		if o.state != "attack" or o.move in ["dive", "sling"] and o.pos.distance_to(f.pos) > 6.0 or o.move not in ["dive", "sling"] and o.pos.distance_to(f.pos) > maxf(1.7 * maxf(o.size, f.size), MOVES[o.move].reach * o.size + 0.5): continue
 		if ahead(f).dot((o.pos - f.pos).normalized()) < 0.25: continue          # from behind, or the side: unseen
 		var key: int = o.id * 10000 + o.serial
 		if f.saw.has(o.id) and f.saw[o.id] == key: continue
@@ -522,7 +524,7 @@ func _move(f: Dictionary, dt: float, now: float) -> void:
 		f.vel.y -= G * dt
 		f.vel.x *= 1.0 - 0.25 * dt
 		f.vel.z *= 1.0 - 0.25 * dt
-	elif f.state in ["stun", "attack"] and not f.airy and f.move != "dive":
+	elif f.state in ["stun", "attack"] and not f.airy and f.move not in ["dive", "sling"]:
 		f.vel = f.vel.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * dt))
 	elif f.state in ["shoot", "throw", "hoist", "down", "out"]:
 		f.vel.x *= exp(-10.0 * dt)
@@ -642,7 +644,14 @@ func tip(f: Dictionary, now: float) -> Dictionary:
 func _swing(f: Dictionary, now: float) -> void:
 	var m: Dictionary = MOVES[f.move]
 	var q := quick(f)
-	if f.move == "dive":
+	if f.move == "sling":          # dug in at the far end, leaning back against it, and then let go
+		var gone_for: float = now - f.since
+		if gone_for < m.start / q: f.vel = -f.aim * 1.8
+		elif gone_for <= (m.start + m.active) / q and f.pos.distance_to(f.anchor * Vector3(1, 0, 1)) > 1.0:
+			f.vel = f.aim * 17.0
+		else: f.vel = f.vel.lerp(Vector3.ZERO, 0.15)
+		f.tip = middle(f) + f.aim * 0.75
+	elif f.move == "dive":
 		var v: float = 13.0 + f.flight * 0.1 + f.speed * 0.12 + f.stretch * 0.11
 		if now - f.since <= (m.start + m.active) / q:
 			f.vel = f.aim * v
@@ -677,7 +686,8 @@ func _swing(f: Dictionary, now: float) -> void:
 			f.combo_hits = -1
 		_strike(f, f.combo[f.step])
 		return
-	if f.move == "dive":
+	if f.move == "sling": f.cool = 0.7
+	elif f.move == "dive":
 		f.airy = f.airy and f.air_for > 0.6
 		f.cool = 0.9
 	else: f.cool = 0.02 if fast(f) else 0.12 + 0.25 * rng.randf()
@@ -687,7 +697,7 @@ func _swing(f: Dictionary, now: float) -> void:
 
 ## Fist against fist, then fist against body. Anybody's body: friends are not made of air either.
 func _fists(now: float) -> void:
-	var live: Array = fighters.filter(func(f): return f.state == "attack" and f.move != "clap" and (tip(f, now).live if f.move != "dive" else now - f.since < 0.35 / quick(f)))
+	var live: Array = fighters.filter(func(f): return f.state == "attack" and f.move != "clap" and (now - f.since >= MOVES.sling.start / quick(f) and now - f.since <= (MOVES.sling.start + MOVES.sling.active) / quick(f) if f.move == "sling" else tip(f, now).live if f.move != "dive" else now - f.since < 0.35 / quick(f)))
 	for i in live.size():
 		for j in range(i + 1, live.size()):
 			var a: Dictionary = live[i]
@@ -763,6 +773,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		_harm(f, 3.0, o)
 	if f.move == "yank":          # got hold: up, over, and down on the other side
 		_note("wraps up", f, o, {"at": at})
+		f.haul = [o.id, t]
 		_harm(o, 4.0, f)
 		var over: Vector3 = ((f.pos - o.pos) * Vector3(1, 0, 1)).normalized()
 		_launch(o, over * 13.0 + Vector3.UP * 14.0, f)
@@ -780,7 +791,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		_pulse(f, at, 5.0, 0.0, 7.0, [f.id, o.id])
 		_shake_walls(f, at, 3.0)
 		return
-	var way: Vector3 = f.aim if f.move == "dive" else (ahead(f))
+	var way: Vector3 = f.aim if f.move in ["dive", "sling"] else (ahead(f))
 	# The strong stand up to the strong: what sends an ordinary body across the street rocks one of these on its heels.
 	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass / (1.0 + o.strength / 60.0)
 	if mighty(f) and o.size < 2.0: v *= 2.0          # there is no such thing as a light tap from this one
@@ -880,18 +891,21 @@ func _stretcher(f: Dictionary, o: Dictionary, flat: Vector3, d: float) -> void:
 	var to := flat.normalized()
 	var facing: bool = ahead(f).dot(to) > 0.7
 	if f.cool <= 0.0 and f.stam > 8.0 and facing and o.state != "down" and _clear(f, o):
-		if d < 6.2 and t > f.get("yank_at", 3.0) and o.state != "launched":
+		# They know how far they go: nothing is thrown at somebody out of reach.
+		if d > 1.5 and d < 5.8 and t > f.get("yank_at", 3.0) and o.state != "launched":
 			f.yank_at = t + 4.0
 			_attack(f, ["yank"])
 			return
 		if d > 5.0 and d < 13.0 and t > f.get("sling_at", 5.0) and f.stam > 25.0:
 			f.sling_at = t + 9.0
-			_attack(f, ["dive"])
+			_attack(f, ["sling"])
 			f.aim = to
+			f.anchor = f.pos + to * minf(d + 1.0, 11.0) + Vector3.UP * 1.3
 			_note("slingshots", f, o)
 			return
-		if d < 6.6:
-			_attack(f, [["lash"], ["lash", "lash"], ["lash", "lash", "lash"]][rng.randi_range(0, 2)].duplicate())
+		if d < 6.0:
+			var kicks: bool = d < 5.4
+			_attack(f, ([["lash"], ["lash", "lash"], ["lashkick"], ["lash", "lashkick"], ["lash", "lash", "lashkick"]] if kicks else [["lash"], ["lash", "lash"]])[rng.randi_range(0, 4 if kicks else 1)].duplicate())
 			return
 	# Just out of reach of anything but them.
 	var want: Vector3 = to * clampf(d - 4.5, -1.0, 1.0) + Vector3(-to.z, 0, to.x) * f.side * 0.7
@@ -954,7 +968,7 @@ func _shots(dt: float) -> void:
 				_launch(met, way * v + Vector3.UP * (2.0 + v * 0.15), by)
 		elif s.life <= 0.0 or s.pos.y < 0.05 or wall(s.pos.x, s.pos.z) > s.pos.y:
 			shots.erase(s)
-			_note("smashes", by, {}, {"by_what": s.kind, "at": s.pos})
+			_note("smashes", by, {}, {"by_what": s.kind, "at": s.pos, "way": s.vel.normalized()})
 
 
 ## A stamp that hard goes out along the ground as a ring. Whoever is standing where it passes is thrown off
