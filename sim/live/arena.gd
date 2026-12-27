@@ -150,6 +150,9 @@ func _be(f: Dictionary, state: String, lasts := 0.0) -> void:
 
 # ---- the clock ----
 
+const PIN_REACH := 1.3          # metres, from where somebody can drop onto whoever is lying there
+
+
 func tick() -> void:
 	t += DT
 	for f: Dictionary in fighters:
@@ -240,9 +243,12 @@ func _think(f: Dictionary) -> void:
 	var d := flat.length()
 	# Somebody on their back is there to be got on top of.
 	if o.state == "down" and d < 4.0 and o.pos.y < 0.3 and f.pos.y < 0.3 and f.size < 1.5 and o.size < 1.5 and f.stam > 12.0 and t > f.get("pin_at", 0.0) and wall(o.pos.x, o.pos.z) <= 0.0:
+		if d >= PIN_REACH:          # they have to get there first
+			f.face = atan2(flat.x, flat.z)
+			f.vel = f.vel.lerp(_toward(f, o.pos) * run_speed(f), 1.0 - exp(-12.0 * DT))
+			return
 		f.pin_at = t + 6.0
 		f.target = o.id
-		f.pos = o.pos
 		f.vel = Vector3.ZERO
 		f.blows = 0
 		_be(f, "pin", 1.8)
@@ -1195,7 +1201,7 @@ func _pinning(f: Dictionary, now: float) -> void:
 	if o.state != "pinned" or o.pinned_by != f.id:
 		_be(f, "free")
 		return
-	f.pos = o.pos
+	f.pos = f.pos.move_toward(o.pos, 3.0 * DT)          # the last step down onto them, a third of this each part of a tick
 	f.vel = Vector3.ZERO
 	var on: float = now - f.since
 	if f.blows < int((on - 0.15) / (0.16 if fast(f) else 0.34)) + 1 and on > 0.15:
