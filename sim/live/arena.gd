@@ -658,8 +658,20 @@ func _swing(f: Dictionary, now: float) -> void:
 		var lead: Vector3 = (at.pos + at.vel * 0.1 - f.pos) * Vector3(1, 0, 1)
 		f.face = atan2(lead.x, lead.z)
 		f.aim = Vector3(0, clampf(middle(at).y + 0.2, 0.35, m.high), minf(m.reach, maxf(lead.length(), 0.5)) / f.size)
+	# A rubber arm can be steered until it is let go, and follows somebody all the way down to the ground.
+	if f.move in ["lash", "lashkick", "yank"] and now - f.since < m.start / q and f.target >= 0 and fighters[f.target].state != "out":
+		var at: Dictionary = fighters[f.target]
+		var lead: Vector3 = (at.pos + at.vel * 0.1 - f.pos) * Vector3(1, 0, 1)
+		f.face = atan2(lead.x, lead.z)
+		f.aim = Vector3(0, clampf(middle(at).y, 0.3, m.high), minf(m.reach, maxf(lead.length(), 0.5)) / f.size)
 	if f.move == "sling":          # dug in at the far end, leaning back against it, and then let go
 		var gone_for: float = now - f.since
+		if gone_for < m.start / q and f.target >= 0:          # the far end goes where they are now
+			var lead: Vector3 = (fighters[f.target].pos + fighters[f.target].vel * 0.2 - f.pos) * Vector3(1, 0, 1)
+			if lead.length() > 0.5:
+				f.aim = lead.normalized()
+				f.face = atan2(lead.x, lead.z)
+				f.anchor = f.pos + f.aim * minf(lead.length() + 1.5, 12.0) + Vector3.UP * 1.3
 		if gone_for < m.start / q: f.vel = -f.aim * 1.8
 		elif gone_for <= (m.start + m.active) / q and f.pos.distance_to(f.anchor * Vector3(1, 0, 1)) > 1.0:
 			f.vel = f.aim * 17.0
@@ -748,6 +760,8 @@ func _fists(now: float) -> void:
 				if v > 11.0: _launch(o, ahead(f) * v * 0.55 + Vector3.UP * 2.0, f)
 				continue
 			var part := touching(o, at, FIST * f.size)
+			# Somebody flung across the street is all of them arriving: nothing slips past underneath or alongside.
+			if f.move == "sling" and Vector2(o.pos.x - f.pos.x, o.pos.z - f.pos.z).length() < 0.75 * maxf(f.size, o.size) and absf(o.pos.y - f.pos.y) < 1.5: part = "body"
 			if part == "": continue
 			f.struck.append(o.id)
 			_hit(f, o, part, at)
@@ -832,6 +846,7 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		_pulse(f, at, 5.0, 0.0, 7.0, [f.id, o.id])
 		_shake_walls(f, at, 3.0)
 		return
+	if o.state == "down" and not mighty(f): return          # hit where they lie, and they stay lying
 	var way: Vector3 = f.aim if f.move in ["dive", "sling"] else (ahead(f))
 	# The strong stand up to the strong: what sends an ordinary body across the street rocks one of these on its heels.
 	var v: float = m.push * (1.0 + f.strength / 25.0) * 78.0 / o.mass / (1.0 + o.strength / 60.0)
@@ -1176,6 +1191,9 @@ func _let_go(f: Dictionary, vel := Vector3.ZERO) -> void:
 
 
 ## Nobody stands inside anybody.
+## Down, carried, flying, or one on top of the other on purpose: nobody shoves these apart.
+const APART_NOT := ["out", "down", "held", "carry", "launched", "pin", "pinned", "skid", "wrap"]
+
 func _apart() -> void:
 	# A flier at the end of a dive that did not hit takes hold instead, if they are close enough and can lift them.
 	for f: Dictionary in fighters:
@@ -1203,7 +1221,7 @@ func _apart() -> void:
 		for j in range(i + 1, fighters.size()):
 			var a: Dictionary = fighters[i]
 			var b: Dictionary = fighters[j]
-			if a.state in ["out", "down", "held", "carry", "launched"] or b.state in ["out", "down", "held", "carry", "launched"] or absf(a.pos.y - b.pos.y) > 1.5: continue
+			if a.state in APART_NOT or b.state in APART_NOT or absf(a.pos.y - b.pos.y) > 1.5: continue
 			var d: Vector3 = (b.pos - a.pos) * Vector3(1, 0, 1)
 			var gap: float = 0.36 * (a.size + b.size) - d.length()
 			if gap <= 0.0: continue

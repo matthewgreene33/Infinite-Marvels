@@ -1060,7 +1060,7 @@ func _rubber(f: Dictionary, g: Fighter) -> void:
 	var anchor: Vector3 = f.anchor + Vector3.UP * FLOOR
 	for i in 2:
 		var from: Vector3 = g.pts[shoulder[i]]
-		var to := from.lerp(anchor + g.to_world(Vector3(0.25 - 0.5 * i, 0, 0)), out)
+		var to := from.lerp(anchor + g.to_world(Vector3(1.6 - 3.2 * i, -0.9, 0)), out)          # wide of whoever is in the way
 		if on > (m.start + m.active) / arena.quick(f): to = from.lerp(to, 0.0)
 		_stretch_to(g, Fighter.HA_L + i, to)
 	_draw_long(g)
