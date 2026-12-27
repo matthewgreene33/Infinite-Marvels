@@ -444,7 +444,7 @@ func _watch(f: Dictionary) -> void:
 		if t < sees: continue
 		f.saw[o.id] = key
 		if fast(f) and f.power > 4.0:          # they have all the time in the world to get out of its way
-			if rng.randf() < 0.9:
+			if rng.randf() < 0.75:          # quick is not the same as never there
 				f.power = maxf(0.0, f.power - 4.0)
 				var out: Vector3 = ((f.pos - o.pos) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, f.side * rng.randf_range(0.5, 1.3))
 				f.vel = out * 14.0
@@ -566,9 +566,11 @@ func _lie(f: Dictionary, lasts: float) -> void:
 func _land(f: Dictionary, v: float) -> void:
 	if f.airy and f.state != "launched": v *= 0.6
 	var flyer_brakes: bool = f.airy and f.state != "launched"
-	if not flyer_brakes and v > 7.0:
-		_note("slams down", f, {}, {"v": v})
-		_harm(f, (v - 7.0) * (v - 7.0) * 0.12 * (0.3 if f.metal else 1.0), {})
+	# The ground hits back, as hard as they arrive: what they were falling at, and a share of what they were travelling at.
+	var impact: float = sqrt(v * v + pow(0.3 * Vector2(f.vel.x, f.vel.z).length(), 2.0))
+	if not flyer_brakes and impact > 5.0:
+		_note("slams down", f, {}, {"v": impact})
+		_harm(f, (impact - 5.0) * 2.2 * (0.3 if f.metal else 1.0), {})
 	if f.mass >= 130.0 and v >= 5.0:
 		var far := clampf(f.mass * v / 700.0, 2.0, 7.0)
 		_note("shockwave", f, {}, {"far": far})
@@ -581,10 +583,11 @@ func _land(f: Dictionary, v: float) -> void:
 			_harm(o, 8.0 * share, f)
 			_launch(o, away * 6.0 * share * 78.0 / o.mass + Vector3.UP * 4.5 * share * 78.0 / o.mass, f)
 	if f.state == "launched":
-		if v > 9.0:          # one bounce
-			f.vel.y = v * 0.22
-			f.vel.x *= 0.6
-			f.vel.z *= 0.6
+		if impact > 7.0 and f.get("bounces", 0) < 3:          # up again, and down again, each one smaller
+			f.bounces = f.get("bounces", 0) + 1
+			f.vel.y = impact * 0.34
+			f.vel.x *= 0.7
+			f.vel.z *= 0.7
 			f.pos.y += 0.02
 		else: _lie(f, 0.55)
 
@@ -697,8 +700,13 @@ func _fists(now: float) -> void:
 
 func _harm(f: Dictionary, dmg: float, by: Dictionary) -> void:
 	if f.state == "out": return
+	var before: float = f.hp
 	f.hp = maxf(0.0, f.hp - dmg * hardness * (0.65 if f.metal or f.dragon else 0.95 if f.size > 1.5 else 1.0) / (1.0 + f.strength / 250.0) * f.get("tough", 1.0) * (0.35 if not by.is_empty() and by.id != f.id and by.team == f.team else 1.0))
 	if not by.is_empty(): f.last_hit_by = by.id
+	f.shown = f.get("shown", 0.0) + before - f.hp          # said as soon as it adds up to something
+	if f.shown >= 1.0:
+		_note("harm", f, {}, {"n": int(f.shown), "at": f.pos})
+		f.shown -= int(f.shown)
 	if f.hp <= 0.0 and not f.has("downed"):
 		f.downed = t
 		_note("goes down", f, by)
@@ -710,6 +718,7 @@ func _harm(f: Dictionary, dmg: float, by: Dictionary) -> void:
 func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	var m: Dictionary = MOVES[f.move]
 	var strong: float = 1.0 + f.strength / 70.0
+	if mighty(f): strong *= 1.6          # one of these arriving is the worst thing that can happen to anybody
 	if f.strength >= 90.0 and f.move in ["launcher", "hook", "cross", "stomp", "claw", "kick"]:
 		if f.power < 4.0: strong = 1.6
 		f.power = maxf(0.0, f.power - 4.0)
@@ -719,8 +728,9 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 	_note("hit", f, o, {"part": part, "move": f.move, "at": at})
 	_breaks_up(o, f)
 	var run: float = 1.0
-	if fast(f): run = 1.0 + (2.2 if t - f.run_hit < 1.0 else 0.0)
-	_harm(o, m.dmg * strong * head * run * (1.0 if o.pos.y < 1.0 else 1.1), f)
+	if fast(f): run = 1.0 + (1.2 if t - f.run_hit < 1.0 else 0.0)
+	_harm(o, m.dmg * strong * head * run * (0.7 if mighty(o) and not mighty(f) else 1.0) *          # hitting one of those is hitting a wall
+		 (1.0 if o.pos.y < 1.0 else 1.1), f)
 	o.last_hit_at = t
 	if t - f.get("sonic", -9.0) < 0.5:          # everything they were carrying, arriving at once
 		f.sonic = -9.0
@@ -742,7 +752,15 @@ func _hit(f: Dictionary, o: Dictionary, part: String, at: Vector3) -> void:
 		o.vel = way * v
 		if o.size > 1.5 and f.move not in ["launcher", "dive", "kick"]: return          # it takes more than that to stop a giant
 		# Somebody that strong is not stopped by a light blow, only rocked.
-		if mighty(o) and v < 2.0: return
+		if mighty(o) and v < 2.0:
+			o.rocked = o.get("rocked", 0) + 1 if t - o.get("rocked_at", -9.0) < 0.5 else 1          # unless they keep coming
+			o.rocked_at = t
+			if o.rocked < 4: return
+			o.rocked = 0
+			_note("staggers", o, f)
+			o.move = ""
+			_be(o, "stun", 0.4)
+			return
 		o.move = ""
 		_be(o, "stun", m.stun * (0.6 if o.metal or o.dragon else 1.0))
 
@@ -766,6 +784,7 @@ func _launch(o: Dictionary, vel: Vector3, by: Dictionary) -> void:
 		vel.x *= most / flat
 		vel.z *= most / flat
 	o.vel = vel
+	o.bounces = 0
 	o.airy = false
 	o.move = ""
 	o.pos.y += 0.03

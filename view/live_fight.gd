@@ -493,6 +493,32 @@ func _say(text: String, rank: int) -> void:
 	_caption_rank = rank
 
 
+## What it cost, over their head. Blows in quick succession add up in the one number, so a flurry can be read.
+func _number(who: int, at: Vector3, n: int) -> void:
+	for one in _show:
+		if one[3] == "word" and one[1] > 0.55 and one[0].has_meta("who") and one[0].get_meta("who") == who:
+			var sum: int = one[0].get_meta("n") + n
+			one[0].set_meta("n", sum)
+			one[0].text = "-%d" % sum
+			one[0].font_size = mini(110, 52 + sum * 4)
+			one[0].position = at
+			one[1] = 0.9
+			return
+	var l := Label3D.new()
+	l.text = "-%d" % n
+	l.modulate = Color("#ffd23f")
+	l.outline_size = 16
+	l.font_size = mini(110, 52 + n * 4)
+	l.pixel_size = 0.006
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.set_meta("who", who)
+	l.set_meta("n", n)
+	add_child(l)
+	l.position = at
+	_show.append([l, 0.9, 0.9, "word"])
+
+
 func _mark(at: Vector3, text: String, colour: Color) -> void:
 	for one in _show:          # one word at a time in one place
 		if one[3] == "word" and one[1] > 0.3 and one[0].position.distance_to(at) < 3.0: return
@@ -644,6 +670,8 @@ func _tell() -> void:
 				_puffs(at + Vector3.UP, 16, Color("#cdbfae"), 0.2, 3.5)
 				_shake = maxf(_shake, 0.2)
 				_say("%s hits the wall" % a, 2)
+			"harm": _number(e.a, at + Vector3.UP * 2.3, e.n)
+			"staggers": _say("%s is rocked by the flurry" % a, 3)
 			"slams down":
 				_noise.play("thud", 0.0, 0.7)
 				_puffs(at, 9, Color("#b9ab98"), 0.18, 2.5)
