@@ -8,6 +8,7 @@ uniform float wet : hint_range(0.0, 1.0) = 0.0;
 instance uniform float thins : hint_range(0.0, 1.0) = 0.0;   // 1 for trees, lamps and walls, which must not hide a fight
 instance uniform float indoors : hint_range(0.0, 1.0) = 0.0; // 1 for floors and furniture, which stay dry
 uniform float clear_to = 0.0;     // metres from the camera within which they fade away
+instance uniform float ghost : hint_range(0.0, 1.0) = 0.0;   // thinned out, for a big body in front of somebody
 varying float kind;
 varying vec3 at;
 varying float side;
@@ -60,6 +61,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (ghost > 0.0 && ghost > fract(dot(floor(mod(FRAGCOORD.xy, 4.0)), vec2(0.25, 0.5625)) + 0.03)) discard;
 	if (thins > 0.5 && clear_to > 0.0 && at.y > 0.35) {
 		float seen = smoothstep(clear_to * 0.8, clear_to, distance(at, CAMERA_POSITION_WORLD));
 		vec2 dot_at = floor(mod(FRAGCOORD.xy, 4.0));
