@@ -278,6 +278,7 @@ const FASTEST := 2.4         # rounds a second. When time runs fast the feet wou
 func _choose(walking: bool, lying: bool) -> Array:
 	var arms := "carry" if _load != "" and not lying else ""
 	if lying: return ["Idle_Loop", "down"]
+	if _act == "tied": return ["Sitting_Idle_Loop", "grass"]
 	if _move_left > 0.0 and _move in SIGNS and aloft == false:
 		if _move == "touch" and not walking: return ["Fixing_Kneeling", ""]
 		if _move != "touch": return [("Jog_Fwd_Loop" if _act in HURRY else "Walk_Loop") if walking else "Idle_Loop", _move]

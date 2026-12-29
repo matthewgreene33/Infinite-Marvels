@@ -86,6 +86,7 @@ func line(e: Dictionary) -> String:
 	var pl := at(e.place)
 	match e.kind:
 		_ when e.kind in CityPowers.KINDS: return w.powers.tell(e.id)
+		_ when e.kind in w.drama.KINDS: return w.drama.line(e, self)
 		"marked": return "%s notices that %s %s." % [a, b, d.trace]
 		"bill": return "%s gets the part for %s at %s: %s. %s" % [a, d.label, pl, money(d.amt), "%s %s cash." % [cap(he(i)), s(i, "pays", "pay")] if d.paid else "%s %s %s, so it goes on account for four days." % [cap(he(i)), s(i, "has", "have"), money(d.cash)]]
 		"broke_down": return "%s's car will not start.%s" % [a, " %s will be late for work." % cap(he(i)) if d.late else ""]
@@ -361,6 +362,10 @@ func _start(e: Dictionary, d: Dictionary) -> String:
 		"day_out" when d.get("errand", false): return "%s drives over to %s for %s." % [a, d.town, d.get("for", "bricks")]
 		"day_out": return "%s %s to %s for the day and spends %s there." % [a, "walks out of the city and over" if d.get("on_foot", false) else "drives over", d.town, money(d.spent)]
 		"visit": return "It comes to blows between the masked %s and %s." % [a, b]
+		"shakedown": return "%s goes over the counter after %s%s." % [a, b, arm]
+		"showdown": return "It comes to blows between the masked %s and %s%s." % [a, b, " in the street" if e.place < 0 else ""]
+		"snatch": return "%s will not be taken, and fights %s off." % [b, a]
+		"rescue": return "%s and %s go at each other, with somebody's life in the next corner." % [a, b]
 	return "%s finds %s %s and goes for %s%s." % [a, b, where(e.place, j), him(j), arm]
 
 
