@@ -939,7 +939,8 @@ static func length_x(b: Rect2i) -> float: return b.size.x
 ## A plain-text picture of the district, for the log.
 func picture() -> String:
 	const MARK := {"home": "h", "bank": "$", "bar": "b", "police": "P", "grocery": "g", "diner": "d", "clinic": "+", "pawnshop": "w", "hardware": "t",
-		"lab": "L", "newspaper": "N", "hospital": "H", "firehouse": "F", "school": "s", "factory": "f", "office": "O", "cityhall": "C"}
+		"lab": "L", "newspaper": "N", "hospital": "H", "firehouse": "F", "school": "s", "factory": "f", "office": "O", "cityhall": "C",
+		"greenhouse": "G", "workshop": "W", "garage": "R", "flats": "A"}
 	var s := ""
 	for y in H:
 		for x in W:

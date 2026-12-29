@@ -14,6 +14,7 @@ const Crime := preload("res://sim/crime.gd")
 const Police := preload("res://sim/police.gd")
 const Talk := preload("res://sim/talk.gd")
 const Mask := preload("res://sim/mask.gd")
+const Sagas := preload("res://sim/sagas.gd")
 const Brawl := preload("res://sim/brawl.gd")
 const Death := preload("res://sim/death.gd")
 const Above := preload("res://sim/above.gd")
@@ -51,6 +52,8 @@ var plans: Array = []
 var cases: Array = []
 var personas: Array = []     # masks: {id, wearer, name, coat, active, deeds, ...}
 var fights: Array = []       # one record per fight, blow by blow in the events
+var sagas: Array = []        # the long stories, see sagas.gd
+var drama: Sagas
 var sky := {"kind": "clear", "until": 0, "ev": -1, "sent": false}
 var dreams := {}             # person id -> the dream waiting for them
 var cars: Array = []         # {id, owner, driver, spot, pos, heading, state, ...}
@@ -115,6 +118,7 @@ func _init() -> void:
 	police = Police.new(self)
 	talk = Talk.new(self)
 	mask = Mask.new(self)
+	drama = Sagas.new(self)
 	brawl = Brawl.new(self)
 	death = Death.new(self)
 	above = Above.new(self)
@@ -146,6 +150,7 @@ func close() -> void:
 	police.w = null
 	talk.w = null
 	mask.w = null
+	drama.w = null
 	walls.w = null
 	posts.w = null
 	collapse.w = null
@@ -196,6 +201,7 @@ func step() -> void:
 	if tick % DAY == 0:
 		life.midnight()
 		fire.midnight()
+		drama.midnight()
 	elif tick == sky.until and sky.sent:
 		above.step()
 	elif tick < wake:
@@ -207,13 +213,14 @@ func step() -> void:
 	police.step()
 	mask.step()
 	brawl.step()
+	drama.step()
 	crowd.step()
 	fire.step()
 	fire_crew.step()
 	habits.step()
 	wake = tick + 1
-	if not crime.live and not police.chasing and not mask.busy and not brawl.any() and not fire.live():
-		wake = maxi(tick + 1, mini(crime.due, habits.due))
+	if not crime.live and not police.chasing and not mask.busy and not brawl.any() and not fire.live() and not drama.busy():
+		wake = maxi(tick + 1, mini(mini(crime.due, habits.due), (tick / HOUR + 1) * HOUR))
 		for p in people:
 			if p.next < wake:
 				wake = p.next
@@ -243,7 +250,7 @@ func _update(p: Person) -> void:
 	p.act = {}
 	p.next = tick + 1
 	p.last_done = tick
-	if not (above.finish(p, a) or fire.finish(p, a) or fire_crew.finish(p, a) or collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
+	if not (above.finish(p, a) or fire.finish(p, a) or fire_crew.finish(p, a) or collapse.finish(p, a) or crowd.finish(p, a) or court.finish(p, a) or aid.finish(p, a) or guests.finish(p, a) or goods.finish(p, a) or things.finish(p, a) or walls.finish(p, a) or police.finish(p, a) or drama.finish(p, a) or crime.finish(p, a) or mask.finish(p, a) or outings.finish(p, a) or beat.finish(p, a) or wrecks.finish(p, a) or ruins.finish(p, a) or paper.finish(p, a) or habits.life.finish(p, a)):
 		life.finish(p, a)
 	if p.act.is_empty() and p.next == tick + 1:
 		decide(p)
@@ -255,7 +262,7 @@ func decide(p: Person) -> void:
 	elif p.status != "free":
 		p.act = {"k": "wait"}
 		p.next = tick + HOUR
-	elif not (collapse.decide(p) or aid.decide(p) or guests.decide(p) or guests.off_they_go(p) or police.decide(p) or crime.decide(p) or mask.decide(p)):
+	elif not (collapse.decide(p) or aid.decide(p) or guests.decide(p) or guests.off_they_go(p) or police.decide(p) or drama.decide(p) or crime.decide(p) or mask.decide(p)):
 		life.decide(p)
 
 
@@ -327,7 +334,14 @@ func settle(p: Person) -> void:
 		return
 	p.settled = tick
 	outings.breathe(p, h)
-	if p.act.get("k", "") == "sleep" or p.status != "free":
+	if p.status == "captive":      # fed, after a fashion, out of the cupboard they are shut in with
+		p.hunger = minf(100.0, p.hunger + 3.0 * h)
+		var larder: Place = places[maxi(0, map.place_of(p.pos))]
+		if p.hunger >= 60.0 and larder.pantry > 0:
+			larder.pantry -= 1
+			goods.eat(1)
+			p.hunger = 20.0
+	elif p.act.get("k", "") == "sleep" or p.status != "free":
 		p.energy = minf(100.0, p.energy + things.rest(p) * h)
 		p.hunger = minf(100.0, p.hunger + 2.5 * h)
 		if p.status != "free":
@@ -592,7 +606,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "smashed", "groaning", "fallen", "fires", "charred", "marks", "brigade", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sagas", "smashed", "groaning", "fallen", "fires", "charred", "marks", "brigade", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:

@@ -474,6 +474,13 @@ func _direct(dt: float) -> void:
 	if _watch_building(dt):
 		daily.stop()
 		return
+	var told := _saga_now()
+	if not told.is_empty():
+		daily.stop()
+		_speed(2)
+		city.name_people({told[0]: InfoPanel.TINT.crime if told[2] else InfoPanel.TINT.mask, told[1]: InfoPanel.TINT.mask if told[2] else InfoPanel.TINT.crime})
+		_shot(told.slice(0, 2), dt)
+		return
 	var crime := daily.crime()
 	if not crime.is_empty():
 		scene_place = crime.target
@@ -537,6 +544,19 @@ func _direct(dt: float) -> void:
 		return
 	daily.stop()
 	_open_places()
+
+
+## The moment of a long story worth staying with: [who to follow, who else, whether the first is the villain].
+func _saga_now() -> Array:
+	for s in live.w.sagas:
+		if s.step == "over": continue
+		var boss = live.w.people[s.boss]
+		if s.step == "march": return [s.boss, s.victim, true]
+		if s.hero >= 0:
+			if live.w.people[s.hero].act.get("k", "") in ["showdown", "storm_in"]: return [s.hero, s.boss, false]
+			if boss.act.get("k", "") == "tail" and not boss.path.is_empty(): return [s.boss, s.hero, true]
+		if boss.act.get("k", "") in ["snatch", "leave_note"] and not boss.path.is_empty(): return [s.boss, s.victim if s.victim >= 0 else s.boss, true]
+	return []
 
 
 # --- a camera that stays with people ---
