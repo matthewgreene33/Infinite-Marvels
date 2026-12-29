@@ -20,6 +20,7 @@ class Person:
 	var energy := 100.0
 	var injury := 0.0
 	var grudges: Array = []
+	var rel := {}
 	var beliefs: Array = []
 	var status := "free"
 	var pos := Vector2i.ZERO
@@ -40,10 +41,12 @@ class World:
 	var items: Array = []
 	var events: Array = []
 	var tick := 0
+	var rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
 	super(World.new())
+	world.rng.seed = 1
 	for spec: Array in [["bank", Vector2i(0, 0)], ["bar", Vector2i(12, 0)], ["clinic", Vector2i(60, 0)]]:
 		var pl := Place.new()
 		pl.id = world.places.size()
@@ -92,6 +95,7 @@ func arrival_tile(place: int) -> Vector2i:
 ## What a detective or a thief would find, read only from city fields.
 func facts() -> Dictionary:
 	return {
+		"mind": world.people.map(func(p: Person) -> float: return p.honesty),
 		"where": world.people.map(func(p: Person) -> Vector2i: return p.pos),
 		"hurt": world.people.map(func(p: Person) -> float: return p.injury),
 		"look": world.people.map(func(p: Person) -> String: return p.height + p.build + p.coat),

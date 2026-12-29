@@ -1,0 +1,183 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Power mixer</title>
+<meta name="claude:search" content="An interactive superpower mixer for a superhero city game. Pick what a power does and what it affects to see its real effect, price and weakness, with a large drawn emblem in the power's own colour. Below it, 24 invented people who became heroes or villains, with what pushed them and what they tried first. Their powers come from a catalog of 392 known powers, each from 1 to 100 with uses that unlock. The first screen makes whole heroes and villains of 12 kinds, from mutants and aliens to armored inventors and trained heroes with no powers. Also known as a superpower generator or character cards.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141414);--ink:light-dark(#111,#f3f3f0);--line:light-dark(#111,#f3f3f0);--soft:light-dark(#efefec,#232323)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:24px max(16px,calc((100vw - 1100px)/2))}
+#top{background:var(--c);color:var(--on);transition:background .25s}
+#top>div{display:grid;gap:8px 40px;align-items:center}
+@media(min-width:680px){#top>div{grid-template-columns:1fr 1fr}}
+#art svg{display:block;width:100%;max-height:44vh}
+h1{font-size:16px;font-weight:600;margin:0}
+h2{font:900 clamp(34px,8vw,52px)/1.02 Archivo,sans-serif;font-stretch:125%;margin:0 0 12px;text-wrap:balance}
+#does{font-size:18px;margin:0;max-width:40ch}
+fieldset{border:0;padding:0;margin:0 0 20px}legend{font-weight:700;padding:0;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 16px Archivo,sans-serif;color:var(--ink);background:var(--soft);border:0;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.go{background:var(--c);color:var(--on)}
+dl{margin:0;display:grid;gap:14px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+dt{font-weight:800}dd{margin:0}
+#people{display:grid;gap:32px 28px;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr))}
+article svg{display:block;width:100%;height:150px;border-radius:6px}
+h3{font:900 25px/1.1 Archivo,sans-serif;font-stretch:115%;margin:12px 0 2px}
+article p{margin:0 0 8px}article b{font-weight:700}
+ol{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+time{display:block;font-size:14px;font-weight:600;opacity:.75}
+li.p{font-weight:800}
+.note{max-width:65ch;margin:0 0 24px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#hero{background:var(--hc);color:var(--ho);transition:background .25s}
+#hero>div{display:grid;gap:12px 40px;align-items:center}
+@media(min-width:680px){#hero>div{grid-template-columns:2fr 3fr}}
+#hart svg{display:block;width:100%;max-height:34vh}
+@media(min-width:680px){#hart svg{max-height:56vh}}
+#hcan{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+#hcan ul{grid-column:1/-1;list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}#hcan ul li{display:block}#hcan ul b{font-size:inherit}
+#hcan>li{display:grid;grid-template-columns:1fr auto;gap:0 12px}
+#hcan b{font-weight:800;font-size:18px}
+#hcan span{grid-column:1/-1}
+#hcan i{grid-column:1/-1;height:8px;border-radius:4px;margin:4px 0;background:linear-gradient(currentColor,currentColor) 0/var(--n) 100% no-repeat,color-mix(in srgb,currentColor 25%,transparent)}
+#hero h1{font-size:18px}#hname{margin:4px 0}
+#hero p{margin:0 0 6px;max-width:60ch}
+#job{padding-left:1.4em;list-style:decimal;gap:6px}
+.hgo{background:var(--hc);color:var(--ho)}
+.list{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin:0 0 28px;padding:0}
+.list div{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start}
+.list svg{width:40px;height:40px;fill:currentColor;color:currentColor}
+h4{font:800 20px/1.2 Archivo,sans-serif;margin:0 0 12px}
+</style></head><body>
+<section class="band" id="hero"><div><div id="hart"></div><div aria-live="polite"><h1 id="hkind"></h1><h2 id="hname"></h2><p id="hwho"></p><ul id="hcan"></ul></div></div></section>
+<section class="band">
+<div class="chips" style="margin-bottom:24px"><button class="hgo" id="hnext">Another one</button></div>
+<fieldset><legend>Kind</legend><div class="chips" id="kinds"></div></fieldset>
+<fieldset><legend>Side</legend><div class="chips" id="sides"></div></fieldset>
+<fieldset><legend>Level</legend><div class="chips" id="levels"></div></fieldset>
+<dl id="hfacts"></dl>
+<p class="note" style="margin:16px 0 0">The numbers run from 0 to 100, where 100 is the strongest anyone gets. Super strength of 100 throws someone through three buildings. Each power unlocks more uses as it gets stronger. No number means it simply works. All of it runs in a test scene so far, not in the city.</p>
+<h3 style="margin-top:28px">The bank job</h3><p class="note" style="margin:0">Every character gets the same bank robbery in a small test scene. Heroes try to stop it, and villains try to pull it off. Nobody decides who wins. It depends on what they can do.</p><ol id="job"></ol></section>
+<section class="band" id="top"><div><div id="art"></div><div><h3 style="margin:0;font-size:18px">Power mixer</h3><h2 id="mix" aria-live="polite"></h2><p id="does"></p></div></div></section>
+<section class="band">
+<fieldset><legend>What it does</legend><div class="chips" id="verbs"></div></fieldset>
+<fieldset><legend>What it works on</legend><div class="chips" id="targets"></div></fieldset>
+<div class="chips" style="margin-bottom:24px"><button class="go" id="again">Same mix, new details</button><button id="any">Surprise me</button></div>
+<dl id="facts"></dl></section>
+<section class="band"><h2 style="font-size:32px">No powers needed</h2><p class="note">Gear and skills for people without powers. Each one changes something real in the test scene.</p><div id="classics"></div></section>
+<section class="band"><h2 style="font-size:32px">People who got one</h2>
+<p class="note" id="tally"></p><div id="people"></div></section>
+<script>{
+const D=/*DATA*/;
+const HEX={amber:'#ffb000',crimson:'#c8143c',teal:'#0f8b8d',violet:'#7b3fc4',chalk:'#e9e6da',jade:'#1fa36b',cobalt:'#1f4fd1',rust:'#b4491f',gold:'#d9a520',ash:'#8a8a8a',rose:'#e8618c',indigo:'#39308f'};
+const DARK=['amber','chalk','gold','rose','ash','jade'],on=c=>DARK.includes(c)?'#111':'#fff';
+const $=i=>document.getElementById(i),cap=s=>s[0].toUpperCase()+s.slice(1);
+const man=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})"><circle cy="-34" r="15"/><path d="M-24 46V4Q-24 -14 0 -14T24 4V46Z"/></g>`;
+const G={self:man(0,0,1.25),people:man(-42,8,.8)+man(42,8,.8)+man(0,0,1.05),
+metal:'<path fill-rule="evenodd" d="M0 -62L54 -31V31L0 62L-54 31V-31ZM0 -26A26 26 0 1 0 0 26A26 26 0 1 0 0 -26Z"/>',
+fire:'<path d="M4 -70C10 -38 46 -24 46 18C46 46 26 64 0 64S-46 46 -46 18C-46 -4 -32 -14 -26 -32C-20 -20 -14 -14 -8 -14C-12 -34 -8 -54 4 -70Z"/>',
+shadows:'<path d="M18 -62A62 62 0 1 0 58 28A50 50 0 0 1 18 -62Z"/>',
+electricity:'<path d="M14 -70L-42 10H-6L-16 70L42 -14H6Z"/>',
+memory:'<path fill-rule="evenodd" d="M-6 -62C34 -62 52 -36 50 -8L62 16H48V38Q48 46 38 46H22V64H-34V34C-52 20 -58 2 -56 -16C-54 -44 -34 -62 -6 -62ZM0 -36A18 18 0 0 0 -9 -2L-14 22H14L9 -2A18 18 0 0 0 0 -36Z"/>'};
+const ring=(r,o,d='')=>`<circle r="${r}" fill="none" stroke="currentColor" stroke-width="6" opacity="${o}" ${d&&`stroke-dasharray="${d}"`}/>`;
+const line=(d,o=1,w=6)=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>`;
+const V={
+move:g=>`<g transform="translate(40)">${g}</g>`+line('M-150 -34H-64M-176 0H-66M-150 34H-64',.75,9),
+break:(g,c)=>`<g>${g}</g>`+`<path d="M-30 -84L8 -28L-16 -4L22 26L0 88" fill="none" stroke="${c}" stroke-width="11"/>`+line('M-84 -62L-106 -80M84 -62L106 -80M-92 56L-114 70M92 56L114 70M100 0H128M-100 0H-128',.75,9),
+shield:g=>line('M0 -108L92 -78V6C92 62 48 96 0 116C-48 96 -92 62 -92 6V-78Z',.9,10)+`<g transform="scale(.82)">${g}</g>`,
+heal:g=>g+line('M104 -76V-28M80 -52H128M-108 20V52M-124 36H-92',.9,10),
+copy:g=>`<g transform="translate(-52 -8)" opacity=".4">${g}</g><g transform="translate(44 6)">${g}</g>`,
+control:g=>line('M-46 -122V-50M0 -122V-66M46 -122V-50M-84 -122H84',.75,6)+`<g transform="translate(0 18) scale(.95)">${g}</g>`,
+sense:g=>`<g transform="scale(.6)">${g}</g>`+line('M-142 0Q0 -124 142 0Q0 124 -142 0Z',.95,10),
+change:(g,c,i)=>`<clipPath id="l${i}"><path d="M-150 -130H20L-20 130H-150Z"/></clipPath><clipPath id="r${i}"><path d="M20 -130H150V130H-20Z"/></clipPath><g clip-path="url(#l${i})">${g}</g><g clip-path="url(#r${i})" fill="none" stroke="currentColor" stroke-width="5">${g}</g>`};
+const S={touch:'',beam:line('M-400 104H400',.35,14),aura:ring(136,.4)+ring(166,.25)+ring(196,.15),area:line('M-230 118H230M-280 136H280M-330 154H330',.35,7),summon:[[-190,-70],[190,-60],[-200,70],[196,74]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="13" opacity=".5"/>`).join('')};
+const I={wing:'<path d="M-44 20C-40 -20 0 -40 46 -34C34 -24 38 -16 26 -12C30 -4 22 2 12 2C14 12 0 16 -8 14C-14 26 -34 30 -44 20Z"/>',
+fist:'<path d="M-32 -20Q-32 -32 -20 -32H24Q36 -32 36 -20V6Q36 20 22 24V42H-22V22Q-38 16 -38 0V-6Q-38 -16 -32 -20ZM-18 -32V-8M-2 -32V-8M14 -32V-8" stroke="#0005" stroke-width="4"/>',
+shield:'<path d="M0 -44L38 -32V4C38 26 18 38 0 46C-18 38 -38 26 -38 4V-32Z"/>',
+bolt:'<path d="M10 -46L-30 8H-5L-12 46L30 -10H5Z"/>',plus:'<path d="M-13 -40H13V-13H40V13H13V40H-13V13H-40V-13H-13Z"/>',
+claw:'<path d="M-34 42C-36 4 -28 -24 -12 -44C-16 -10 -20 16 -34 42ZM-6 44C-8 6 0 -22 14 -42C12 -8 8 18 -6 44ZM22 44C20 10 28 -16 42 -34C40 -4 36 20 22 44Z"/>',
+web:'<g fill="none" stroke="currentColor" stroke-width="5"><path d="M0 -44V44M-38 -22L38 22M-38 22L38 -22M0 -28L24 -14V14L0 28L-24 14V-14Z"/></g>',
+eye:'<path fill-rule="evenodd" d="M-46 0Q0 -48 46 0Q0 48 -46 0ZM0 -15A15 15 0 1 0 0 15A15 15 0 1 0 0 -15Z"/>',
+flake:'<path d="M0 -44V44M-38 -22L38 22M-38 22L38 -22M-12 -36L0 -24L12 -36M-12 36L0 24L12 36" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>',
+flame:'<path d="M4 -46C8 -24 32 -14 32 14C32 34 18 46 0 46S-32 34 -32 14C-32 -2 -22 -10 -18 -22C-12 -12 -8 -10 -4 -10C-8 -22 -6 -36 4 -46Z"/>',
+cloud:'<path d="M-26 16A18 18 0 0 1 -26 -18A24 24 0 0 1 18 -26A21 21 0 0 1 28 16ZM-6 20H12L2 30H12L-8 48L-2 34H-12Z"/>',
+spiral:'<path d="M2 2C2 -8 -14 -6 -14 6C-14 22 18 22 20 0C22 -26 -20 -32 -32 -6C-42 24 -8 44 18 38" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>',
+ring:'<path fill-rule="evenodd" d="M0 -42A42 42 0 1 0 0 42A42 42 0 1 0 0 -42ZM0 -26A26 26 0 1 1 0 26A26 26 0 1 1 0 -26Z"/><circle r="10"/>',
+magnet:'<path d="M-36 -36H-14V6A14 14 0 0 0 14 6V-36H36V6A36 36 0 0 1 -36 6Z"/>',moon:'<path d="M12 -42A42 42 0 1 0 38 20A34 34 0 0 1 12 -42Z"/>',
+mask:'<path fill-rule="evenodd" d="M-46 -20Q0 -30 46 -20Q46 26 16 20Q4 16 0 6Q-4 16 -16 20Q-46 26 -46 -20ZM-32 -8Q-20 -16 -10 -4Q-20 6 -32 -8ZM32 -8Q20 -16 10 -4Q20 6 32 -8Z"/>',
+dot:'<circle r="16"/><g fill="none" stroke="currentColor" stroke-width="6"><path d="M-42 -20V-42H-20M42 -20V-42H20M-42 20V42H-20M42 20V42H20"/></g>',
+paw:'<ellipse cy="18" rx="24" ry="20"/><ellipse cx="-30" cy="-8" rx="9" ry="13"/><ellipse cx="-11" cy="-26" rx="9" ry="14"/><ellipse cx="11" cy="-26" rx="9" ry="14"/><ellipse cx="30" cy="-8" rx="9" ry="13"/>',
+wave:'<path d="M-44 -16Q-30 -36 -15 -16T15 -16T44 -16M-44 16Q-30 -4 -15 16T15 16T44 16" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"/>',
+leaf:'<path d="M-38 40C-44 -10 -8 -44 42 -42C44 8 14 40 -22 28L-32 44ZM-24 26L20 -20" stroke="#0005" stroke-width="4"/>',
+star:'<path d="M0 -46L12 -14L46 -13L19 8L29 42L0 22L-29 42L-19 8L-46 -13L-12 -14Z"/>',
+gear:'<path fill-rule="evenodd" d="M-9 -44H9L12 -30L24 -24L36 -32L44 -14L33 -5V6L44 14L36 32L23 25L12 31L9 44H-9L-12 31L-23 25L-36 32L-44 14L-33 6V-5L-44 -14L-36 -32L-24 -24L-12 -30ZM0 -13A13 13 0 1 0 0 13A13 13 0 1 0 0 -13Z"/>',
+hook:'<path d="M0 -44V24M-30 2Q-30 34 0 34T30 2M-40 14L-30 -4L-18 12M40 14L30 -4L18 12" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>',
+key:'<path fill-rule="evenodd" d="M-22 -22A22 22 0 1 0 -2 8L8 8V20H20V8H28V24H42V-8H-1A22 22 0 0 0 -22 -22ZM-22 -8A8 8 0 1 1 -22 8A8 8 0 1 1 -22 -8Z"/>'};
+const SK=['#f1c9a5','#d9a066','#a86b3c','#7a4a2a','#5a3520'],ODD=['#7fc8a9','#8aa6e8','#c08be0','#e08a7a','#9ad0d8'],SH=x=>`stroke="#111" stroke-width="${x||5}" stroke-linejoin="round"`;
+const figure=h=>{const l=h.l,a=HEX[l.second],b=HEX[l.color],q=l.build,sk=l.body=='metal'?'#b9c0c7':l.body=='strange'?ODD[q*5|0]:SK[q*5|0],w=70+q*26,H=l.head,
+hair=['#1d1a1a','#4a2c1a','#8a5a2b','#c9a24a','#777'][(q*37|0)%5],bare=!/hood|cowl|helmet/.test(H)&&l.body!='metal';
+const top={hood:`<path d="M0 -146C-52 -146 -56 -96 -52 -40L-30 -34C-38 -60 -36 -112 0 -114S38 -60 30 -34L52 -40C56 -96 52 -146 0 -146Z" fill="${a}" ${SH()}/><path d="M-31 -88Q0 -76 31 -88V-72Q0 -62 -31 -72Z" fill="#111"/>`,
+cowl:`<path d="M-37 -66C-46 -150 46 -150 37 -66L20 -58L0 -70L-20 -58Z" fill="${a}" ${SH()}/><path d="M-24 -88L-6 -80L-22 -76ZM24 -88L6 -80L22 -76Z" fill="#fff"/>`,
+helmet:`<path d="M-40 -44C-50 -166 50 -166 40 -44L22 -34H-22Z" fill="${a}" ${SH()}/><path d="M-27 -92H27L20 -74H-20Z" fill="${b}" ${SH(4)}/><path d="M-12 -56H12M-10 -47H10" ${SH(4)}/>`,
+visor:`<path d="M-39 -98H39V-76Q0 -66 -39 -76Z" fill="${b}" ${SH()}/>`,goggles:`<path d="M-36 -86H36" ${SH(8)}/><circle cx="-15" cy="-86" r="13" fill="${b}" ${SH()}/><circle cx="15" cy="-86" r="13" fill="${b}" ${SH()}/>`,
+domino:`<path d="M-36 -96Q0 -88 36 -96L30 -72Q14 -68 0 -80Q-14 -68 -30 -72Z" fill="${a}" ${SH(4)}/><path d="M-24 -87L-8 -83L-22 -78ZM24 -87L8 -83L22 -78Z" fill="#fff"/>`,
+mask:`<path d="M-35 -78Q0 -70 35 -78Q34 -40 0 -32Q-34 -40 -35 -78Z" fill="${a}" ${SH(4)}/>`,
+antennae:`<path d="M-14 -126Q-22 -160 -42 -164M14 -126Q22 -160 42 -164" fill="none" ${SH()}/><circle cx="-42" cy="-164" r="7" fill="${b}" ${SH(4)}/><circle cx="42" cy="-164" r="7" fill="${b}" ${SH(4)}/>`,
+crest:`<path d="M-30 -104L-40 -150L-14 -128L0 -166L14 -128L40 -150L30 -104Q0 -118 -30 -104Z" fill="${a}" ${SH()}/>`,
+horns:`<path d="M-24 -116Q-58 -130 -50 -164Q-34 -140 -10 -128ZM24 -116Q58 -130 50 -164Q34 -140 10 -128Z" fill="#e9e0c8" ${SH()}/>`,
+ears:`<path d="M-32 -106L-44 -154L-8 -128ZM32 -106L44 -154L8 -128Z" fill="${sk}" ${SH()}/>`,
+tallhat:`<path d="M-56 -112H56V-104H-56ZM-34 -112L-30 -172H30L34 -112Z" fill="${a}" ${SH()}/>`,bare:''}[H];
+const eyes=/domino|cowl|helmet|visor|goggles|hood/.test(H)?'':l.body=='skin'?'<circle cx="-14" cy="-84" r="4.5"/><circle cx="14" cy="-84" r="4.5"/><path d="M-22 -95H-7M22 -95H7" stroke="#111" stroke-width="4"/>':'<path d="M-24 -86L-6 -82L-22 -77ZM24 -86L6 -82L22 -77Z" fill="#fff" stroke="#111" stroke-width="3"/>';
+return `<svg viewBox="-150 -182 300 292" role="img" aria-label="Portrait of ${h.n}" style="color:${b}"><g fill="#111">
+${l.cape?`<path d="M-44 -30C-120 0 -132 60 -140 112H140C132 60 120 0 44 -30Z" fill="${h.s=='villain'?'#111':on(l.second)=='#111'?'#2a2a2a':'#f3f3f0'}" ${SH()}/>`:''}
+<path d="M${-w} 112L${-w-4} 14Q${-w} -20 -26 -26H26Q${w} -20 ${w+4} 14L${w} 112Z" fill="${a}" ${SH()}/><path d="M${-w+22} 112V36M${w-22} 112V36" ${SH(4)}/>
+<path d="M-15 -46V-24Q0 -8 15 -24V-46Z" fill="${sk}" ${SH(4)}/>
+${bare&&q*10%1>.5?`<path d="M-40 -90C-52 -150 52 -150 40 -90L44 -30H-44Z" fill="${hair}" ${SH()}/>`:''}
+<path d="M-35 -92C-36 -140 36 -140 35 -92C36 -56 18 -36 0 -34C-18 -36 -36 -56 -35 -92Z" fill="${sk}" ${SH()}/>
+${bare?`<path d="M-37 -92C-42 -146 42 -146 37 -92Q24 -116 0 -114T-37 -92Z" fill="${hair}" ${SH()}/>`:''}${l.body=='metal'?`<path d="M-35 -100H35M0 -128V-100M-16 -54H16M-8 -54V-46M8 -54V-46" ${SH(4)}/>`:''}
+${eyes}${H=='mask'||H=='helmet'?'':h.s=='villain'?'<path d="M-12 -54Q4 -52 14 -60" fill="none" stroke="#111" stroke-width="4" stroke-linecap="round"/>':'<path d="M-9 -55H9" stroke="#111" stroke-width="4" stroke-linecap="round"/>'}${top}</g>
+<g transform="translate(0 46) scale(.8)" fill="currentColor">${I[l.icon]}</g></svg>`};
+const icon=i=>`<svg viewBox="-50 -50 100 100" aria-hidden="true">${I[i]}</svg>`;
+let n=0;
+const emblem=(p,h)=>{const c=HEX[p.look.color],o=on(p.look.color);return `<svg viewBox="${h?"-250 -145 500 290":"-215 -165 430 330"}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Emblem: ${p.verb} ${p.target}" style="color:${o};fill:${o};${h?`background:${c}`:''}">${S[p.shape]}${V[p.verb](G[p.target],c,++n)}</svg>`};
+const N=D.names,flaw=f=>f.kind=='weak_material'?`Weak to ${f.material}`:N.flaws[f.kind].name;
+let v='control',t='shadows',k=0;
+const chips=(id,list,cur,set)=>{$(id).innerHTML=list.map(x=>`<button aria-pressed="${x==cur()}" data-x="${x}">${cap(x)}</button>`).join('');$(id).onclick=e=>{const x=e.target.dataset.x;if(x){set(x);k=0;draw()}}};
+const verbs=Object.keys(V),targets=Object.keys(G);
+let hk='any',hs='any',hl='any',seen=[];const LV={vigilante:'new',crook:'new',hero:'est',villain:'est'};
+const KN={any:'Any kind'};for(const x in D.kinds)KN[x]=D.kinds[x][0];const SN={any:'Any side',hero:'Good',villain:'Bad'},LN={any:'Any level','new':'New: vigilante or crook',est:'Established: hero or villain'};
+const pickers=(id,names,cur,set)=>{$(id).innerHTML=Object.keys(names).map(x=>`<button data-x="${x}">${names[x]}</button>`).join('');const m=()=>{for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.x==cur())};m();$(id).onclick=e=>{const x=e.target.dataset.x;if(x){set(x);m();seen=[];nextHero()}}};
+const pool=()=>D.heroes.filter(h=>(hk=='any'||h.k==hk)&&(hs=='any'||h.s==hs)&&(hl=='any'||LV[h.lv]==hl));
+function nextHero(){let p=pool().filter(h=>!seen.includes(h));if(!p.length){seen=[];p=pool()}if(p.length)hero(p[Math.random()*p.length|0])}
+const row=([a,t,c])=>{const [n,w]=D.cal[a][t-1];return `<li><b>${D.ab[a][0]}</b><b>${n?n+' / 100':''}</b>${n?`<i style="--n:${n}%"></i>`:''}<span>${cap(w)}.${c?` Cost $${c.toLocaleString('en-US')}.`:''}</span></li>`};
+const lad=([id,s])=>{const [n,d,u]=D.cat[id],got=u.filter(x=>x[0]<=s&&x[3]).reverse(),next=u.find(x=>x[0]>s);
+return `<li><b>${n}</b><b>${s} / 100</b><i style="--n:${s}%"></i><span>${d}</span><ul>${got.map(x=>`<li><b>${x[1]}</b> ${x[2]}${x[3]==1?' <em>Partly works.</em>':''}</li>`).join('')}${next?`<li>At ${next[0]}, unlocks <b>${next[1]}</b></li>`:''}</ul></li>`};
+function hero(h){seen.push(h);const r=document.documentElement.style;r.setProperty('--hc',HEX[h.l.color]);r.setProperty('--ho',on(h.l.color));
+$('hart').innerHTML=figure(h);$('hkind').textContent=cap(h.lv)+'. '+D.kinds[h.k][0]+'.';$('hname').textContent=h.n;$('hwho').textContent=`${h.p[0]}, ${h.p[1]}, ${h.p[2]}`;
+$('hcan').innerHTML=h.pw.map(lad).join('')+[...h.g,...h.sk].map(row).join('');
+const good=h.s=='hero',up=good?'hero':'villain',top=h.lv==up,de=`${h.dd} ${good?'good deed':'crime'}${h.dd==1?'':'s'} so far, and ${h.kn}% of the city ${good?'trusts':'fears'} them.`;
+const rows=[['Level: '+h.lv,de+(top?` That is enough to be called a ${up}.`:` At ${D.need.deeds} ${good?'good deeds':'crimes'} and ${D.need.known}%, they become a ${up}.`)],['Story',D.kinds[h.k][1]+' '+cap(h.w)+'.'],['Weakness',h.f.length?h.f.map(f=>f.kind=='weak_material'?`Powers fail near ${f.material}.`:N.flaws[f.kind].does).join(' '):'Only human.'+(h.g.length?' The gear runs down, breaks and can be stolen.':'')]];
+$('hfacts').innerHTML=rows.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');$('job').innerHTML=h.j.map(x=>`<li>${x}</li>`).join('')}
+pickers('kinds',KN,()=>hk,x=>hk=x);pickers('sides',SN,()=>hs,x=>hs=x);pickers('levels',LN,()=>hl,x=>hl=x);$('hnext').onclick=nextHero;
+$('classics').innerHTML=[['gear','Gear'],['skills','Skills']].map(([g,t])=>`<h4>${t}</h4><div class="list">${D.groups[g].map(a=>`<div>${icon(D.ab[a][2])}<span><b>${D.ab[a][0]}</b><br>${D.ab[a][1]}</span></div>`).join('')}</div>`).join('');
+hero(D.heroes.find(h=>h.s=='hero'&&h.pw.length>2&&h.pw.some(p=>D.cat[p[0]][0]=='Flight')&&h.pw.every(p=>p[1]>30))||D.heroes[0]);
+chips('verbs',verbs,()=>v,x=>v=x);chips('targets',targets,()=>t,x=>t=x);
+function draw(){const cell=D.cells[v+'.'+t],p=cell.powers[k%cell.powers.length],r=document.documentElement.style;
+r.setProperty('--c',HEX[p.look.color]);r.setProperty('--on',on(p.look.color));
+$('art').innerHTML=emblem(p);$('mix').textContent=cap(v)+' '+t;$('does').textContent=cell.does;
+for(const [id,x] of [['verbs',v],['targets',t]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.x==x);
+const rows=[[N.shapes[p.shape].name,N.shapes[p.shape].does],['Source: '+N.sources[p.source].name.toLowerCase(),N.sources[p.source].gained+' '+N.sources[p.source].lost],[N.costs[p.cost].name,N.costs[p.cost].does],
+...p.flaws.map(f=>[flaw(f),(f.kind=='weak_material'?`Fails when ${f.material} is in the same place.`:N.flaws[f.kind].does)+' A rival can use it: '+N.flaws[f.kind].counter.replace('some',f.material||'some').toLowerCase()]),
+['Looks like',cap(p.look.color)+' '+p.look.effect+'. '+cap(p.look.body)+'. Sound: '+p.look.sound+'.'],['Starts at '+N.ranks[p.rank]+' rank','Practice in real use raises it.']];
+$('facts').innerHTML=rows.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}
+$('again').onclick=()=>{k++;draw()};
+$('any').onclick=()=>{const r=a=>a[Math.random()*a.length|0];v=r(verbs);t=r(targets);k=Math.random()*4|0;draw()};
+const T=D.tally,all=Object.values(T).reduce((a,b)=>a+b);
+$('tally').textContent=`Of ${all} invented people who got a push and a power, ${T.carry_on} went back to normal life. These 24 did not: six of each kind. "First try" is what happened when the power was used in a small test scene, not in the city.`;
+const W={protect:'to protect others',revenge:'revenge',profit:'money',rule:'control'};
+$('people').innerHTML=D.people.map(e=>{const p=e.power,q=e.person;return `<article>${emblem(p,1)}<h3>${e.street_name||'No name yet'}</h3><p>${q.name}, ${q.age}, ${q.job}</p><p>${N.pushes[e.push]} They want ${W[e.choice]}.</p><p><b>Power:</b> ${p.verb} ${p.target} by ${p.shape}. ${N.costs[p.cost].name}. ${p.flaws.map(flaw).join('. ')}.</p><p><b>Plan:</b> ${e.scheme}.</p><p><b>First try:</b> ${e.deed}</p><p><b>Wears:</b> ${e.costume}.</p></article>`}).join('');
+draw();
+}</script></body></html>

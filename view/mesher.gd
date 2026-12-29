@@ -2,8 +2,14 @@ class_name Mesher
 extends RefCounted
 ## Collects flat-coloured shapes into one mesh, so a whole building is one draw call.
 ## Vertex alpha tells the shader what a surface is: 1 plain, 0.5 window, 0 always glowing.
+## The ones in between are things that stand still, so the shader can draw their bricks, boards or grain on them.
 
 const PLAIN := 1.0
+const BRICK := 0.95
+const BOARDS := 0.9
+const TILES := 0.85
+const PAVING := 0.8
+const GRAIN := 0.77
 const WINDOW := 0.5
 const GLOW := 0.0
 

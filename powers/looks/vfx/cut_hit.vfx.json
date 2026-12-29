@@ -1,0 +1,127 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "cut_hit",
+ "space": "3d",
+ "duration": 0.6,
+ "palette": {
+  "core": "#ffffff",
+  "primary": "#d6f3f2",
+  "secondary": "#8fc9cf",
+  "accent": "#ffffff",
+  "dark": "#112233"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "line",
+   "type": "sprite",
+   "role": "core",
+   "life": 0.26,
+   "size": {
+    "curve": [
+     [
+      0,
+      [
+       0.5,
+       0.7
+      ]
+     ],
+     [
+      0.3,
+      [
+       3.4,
+       0.5
+      ]
+     ],
+     [
+      1,
+      [
+       4.2,
+       0.04
+      ]
+     ]
+    ],
+    "ease": "out"
+   },
+   "rotation": [
+    0,
+    0,
+    32
+   ],
+   "material": {
+    "nodes": [
+     {
+      "id": "g",
+      "op": "shape",
+      "shape": "glow",
+      "radius": 1,
+      "thickness": 0.9
+     }
+    ],
+    "color": "$core",
+    "alpha": "g",
+    "emission": 3,
+    "backing": 0.6
+   }
+  },
+  {
+   "id": "bits",
+   "type": "burst",
+   "role": "sparks",
+   "life": 0.1,
+   "rate": 220,
+   "direction": [
+    0.6,
+    0.4,
+    0
+   ],
+   "spread": 0.4,
+   "speed": [
+    8,
+    13
+   ],
+   "gravity": -3,
+   "drag": 1.0,
+   "lifetime": [
+    0.4,
+    0.8
+   ],
+   "size": [
+    0.025,
+    0.05
+   ],
+   "stretch": 0.03,
+   "shape": "spark",
+   "color": [
+    [
+     0,
+     "$core"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "emission": 3,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}

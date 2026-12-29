@@ -1,6 +1,6 @@
 shader_type spatial;
 // Soft pools of light under the street lamps.
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+render_mode fog_disabled, unshaded, blend_add, depth_draw_never, shadows_disabled;
 uniform float night = 0.0;
 void fragment() {
 	float r = length(UV - 0.5) * 2.0;

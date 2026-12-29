@@ -8,7 +8,7 @@ signal tapped(at: Vector3)
 signal touched            # the viewer moved the camera by hand
 
 const NEAR := 7.0
-const FAR := 330.0
+var farthest := 330.0      # grows with the city
 
 var focus := Vector3.ZERO
 var reach := 150.0        # distance from the focus
@@ -25,10 +25,11 @@ var _fly_to := Vector3.INF
 func frame_map(m: Dictionary) -> void:
 	limits = Rect2(0, 0, m.size[0], m.size[1])
 	focus = Vector3(m.size[0] / 2, 0, m.size[1] / 2)
-	reach = clampf(maxf(m.size[0], m.size[1]) * 1.25, NEAR, FAR)
+	farthest = maxf(330.0, maxf(m.size[0], m.size[1]) * 1.25)
+	reach = clampf(maxf(m.size[0], m.size[1]) * 1.25, NEAR, farthest)
 	_goal_reach = reach
 	fov = 40
-	far = 900
+	far = 570 + farthest
 	near = 0.5
 	settle()
 
@@ -106,7 +107,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			var was: Vector2 = old[k[1]] - old[k[0]]
 			var now: Vector2 = _touches[k[1]] - _touches[k[0]]
 			if now.length() > 1.0: _goal_reach *= was.length() / now.length()
-			reach = clampf(_goal_reach, NEAR, FAR)
+			reach = clampf(_goal_reach, NEAR, farthest)
 			turn += was.angle_to(now)
 			tilt += e.relative.y * 0.002
 	elif e is InputEventMouseButton:
@@ -142,6 +143,6 @@ func move(dt: float) -> void:
 		if focus.distance_to(_fly_to) < 0.3: _fly_to = Vector3.INF
 	focus += Vector3(go.x, 0, go.y).rotated(Vector3.UP, turn) * reach * 0.7 * dt
 	turn += (float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q))) * 1.5 * dt
-	_goal_reach = clampf(_goal_reach, NEAR, FAR)
+	_goal_reach = clampf(_goal_reach, NEAR, farthest)
 	reach = lerpf(reach, _goal_reach, 1.0 - exp(-10.0 * dt))
 	settle()

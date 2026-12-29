@@ -52,7 +52,7 @@ static func pick_scheme(rng: RandomNumberGenerator, choice: String, power: Dicti
 static func make_example(rng: RandomNumberGenerator, used_names: Array = []) -> Dictionary:
 	var d := PowerParts.data()
 	var person := make_person(rng)
-	var push: String = PowerParts.pick(rng, d.pushes.keys())
+	var push: String = PowerParts.pick(rng, d.pushes.keys().filter(func(p: String) -> bool: return not d.pushes[p].adds.is_empty()))
 	var power := PowerGenerator.make(rng, {"source": PowerParts.pick(rng, d.pushes[push].sources)})
 	var decision := choose(person, push)
 	var out := {"person": person, "push": push, "power": power, "choice": decision.choice, "scores": decision.scores,

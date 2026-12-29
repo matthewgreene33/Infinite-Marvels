@@ -1,0 +1,145 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "acid_hit",
+ "space": "3d",
+ "duration": 1.6,
+ "palette": {
+  "core": "#f2ffb0",
+  "primary": "#a5e01e",
+  "secondary": "#5b9a12",
+  "accent": "#d6ff5a",
+  "dark": "#1c2e05"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "layers": [
+  {
+   "id": "crown",
+   "type": "burst",
+   "role": "sparks",
+   "life": 0.6,
+   "rate": 260,
+   "direction": [
+    0.5,
+    0.8,
+    0
+   ],
+   "spread": 0.5,
+   "speed": [
+    3,
+    8
+   ],
+   "gravity": -9.8,
+   "ground": -1.0,
+   "on_ground": "die",
+   "lifetime": [
+    0.5,
+    0.9
+   ],
+   "size": [
+    0.05,
+    0.12
+   ],
+   "stretch": 0.03,
+   "orient": "velocity",
+   "shape": "dot",
+   "blend": "mix",
+   "color": [
+    [
+     0,
+     "$accent"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "emission": 1.2,
+   "drag": 0.6
+  },
+  {
+   "id": "splash",
+   "type": "burst",
+   "role": "core",
+   "life": 0.55,
+   "rate": 60,
+   "direction": [
+    0.4,
+    0.5,
+    0
+   ],
+   "spread": 0.6,
+   "speed": [
+    1.5,
+    4
+   ],
+   "drag": 3,
+   "gravity": -3.5,
+   "lifetime": [
+    0.35,
+    0.6
+   ],
+   "size": [
+    0.6,
+    1.1
+   ],
+   "size_over_life": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.4,
+     0.8
+    ],
+    [
+     1,
+     1.5
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0.9
+    ],
+    [
+     0.7,
+     0.7
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "shape": "smoke",
+   "blend": "mix",
+   "color": [
+    [
+     0,
+     "$accent"
+    ],
+    [
+     1,
+     "$secondary"
+    ]
+   ],
+   "emission": 1.0
+  }
+ ]
+}

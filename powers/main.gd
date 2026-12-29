@@ -50,4 +50,4 @@ func _show() -> void:
 	var e := OriginMaker.make_example(rng)
 	_swatch.color = Color(PowerParts.data().hex[e.power.look.color])
 	_name.text = e.street_name if e.street_name != "" else e.person.name
-	_card.text = preload("res://powers/tools/show.gd").describe(e).replace("\n", "\n\n")
+	_card.text = preload("tools/show.gd").describe(e).replace("\n", "\n\n")

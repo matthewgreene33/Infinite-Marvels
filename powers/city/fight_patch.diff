@@ -1,0 +1,134 @@
+diff -ru a/sim/brawl.gd b/sim/brawl.gd
+--- a/sim/brawl.gd	2026-12-25 04:31:07.833686028 +0000
++++ b/sim/brawl.gd	2026-12-25 04:31:07.860126212 +0000
+@@ -135,7 +135,7 @@
+ func _broken_off(f: Dictionary) -> bool:
+ 	var a = w.people[f.a]
+ 	var b = w.people[f.b]
+-	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < 500:
++	if busy(a) and busy(b) and a.status == "free" and b.status == "free" and (a.pos - b.pos).length_squared() < pow(w.habits.fight.reach(f), 2):
+ 		return false
+ 	_end(f, -1, "broken_off")
+ 	return true
+@@ -185,6 +185,10 @@
+ 	return maxi(absi(p.pos.x - q.pos.x), absi(p.pos.y - q.pos.y))
+ 
+ 
++func _far_from(p, at: Vector2i) -> int:
++	return maxi(absi(p.pos.x - at.x), absi(p.pos.y - at.y))
++
++
+ ## Within reach, with no wall between.
+ func _near(p, q) -> bool:
+ 	return (p.pos - q.pos).length_squared() <= 2 and w.map.between(p.pos, q.pos).x == 0
+@@ -241,7 +245,7 @@
+ 
+ ## Two tiles a second is a run, three a sprint. A bad leg turns a run into a hobble.
+ func _pace(me) -> int:
+-	return 2 + int(w.rng.randf() < 0.45 - 0.012 * maxf(me.age - 25, 0.0) - 0.15 * weight(me) + 0.15 * me.nerve)
++	return 2 + int(w.rng.randf() < 0.45 - 0.012 * maxf(me.age - 25, 0.0) - 0.15 * weight(me) + 0.15 * me.nerve) + w.habits.fight.extra_tiles(me)
+ 
+ 
+ func _close_in(f: Dictionary, me, foe) -> bool:
+@@ -404,7 +408,7 @@
+ 	# Close enough to bring them down.
+ 	f.n += 1
+ 	f.run = -1
+-	if w.rng.randf() < clampf(0.5 + 0.5 * (skill(me) - skill(foe)) + 0.12 * weight(me), 0.2, 0.85):
++	if w.rng.randf() < clampf(0.5 + 0.5 * (skill(me) - skill(foe)) + 0.12 * weight(me), 0.2, 0.85) * (1.0 - w.habits.fight.slips(foe)):
+ 		f.held = foe.id
+ 		f.pin = 1
+ 		_floored(f, foe, _wound(f, me, foe, "tackle", w.rng.randi_range(2, 6), ""), 1)
+@@ -526,7 +530,7 @@
+ 		_walk(f, me, foe.pos, 2, true)
+ 		return false
+ 	f.wait[me.id] = 3
+-	var hit: bool = w.rng.randf() < clampf(0.62 + 0.5 * (skill(me) - skill(foe)) - 0.05 * _far(me, foe), 0.12, 0.92)
++	var hit: bool = w.rng.randf() < clampf(0.62 + 0.5 * (skill(me) - skill(foe)) - 0.05 * _far(me, foe), 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+ 	# Most people with a gun do not want to fire it.
+ 	var gun: Dictionary = w.items[f.tool]
+ 	var empty: bool = gun.get("charge", 1) <= 0
+@@ -583,7 +587,7 @@
+ 	elif tool == "" and weight(me) >= weight(foe) and r > 0.9: move = "throw"
+ 	elif tool == "" and r > 0.78: move = "shove"
+ 	var odds: float = 0.55 + 0.6 * (skill(me) - skill(foe))
+-	var hit: bool = w.rng.randf() < clampf(odds, 0.12, 0.92)
++	var hit: bool = w.rng.randf() < clampf(odds, 0.12, 0.92) * (1.0 - w.habits.fight.slips(foe))
+ 	match move:
+ 		"disarm":
+ 			if hit:
+@@ -737,7 +741,7 @@
+ 	var through := []
+ 	if part == "head": dmg = int(dmg * 1.25)
+ 	# How hard it really was: arm, body weight and running speed against their weight and footing.
+-	var force := Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
++	var force: Dictionary = more.force if more.has("force") else Push.work_out(move, me.build, strength(me), f.speed, foe.build, f.ran[foe.id], w.rng.randf())
+ 	force.speed = f.speed
+ 	force.part = part
+ 	dmg += int(minf(force.v * (0.0 if move == "hurl" else 0.6 if tool != "" else 1.7), 40.0))
+@@ -757,12 +761,13 @@
+ 		force.down = false
+ 		force.metres = 0.0
+ 	force.merge(more)
++	force.erase("force")
+ 	if w.habits.get("gear"): dmg = w.habits.gear.soften(foe, dmg, tool, f)
+ 	var lasting := dmg >= 11
+ 	var ev := _blow(f, me, foe, move, true, part, dmg, not lasting, tool, into, force)
+ 	for b in through: w.walls.told(b, [me.id, foe.id], ev, f.beat)
+ 	if w.habits.get("gear"): w.habits.gear.mark(f, foe, ev)
+-	var fatal := _fatal(foe, dmg, part, tool)
++	var fatal: bool = foe.injury + dmg >= 95.0 if move == "power" else _fatal(foe, dmg, part, tool)
+ 	foe.injury = minf(90.0, foe.injury + dmg)
+ 	foe.hurt_ev = ev if lasting or foe.hurt_ev < 0 else foe.hurt_ev
+ 	f.hurt[foe.id] += dmg
+diff -ru a/sim/story.gd b/sim/story.gd
+--- a/sim/story.gd	2026-12-25 04:31:07.833931324 +0000
++++ b/sim/story.gd	2026-12-25 04:31:07.860334078 +0000
+@@ -103,12 +103,12 @@
+ 		"threat": return "%s finds %s %s and tells %s what happens to people who owe %s." % [a, b, where(e.place, j), him(j), money(d.amt)]
+ 		"cleaned_out": return "%s comes back and takes everything %s has, %s, and calls the %s debt closed." % [a, b, money(d.amt), money(d.owed)] if d.amt > 0 else "%s comes back for the %s, finds %s with nothing at all, and gives up on it." % [a, money(d.owed), b]
+ 		"fight_start": return _start(e, d)
+-		"blow": return w.powers.tell(e.id) if d.move == "gadget" else _blow(e, d)
++		"blow": return w.powers.tell(e.id) if d.move in ["gadget", "power"] else _blow(e, d)
+ 		"fight": return _fight(e, d)
+ 		"bystander": return "%s is in the way, and gets %s meant for someone else." % [a, {"pistol": "the bullet", "": "the blow"}.get(d.tool, "the " + d.tool)]
+ 		"got_supplies": return "%s buys %s at %s for %s: %s, from %s." % [a, d.label, pl, at(d.place), money(d.amt), {"till": "the till", "bank": "the bank, which owns the house", "city": "the city budget"}[d.payer]]
+ 		"mended": return "%s mends %s %s." % [a, {"wall": "the hole in the wall of", "window": "the broken window of"}.get(d.what, "the broken %s in" % d.what), pl]
+-		"smashed": return "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
++		"smashed": return w.powers.tell(e.id) if d.has("power") else "%s goes through %s of %s." % [b, "a window" if d.what == "window" else "the wall", pl] if d.what in ["wall", "window"] else "%s crashes through a %s in %s." % [b, d.what, pl]
+ 		"broken_up": return "%s%s pulls %s and %s apart." % [a, ", on patrol," if d.get("law", true) else " steps in and", b, n(e.who[2])]
+ 		"fight_move": return _fight_move(e, d)
+ 		"death": return _killed(e, d)
+diff -ru a/sim/world.gd b/sim/world.gd
+--- a/sim/world.gd	2026-12-25 04:31:07.834041108 +0000
++++ b/sim/world.gd	2026-12-25 04:31:07.884765660 +0000
+@@ -364,7 +364,7 @@
+ 
+ 
+ func asleep(p: Person) -> bool:
+-	return p.act.get("k", "") == "sleep" and p.path.is_empty()
++	return (p.act.get("k", "") == "sleep" or p.act.get("asleep", false)) and p.path.is_empty()
+ 
+ 
+ func can_see(p: Person, at: Vector2i) -> bool:
+@@ -545,7 +545,7 @@
+ 		if p.status == "dead" and p.buried >= 0:
+ 			continue
+ 		ps.append({"id": p.id, "pos": [(p.pos.x + 0.5) * TILE_METRES, (p.pos.y + 0.5) * TILE_METRES],
+-			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
++			"room": map.room_of(p.pos), "act": "drive" if p.car >= 0 and cars[p.car].driver == p.id else "sleep" if asleep(p) else p.act.get("k", ""), "status": p.status, "facing": foe.get(p.id, -1), "hidden": p.hidden,
+ 			"persona": p.persona if p.hidden else -1, "look": {"height": p.height, "build": p.build, "coat": coat_of(p)}})
+ 	var al := []
+ 	for q in plans:
+diff -ru a/tools/check_sim.gd b/tools/check_sim.gd
+--- a/tools/check_sim.gd	2026-12-25 04:31:07.834234220 +0000
++++ b/tools/check_sim.gd	2026-12-25 04:31:07.860400251 +0000
+@@ -7,7 +7,7 @@
+ 
+ 
+ # The only things allowed to happen for no recorded reason: luck, and opportunity.
+-const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream"]
++const FIRST := ["broke_down", "burst", "worn_out", "food_relief", "sold_out", "crop_lost", "cards", "eyed_till", "rent_short", "short_pay", "vault_short", "weather", "dream", "gift"]
+ 
+ 
+ class Ears extends Logger:

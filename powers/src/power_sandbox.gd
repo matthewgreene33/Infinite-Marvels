@@ -582,7 +582,7 @@ func _hurt(person: Dictionary, amount: float) -> void:
 	person.level = maxf(0.0, person.level - amount)
 
 
-func _for_a_while(slots: Dictionary, key: String, value: Variant, minutes: int, back: Variant = null) -> void:
+func _for_a_while(slots: Dictionary, key: String, value: Variant, minutes: float, back: Variant = null) -> void:
 	var before: Variant = slots[key] if back == null else back
 	for t: Dictionary in _timers:
 		if is_same(t.slots, slots) and t.key == key:

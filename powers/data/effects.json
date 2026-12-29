@@ -1,0 +1,1213 @@
+{
+ "note": "Every effect a power use can have. src/effect_world.gd makes them happen.",
+ "effects": {
+  "fly": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Flies over walls, roofs, water and blocked streets",
+   "unit": "streets per minute",
+   "at_1": 2.0,
+   "at_100": 600.0
+  },
+  "speed": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Moves faster than anyone on foot, and acts first in a fight",
+   "unit": "streets per minute",
+   "at_1": 2.0,
+   "at_100": 800.0
+  },
+  "climb": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Gets up walls and onto roofs",
+   "unit": "streets per minute",
+   "at_1": 1.0,
+   "at_100": 4.0
+  },
+  "leap": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Jumps onto roofs and over blocked streets",
+   "unit": "streets per jump",
+   "at_1": 1.0,
+   "at_100": 20.0
+  },
+  "swim": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Crosses deep water",
+   "unit": "streets per minute",
+   "at_1": 1.0,
+   "at_100": 20.0
+  },
+  "phase": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Goes through locked doors and walls",
+   "unit": "part of each blow that passes through, 0 to 1",
+   "at_1": 0.1,
+   "at_100": 0.95
+  },
+  "teleport": {
+   "group": "Getting around",
+   "always_on": false,
+   "does": "Is somewhere else at once",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 80.0
+  },
+  "teleport_other": {
+   "group": "Getting around",
+   "always_on": false,
+   "does": "Sends someone else away",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 80.0
+  },
+  "carry": {
+   "group": "Getting around",
+   "always_on": false,
+   "does": "Takes someone along to where they are going",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 20.0
+  },
+  "tunnel": {
+   "group": "Getting around",
+   "always_on": false,
+   "does": "Digs a way into a building that anyone can use",
+   "unit": "minutes it stays open",
+   "at_1": 10.0,
+   "at_100": 100000.0
+  },
+  "soft_landing": {
+   "group": "Getting around",
+   "always_on": true,
+   "does": "Being thrown or falling does less harm",
+   "unit": "share stopped, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "portal": {
+   "group": "Getting around",
+   "always_on": false,
+   "does": "Opens a way between two places that anyone can use",
+   "unit": "minutes it stays open",
+   "at_1": 1.0,
+   "at_100": 600.0
+  },
+  "strength": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Lifts, hits and breaks. Shared scale: 2 throws someone 20 feet, 100 through three buildings",
+   "unit": "0 to 100",
+   "at_1": 1.0,
+   "at_100": 100.0
+  },
+  "tough": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Harder to hurt",
+   "unit": "times tougher than most people",
+   "at_1": 1.2,
+   "at_100": 60.0
+  },
+  "regenerate": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Heals without help",
+   "unit": "share of full health per hour",
+   "at_1": 0.02,
+   "at_100": 6.0
+  },
+  "dodge": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Gets out of the way",
+   "unit": "share of each blow avoided, 0 to 1",
+   "at_1": 0.1,
+   "at_100": 0.9
+  },
+  "fireproof": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Fire does not hurt",
+   "unit": "share stopped, 0 to 1",
+   "at_1": 0.2,
+   "at_100": 1.0
+  },
+  "coldproof": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Cold and being frozen do not work",
+   "unit": "share stopped, 0 to 1",
+   "at_1": 0.2,
+   "at_100": 1.0
+  },
+  "shockproof": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Electricity does not hurt",
+   "unit": "share stopped, 0 to 1",
+   "at_1": 0.2,
+   "at_100": 1.0
+  },
+  "no_food": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Does not need to eat",
+   "unit": "days without food",
+   "at_1": 4.0,
+   "at_100": 100000.0
+  },
+  "escape": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Gets out of ropes, handcuffs and nets",
+   "unit": "strength of the hold it beats, 0 to 100",
+   "at_1": 5.0,
+   "at_100": 100.0
+  },
+  "no_air": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Does not need air",
+   "unit": "minutes without air",
+   "at_1": 5.0,
+   "at_100": 100000.0
+  },
+  "no_sleep": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Does not get tired",
+   "unit": "hours without rest",
+   "at_1": 24.0,
+   "at_100": 100000.0
+  },
+  "poisonproof": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Poison and gas do not work",
+   "unit": "share stopped, 0 to 1",
+   "at_1": 0.2,
+   "at_100": 1.0
+  },
+  "strong_mind": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Minds cannot be read or controlled",
+   "unit": "strength it stops, 0 to 1",
+   "at_1": 0.2,
+   "at_100": 1.1
+  },
+  "stretch": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Reaches people streets away",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 6.0
+  },
+  "spikes": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Hurts whoever hits them",
+   "unit": "share of health per blow",
+   "at_1": 0.02,
+   "at_100": 0.6
+  },
+  "grow_self": {
+   "group": "Body",
+   "always_on": false,
+   "does": "Grows huge: stronger and tougher, but cannot hide or get inside",
+   "unit": "strength while huge",
+   "at_1": 10.0,
+   "at_100": 100.0
+  },
+  "shrink_self": {
+   "group": "Body",
+   "always_on": false,
+   "does": "Shrinks: hard to see or hit, and gets under doors",
+   "unit": "share of blows that miss, 0 to 1",
+   "at_1": 0.4,
+   "at_100": 0.95
+  },
+  "heavy_self": {
+   "group": "Body",
+   "always_on": false,
+   "does": "Becomes too heavy or hard to move",
+   "unit": "times tougher",
+   "at_1": 2.0,
+   "at_100": 60.0
+  },
+  "undying": {
+   "group": "Body",
+   "always_on": true,
+   "does": "Comes back after dying",
+   "unit": "hours until they get up",
+   "at_1": 72.0,
+   "at_100": 0.1
+  },
+  "sight": {
+   "group": "Senses",
+   "always_on": true,
+   "does": "Sees people streets away, walls or not",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "night_sight": {
+   "group": "Senses",
+   "always_on": true,
+   "does": "Sees in the dark",
+   "unit": "streets in the dark",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "true_sight": {
+   "group": "Senses",
+   "always_on": true,
+   "does": "Sees through masks, disguises, illusions and invisibility",
+   "unit": "strength, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.1
+  },
+  "hearing": {
+   "group": "Senses",
+   "always_on": true,
+   "does": "Hears what is said streets away",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "track": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "Finds one person by scent or trace",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 80.0
+  },
+  "danger_sense": {
+   "group": "Senses",
+   "always_on": true,
+   "does": "Knows who plans to harm them",
+   "unit": "hours of warning",
+   "at_1": 1.0,
+   "at_100": 720.0
+  },
+  "see_past": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "Sees who did something in the place where it happened",
+   "unit": "hours back",
+   "at_1": 1.0,
+   "at_100": 100000.0
+  },
+  "see_future": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "Learns of a crime before it happens",
+   "unit": "hours ahead",
+   "at_1": 1.0,
+   "at_100": 720.0
+  },
+  "find_metal": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "Knows where metal is",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "read_power": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "Learns what powers someone has and what stops them",
+   "unit": "streets",
+   "at_1": 0.0,
+   "at_100": 40.0
+  },
+  "ask_dead": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "A dead person tells who killed them",
+   "unit": "hours since they died",
+   "at_1": 1.0,
+   "at_100": 100000.0
+  },
+  "read_object": {
+   "group": "Senses",
+   "always_on": false,
+   "does": "Touches a thing and knows who held it",
+   "unit": "people back in its history",
+   "at_1": 1.0,
+   "at_100": 50.0
+  },
+  "read_mind": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Learns what someone remembers",
+   "unit": "memories at a time",
+   "at_1": 1.0,
+   "at_100": 50.0
+  },
+  "talk_mind": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Speaks into minds at a distance",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 80.0
+  },
+  "control_mind": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Someone obeys one order",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "charm": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Someone trusts and likes the user",
+   "unit": "how much, 0 to 100",
+   "at_1": 10.0,
+   "at_100": 100.0
+  },
+  "calm": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Ends anger and panic",
+   "unit": "people",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "panic": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "People run away in fear",
+   "unit": "people",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "anger": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "People turn on each other",
+   "unit": "people",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "sleep": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "People fall asleep until hurt or time runs out",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 720.0
+  },
+  "wipe_memory": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Someone forgets",
+   "unit": "share of a memory, 0 to 1",
+   "at_1": 0.2,
+   "at_100": 1.0
+  },
+  "false_memory": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Someone remembers the wrong person",
+   "unit": "how sure they are, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "illusion": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "People see something that is not there and act on it",
+   "unit": "people fooled",
+   "at_1": 1.0,
+   "at_100": 100.0
+  },
+  "paralyze": {
+   "group": "Minds",
+   "always_on": false,
+   "does": "Someone cannot move",
+   "unit": "minutes",
+   "at_1": 0.5,
+   "at_100": 240.0
+  },
+  "wound": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Hurts one person from a distance",
+   "unit": "share of health",
+   "at_1": 0.05,
+   "at_100": 3.0
+  },
+  "blast": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Hurts everyone in a place and cracks walls",
+   "unit": "share of health",
+   "at_1": 0.05,
+   "at_100": 2.0
+  },
+  "throw": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Sends someone flying, on the shared strength scale",
+   "unit": "0 to 100",
+   "at_1": 1.0,
+   "at_100": 100.0
+  },
+  "choke": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Takes someone's breath away, unless they need no air",
+   "unit": "share of health",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "bind": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Ties, glues or holds someone",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 240.0
+  },
+  "disarm": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Takes a weapon out of a hand",
+   "unit": "streets",
+   "at_1": 0.0,
+   "at_100": 6.0
+  },
+  "blind": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "People cannot see",
+   "unit": "minutes",
+   "at_1": 0.5,
+   "at_100": 240.0
+  },
+  "deafen": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "People cannot hear",
+   "unit": "minutes",
+   "at_1": 0.5,
+   "at_100": 240.0
+  },
+  "poison": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Hurts someone slowly",
+   "unit": "share of health per hour",
+   "at_1": 0.05,
+   "at_100": 2.0
+  },
+  "drain_life": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Takes health from someone and keeps it",
+   "unit": "share of health",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "age_other": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Makes someone old and weak",
+   "unit": "years",
+   "at_1": 1.0,
+   "at_100": 80.0
+  },
+  "petrify": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Turns someone to stone for a while",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "shrink_other": {
+   "group": "Fighting",
+   "always_on": false,
+   "does": "Makes someone tiny and weak",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 720.0
+  },
+  "shield_self": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "A barrier that takes the blows",
+   "unit": "blows it stops, as shares of health",
+   "at_1": 0.1,
+   "at_100": 10.0
+  },
+  "shield_others": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "A barrier around everyone nearby",
+   "unit": "blows it stops, as shares of health",
+   "at_1": 0.1,
+   "at_100": 5.0
+  },
+  "reflect": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "Sends an attack back",
+   "unit": "share sent back, 0 to 1",
+   "at_1": 0.1,
+   "at_100": 1.0
+  },
+  "wall": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "Blocks a street or doorway",
+   "unit": "strength needed to break it, 0 to 100",
+   "at_1": 5.0,
+   "at_100": 100.0
+  },
+  "heal": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "Closes someone's wounds",
+   "unit": "share of health",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "cure": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "Ends poison, sleep, blindness and the like",
+   "unit": "people",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "revive": {
+   "group": "Protecting and healing",
+   "always_on": false,
+   "does": "Brings back the newly dead",
+   "unit": "minutes since they died",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "ignite": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Starts or feeds a fire",
+   "unit": "size, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "quench": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Puts fires out",
+   "unit": "size, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "freeze": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Freezes someone in place and ices the ground",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 240.0
+  },
+  "shock": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Stuns someone and burns out machines",
+   "unit": "share of health",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "cut_power": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Kills lights and alarms",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 20.0
+  },
+  "give_power": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Runs a dead building",
+   "unit": "hours",
+   "at_1": 0.2,
+   "at_100": 720.0
+  },
+  "light": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Lights up the dark and shows who hides there",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 20.0
+  },
+  "darkness": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Fills a place with darkness",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 20.0
+  },
+  "silence": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "No sound leaves a place",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 720.0
+  },
+  "scream": {
+   "group": "Fire, cold, power, light and sound",
+   "always_on": false,
+   "does": "Hurts and deafens everyone near, and cracks glass and metal",
+   "unit": "share of health",
+   "at_1": 0.03,
+   "at_100": 0.9
+  },
+  "fog": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Fog that nobody can see through, not even in the dark",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 20.0
+  },
+  "rain": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Rain puts out fires in the open",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 40.0
+  },
+  "wind": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Pushes people out of a street",
+   "unit": "streets pushed",
+   "at_1": 1.0,
+   "at_100": 10.0
+  },
+  "storm": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Lightning and blackout over many streets",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 40.0
+  },
+  "flood": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Fills a place with water",
+   "unit": "hours",
+   "at_1": 0.2,
+   "at_100": 72.0
+  },
+  "quake": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Damages buildings",
+   "unit": "share of a building, 0 to 1",
+   "at_1": 0.02,
+   "at_100": 1.0
+  },
+  "plants": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Vines hold people and close a street",
+   "unit": "minutes",
+   "at_1": 2.0,
+   "at_100": 720.0
+  },
+  "animals": {
+   "group": "Weather, water, earth and life",
+   "always_on": false,
+   "does": "Animals search or attack",
+   "unit": "animals",
+   "at_1": 1.0,
+   "at_100": 200.0
+  },
+  "pull_metal": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Pulls metal through the air",
+   "unit": "streets",
+   "at_1": 0.0,
+   "at_100": 20.0
+  },
+  "break_thing": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Breaks an object or a lock",
+   "unit": "share broken, 0 to 1",
+   "at_1": 0.1,
+   "at_100": 1.0
+  },
+  "mend_thing": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Repairs an object or a building",
+   "unit": "share mended, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "make_thing": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Makes an object out of nothing",
+   "unit": "hours it lasts",
+   "at_1": 0.1,
+   "at_100": 1000.0
+  },
+  "change_thing": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Turns one material into another",
+   "unit": "hours it lasts",
+   "at_1": 0.1,
+   "at_100": 1000.0
+  },
+  "machine": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Commands machines, locks, cameras and alarms",
+   "unit": "streets around",
+   "at_1": 0.0,
+   "at_100": 40.0
+  },
+  "move_car": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Picks up a car and blocks a street with it",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 20.0
+  },
+  "move_thing": {
+   "group": "Things and machines",
+   "always_on": false,
+   "does": "Moves objects without touching them",
+   "unit": "streets",
+   "at_1": 0.0,
+   "at_100": 20.0
+  },
+  "disguise": {
+   "group": "Shapes and copies",
+   "always_on": false,
+   "does": "Looks like someone else",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "invisible": {
+   "group": "Shapes and copies",
+   "always_on": false,
+   "does": "Cannot be seen",
+   "unit": "minutes",
+   "at_1": 0.5,
+   "at_100": 1440.0
+  },
+  "double": {
+   "group": "Shapes and copies",
+   "always_on": false,
+   "does": "Makes copies of the user",
+   "unit": "copies",
+   "at_1": 1.0,
+   "at_100": 100.0
+  },
+  "helper": {
+   "group": "Shapes and copies",
+   "always_on": false,
+   "does": "Calls something that fights for the user",
+   "unit": "its strength, 0 to 100",
+   "at_1": 1.0,
+   "at_100": 90.0
+  },
+  "take_power": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Takes someone's powers for a while",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "copy_power": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Uses someone else's power without taking it",
+   "unit": "share of its level, 0 to 1",
+   "at_1": 0.1,
+   "at_100": 1.0
+  },
+  "block_power": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Someone's powers stop working",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "lend_power": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Gives someone else one of the user's powers",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 100000.0
+  },
+  "boost_power": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Makes someone's powers stronger",
+   "unit": "levels added",
+   "at_1": 1.0,
+   "at_100": 50.0
+  },
+  "luck": {
+   "group": "Powers, luck and time",
+   "always_on": true,
+   "does": "Attacks miss and locks turn out to be open",
+   "unit": "share of bad luck avoided, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.8
+  },
+  "slow_time": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Everyone else in a place loses turns",
+   "unit": "turns",
+   "at_1": 1.0,
+   "at_100": 20.0
+  },
+  "stop_time": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Acts while nobody else can",
+   "unit": "minutes",
+   "at_1": 0.1,
+   "at_100": 60.0
+  },
+  "rewind": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Puts one person back as they were",
+   "unit": "minutes back",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "haste": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Makes someone else faster",
+   "unit": "streets per minute added",
+   "at_1": 2.0,
+   "at_100": 40.0
+  },
+  "heavy_other": {
+   "group": "Powers, luck and time",
+   "always_on": false,
+   "does": "Pins people down with their own weight",
+   "unit": "minutes",
+   "at_1": 0.5,
+   "at_100": 240.0
+  },
+  "skill": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Fights, picks locks and works like someone with years of practice",
+   "unit": "share of a master's skill, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 1.0
+  },
+  "recall": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Remembers every detail they saw",
+   "unit": "share of the details that stay, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "shortcut": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Always knows the quickest way there",
+   "unit": "share faster on foot, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.5
+  },
+  "adapt": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "What hurt them before hurts less every time",
+   "unit": "most it can stop, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 0.95
+  },
+  "rage": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger with every blow they take",
+   "unit": "strength added when badly hurt, 0 to 100",
+   "at_1": 5.0,
+   "at_100": 100.0
+  },
+  "sun_fed": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger by day",
+   "unit": "strength added at noon, 0 to 100",
+   "at_1": 3.0,
+   "at_100": 60.0
+  },
+  "fans": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger the more people believe in them",
+   "unit": "strength added by a crowd, 0 to 100",
+   "at_1": 3.0,
+   "at_100": 80.0
+  },
+  "join": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Stronger beside a friend",
+   "unit": "strength added by each friend, 0 to 100",
+   "at_1": 3.0,
+   "at_100": 50.0
+  },
+  "catch_fall": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Slows other people who fall nearby",
+   "unit": "share of the fall stopped, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "link": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Everyone on the team knows what one of them knows",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "come_back": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Comes back from death stronger than before",
+   "unit": "points gained each time",
+   "at_1": 1.0,
+   "at_100": 15.0
+  },
+  "good_driver": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": true,
+   "does": "Cars stop or swerve in time",
+   "unit": "share of the crash avoided, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "pay_in_blood": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Gives up their own health for a harder hit",
+   "unit": "share of a person's health",
+   "at_1": 0.03,
+   "at_100": 0.6
+  },
+  "slick": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Nobody can stand on the ground there",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 600.0
+  },
+  "confess": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Someone has to say what they did",
+   "unit": "streets it reaches",
+   "at_1": 0.1,
+   "at_100": 4.0
+  },
+  "tempt": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Makes someone a little less honest for good",
+   "unit": "honesty lost, 0 to 1",
+   "at_1": 0.02,
+   "at_100": 0.5
+  },
+  "judge": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Hurts people by what they did to others",
+   "unit": "share of a person's health for the worst",
+   "at_1": 0.05,
+   "at_100": 1.2
+  },
+  "curse": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Bad luck follows someone around",
+   "unit": "days",
+   "at_1": 0.5,
+   "at_100": 30.0
+  },
+  "sickness": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Someone falls ill, and others can catch it",
+   "unit": "days",
+   "at_1": 0.5,
+   "at_100": 14.0
+  },
+  "dream": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Enters someone's sleep and changes what they do next",
+   "unit": "streets away",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "possess": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Moves into someone else's body while their own lies empty",
+   "unit": "minutes",
+   "at_1": 5.0,
+   "at_100": 1440.0
+  },
+  "banish": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Shuts someone out of the world for a while",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 1440.0
+  },
+  "hide": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Folds away somewhere nobody looks",
+   "unit": "minutes",
+   "at_1": 2.0,
+   "at_100": 600.0
+  },
+  "hide_others": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "People nearby cannot be seen either",
+   "unit": "people",
+   "at_1": 1.0,
+   "at_100": 30.0
+  },
+  "everyone": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "The power reaches everyone around, not one person",
+   "unit": "people",
+   "at_1": 2.0,
+   "at_100": 60.0
+  },
+  "rumor": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Starts a story that people pass on",
+   "unit": "people who hear it",
+   "at_1": 1.0,
+   "at_100": 40.0
+  },
+  "awaken": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Gives someone a power of their own for good",
+   "unit": "its strength, 1 to 100",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "swap_power": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Two people's powers change places",
+   "unit": "minutes",
+   "at_1": 5.0,
+   "at_100": 100000.0
+  },
+  "random_power": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Has a different power every time",
+   "unit": "its share of their level, 0 to 1",
+   "at_1": 0.3,
+   "at_100": 1.0
+  },
+  "snow": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Snow fills the streets",
+   "unit": "hours",
+   "at_1": 0.5,
+   "at_100": 48.0
+  },
+  "peace": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Nobody can hurt anybody in one place",
+   "unit": "minutes",
+   "at_1": 1.0,
+   "at_100": 600.0
+  },
+  "change_past": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "A theft from a while ago never happened",
+   "unit": "hours back",
+   "at_1": 0.5,
+   "at_100": 72.0
+  },
+  "sense_hurt": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Knows where somebody is dying or dead",
+   "unit": "streets",
+   "at_1": 1.0,
+   "at_100": 60.0
+  },
+  "take_wounds": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Takes someone's wounds onto themselves",
+   "unit": "share of them, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.9
+  },
+  "teach": {
+   "group": "Skills, sickness, dreams and fate",
+   "always_on": false,
+   "does": "Shows someone else how to fight",
+   "unit": "share of a master's skill, 0 to 1",
+   "at_1": 0.05,
+   "at_100": 0.9
+  }
+ }
+}

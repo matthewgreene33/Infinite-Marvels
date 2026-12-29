@@ -1,0 +1,229 @@
+{
+ "format": "maneki-vfx/0",
+ "name": "force_charge",
+ "space": "3d",
+ "duration": 0.55,
+ "palette": {
+  "core": "#fff4f6",
+  "primary": "#ff4d6d",
+  "secondary": "#d3103f",
+  "accent": "#ffc2cd",
+  "dark": "#2a0410"
+ },
+ "glow": {
+  "intensity": 0.9,
+  "bloom": 0.03,
+  "threshold": 1.0
+ },
+ "preview": {
+  "extent": 2.5
+ },
+ "assets": {
+  "puff": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/smoke_puff_8x8.png",
+   "tiles": "none"
+  },
+  "fire": {
+   "path": "res://addons/maneki_vfx/textures/flipbooks/fire_loop_8x8.png",
+   "tiles": "none"
+  }
+ },
+ "points": {
+  "from": [
+   0,
+   0,
+   0
+  ]
+ },
+ "layers": [
+  {
+   "id": "muzzle_light",
+   "type": "light",
+   "role": "light",
+   "follow": "from",
+   "life": 0.55,
+   "color": "$primary",
+   "range": 1.6,
+   "flicker": 0.2,
+   "flicker_rate": 18,
+   "energy": {
+    "curve": [
+     [
+      0,
+      0.1
+     ],
+     [
+      1,
+      2.2
+     ]
+    ]
+   },
+   "start": 0.0
+  },
+  {
+   "id": "charge",
+   "type": "sprite",
+   "role": "glow",
+   "follow": "from",
+   "life": 0.55,
+   "size": {
+    "curve": [
+     [
+      0,
+      0.1
+     ],
+     [
+      0.8,
+      0.55
+     ],
+     [
+      1,
+      0.75
+     ]
+    ],
+    "ease": "in"
+   },
+   "opacity": {
+    "curve": [
+     [
+      0,
+      0.4
+     ],
+     [
+      0.3,
+      0.9
+     ],
+     [
+      0.4,
+      0.6
+     ],
+     [
+      0.6,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "ease": "hold"
+   },
+   "material": {
+    "nodes": [
+     {
+      "id": "g",
+      "op": "shape",
+      "shape": "glow",
+      "radius": 1,
+      "thickness": 0.7
+     },
+     {
+      "id": "ramp",
+      "op": "gradient_map",
+      "in": "g",
+      "gradient": [
+       [
+        0,
+        "$secondary"
+       ],
+       [
+        0.5,
+        "$primary"
+       ],
+       [
+        0.9,
+        "$core"
+       ]
+      ]
+     }
+    ],
+    "color": "ramp",
+    "alpha": "g",
+    "emission": {
+     "curve": [
+      [
+       0,
+       2
+      ],
+      [
+       1,
+       4.5
+      ]
+     ],
+     "ease": "in"
+    },
+    "backing": 0.9,
+    "keep_hue": true
+   },
+   "start": 0.0
+  },
+  {
+   "id": "gather",
+   "type": "burst",
+   "role": "sparks",
+   "follow": "from",
+   "life": 0.45,
+   "rate": 80,
+   "seed": 5,
+   "emit_shape": "sphere",
+   "emit_size": [
+    0.7,
+    0,
+    0
+   ],
+   "radial": 1,
+   "speed": [
+    -6.5,
+    -5.5
+   ],
+   "lifetime": [
+    0.1,
+    0.12
+   ],
+   "size": [
+    0.02,
+    0.035
+   ],
+   "stretch": 0.03,
+   "shape": "spark",
+   "size_over_life": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "alpha_over_life": [
+    [
+     0,
+     0
+    ],
+    [
+     0.3,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "$primary"
+    ],
+    [
+     1,
+     "$core"
+    ]
+   ],
+   "emission": 3,
+   "start": 0.0,
+   "backing": 0.9,
+   "keep_hue": true
+  }
+ ]
+}

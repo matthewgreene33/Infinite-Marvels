@@ -11,6 +11,9 @@ func _init() -> void:
 	var json_path := _option(args, "--json", "")
 	if json_path != "":
 		FileAccess.open(json_path, FileAccess.WRITE).store_string(JSON.stringify(_page_data(rng)))
+	elif _option(args, "--heroes", "") != "":
+		for i in int(_option(args, "--heroes", "12")):
+			print(describe_hero(HeroMaker.make(rng)), "\n")
 	else:
 		for i in int(_option(args, "--count", "10")):
 			print(describe(OriginMaker.make_example(rng)), "\n")
@@ -56,7 +59,37 @@ func _page_data(rng: RandomNumberGenerator) -> Dictionary:
 		shown[e.choice] = shown.get(e.choice, 0) + 1
 		used.append_array([e.person.name, e.street_name])
 		out.people.append(e)
+	out.heroes = _heroes()
+	out.caliber = {}
+	for table: String in ["classics", "gear", "skills"]:
+		for id: String in HeroWorld.data()[table]:
+			out.caliber[id] = range(1, 5).map(func(tier: int) -> Array: return [HeroCaliber.score(id, tier), HeroCaliber.words(id, tier)])
 	return out
+
+
+## Twenty-four of every kind, and forty of those with powers, with every side in turn so the page can always show one. Each has their own try at the same bank robbery.
+func _heroes() -> Array:
+	var out: Array = []
+	var used: Array = []
+	var seen: Array = []
+	for kind: String in HeroWorld.data().kinds:
+		for i in 40 if HeroWorld.data().kinds[kind].powers[1] > 0 else 24:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash(kind) + i
+			var h := HeroMaker.make(rng, {"kind": kind, "side": ["hero", "villain"][i % 2], "seen": seen}, used)
+			seen.append_array(h.ladder.map(func(a: Dictionary) -> String: return a.id))
+			used.append(h.alias)
+			h.job = BankJob.run(h) if h.ladder.is_empty() else StreetTest.run(h)
+			out.append(h)
+	return out
+
+
+## godot --headless --path . -s tools/show.gd -- --heroes 12
+static func describe_hero(h: Dictionary) -> String:
+	var name := func(a: Dictionary) -> String: return "%s (%s)" % [HeroWorld.ability(a.id).name, HeroCaliber.words(a.id, a.tier)]
+	var can: Array = (h.powers + h.gear + h.skills).map(name) + h.ladder.map(func(a: Dictionary) -> String: return "%s (%d of 100)" % [EffectWorld.catalog()[a.id].name, a.strength])
+	return "%s (%s, %s)\n%s, %d, %s. %s\nCan do: %s\nThe bank job: %s" % [h.alias, HeroWorld.data().kinds[h.kind].name.to_lower(), h.level,
+			h.person.name, h.person.age, h.person.job, h.why, ", ".join(can), " ".join((BankJob.run(h) if h.ladder.is_empty() else StreetTest.run(h)).lines)]
 
 
 func _option(args: PackedStringArray, name: String, fallback: String) -> String:
