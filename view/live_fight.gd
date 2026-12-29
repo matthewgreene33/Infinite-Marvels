@@ -227,6 +227,7 @@ func tick() -> void:
 		_caption.text = ""
 		_caption_rank = 0
 	if drives: _camera(dt)
+	_unstack()
 
 
 func _age(dt: float) -> void:
@@ -697,6 +698,32 @@ func _thin_out(dt: float) -> void:
 		if now == was: continue
 		_thin[f.id] = now
 		for part in cast[f.id]._parts: part[0].set_instance_shader_parameter("ghost", now)
+
+
+## Names and numbers over a knot of fighters take places one above another, names first and then the biggest hurts.
+func _unstack() -> void:
+	var cam: Camera3D = main.cam
+	var screen: float = get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	var labels: Array = _tags.filter(func(t): return t.visible)
+	var numbers: Array = _show.filter(func(one): return one[3] == "word").map(func(one): return one[0])
+	numbers.sort_custom(func(a, b): return a.font_size > b.font_size)
+	var taken: Array[Rect2] = []
+	if _caption.visible: taken.append(Rect2(_caption.position, _caption.size))       # nor behind the words at the top
+	for l: Label3D in labels + numbers:
+		if cam.is_position_behind(l.global_position): continue
+		var k: float = l.pixel_size * screen          # screen pixels for each pixel of the lettering
+		var size := Vector2(l.text.length() * l.font_size * 0.56, l.font_size * 1.05) * k
+		var box := Rect2(cam.unproject_position(l.global_position) - size * 0.5, size)
+		var from := box.position.y
+		var moved := true
+		while moved:
+			moved = false
+			for other in taken:
+				if box.intersects(other):
+					box.position.y = other.position.y - size.y - 1.0
+					moved = true
+		taken.append(box)
+		l.offset.y = (from - box.position.y) / k
 
 
 ## The same sort of thing about the same two is not told again straight away.
