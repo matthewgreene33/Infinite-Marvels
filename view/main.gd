@@ -9,6 +9,7 @@ var city := CityView.new()
 var cam := GodCamera.new()
 var panel := InfoPanel.new()
 var talk := TalkView.new()    # what people say, over their heads
+var daily: Daily              # what the director shows when nothing is on fire
 const SPOKEN := true           # the spoken lines are checked by tools/check_voices.gd
 var clock := Label.new()
 var caption := Label.new()
@@ -46,6 +47,8 @@ func _ready() -> void:
 	_suit_screen()
 	get_window().size_changed.connect(_suit_screen)
 	_build_ui()
+	daily = Daily.new(self)
+	clock.get_parent().add_child(daily.card())
 	open(int(_arg("--seed", "12")))
 
 
@@ -86,6 +89,7 @@ func open(s: int, size := "") -> void:
 	fallen.clear()
 	panel.hide()
 	_set_auto(true)
+	daily.stop()
 	_introduce()
 	city.apply_snapshot(live.snapshot(), false)
 
@@ -104,6 +108,7 @@ func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
 
 
 func tick_view(dt: float) -> void:
+	Mesher.material().set_shader_parameter("clear_at", Vector3.ZERO)      # only a close shot asks for it
 	if ring == null and bout == null and city.falling.is_empty(): _look_for_fight()
 	live.waits = ring != null or bout != null
 	if bout:
@@ -247,6 +252,7 @@ func _look_for_fight() -> void:
 	var group: int = f.get("group", f.id)
 	if not f.has("old") and not live.w.brawl.live.has(group): return          # it starts with the next tick
 	for id in [f.a, f.b]: _forget_fallen(id)
+	daily.stop()
 	_speed(1)
 	city.name_people({})
 	var inside: int = live.w.map.place_of(live.w.people[f.b].pos)
@@ -372,6 +378,7 @@ func _reset_lens() -> void:
 	city.watch_cars(false)
 	ring = null
 	Mesher.material().set_shader_parameter("clear_to", 0.0)
+	Mesher.material().set_shader_parameter("clear_at", Vector3.ZERO)
 	cam.fov = 40
 	cam.h_offset = 0.0
 	cam.v_offset = 0.0
@@ -463,10 +470,20 @@ func _direct(dt: float) -> void:
 		waiting.push_front(marvel.ev)
 		caption_left = minf(caption_left, 0.0)
 	if not marvel.is_empty():
+		daily.stop()
 		_show_marvel(dt)
 		return
-	if _watch_building(dt): return
-	var crime := live.crime_now()
+	if _watch_building(dt):
+		daily.stop()
+		return
+	var told := _saga_now()
+	if not told.is_empty():
+		daily.stop()
+		_speed(2)
+		city.name_people({told[0]: InfoPanel.TINT.crime if told[2] else InfoPanel.TINT.mask, told[1]: InfoPanel.TINT.mask if told[2] else InfoPanel.TINT.crime})
+		_shot(told.slice(0, 2), dt)
+		return
+	var crime := daily.crime()
 	if not crime.is_empty():
 		scene_place = crime.target
 		scene_until = live.w.tick + 40
@@ -500,6 +517,7 @@ func _direct(dt: float) -> void:
 				if p.act.get("k", "") in ["respond", "take_in", "chase", "escort"]: tint[p.id] = InfoPanel.TINT.police
 		if runner >= 0: scene_until = maxi(scene_until, live.w.tick + 30)
 		city.name_people(tint)
+		daily.stop()
 		_shot(them, dt)
 		return
 	elif live.w.tick < scene_until and scene_place >= 0:
@@ -524,9 +542,23 @@ func _direct(dt: float) -> void:
 			scene_place = -1
 			opened = []
 			city.name_people({})
-		_speed(3 if live.crime_near() else 4)
-		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), maxf(175.0, city.map.size[0] * 0.8), dt, 0.62, NAN)
+		daily.tick(dt)
+		return
+	daily.stop()
 	_open_places()
+
+
+## The moment of a long story worth staying with: [who to follow, who else, whether the first is the villain].
+func _saga_now() -> Array:
+	for s in live.w.sagas:
+		if s.step == "over": continue
+		var boss = live.w.people[s.boss]
+		if s.step == "march": return [s.boss, s.victim, true]
+		if s.hero >= 0:
+			if live.w.people[s.hero].act.get("k", "") in ["showdown", "storm_in"]: return [s.hero, s.boss, false]
+			if boss.act.get("k", "") == "tail" and not boss.path.is_empty(): return [s.boss, s.hero, true]
+		if boss.act.get("k", "") in ["snatch", "leave_note"] and not boss.path.is_empty(): return [s.boss, s.victim if s.victim >= 0 else s.boss, true]
+	return []
 
 
 # --- a camera that stays with people ---
@@ -541,7 +573,7 @@ var _cut_now: Array = []
 
 
 ## The first of `ids` is who it is about. The others are in the picture while they are close by.
-func _shot(ids: Array, dt: float) -> void:
+func _shot(ids: Array, dt: float, closer := 1.0) -> void:
 	var first := city.person_pos(ids[0])
 	if first == Vector3.ZERO: return
 	var near: Array = [first]
@@ -557,7 +589,7 @@ func _shot(ids: Array, dt: float) -> void:
 		_shot_at = centre
 		_shot_reach = 16.0
 	_shot_at = _shot_at.lerp(centre, 1.0 - exp(-3.5 * maxf(1.0, live.speed) * dt))          # keeping up when the run is hurried along
-	_shot_reach = lerpf(_shot_reach, clampf(spread * 1.7 + 12.0, 13.0, 26.0), 1.0 - exp(-1.5 * dt))
+	_shot_reach = lerpf(_shot_reach, clampf(spread * 1.7 + 12.0, 13.0, 26.0) * closer, 1.0 - exp(-1.5 * dt))
 	# Low and close while it can be. Something in the way: first look from higher up, then from another side.
 	var best := [_in_the_way(_shot_turn, 0.68, near).size(), 0.0, 0.68]
 	if best[0] > 0:
@@ -582,6 +614,7 @@ func _shot(ids: Array, dt: float) -> void:
 	var close := INF
 	for p: Vector3 in near: close = minf(close, cam.global_position.distance_to(p + Vector3.UP))
 	Mesher.material().set_shader_parameter("clear_to", maxf(close * 0.7, 0.0))
+	Mesher.material().set_shader_parameter("clear_at", first + Vector3.UP)
 
 
 ## The buildings that stand between the eye and these spots, or over their heads.
@@ -593,10 +626,11 @@ func _in_the_way(turn: float, tilt: float, spots: Array) -> Array:
 		var to := _shot_at + Vector3.UP + back
 		for k in 24:
 			var q := at.lerp(to, k / 24.0)
-			var tile := Vector2i(floori(q.x / 2.0), floori(q.z / 2.0))
-			if not live.w.map.inside(tile): continue
-			var place: int = live.w.map.place_of(tile)
-			if place >= 0 and place not in out and maxf(live.w.map.roof_height(place, q.x, q.z), 3.5) + 0.5 > q.y: out.append(place)
+			for off: Vector2 in [Vector2.ZERO, Vector2(1.2, 0), Vector2(-1.2, 0), Vector2(0, 1.2), Vector2(0, -1.2)]:      # roofs hang out over their walls
+				var tile := Vector2i(floori((q.x + off.x) / 2.0), floori((q.z + off.y) / 2.0))
+				if not live.w.map.inside(tile): continue
+				var place: int = live.w.map.place_of(tile)
+				if place >= 0 and place not in out and maxf(live.w.map.roof_height(place, q.x + off.x, q.z + off.y), 3.5) + 0.5 > q.y: out.append(place)
 	return out
 
 
@@ -679,6 +713,7 @@ func _next_crime() -> void:
 
 
 func _set_auto(on: bool) -> void:
+	if daily: daily.stop()
 	auto = on
 	marvel = {}
 	next_marvels.clear()
@@ -754,7 +789,14 @@ func _build_ui() -> void:
 	_button("New city", func():
 		_set_auto(false)
 		panel.show_cities())
-	panel.open_city = func(size: String): open(live.w.seed_used + 1, size)
+	panel.open_city = func(size: String):
+		set_process(false)      # a big city takes a while to build, so say so before the screen stands still
+		panel.hide()
+		caption.get_parent().modulate.a = 0.0
+		clock.text = "Building the new city…"
+		for i in 2: await get_tree().process_frame
+		open(live.w.seed_used + 1, size)
+		set_process(true)
 	root.add_child(panel)
 	panel.hide()
 	var fit := func() -> void:

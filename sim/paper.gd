@@ -244,7 +244,7 @@ func _answer(p, q, l: Dictionary) -> void:
 		return
 	var film := {}               # a phone held up at the time is worth something to a newspaper
 	for x2 in q.films:
-		if not x2.sold and not l.has("film") and w.places[p.job].cash >= STILL + 200 and (l.ev == w.events[x2.ev].causes[1] or e.kind == "fight" and e.who.slice(0, 2) == w.events[x2.ev].who.slice(1) or x2.fight in e.causes): film = x2
+		if not x2.sold and not l.has("film") and w.places[p.job].cash >= STILL + 200 and (w.events[x2.ev].causes.size() > 1 and l.ev == w.events[x2.ev].causes[1] or e.kind == "fight" and e.who.slice(0, 2) == w.events[x2.ev].who.slice(1) or x2.fight in e.causes): film = x2
 	l.said.append([q.id, names, w.events.size()])
 	w.event("tells_press", [q.id, p.id] + ([names] if names >= 0 else []), there, [l.told, l.ev, why], {"how": "names" if names >= 0 else "saw" if q.id in e.seen else "was there", "of": e.kind, "at": e.place})
 	if not film.is_empty():

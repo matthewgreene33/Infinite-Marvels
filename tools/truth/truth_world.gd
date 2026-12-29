@@ -6,7 +6,7 @@ const FACE_TO_FACE := ["cards", "friend_loan", "friend_refused", "bank_loan", "b
 	"refused_job", "bought_tool", "interviewed", "asked_shop", "questioned", "acts_wrong", "bought_gear", "mended_gear", "took_gear", "confessed", "let_go", "hunch", "search_hit", "treated", "gave_up", "says_innocent",
 	"rumor", "lie", "owned_up", "fired_rumor", "split", "shortchanged", "mask_visit", "believed", "gave_back", "arrest", "sold_vial", "teamed_up", "alibi", "put_together", "funeral", "found_body", "told_of_mask", "asks_damage", "demand", "judgment", "city_covers"]
 ## Every kind of line that has been read against the code. A new kind fails until someone does that for it.
-const READ := ["alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
+const READ := ["racket_demand", "racket_paid", "racket_refused", "racket_beats", "vows_mask", "takes_case", "hero_confronts", "boss_beaten", "hero_beaten", "swears_payback", "follows_home", "names_mask", "seizes", "locks_up", "ransom_note", "ransom_asked", "ransom_paid", "storms_in", "freed", "mask_broken", "let_go_captive", "busted", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom", "alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
 	"bought_tool", "breakage", "broke_in", "broken_up", "buried", "bystander", "called", "cards", "cased", "chase", "cleaned_out", "cleared", "cold", "confessed", "crate",
 	"crate_collected", "cut_out", "death", "debt_dies", "debt_paid", "discovered", "dream", "dropped", "eyed_till", "fight", "fight_start", "fired", "fired_rumor", "found_body",
 	"found_tool", "friend_loan", "friend_refused", "funeral", "gave_back", "gave_up", "got_home", "guess", "held_tongue", "hired", "holdup", "hunch", "interrupted", "interviewed",
@@ -528,6 +528,33 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		if d.get("over", "") == "poison" and "poison" not in c.d.get("power", []): note("death: 'poison', and there was none", id)
 	if kind not in READ: note(kind + ": nobody has checked this new kind of line", id)
 	match kind:
+		"racket_demand", "racket_paid", "seizes", "racket_refused", "hero_confronts":
+			if not near(who[0], who[1]): note(kind + ": said face to face, but they are not together", id)
+			if kind == "racket_paid" and d.amt <= 0: note("racket_paid: hands over nothing", id)
+			if kind == "hero_confronts" and not people[who[0]].hidden: note("hero_confronts: 'masked', and is not", id)
+		"follows_home":
+			var door: Vector2i = places[place].front
+			if map.place_of(people[who[1]].pos) != place or (people[who[0]].pos - door).length_squared() > 196 or map.between(people[who[0]].pos, door).x > 0: note("follows_home: could not have seen them go in", id)
+		"names_mask":
+			var wearer: int = people[events[causes[0]].who[1]].id
+			if d.right != (who[1] == wearer): note("names_mask: 'right' is wrong", id)
+			if d.sure and not d.right: note("names_mask: certain, and wrong", id)
+		"locks_up":
+			if map.place_of(people[who[0]].pos) != place or map.place_of(people[who[1]].pos) != place or people[who[1]].status != "captive": note("locks_up: they are not both there", id)
+		"ransom_note", "ransom_asked":
+			if people[d.victim].status != "captive": note(kind + ": nobody is being held", id)
+			if (people[who[0]].pos - places[place].front).length_squared() > 4: note(kind + ": not at the door to leave it", id)
+		"ransom_paid":
+			if map.place_of(people[who[0]].pos) != place or d.amt <= 0: note("ransom_paid: not there, or paid nothing", id)
+		"storms_in":
+			if map.place_of(people[who[0]].pos) != place or people[d.victim].status != "captive": note("storms_in: not there, or nobody is held", id)
+		"freed", "mask_broken", "let_go_captive":
+			if kind == "freed" and people[who[0]].status != "free": note("freed: still not free", id)
+			if kind == "let_go_captive" and people[who[1]].status != "captive": note("let_go_captive: was not holding them", id)
+		"busted":
+			if not near(who[0], who[1]): note("busted: the officer is not there", id)
+		"boss_beaten", "hero_beaten", "swears_payback", "racket_beats", "vows_mask", "takes_case", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom":
+			if people[who[0]].status == "dead": note(kind + ": the dead do nothing", id)
 		"bill":
 			if not e.causes.any(func(c): return events[c].kind in ["broke_down", "burst"]): note("bill: nothing in the city broke, fell ill or was owed", id)
 			else:
