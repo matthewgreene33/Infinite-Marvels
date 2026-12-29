@@ -115,6 +115,7 @@ func snapshot() -> Dictionary:
 	for q in s.people:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
+		if q.act == "rob" and p.path.is_empty() and p.plan >= 0: _at_work(q, p)
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
 		if w.items.any(func(x): return x.holder == p.id and x.has("dug")): q.carry = "things"
 		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
@@ -177,6 +178,27 @@ func snapshot() -> Dictionary:
 	for c in w.cases:
 		if c.end == "" and not c.place in s.tape: s.tape.append(c.place)
 	return s
+
+
+## What each of a break-in crew is busy with, so that nobody stands about: the leader works the lock and then the safe,
+## the others keep watch outside and search inside.
+func _at_work(q: Dictionary, p) -> void:
+	var plan: Dictionary = w.plans[p.plan]
+	if plan.mode != "break-in" or plan.step != "act": return
+	var l = w.places[plan.target]
+	var lead: bool = p.id == plan.leader
+	var inside: bool = plan.phase in ["safe", "open"]
+	q.job = ("crack" if lead else "search") if inside else ("force" if lead else "watch_out")
+	var at := Vector2(l.safe if inside else l.counter) + Vector2(0.5, 0.5)
+	if q.job == "watch_out": at = (Vector2(p.pos) + Vector2(0.5, 0.5)) * 2.0 - at       # their back to the door
+	if Vector2i(at) != p.pos: q.toward = [at.x * w.TILE_METRES, at.y * w.TILE_METRES]
+	if lead: return
+	# The others work a step to one side, not inside the leader.
+	for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var next: Vector2i = p.pos + step
+		if w.map.walkable(next) and w.map.place_of(next) == w.map.place_of(p.pos):
+			q.pos = [(next.x + 0.5) * w.TILE_METRES, (next.y + 0.5) * w.TILE_METRES]
+			return
 
 
 ## Places and barriers that a power keeps up at the moment, in metres.
