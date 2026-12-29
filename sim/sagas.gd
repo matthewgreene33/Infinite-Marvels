@@ -604,6 +604,8 @@ func _release(s: Dictionary) -> void:
 	v.act = {}
 	v.path = []
 	v.next = w.tick + 1
+	v.settled = w.tick
+	v.last_done = w.tick
 
 
 func _free(s: Dictionary, how: String, by: int) -> void:
