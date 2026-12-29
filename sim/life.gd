@@ -676,11 +676,11 @@ func _score_to_settle(p) -> bool:
 		g.day = w.day()
 		g.tries = g.get("tries", 0) + 1
 		# Someone who has lost a person they loved may not go with empty hands.
-		var arm: Dictionary = w.held(p.id, ["pistol", "crowbar", "kitchen knife"])
+		var arm: Dictionary = w.held(p.id, ["pistol", "shotgun", "crowbar", "bat", "kitchen knife"])
 		if g.heat < 0.85:
 			arm = {}
 		elif arm.is_empty() and w.map.place_of(p.pos) == p.home and p.temper > 0.6:
-			arm = w.lying(p.home, ["kitchen knife"])
+			arm = w.lying(p.home, ["bat", "kitchen knife"])
 			if not arm.is_empty(): w.give(arm, p.id, -1, g.ev)
 		w.go(p, "confront", w.look_for(p, w.people[g.who]), MIN, {"who": g.who, "ev": g.ev, "heat": w.sky.ev if hot else -1, "tool": arm.get("id", -1)})
 		return true

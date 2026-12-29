@@ -208,7 +208,7 @@ func _evidence(p: Object, k: Dictionary, plan: Dictionary) -> String:
 		return "animals"
 	if _has(k, "read_object") and not tool.is_empty() and tool.place >= 0 and tool.place == _scene_place(plan) and tool.holder < 0:
 		return "read_object"
-	if _has(k, "find_metal") and not tool.is_empty() and tool.kind in ["crowbar", "pistol", "kitchen knife"] and far <= _value(k, "find_metal") and (tool.holder == who.id or tool.place == who.home):
+	if _has(k, "find_metal") and not tool.is_empty() and tool.kind in ["crowbar", "pistol", "shotgun", "kitchen knife"] and far <= _value(k, "find_metal") and (tool.holder == who.id or tool.place == who.home):
 		return "find_metal"
 	return ""
 
