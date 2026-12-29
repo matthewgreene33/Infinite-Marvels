@@ -265,7 +265,7 @@ func _on_their_mind(p) -> String:
 	for g in p.grudges:
 		if not g.done and (worst.is_empty() or g.heat > worst.heat): worst = g
 	if not worst.is_empty() and w.people[worst.who].status != "dead": return "Still angry with %s." % w.people[worst.who].name
-	if p.injury > 25.0: return "Still hurt."
+	if p.injury > 25.0 and p.act.get("k", "") != "down": return "Still hurt."
 	var short: int = w.life.shortfall(p)
 	if short > 0: return "Needs %s more than %s has." % [story.money(short), story.he(p.id)]
 	if p.cash < 40: return "Has %s left." % story.money(p.cash)
