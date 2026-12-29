@@ -22,6 +22,7 @@ var _due := {}
 var _rest: Array = []
 var _look := 0
 var _paint := ""
+var burnt := false
 
 
 static func shape(g: Mesher, look: int, open := false, paint := "") -> void:
@@ -73,6 +74,20 @@ static func truck(g: Mesher, open := false) -> void:
 	if open: g.box(Vector3(2.4, 1.85, 0), Vector3(1.0, 0.07, 1.8), green, 1.0, 0.0, true, Basis(Vector3.BACK, 1.15))
 
 
+## What a fire leaves: bare blackened metal on its rims, empty where the glass was.
+static func shell(g: Mesher, look: int) -> void:
+	var long := 4.2 if look % 5 else 4.9
+	var black := Color("#2c2724")
+	var rust := Color("#6a3f28")
+	g.box(Vector3(0, 0.45, 0), Vector3(long, 0.58, 1.8), black, 1.0, 0.0, true)
+	for i in 5: g.box(Vector3(-long * 0.4 + i * long * 0.2, 0.62 + 0.04 * (i % 3), 0.905 * (1 - 2 * (i % 2))), Vector3(long * 0.13, 0.18, 0.03), rust)
+	for x in [-long * 0.24, long * 0.02, long * 0.2]:
+		for z in [-0.72, 0.72]: g.box(Vector3(x - 0.2, 1.05, z), Vector3(0.09, 0.62, 0.09), black)
+	g.box(Vector3(-0.2, 1.38, 0), Vector3(long * 0.47, 0.08, 1.54), rust.darkened(0.4))
+	for x in [-1.0, 1.0]:
+		for z in [-0.82, 0.82]: g.box(Vector3(x * long * 0.3, 0.2, z), Vector3(0.42, 0.4, 0.2), Palettes.STEEL.darkened(0.6))
+
+
 ## A picture of the car from the snapshot. `glide` is false when time has jumped.
 func update(q: Dictionary, glide: bool) -> void:
 	var rest: Array = q.get("rest", [])
@@ -83,8 +98,9 @@ func update(q: Dictionary, glide: bool) -> void:
 	var back := not _rest.is_empty() and rest.is_empty()      # repaired and in a parking space again: nobody drove it there
 	_rest = rest
 	kind = q.get("kind", "car")
-	if _state != q.state or _dents != int(q.get("dents", 0)) or bends != q.get("bends", []):
+	if burnt != q.get("burnt", false) or _state != q.state or _dents != int(q.get("dents", 0)) or bends != q.get("bends", []):
 		_state = q.state
+		burnt = q.get("burnt", false)
 		_dents = int(q.get("dents", 0))
 		bends = q.get("bends", [])
 		_dress(int(q.id), q.color)
@@ -146,9 +162,12 @@ func _dress(look: int, paint: String) -> void:
 	_smoke.clear()
 	var g := Mesher.new()
 	var big := kind == "army truck"
-	if big: truck(g, _state != "fine")
+	if burnt:
+		shell(g, look)
+		BentCar.bend(g, bends)
+	elif big: truck(g, _state != "fine")
 	else:
-		shape(g, look, _state != "fine" and bends.is_empty(), paint)
+		shape(g, look, _state not in ["fine", "burning"] and bends.is_empty(), paint)
 		if kind == "police car": marked(g, look)
 		_crumple(g, look, paint)
 		BentCar.bend(g, bends)
@@ -160,7 +179,7 @@ func _dress(look: int, paint: String) -> void:
 	for z in [-0.6, 0.6]: r.box(Vector3(-3.24 if big else -(2.15 if look % 5 else 2.5), 0.62, z), Vector3(0.12, 0.26, 0.42), Color("#ff3a2a"), Mesher.GLOW)
 	_brakes = r.instance(self, "Brakes")
 	_brakes.visible = false
-	if _state != "broken": return
+	if _state != "broken" or burnt: return
 	for i in 4:
 		var s := Mesher.new()
 		s.blob(Vector3.ZERO, Vector3.ONE, Color("#b9bcc4").darkened(i * 0.07), i)

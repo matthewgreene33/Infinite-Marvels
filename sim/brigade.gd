@@ -82,6 +82,12 @@ func finish(p, a: Dictionary) -> bool:
 		if d < far:
 			far = d
 			best = f
+	for id in w.car_fires.keys():          # a car in reach of the hose comes first
+		if w.thrown.tiles(w.cars[id]).any(func(t): return (t - p.pos).length_squared() <= HOSE * HOSE):
+			w.fire._burnt_car(id)
+			p.act = a
+			p.next = w.tick + EVERY
+			return true
 	if far <= HOSE * HOSE:
 		w.fires.erase(w.fire.key(Vector2i(best.at[0], best.at[1])))
 		w.fire.marks_wet(Vector2i(best.at[0], best.at[1]), p.id, a.ev)

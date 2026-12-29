@@ -100,7 +100,7 @@ func apply_snapshot(s: Dictionary, smooth := true) -> void:
 			if int(p.id) != id: continue
 			if _open.has(_shell.get(id, id)): return 0.0
 			return Roofs.height(p.roof, p.rect, x, z) if p.has("roof") else float(p.floors * Geo.FLOOR_H)
-		return 0.0)
+		return 0.0, s.get("charred", []))
 	var before := _goods
 	_goods = s.get("goods", {})
 	var seen := _open.duplicate()

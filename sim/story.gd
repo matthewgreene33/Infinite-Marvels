@@ -168,6 +168,8 @@ func line(e: Dictionary) -> String:
 		"fire_arrives": return "%s gets to %s with a hose." % [a, pl]
 		"rescued": return "%s carries %s out of the fire." % [a, b]
 		"fire_starts": return "A fire starts in %s." % pl
+		"car_burns": return "%s's car catches fire." % a
+		"car_burnt": return "%s's car is left a burnt-out shell." % a
 		"fire_spreads": return "The fire jumps across to %s." % pl
 		"burnt": return "The fire burns through a %s at %s." % [d.what, pl]
 		"eaten": return "Acid eats through a %s at %s." % [d.what, pl]

@@ -5,6 +5,7 @@ extends RefCounted
 ## house down like any other. w.fires: {"x,y": {at, place, left, ev, by, blow}}. w.charred: tiles with nothing left to burn.
 ## w.marks: {kind, place, at, until, ev, by}: "ice", "wet", "acid". A building whose wiring is burnt out is in w.smashed
 ## with what "wiring", because it is mended like the rest.
+## Cars burn too. w.car_fires: {car id: {left, ev, by, blow}}. A burnt-out car is a wreck like a thrown one, see wrecks.gd.
 
 const MIN := 12
 const EVERY := 6                  # ticks between one step of the fire and the next: half a minute
@@ -14,6 +15,10 @@ const JUMP := 0.004              # per burning tile and step, across a gap of on
 const WEATHER := {"clear": 1.0, "heat": 1.5, "fog": 0.7, "rain": 0.45, "storm": 0.35, "snow": 0.45}
 const SIDES := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const ACID_TAKES := 2 * MIN
+const CAR_FUEL := 40              # steps: a bit over three minutes
+const CAR_REACH := 3              # tiles the heat of a fire crosses to reach a car
+const CAR_TAKES := 0.02           # per burning tile in reach, each step
+const CAR_SPREADS := 0.03         # per burning car, each step, to the wall or car beside it
 
 var w
 
@@ -22,7 +27,7 @@ func _init(world) -> void:
 	w = world
 
 
-func live() -> bool: return not w.fires.is_empty() or w.marks.any(func(m): return m.kind == "acid")
+func live() -> bool: return not w.fires.is_empty() or not w.car_fires.is_empty() or w.marks.any(func(m): return m.kind == "acid")
 
 func key(c: Vector2i) -> String: return "%d,%d" % [c.x, c.y]
 
@@ -63,6 +68,8 @@ func light(c: Vector2i, by: int, blow: int, ev := -1) -> bool:
 ## Flames or heat from a shot: it catches where it lands, or on the nearest thing beside it.
 func ignite(at: Vector2i, by: int, blow: int, strength: float) -> void:
 	if w.rng.randf() > 0.25 + strength / 150.0: return
+	var car: int = w.things.car_on(at)
+	if car >= 0 and light_car(car, by, blow): return
 	for c in [at, at + SIDES[0], at + SIDES[1], at + SIDES[2], at + SIDES[3]]:
 		if light(c, by, blow): return
 
@@ -103,6 +110,8 @@ func _thaw_fire(at: Vector2i, r: int, how: String, blow: int) -> void:
 			w.fires.erase(k)
 	for place in out:
 		if not on_fire(place): ended(out[place], how, [blow])
+	for id in w.car_fires.keys():
+		if w.thrown.tiles(w.cars[id]).any(func(t): return absi(t.x - at.x) <= r and absi(t.y - at.y) <= r): _burnt_car(id)
 
 
 ## Electricity: it burns out a building's wiring, and runs through water to whoever stands in it.
@@ -152,7 +161,9 @@ func _gives_way(c: Vector2i, by: int, blow: int, cause: int, kind: String) -> vo
 
 func step() -> void:
 	_marks()
-	if w.fires.is_empty() or w.tick % EVERY: return
+	if w.tick % EVERY or w.fires.is_empty() and w.car_fires.is_empty(): return
+	_cars()
+	if w.fires.is_empty(): return
 	var air: float = WEATHER.get(w.sky.kind, 1.0)
 	var fresh := []
 	var spent := []
@@ -199,6 +210,83 @@ func ended(f: Dictionary, how: String, more: Array) -> void:
 		if w.charred[k] == f.place: lost += 1
 	var ev: int = w.event("fire_out_in", [f.by], f.place, [f.ev] + more, {"how": how, "tiles": lost})
 	w.events[ev].seen = w.who_sees(Vector2i(f.at[0], f.at[1]))
+
+
+# ---- cars
+
+## A parked car, or one lying where it was thrown, catches.
+func light_car(id: int, by: int, blow: int, cause := -1) -> bool:
+	var c: Dictionary = w.cars[id]
+	if w.car_fires.has(id) or c.has("burnt") or c.owner < 0 or c.driver >= 0 or c.get("kind", "car") != "car" or c.state in ["away", "scrapped"]: return false
+	var under: Array = w.thrown.tiles(c)
+	if under.is_empty() or under.any(func(t): return marked("wet", t) or marked("ice", t)): return false
+	var ev: int = w.event("car_burns", [c.owner], -1, [cause if cause >= 0 else blow], {"car": id, "at": [under[0].x, under[0].y]})
+	w.events[ev].seen = w.who_sees(under[0])
+	c.state = "burning"          # nobody drives off in it
+	w.car_fires[id] = {"left": CAR_FUEL, "ev": ev, "by": by, "blow": blow}
+	w.wake = 0
+	return true
+
+
+## Heat crosses the pavement to what is parked there, and a car alight can set the wall or the car beside it going.
+func _cars() -> void:
+	var air: float = WEATHER.get(w.sky.kind, 1.0)
+	var heat := {}           # tile -> a fire close enough to set a car there alight
+	for f in w.fires.values():
+		for x in range(-CAR_REACH, CAR_REACH + 1):
+			for y in range(-CAR_REACH, CAR_REACH + 1):
+				heat[Vector2i(f.at[0] + x, f.at[1] + y)] = f
+	for id in w.car_fires:
+		for t in w.thrown.tiles(w.cars[id]):
+			for s in SIDES:
+				if not heat.has(t + s): heat[t + s] = w.car_fires[id]
+	if not heat.is_empty():
+		for c in w.cars:
+			if w.car_fires.has(c.id): continue
+			for t in w.thrown.tiles(c):
+				if not heat.has(t): continue
+				var f: Dictionary = heat[t]
+				if w.rng.randf() < CAR_TAKES * air: light_car(c.id, f.by, f.blow, f.ev)
+				break
+	for id in w.car_fires.keys():
+		var f: Dictionary = w.car_fires[id]
+		var under: Array = w.thrown.tiles(w.cars[id])
+		if w.rng.randf() < CAR_SPREADS * air:
+			var far: Vector2i = under[w.rng.randi_range(0, under.size() - 1)] + SIDES[w.rng.randi_range(0, 3)] * w.rng.randi_range(1, 2)
+			if material(far) != "":
+				var was: int = w.events.size()
+				if light(far, f.by, f.blow) and w.events.size() > was: w.events[-1].causes.append(f.ev)
+		for p in w.people:          # nobody stands that close and stays whole
+			if p.status != "free" or p.role in ["firefighter", "fire captain"] or w.map.place_of(p.pos) >= 0: continue
+			if not under.any(func(t): return (t - p.pos).length_squared() <= 1): continue
+			var ev: int = w.event("scorched", [p.id, f.by], -1, [f.ev], {"dmg": 4})
+			w.events[ev].seen = w.who_sees(p.pos)
+			_hurt(p, f.by, ev, 4)
+		f.left -= 1
+		if f.left <= 0 or w.sky.kind in ["rain", "storm"] and w.rng.randf() < 0.08: _burnt_car(id)
+
+
+## Out, one way or another. What is left is a black shell that the owner has to have taken away.
+func _burnt_car(id: int) -> void:
+	var f: Dictionary = w.car_fires[id]
+	var c: Dictionary = w.cars[id]
+	w.car_fires.erase(id)
+	if c.driver >= 0 or c.state in ["away", "scrapped"]: return
+	if c.spot >= 0:          # it stays where it was parked
+		var under: Array = w.thrown.tiles(c)
+		var mid: Vector2 = (Vector2(under[0]) + Vector2(under[1]) + Vector2.ONE) * 0.5 * w.TILE_METRES
+		var turn := Quaternion(Vector3.UP, (1 - int(c.heading)) * PI / 2)
+		c.rest = [mid.x, 0.74, mid.y, turn.x, turn.y, turn.z, turn.w]
+		c.lies = [c.pos.x, c.pos.y]
+		c.spot = -1
+	c.bends = c.get("bends", [])
+	c.state = "wrecked"
+	c.burnt = true
+	c.part = false
+	c.bill = -1
+	for k in ["found", "job", "tried"]: c.erase(k)
+	c.ev = w.event("car_burnt", [c.owner], -1, [f.ev], {"car": id})
+	w.events[c.ev].seen = w.who_sees(c.pos)
 
 
 ## Once a fire has taken hold, what is kept in the building goes with it.

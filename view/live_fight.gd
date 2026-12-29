@@ -7,6 +7,7 @@ const FLOOR := 0.17
 const GUARD := {"lean": 0.1, "drop": 0.1, "stance": 0.3, "wide": 0.22, "l": Vector3(0.16, 0.14, 0.42), "r": Vector3(-0.15, 0.1, 0.28)}
 const TEAM := [Color("#7fc4ff"), Color("#ff8f7a")]
 
+var _tongues := Flames._many(Flames._card(0.5), Flames._shader("flame"))
 var main: Node3D
 var arena                      # LiveArena
 var cast: Array = []           # one Fighter for each fighter of the arena
@@ -137,6 +138,7 @@ func begin(view: Node3D, fight) -> void:
 	main = view
 	arena = fight
 	add_child(_noise)
+	add_child(_tongues)
 	if AudioServer.get_bus_effect_count(0) == 0:
 		var limit := AudioEffectHardLimiter.new()          # however much happens at once, it never distorts
 		limit.ceiling_db = -3.0
@@ -677,8 +679,16 @@ func _things(_dt: float) -> void:
 			_shot_nodes.erase(key)
 	if not arena.fighters.any(func(f): return f.state == "wrap"):
 		for m: MeshInstance3D in _coils: m.visible = false
+	var tongues := []        # real flames on whoever is alight, and trailing whatever fire is in the air
 	for f: Dictionary in arena.fighters:
-		if f.burn > 0.0 and randf() < 0.5: _puffs(cast[f.id].middle(), 1, Color("#ff7a22"), 0.13, 0.7)
+		if f.burn <= 0.0: continue
+		var mid: Vector3 = cast[f.id].middle()
+		for k in 4: tongues.append([mid + Vector3(sin(k * 1.9) * 0.28, k * 0.28 - 0.7, cos(k * 1.9) * 0.28) * f.size, Vector3(0.6, 1.1, 1) * f.size, Color.WHITE, Color(k * 0.27 + f.id * 0.11, clampf(f.burn, 0.0, 1.0), 0, 0)])
+	for s: Dictionary in arena.shots:
+		if s.kind not in ["fire", "breath"]: continue
+		var big: float = 1.0 if s.kind == "fire" else 1.0 + (0.7 - s.life) * 2.2
+		for k in 3: tongues.append([s.pos + Vector3.UP * (FLOOR - 0.35 * big) - s.vel.normalized() * k * 0.45, Vector3(0.8, 1.0, 1) * big * (1.0 - k * 0.2), Color.WHITE, Color(k * 0.31 + s.by * 0.17, 1.0 - k * 0.2, 0, 0)])
+	Flames._fill(_tongues, tongues)
 
 
 ## A body bigger than life that stands between the eye and somebody else is thinned until it is out of the way.

@@ -68,6 +68,7 @@ var groaning: Array = []     # buildings about to come down, see collapse.gd
 var fallen: Array = []       # and those that have
 var fires := {}              # burning tiles, see fire.gd
 var charred := {}            # tiles with nothing left to burn -> place
+var car_fires := {}          # cars alight, see fire.gd
 var marks: Array = []        # ice, water and acid left by powers
 var brigade := {"called": {}}
 var soon: Array = []         # [tick, what, id, kind]: troubles that will strike later today, soonest first
@@ -606,7 +607,7 @@ func was_at(p: Person, t: int) -> int:
 
 # ---- saving the world as it is
 
-const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sagas", "smashed", "groaning", "fallen", "fires", "charred", "marks", "brigade", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
+const PLAIN := ["seed_used", "tick", "items", "events", "debts", "plans", "cases", "personas", "fights", "sagas", "smashed", "groaning", "fallen", "fires", "car_fires", "charred", "marks", "brigade", "press", "city_owes", "touched", "claims", "outside", "visitors", "sky", "dreams", "cars", "wakes", "slots", "soon", "city", "food", "faults"]
 
 
 static func _fields(o: Object) -> Dictionary:
@@ -695,10 +696,18 @@ func snapshot() -> Dictionary:
 	var cs := []
 	for c in cars:
 		if c.state in ["away", "scrapped"]: continue      # out of town, or gone for good
-		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
+		cs.append({"id": c.id, "owner": c.owner, "driver": c.driver, "spot": c.spot, "heading": c.heading, "state": c.state, "color": c.color, "stopped": c.stopped, "dents": c.dents, "burnt": c.has("burnt"), "kind": c.get("kind", "car"), "riders": c.get("riders", []), "bends": c.get("bends", []), "rest": c.get("rest", []) if c.spot < 0 and c.driver < 0 else [], "pos": _metres(c.pos),
 			"way": c.way.map(_metres) if c.driver >= 0 else []})
 	var fl := []
 	for f in fires.values(): fl.append({"pos": _metres(Vector2i(f.at[0], f.at[1])), "place": f.place, "left": f.left})
+	for id in car_fires:
+		var under: Array = thrown.tiles(cars[id])
+		for t in [under[0], under[-1]]: fl.append({"pos": _metres(t), "place": -1, "left": car_fires[id].left, "car": true})
+	var black := []          # burnt-out floor, and whose it is
+	for k in charred:
+		var c: PackedStringArray = k.split(",")
+		var m := _metres(Vector2i(int(c[0]), int(c[1])))
+		black.append([m[0], m[1], charred[k]])
 	var mk := marks.map(func(m): return {"kind": m.kind, "pos": _metres(Vector2i(m.at[0], m.at[1])), "r": m.r * TILE_METRES, "place": m.place})
 	var dead: Array = smashed.filter(func(b): return b.n == -2).map(func(b): return b.place)
-	return {"fires": fl, "marks": mk, "no_power": dead, "tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "groaning": groaning.map(func(g): return g.place), "wrecks": wrecks, "alerts": al}
+	return {"fires": fl, "charred": black, "marks": mk, "no_power": dead, "tick": tick, "cars": cs, "minute_of_day": (tick % DAY) / MIN, "sky": sky.kind, "people": ps, "damage": holes, "groaning": groaning.map(func(g): return g.place), "wrecks": wrecks, "alerts": al}

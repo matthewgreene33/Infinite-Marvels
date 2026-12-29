@@ -24,7 +24,7 @@ const READ := ["racket_demand", "racket_paid", "racket_refused", "racket_beats",
 	"visit", "visit_over", "day_out", "taken_home", "asked_outside", "outside_came", "outside_left", "fire_out",
 	"car_thrown", "car_lands", "car_wrecked", "got_free", "power_back", "sees_again", "hears_again", "poison_out", "seen_again",
 	"uses_power", "way_clear", "lent_over", "faded", "came_down", "strong_again", "well_again", "caught_it", "mishap", "luck_turns", "came_back", "set_down",
-	"finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready",
+	"car_burns", "car_burnt", "finds_car", "car_job", "car_mended", "car_scrapped", "bought_car", "warned", "police_ready",
 	"groans", "collapse", "moves_in", "dug_out", "moves_back", "signs_for", "buys_bricks", "brings_bricks", "site_cleared", "rebuilt",
 	"press_hears", "tells_press", "writes_up", "prints", "papers_come", "takes_ad", "named_in_paper", "police_notice", "answers_notice",
 	"job_gone", "back_to_work", "bank_wont_build", "loan_paid", "fetches_things", "suspect_says", "brings_paper", "bank_borrows", "escapes", "new_cell", "slips_away", "taken_back", "city_borrows"]
@@ -933,12 +933,18 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 		"car_wrecked":
 			if not cars[d.car].has("rest") or cars[d.car].state != d.state: note("car_wrecked: it is not lying there like that", id)
 			if not events[e.causes[-1]].kind == "fight_start": note("car_wrecked: by no fight", id)
+		"car_burns":
+			if not get("car_fires").has(d.car): note("car_burns: it is not alight", id)
+			if cars[d.car].owner != who[0]: note("car_burns: not their car", id)
+		"car_burnt":
+			if get("car_fires").has(d.car): note("car_burnt: it is still burning", id)
+			if not cars[d.car].has("burnt") or not cars[d.car].has("rest"): note("car_burnt: no shell is standing there", id)
 		"finds_car":
 			var c: Dictionary = cars[d.car]
 			if c.owner != who[0] or people[who[0]].car != d.car: note("finds_car: not their car", id)
 			if map.apart(people[who[0]].pos, c.pos) > 10.0: note("finds_car: not near it", id)
 			if not c.has("rest") or c.state != d.state: note("finds_car: it is not lying there like that", id)
-			if not events.slice(0, id).any(func(x): return x.kind == "car_thrown" and x.d.car == d.car or x.kind == "car_thrown" and d.car in x.d.get("cars", []) or x.kind == "car_wrecked" and x.d.car == d.car): note("finds_car: nobody ever threw it", id)
+			if not events.slice(0, id).any(func(x): return x.kind == "car_thrown" and x.d.car == d.car or x.kind == "car_thrown" and d.car in x.d.get("cars", []) or x.kind in ["car_wrecked", "car_burnt"] and x.d.car == d.car): note("finds_car: nobody ever threw it", id)
 		"car_job":
 			if not cars[d.car].has("rest"): note("car_job: that car is not lying anywhere", id)
 			if map.apart(people[who[0]].pos, places[place].front) > 2.0 if d.note else map.place_of(people[who[0]].pos) != place or map.place_of(people[who[1]].pos) != place: note("car_job: not at the workshop", id)

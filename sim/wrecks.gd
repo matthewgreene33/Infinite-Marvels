@@ -177,5 +177,5 @@ func _put_away(p, c: Dictionary) -> void:
 
 
 func _whole(c: Dictionary) -> void:
-	for k in ["rest", "lies", "bends", "found", "job", "tried"]: c.erase(k)
+	for k in ["rest", "lies", "bends", "found", "job", "tried", "burnt"]: c.erase(k)
 	c.dents = 0
