@@ -108,6 +108,7 @@ func _process(dt: float) -> void: tick_view(minf(dt, 0.1))
 
 
 func tick_view(dt: float) -> void:
+	Mesher.material().set_shader_parameter("clear_at", Vector3.ZERO)      # only a close shot asks for it
 	if ring == null and bout == null and city.falling.is_empty(): _look_for_fight()
 	live.waits = ring != null or bout != null
 	if bout:
@@ -377,6 +378,7 @@ func _reset_lens() -> void:
 	city.watch_cars(false)
 	ring = null
 	Mesher.material().set_shader_parameter("clear_to", 0.0)
+	Mesher.material().set_shader_parameter("clear_at", Vector3.ZERO)
 	cam.fov = 40
 	cam.h_offset = 0.0
 	cam.v_offset = 0.0
@@ -612,6 +614,7 @@ func _shot(ids: Array, dt: float, closer := 1.0) -> void:
 	var close := INF
 	for p: Vector3 in near: close = minf(close, cam.global_position.distance_to(p + Vector3.UP))
 	Mesher.material().set_shader_parameter("clear_to", maxf(close * 0.7, 0.0))
+	Mesher.material().set_shader_parameter("clear_at", first + Vector3.UP)
 
 
 ## The buildings that stand between the eye and these spots, or over their heads.

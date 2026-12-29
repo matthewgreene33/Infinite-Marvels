@@ -138,6 +138,7 @@ func snapshot() -> Dictionary:
 		if p.path.is_empty() and q.status == "free":
 			if q.act == "sleep": _to_bed(q, p, beds)
 			elif q.act in SITS: _to_seat(q, p, seats)
+			elif q.act == "sit_out": _to_bench(q, p, seats)
 			elif q.act in ["work", "shop", "browse"] and not q.has("chair"): _at_something(q, p)
 		if q.act in ["dig", "clear", "build"]:           # with their face to the heap
 			for it in w.fallen:
@@ -261,6 +262,30 @@ func _to_seat(q: Dictionary, p, seats: Dictionary) -> void:
 	q.chair = there[0][there[1]].slice(0, 4)
 	q.lounge = there[0][there[1]][4]
 	there[1] += 1
+
+
+var _benches := []          # where the city has them drawn
+var _benches_of: Object
+
+
+## Somebody sitting out takes the bench beside them, two to a bench, and the grass when there is none.
+func _to_bench(q: Dictionary, p, seats: Dictionary) -> void:
+	var here := (Vector2(p.pos) + Vector2(0.5, 0.5)) * float(w.TILE_METRES)
+	if _benches_of != w:
+		_benches_of = w
+		_benches = w.to_im_map().props.filter(func(o): return o.kind == "bench")
+	for o in _benches:
+		var at := Vector2(o.pos[0], o.pos[1])
+		if at.distance_to(here) > 5.0: continue
+		var key := "bench %d %d" % [int(at.x), int(at.y)]
+		var taken: int = seats.get(key, 0)
+		if taken >= 2: continue
+		var front := 1.0 if int(o.facing) == 0 else -1.0
+		var x := at.x + (-0.4 if taken == 0 else 0.4)
+		q.chair = [x, at.y + 0.1 * front, x, at.y + 2.0 * front]
+		q.lounge = true
+		seats[key] = taken + 1
+		return
 
 
 ## Somebody working or shopping does it at the nearest thing there is, not at the empty air.

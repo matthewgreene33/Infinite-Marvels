@@ -287,7 +287,7 @@ static func frame(m: Dictionary, u: float, tall: float, wide: float) -> PackedVe
 	var hips: Vector3 = way.call(0)
 	p[PELVIS] = Vector3(hips.x, hips.y * 0.84, hips.z)
 	p[CHEST] = p[PELVIS] + way.call(1).normalized() * 0.47
-	p[HEAD] = p[CHEST] + way.call(2).normalized() * 0.4
+	p[HEAD] = p[CHEST] + (way.call(2).normalized() + way.call(1).normalized()).normalized() * 0.4      # as recorded the head hangs
 	for i in 2:
 		p[SH_L + i] = p[CHEST] + way.call(3 + i).normalized() * 0.3 * wide + Vector3.UP * 0.1
 		p[EL_L + i] = p[SH_L + i] + way.call(5 + i * 2).normalized() * ARM
