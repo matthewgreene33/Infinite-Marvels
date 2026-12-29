@@ -13,7 +13,7 @@ const KINDS := ["racket_demand", "racket_paid", "racket_refused", "racket_beats"
 	"locks_up", "ransom_note", "ransom_asked", "ransom_paid", "storms_in", "freed", "mask_broken", "let_go_captive",
 	"busted", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom",
 	"blackmail_note", "not_me", "pays_hush", "asks_again", "refuses_hush", "exposes", "hangs_up", "looks_away", "slips_out", "relents",
-	"copies_mask", "impostor_robs", "hears_blame", "catches_impostor", "fake_unmasked", "fake_wins", "name_ruined", "turns_bad", "calls_partner", "backs_up"]
+	"copies_mask", "impostor_robs", "hears_blame", "catches_impostor", "fake_unmasked", "fake_wins", "name_ruined", "turns_bad", "calls_partner", "backs_up", "two_on_one"]
 
 const NAMES := ["racket_demand", "vows_mask", "seizes"]
 
@@ -99,7 +99,7 @@ func _end(s: Dictionary) -> void:
 
 func midnight() -> void:
 	for s in w.sagas:
-		if s.ally >= 0 and s.fight < 0 and w.tick - s.ally_at > 3 * DAY: s.ally = -1
+		if s.ally >= 0 and s.fight < 0 and w.tick - s.ally_at > DAY: s.ally = -1
 	for s in w.sagas:
 		if s.step == "over":
 			_comes_back(s)
@@ -266,9 +266,9 @@ func decide(p) -> bool:
 		if s.step == "over": continue
 		if p.id == s.boss: return _boss(p, s)
 		if p.id == s.hero and _hero(p, s): return true
-		if p.id == s.ally and s.fight < 0 and w.tick >= s.ally_at + HOUR and (w.hour() >= 17.0 or w.hour() < 2.0) and _can_act(p) and p.persona >= 0 and w.personas[p.persona].active:
+		if p.id == s.ally and _can_act(p) and p.persona >= 0 and w.personas[p.persona].active:
 			p.hidden = true
-			w.go(p, "back_up", w.look_for(p, _p(s.boss)), MIN, {"saga": s.id}, 4)
+			w.go(p, "back_up", w.places[s.hide].safe if s.step == "held" else w.look_for(p, _p(s.boss)), MIN, {"saga": s.id}, 4)
 			return true
 	if p.role == "officer" or p.role == "detective":
 		for s in w.sagas:
@@ -349,10 +349,12 @@ func _hero(p, s: Dictionary) -> bool:
 		return true
 	if s.step == "racket" and w.tick >= s.due and (h >= 17.0 or h < 2.0) and p.injury < 25.0 and s.tries < 3:
 		p.hidden = true
+		_call_partner(s, p)
 		w.go(p, "showdown", w.look_for(p, _p(s.boss)), MIN, {"saga": s.id}, 4)
 		return true
 	if s.step == "held" and s.noted and w.tick >= s.next:
 		p.hidden = true
+		_call_partner(s, p)
 		w.go(p, "storm_in", w.places[s.hide].safe, MIN, {"saga": s.id}, 4)
 		return true
 	return false
@@ -499,35 +501,70 @@ func _fight(s: Dictionary, a, b, causes: Array, over: String) -> void:
 	w.brawl.start(a, b, causes, over, {"saga": s.id}, tool)
 
 
-## Somebody on the same side, from the same team, who is fit to go and has a mask to go in.
+## Somebody from the same team who is fit to go. One who has a power and no mask yet puts one on for this.
 func _call_partner(s: Dictionary, hero) -> void:
 	if s.ally >= 0 or hero.status != "free": return
 	for team: Dictionary in w.powers.state.teams:
-		if hero.id not in team.members: continue
+		if hero.id not in team.members or team.side != "heroes": continue
 		for id: int in team.members:
 			var q = _p(id)
-			if id == hero.id or id == s.boss or q.persona < 0 or not w.personas[q.persona].active or not _can_act(q) or q.injury >= 25.0 or in_saga(id): continue
+			if id == hero.id or id == s.boss or id == s.victim or not _can_act(q) or q.injury >= 25.0 or q.plan >= 0 or in_saga(id): continue
+			if q.persona >= 0:
+				if not w.personas[q.persona].active: continue
+			elif q.role in ["officer", "detective"] or not _new_mask(s, q, hero): continue
 			s.ally = id
 			s.ally_at = w.tick
 			var x: Dictionary = w.personas[q.persona]
 			if x.name == "": x.name = w.mask.NAMES[x.coat][w.rng.randi_range(0, 1)]
-			_say(s, "calls_partner", [hero.id, id], w.map.place_of(hero.pos), [], {"name": w.personas[hero.persona].name, "partner": x.name})
+			var mine: Dictionary = w.personas[hero.persona]
+			if mine.name == "": mine.name = w.mask.NAMES[mine.coat][w.rng.randi_range(0, 1)]
+			_say(s, "calls_partner", [hero.id, id], w.map.place_of(hero.pos), [], {"name": mine.name, "partner": x.name})
+			w.stop(q)          # they drop what they were doing, or get out of bed
 			return
 
 
+func _new_mask(s: Dictionary, q, hero) -> bool:
+	var coats: Array = w.mask.NAMES.keys().filter(func(c): return c != q.coat and not w.personas.any(func(x): return x.coat == c))
+	if coats.is_empty(): return false
+	var coat: String = coats[w.rng.randi_range(0, coats.size() - 1)]
+	var ev := _say(s, "vows_mask", [q.id, s.boss], w.map.place_of(q.pos), [], {"coat": coat, "for": hero.id, "team": true})
+	q.persona = w.personas.size()
+	w.personas.append({"id": q.persona, "wearer": q.id, "name": "", "coat": coat, "active": true, "since": w.day(), "nights": 0, "last_night": w.day() - 1,
+		"deeds": [], "wrongs": [], "visited": [], "carry": -1, "ev": ev})
+	return true
+
+
+## The one who was called gets there. In time to make it two against one, too late and alone, or early and waiting.
 func _back_up(p, s: Dictionary) -> void:
 	var boss = _p(s.boss)
+	var hero = _p(s.hero) if s.hero >= 0 else null
 	p.hidden = true
-	if not w.reached(p, boss) or w.brawl.busy(boss) or boss.status != "free":
+	if s.ally != p.id:          # it was settled before they got there
 		w.go(p, "unmask", w.places[p.home].safe, 2)
 		return
-	w.stop(boss)
-	var ev := _say(s, "backs_up", [p.id, boss.id], w.map.place_of(boss.pos), [], {"name": w.personas[p.persona].name})
-	_fight(s, p, boss, [ev], "backup")
+	if boss.status == "free" and w.reached(p, boss):
+		if s.fight >= 0:
+			var first: Dictionary = w.fights[s.fight]
+			if first.on and s.what in ["showdown", "rescue"] and first.b == boss.id and not w.brawl.busy(p):
+				w.stop(p)
+				var two := _say(s, "two_on_one", [p.id, boss.id], w.map.place_of(boss.pos), [], {"name": w.personas[p.persona].name})
+				w.brawl.join(first, p, [two], first.over)
+				return
+		elif hero != null and hero.act.get("k", "") in ["showdown", "storm_in"] and w.tick - s.ally_at < 3 * HOUR:
+			w.go(p, "back_up", boss.pos, 2 * MIN, {"saga": s.id}, 4)
+			return
+		elif not w.brawl.busy(boss) and s.tries > 0:
+			w.stop(boss)
+			var ev := _say(s, "backs_up", [p.id, boss.id], w.map.place_of(boss.pos), [], {"name": w.personas[p.persona].name})
+			_fight(s, p, boss, [ev], "backup")
+			return
+	if s.fight < 0: s.ally = -1
+	w.go(p, "unmask", w.places[p.home].safe, 2)
 
 
 func _confront(p, s: Dictionary) -> void:
 	var boss = _p(s.boss)
+	if _wait_for_partner(p, s, "showdown"): return
 	s.tries += 1
 	if not w.reached(p, boss) or w.brawl.busy(boss) or boss.status != "free":
 		w.go(p, "unmask", w.places[p.home].safe, 2)
@@ -537,6 +574,23 @@ func _confront(p, s: Dictionary) -> void:
 	if x.name == "": x.name = w.mask.NAMES[x.coat][w.rng.randi_range(0, 1)]
 	var ev := _say(s, "hero_confronts", [p.id, boss.id], w.map.place_of(boss.pos), [], {"name": x.name})
 	_fight(s, p, boss, [ev], "showdown")
+	_both_in(s)
+
+
+## The one who called holds back until the partner is there too, for up to an hour.
+func _wait_for_partner(p, s: Dictionary, doing: String) -> bool:
+	if s.ally < 0 or w.tick - s.ally_at >= HOUR: return false
+	var q = _p(s.ally)
+	if q.act.get("k", "") != "back_up" or w.reached(q, _p(s.boss)): return false
+	w.go(p, doing, p.pos, 2 * MIN, {"saga": s.id}, 4)
+	return true
+
+
+## A partner who is already there goes in with them.
+func _both_in(s: Dictionary) -> void:
+	if s.ally < 0 or s.fight < 0: return
+	var q = _p(s.ally)
+	if _can_act(q) and w.reached(q, _p(s.boss)): _back_up(q, s)
 
 
 ## After the showdown the villain goes after the mask to see where it goes home.
@@ -841,6 +895,7 @@ func _pay_up(p, s: Dictionary) -> void:
 
 func _storm(p, s: Dictionary) -> void:
 	var boss = _p(s.boss)
+	if s.step == "held" and _wait_for_partner(p, s, "storm_in"): return
 	if s.step != "held" or w.map.place_of(p.pos) != s.hide:
 		s.next = w.tick + 2 * HOUR
 		return
@@ -853,6 +908,7 @@ func _storm(p, s: Dictionary) -> void:
 		return
 	w.stop(boss)
 	_fight(s, p, boss, [ev], "rescue")
+	_both_in(s)
 
 
 func _bust(o, s: Dictionary) -> void:
@@ -911,7 +967,7 @@ func step() -> void:
 		_begin()
 	for s in w.sagas:
 		if s.step == "over": continue
-		if s.fight >= 0 and not w.fights[s.fight].on:
+		if s.fight >= 0 and not _still_on(s.fight):
 			_fought(s)
 		elif s.step == "racket" and w.tick % (10 * MIN) == 0:
 			_hear(s)
@@ -989,6 +1045,24 @@ func _held(s: Dictionary) -> void:
 		_end(s)
 
 
+func _still_on(i: int) -> bool:
+	var group: int = w.fights[i].get("group", i)
+	return w.fights.any(func(f): return f.on and f.get("group", f.id) == group)
+
+
+## Whether somebody who joined the hero put the villain down.
+func _friend_won(s: Dictionary, first: Dictionary) -> int:
+	if not first.has("group"): return -1
+	for f: Dictionary in w.fights:
+		if f.get("group", -1) != first.group or f.id == first.id or f.b != s.boss: continue
+		for i in range(w.events.size() - 1, f.start, -1):
+			var e: Dictionary = w.events[i]
+			if e.kind == "fight" and f.a in e.who and f.b in e.who:
+				if e.d.winner == f.a: return f.a
+				break
+	return -1
+
+
 func _fought(s: Dictionary) -> void:
 	var f: Dictionary = w.fights[s.fight]
 	s.fight = -1
@@ -1007,6 +1081,10 @@ func _fought(s: Dictionary) -> void:
 	if boss.status == "dead":
 		_end(s)
 		return
+	var helper := _friend_won(s, f) if s.what in ["showdown", "rescue"] else -1
+	if helper >= 0:
+		winner = s.hero
+	if s.what in ["showdown", "rescue"] and (winner == s.hero or s.what == "rescue"): s.ally = -1
 	match s.what:
 		"shakedown":
 			var clerk = _p(f.b)
@@ -1026,7 +1104,7 @@ func _fought(s: Dictionary) -> void:
 			if hero.status == "dead":
 				_end(s)
 			elif winner == s.hero:
-				_say(s, "boss_beaten", [s.boss, s.hero], w.map.place_of(boss.pos), [], {"name": w.personas[hero.persona].name})
+				_say(s, "boss_beaten", [s.boss, s.hero], w.map.place_of(boss.pos), [], {"name": w.personas[hero.persona].name, "friend": w.personas[_p(helper).persona].name if helper >= 0 else ""})
 				# Somebody who was told about the racket comes for what is left of it.
 				if s.police >= 0 or boss.nerve < 0.4:
 					if s.police < 0: _to_police(s, hero)
@@ -1039,7 +1117,6 @@ func _fought(s: Dictionary) -> void:
 				s.next = w.tick + DAY
 				s.due = w.tick + 2 * DAY
 				if boss.injury < 45.0: _follow(s)
-				_call_partner(s, hero)
 		"backup":
 			var friend = _p(s.ally)
 			s.ally = -1
@@ -1137,9 +1214,12 @@ func line(e: Dictionary, t) -> String:
 		"sets_on_racket": return "%s %s. The shops are going to pay for it." % [a, "did not get a power to stand behind a counter" if d.power else "is done earning it the slow way"]
 		"sets_on_ransom": return "%s is down to %s, and starts thinking about who somebody would pay to get back." % [a, t.money(d.cash)]
 		"comes_back": return "%s is out of the cells, and has not forgotten %s." % [a, b]
+		"vows_mask" when d.get("team", false): return "%s is not letting %s do this alone, and finds a %s coat to hide in." % [a, _p(d.for).name, d.coat]
 		"vows_mask": return "%s has had enough of seeing %s pushed around by %s, and finds a %s coat to hide in." % [a, _p(d.for).name if d.for != i else "the neighbours", b, d.coat] if d.for != i else "%s is not paying %s ever again. Out comes a %s coat, and a cover for the face." % [a, b, d.coat]
 		"hero_confronts": return "%s, masked as %s, comes for %s." % [a, _mask_word(d.name), b]
-		"boss_beaten": return "%s is beaten. %s tells them to leave the shops alone." % [a, t.cap(_mask_word(d.name))]
+		"boss_beaten":
+			if d.get("friend", "") != "": return "%s is beaten, with %s and %s both on them. They are told to leave the shops alone." % [a, _mask_word(d.name), _mask_word(d.friend)]
+			return "%s is beaten. %s tells them to leave the shops alone." % [a, t.cap(_mask_word(d.name))]
 		"hero_beaten": return "%s, masked as %s, gets the worst of it from %s." % [a, _mask_word(d.name), b]
 		"swears_payback": return "%s swears %s will pay for this." % [a, _mask_word(d.name)]
 		"follows_home": return "%s keeps well back and follows %s all the way home, to %s." % [a, _mask_word(d.name), at]
@@ -1150,7 +1230,8 @@ func line(e: Dictionary, t) -> String:
 		"copies_mask": return "%s %s. A %s coat and a covered face, and the city will think it is %s." % [a, "has not forgiven %s" % d.name if d.foe else "has a use for a good name", d.coat, d.name]
 		"impostor_robs": return "%s, dressed as %s, empties %s out of the till in front of %s." % [a, d.name, t.money(d.amt), b]
 		"hears_blame": return "%s hears from %s that %s is robbing shops. It was not them." % [a, b, d.name]
-		"calls_partner": return "%s calls %s: \"I can't take %s alone.\"" % [_cap(d.name), d.partner, _p(w.sagas[d.saga].boss).name]
+		"calls_partner": return "%s calls %s: \"I'm going after %s. Come with me.\"" % [_cap(d.name), d.partner, _p(w.sagas[d.saga].boss).name]
+		"two_on_one": return "%s gets there, and now %s has two of them to deal with." % [_cap(d.name), b]
 		"backs_up": return "%s finds %s. \"You met my partner.\"" % [_cap(d.name), b]
 		"catches_impostor": return "%s was waiting. %s walks in, and finds the real %s." % [a, b, d.name]
 		"fake_unmasked": return "%s is pulled out of the borrowed coat. %s was never a thief." % [a, t.cap(d.name)]

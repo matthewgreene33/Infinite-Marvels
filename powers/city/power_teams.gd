@@ -44,12 +44,15 @@ func _meet(a: int, b: int) -> void:
 		return
 	var p: Object = w.people[a]
 	var q: Object = w.people[b]
-	if p.plan >= 0 or q.plan >= 0 or p.hidden or q.hidden or not w.reached(p, q):
+	var masked: bool = side == "heroes" and p.hidden and q.hidden and p.persona >= 0 and q.persona >= 0      # two masks out on the same night
+	if p.plan >= 0 or q.plan >= 0 or ((p.hidden or q.hidden) and not masked) or not w.reached(p, q):
 		return
 	if p.rel.get(b, 0.0) < -20.0 or q.rel.get(a, 0.0) < -20.0:
 		return
-	var known := _how_they_know(a, b)
-	if known.is_empty() and p.rel.get(b, 0.0) > 35.0 and q.rel.get(a, 0.0) > 35.0 and w.tick - maxi(w.events[roles[a].ev].t, w.events[roles[b].ev].t) > 2 * w.DAY:
+	var known: Array = [] if masked else _how_they_know(a, b)
+	if masked:
+		known = [w.event("masks_meet", [a, b], w.map.place_of(p.pos), [roles[a].ev, roles[b].ev])]
+	if known.is_empty() and p.rel.get(b, 0.0) > 20.0 and q.rel.get(a, 0.0) > 20.0 and w.tick - maxi(w.events[roles[a].ev].t, w.events[roles[b].ev].t) > w.DAY:
 		# Friends with the same leaning: sooner or later one of them says it out loud.
 		known = [w.event("confides", [a, b], w.map.place_of(p.pos), [roles[a].ev, roles[b].ev])]
 	if known.is_empty() or w.tick - maxi(w.events[roles[a].ev].t, w.events[roles[b].ev].t) < w.HOUR:
