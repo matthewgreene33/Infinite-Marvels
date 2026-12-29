@@ -3,6 +3,7 @@ extends RefCounted
 ## The opened-up view of a building: low walls, floors and furniture, drawn from the map's rooms and doors.
 
 const Furniture := preload("res://sim/furniture.gd")
+const Decor := preload("res://view/decor.gd")
 const HIGH := 1.15
 const FLOORS := {"bank front": "#c9b487", "bank back": "#8f98a8", "police front": "#9fb0c9", "police back": "#9aa0a6", "bar front": "#8a5a42",
 	"diner front": "#c9bba0", "clinic front": "#a9cbc4", "grocery front": "#c3c99e", "pawnshop front": "#b3a3c4", "hardware front": "#d6b48a", "home home": "#c79a6b", "flats stairs": "#b7b0a2", "greenhouse front": "#b9b48f", "greenhouse back": "#a8a58a", "workshop front": "#a8917a", "workshop back": "#94897c",
@@ -163,6 +164,12 @@ func _furnish(m: Dictionary, p: Dictionary, r: Dictionary, box: Rect2) -> void:
 		["back", "greenhouse"]: _crates(Vector3(-hw + 0.7, 0, hd - 0.6), 1.0, int(w * 0.35))
 		["back", "grocery"], ["back", "diner"], ["back", "bar"], ["back", "police"]: _crates(Vector3(-hw + 0.7, 0, -hd + 0.6), 1.0, int(w / 1.0) - 1)
 		["home", _]: g.box(Vector3(0, 0.03, 0.1 * d), Vector3(w * 0.42, 0.05, d * 0.3), _pick(["#d9b45f", "#c97b63", "#7fa8a6"]))
+	var doors := []
+	for q in m.doors:
+		if int(q.get("floor", 0)) != int(r.get("floor", 0)) or not int(r.id) in [int(q.a), int(q.b)]: continue
+		var at: Vector3 = g.xf.affine_inverse() * Vector3(q.pos[0], g.xf.origin.y, q.pos[1])
+		doors.append(Vector2(at.x, at.z))
+	Decor.fit(g, "%s %s" % [p.kind, r.kind], w, d, all, doors, Vector2(serve.x, serve.z) if r.kind == "front" else Vector2.INF, rng)
 
 
 ## Two flights side by side at the back: one that comes up from below, and one that goes on up.

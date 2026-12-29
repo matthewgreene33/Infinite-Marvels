@@ -40,6 +40,12 @@ var _move_left := 0.0
 const MOVE_TIME := 0.7
 var aloft := false            # off the ground with nothing under their feet
 const REACH := 1.7           # how far apart two fighters stand
+const BESIDE := 0.45         # how far from the middle of a tile a body may stand next to a wall
+static var ground = null     # the simulation's map, so that bodies keep clear of its walls. Live sets it
+static var _here := {}       # tile -> how many have been put on it in this picture
+static var _picture := -1
+var _leg := 0                # which stretch of the way they are on
+var _place := 0              # how many stood on their tile before them
 
 
 func setup(person: int, q: Dictionary) -> void:
@@ -141,6 +147,9 @@ func _build(parts: Array) -> void:
 func tag(col: Color, rank := 0) -> void:
 	_tag.position.y = 2.7 + rank * 1.15
 	_tag.visible = col.a > 0.0
+	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+	# Up close a name would fill the screen.
+	if eye: _tag.pixel_size = 0.013 * clampf(eye.global_position.distance_to(global_position) / 40.0, 0.45, 1.0)
 	if _tag.visible: _tag.modulate = col
 
 
@@ -148,7 +157,7 @@ func tag(col: Color, rank := 0) -> void:
 func stand_at(at: Vector3, turn: float) -> void:
 	position = Vector3(at.x, position.y, at.z)
 	rotation.y = turn
-	_way = PackedVector3Array([position - _nudge])
+	_way = PackedVector3Array([position])
 	_gone = 1.0
 
 
@@ -180,27 +189,75 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
 	seen = q
 	_act = q.act
-	if _bones: (_bones.get_node("Body") as MeshInstance3D).set_instance_shader_parameter("sheltered", 1.0)    # it does not settle on people
 	aloft = q.get("aloft", false)
-	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false), q.look.get("as", -1)]: _dress(q)
+	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false), q.look.get("as", -1)]:
+		_dress(q)
+		(_bones.get_node("Body") as MeshInstance3D).set_instance_shader_parameter("sheltered", 1.0)    # it does not settle on people
 	_carry(q.get("carry", ""))
+	_count(q)
 	if visible: owed = 0.0
 	elif owed > 0.0:   # catch up before setting off again
-		if not _way.is_empty(): position = _way[-1] + _nudge
+		if not _way.is_empty(): _put(_way[-1])
 		owed = 0.0
+	var end := _clear(way[way.size() - 1], true)
+	if way.size() == 1 and _gone >= 1.0 and position == end and not _way.is_empty() and _way[-1] == end:
+		return                 # standing where they stood, which is most of the city most of the time
 	if not smooth or _way.is_empty():
-		position = way[way.size() - 1] + _nudge
-		_way = PackedVector3Array([way[way.size() - 1]])
-		_gone = 1.0
+		_put(end)
 		return
-	var from := position - _nudge
-	_way = PackedVector3Array([from])
-	for v in way:
-		if v.distance_to(_way[_way.size() - 1]) > 0.02: _way.append(v)
+	# What they have not walked yet they still walk, so that nobody cuts the corner of a building.
+	var ahead := PackedVector3Array([position])
+	if _gone < 1.0: ahead.append_array(_way.slice(_leg + 1))
+	var first := _clear(way[0], way.size() == 1)
+	var last: Vector3 = ahead[ahead.size() - 1]
+	if ground and not aloft and absf(last.y - first.y) < 0.1 and Vector2(last.x - first.x, last.z - first.z).length() > 4.5 and _act not in ["fight", "down", "dead"]:
+		_put(end)        # too far to be one step: whatever is between, they are not drawn walking through it
+		return
+	for i in way.size():
+		var v := end if i == way.size() - 1 else _clear(way[i], false)
+		if v.distance_to(ahead[ahead.size() - 1]) > 0.02: ahead.append(v)
+	_way = ahead
+	_leg = 0
 	_length = 0.0
 	for i in _way.size() - 1: _length += _way[i].distance_to(_way[i + 1])
 	# Someone fallen or fighting has only been pushed a step by the drawing, so they do not walk back.
 	_gone = 0.0 if _length > (3.0 if _act in ["fight", "down", "dead"] else 0.02) else 1.0
+
+
+func _put(at: Vector3) -> void:
+	position = at
+	_way = PackedVector3Array([at])
+	_leg = 0
+	_gone = 1.0
+
+
+## People who share a tile take places round it, one beside another.
+func _count(q: Dictionary) -> void:
+	if _picture != Engine.get_process_frames():
+		_picture = Engine.get_process_frames()
+		_here.clear()
+	var key := [floori(q.pos[0] / 2.0), floori(q.pos[1] / 2.0), int(q.get("level", 0))]
+	_place = _here.get(key, 0)
+	_here[key] = _place + 1
+
+
+## Where to draw them for a point of their way: a little off the middle of the tile, so that people do not stand in one
+## another, but never so far that they brush through a wall or the frame of a door.
+func _clear(v: Vector3, standing: bool) -> Vector3:
+	var off := _nudge
+	if standing and _place > 0: off = Vector3(0.6, 0, 0).rotated(Vector3.UP, _place * 2.4)
+	if ground == null or aloft or v.y > 1.0: return v + off
+	var tile := Vector2i(floori(v.x / 2.0), floori(v.z / 2.0))
+	if not ground.inside(tile): return v + off
+	if ground.tile(tile) == ground.DOOR: return v
+	for axis in 2:
+		var by := off.x if axis == 0 else off.z
+		if absf(by) <= BESIDE: continue
+		var next := tile + (Vector2i(int(signf(by)), 0) if axis == 0 else Vector2i(0, int(signf(by))))
+		if ground.inside(next) and ground.walkable(next): continue
+		if axis == 0: off.x = clampf(off.x, -BESIDE, BESIDE)
+		else: off.z = clampf(off.z, -BESIDE, BESIDE)
+	return v + off
 
 
 ## A crate in both arms while they are moving food or goods for work.
@@ -238,7 +295,8 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		for i in _way.size() - 1:
 			var leg := _way[i].distance_to(_way[i + 1])
 			if left <= leg or i == _way.size() - 2:
-				position = _way[i].lerp(_way[i + 1], clampf(left / maxf(leg, 0.001), 0, 1)) + _nudge
+				position = _way[i].lerp(_way[i + 1], clampf(left / maxf(leg, 0.001), 0, 1))
+				_leg = i
 				var dir := _way[i + 1] - _way[i]
 				if Vector2(dir.x, dir.z).length() > 0.01: rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.35)
 				break
@@ -254,9 +312,13 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		var c: Array = seen.chair
 		position = position.lerp(Vector3(c[0], position.y, c[1]), minf(1.0, dt * 6.0))
 		rotation.y = lerp_angle(rotation.y, atan2(c[2] - c[0], c[3] - c[1]), 0.2)
+	var abed: bool = seen.has("bed") and _act == "sleep" and not walking
+	if abed:      # feet at the foot of it, head on the pillow
+		position = position.lerp(Vector3(seen.bed[0], position.y, seen.bed[1]), minf(1.0, dt * 6.0))
+		rotation.y = seen.bed[2]
 	var lying := _act in ["sleep", "down", "dead"] and not walking
 	_body.rotation.x = -PI / 2 if lying else 0.0
-	_body.position = Vector3(0, (0.35 if _act == "sleep" else 0.16) if lying else 0.0, 0)
+	_body.position = Vector3(0, (0.68 if abed else 0.35 if _act == "sleep" else 0.16) if lying else 0.0, 0)
 	_move_left = maxf(0.0, _move_left - dt)
 	var pace := share * _length / maxf(dt, 0.001) / size if walking else 0.0    # metres a second on screen
 	_animate(walking, lying, pace, dt)

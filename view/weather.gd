@@ -80,5 +80,7 @@ func follow(focus: Vector3, reach: float, under: Array = []) -> void:
 	var wide := clampf(reach * 1.3, 24.0, 420.0)
 	_mat.set_shader_parameter("middle", focus)
 	_mat.set_shader_parameter("span", Vector3(wide, clampf(reach * 0.8, 20.0, 260.0), wide))
-	_mat.set_shader_parameter("amount", now.rain)
+	var near := clampf((reach - 10.0) / 60.0, 0.0, 1.0)      # up close: fewer and finer, so it does not curtain the people off
+	_mat.set_shader_parameter("amount", now.rain * lerpf(0.4, 1.0, near))
+	_mat.set_shader_parameter("fine", lerpf(0.4, 1.0, near))
 	_mat.set_shader_parameter("snow", _flakes)

@@ -37,7 +37,7 @@ func advance(dt: float, budget_ms := 11) -> int:
 	while _left >= 1.0:
 		_left -= 1.0
 		var known: int = w.events.size()
-		if speed <= 12.0: step_watched()
+		if speed <= 12.0: step_watched(n > 0)
 		else: w.step()
 		n += 1
 		if not halt_on.is_empty() and w.events.slice(known).any(func(e): return e.kind in halt_on):
@@ -49,13 +49,16 @@ func advance(dt: float, budget_ms := 11) -> int:
 	return n
 
 
-func step_watched() -> void:
+## With `more`, what was walked in this tick is added to what was walked in the ones before it in the same picture,
+## so that two ticks in one frame are not a leap.
+func step_watched(more := false) -> void:
 	var before := {}
 	for p in w.people: before[p.id] = [p.pos, p.path.slice(0, 8)]
 	var known: int = w.events.size()
 	w.step()
-	_way.clear()
-	_jumped = []
+	if not more:
+		_way.clear()
+		_jumped = []
 	var power: bool = w.events.slice(known).any(func(e): return e.kind == "power")
 	for p in w.people:
 		if not before.has(p.id) or before[p.id][0] == p.pos: continue
@@ -63,7 +66,7 @@ func step_watched() -> void:
 		if i < 0 and power:
 			_jumped.append(p.id)
 			continue
-		_way[p.id] = before[p.id][1].slice(0, i + 1) if i >= 0 else w.map.path(before[p.id][0], p.pos).slice(0, 12)
+		_way[p.id] = _way.get(p.id, []) + (before[p.id][1].slice(0, i + 1) if i >= 0 else w.map.path(before[p.id][0], p.pos).slice(0, 12))
 
 
 func run_to(tick: int) -> void:
@@ -92,6 +95,7 @@ func site(it: Dictionary) -> Array:
 
 func snapshot() -> Dictionary:
 	var s := w.snapshot()
+	Figure.ground = w.map
 	# What broke in this very tick waits until the fight scene gets to it, or for the next tick when nobody is watching.
 	if waits:
 		s.held = w.fallen.filter(func(it): return it.t == w.tick).map(func(it): return it.place)
@@ -107,12 +111,16 @@ func snapshot() -> Dictionary:
 		s.sites[it.place] = site(it)
 	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
 		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
+	var beds := {}            # home -> [its places to lie down, how many are taken]
+	var diggers := {}         # who is carrying something dug out of a heap
+	for x in w.items:
+		if x.holder >= 0 and x.has("dug"): diggers[x.holder] = true
 	for q in s.people:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if q.act == "rob" and p.path.is_empty() and p.plan >= 0: _at_work(q, p)
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
-		if w.items.any(func(x): return x.holder == p.id and x.has("dug")): q.carry = "things"
+		if diggers.has(p.id): q.carry = "things"
 		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
 		if p.bundle.get("n", 0) + p.bundle.get("old", 0) > 0: q.carry = "papers"
 		if not p.reams.is_empty() and p.act.get("k", "") == "stack_paper": q.carry = "reams"
@@ -129,6 +137,7 @@ func snapshot() -> Dictionary:
 			for d in Furniture.desks(w, p.job):
 				if d.tile == p.pos: q.chair = [d.chair.x, d.chair.y, d.desk.x, d.desk.y]
 		q.jumped = q.id in _jumped
+		if q.act == "sleep" and p.path.is_empty(): _to_bed(q, p, beds)
 		if q.act in ["dig", "clear", "build"]:           # with their face to the heap
 			for it in w.fallen:
 				if it.ev != p.act.at: continue
@@ -196,6 +205,26 @@ func _at_work(q: Dictionary, p) -> void:
 
 
 ## Places and barriers that a power keeps up at the moment, in metres.
+
+## Sleepers lie on the beds that are drawn, then the sofa: [where the feet go (x, z), which way to turn].
+func _to_bed(q: Dictionary, p, beds: Dictionary) -> void:
+	var place: int = w.map.place_of(p.pos)
+	if place < 0 or w.map.lots[place].kind != "home" or w.map.level(p.pos) != 0: return
+	if not beds.has(place):
+		var way := 1.0 if w.map.facing(place) == 2 else -1.0
+		var found := []
+		var pieces: Array = Furniture.in_room(w, p.pos).solid
+		for what in ["bed", "sofa"]:
+			for x in pieces:
+				if x.what != what: continue
+				var head := Vector2(-way, 0) if what == "bed" else Vector2(0, -way)      # where the pillow is
+				var feet: Vector2 = x.box.get_center() - head * 0.85
+				found.append([feet.x, feet.y, atan2(head.x, head.y) + PI])
+		beds[place] = [found, 0]
+	var there: Array = beds[place]
+	if there[1] < there[0].size(): q.bed = there[0][there[1]]
+	there[1] += 1
+
 func zones() -> Array:
 	var out := []
 	var m: float = w.TILE_METRES

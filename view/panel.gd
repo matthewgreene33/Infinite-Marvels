@@ -124,6 +124,7 @@ func _row(text: String, tint: Color, on_tap: Callable, strong := false) -> void:
 		b.add_theme_stylebox_override(k, s)
 	b.add_theme_font_size_override("font_size", 19)
 	b.pressed.connect(on_tap)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS      # so a finger can drag the list by its rows
 	body.add_child(b)
 
 
@@ -490,7 +491,7 @@ const SIZES := [["small", "Small", "One district, about 30 people. The best choi
 	["medium", "Medium", "Several districts, about 100 people."],
 	["downtown", "Downtown", "Towers of seven to eleven floors, every one lived in."],
 	["metro", "Metro", "Four districts under towers of up to eighteen floors, about 300 people. Best on a computer."],
-	["large", "Large", "The biggest so far, about 260 people. It needs a computer."]]
+	["large", "Large", "Nine low districts, about 260 people. It needs a computer."]]
 
 ## Asks how big the next city should be.
 func show_cities() -> void:
