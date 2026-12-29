@@ -566,7 +566,7 @@ func _shot(ids: Array, dt: float) -> void:
 	if not _shot_at.is_finite() or _shot_at.distance_to(centre) > 24.0:          # too far to swing there: cut to it
 		_shot_at = centre
 		_shot_reach = 16.0
-	_shot_at = _shot_at.lerp(centre, 1.0 - exp(-3.5 * dt))
+	_shot_at = _shot_at.lerp(centre, 1.0 - exp(-3.5 * maxf(1.0, live.speed) * dt))          # keeping up when the run is hurried along
 	_shot_reach = lerpf(_shot_reach, clampf(spread * 1.7 + 12.0, 13.0, 26.0), 1.0 - exp(-1.5 * dt))
 	# Low and close while it can be. Something in the way: first look from higher up, then from another side.
 	var best := [_in_the_way(_shot_turn, 0.68, near).size(), 0.0, 0.68]

@@ -296,7 +296,7 @@ func line(e: Dictionary) -> String:
 		"confessed": return "%s cracks under %s's questions and admits it." % [a, b]
 		"hunch": return "%s has no proof, and nobody can say where %s was. That will do.%s" % [a, b, "" if d.guilty else " %s did not do it." % b]
 		"let_go": return "%s has nothing solid and leaves. %s did it." % [a, b] if d.guilty else "%s finds nothing on %s, who will remember being asked." % [a, b]
-		"arrest": return "%s arrests %s%s." % [a, b, {"scene": " where %s lies" % he(j) if w.people[j].pro != 2 else " where they lie", "chase": " in the street", "search": "", "confession": "", "hunch": ""}[d.how]] + (" They live in the same house." if d.home else "")
+		"arrest": return "%s arrests %s%s." % [a, b, {"scene": " where %s lies" % he(j) if w.people[j].pro != 2 else " where they lie", "chase": " in the street" if e.place < 0 else " indoors", "search": "", "confession": "", "hunch": ""}[d.how]] + (" They live in the same house." if d.home else "")
 		"gave_up": return "In the cells, %s gives up %s." % [a, b]
 		"held_tongue": return "%s will not say who else was there." % a
 		"jailed": return "%s gets %d days%s." % [a, d.days, ", because someone is dead" if d.killed else (", longer because someone was hurt" if d.hurt else "")]
