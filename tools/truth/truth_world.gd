@@ -6,7 +6,7 @@ const FACE_TO_FACE := ["cards", "friend_loan", "friend_refused", "bank_loan", "b
 	"refused_job", "bought_tool", "interviewed", "asked_shop", "questioned", "acts_wrong", "bought_gear", "mended_gear", "took_gear", "confessed", "let_go", "hunch", "search_hit", "treated", "gave_up", "says_innocent",
 	"rumor", "lie", "owned_up", "fired_rumor", "split", "shortchanged", "mask_visit", "believed", "gave_back", "arrest", "sold_vial", "teamed_up", "alibi", "put_together", "funeral", "found_body", "told_of_mask", "asks_damage", "demand", "judgment", "city_covers"]
 ## Every kind of line that has been read against the code. A new kind fails until someone does that for it.
-const READ := ["calls_partner", "backs_up", "confides", "blackmail_note", "not_me", "pays_hush", "asks_again", "refuses_hush", "exposes", "hangs_up", "looks_away", "slips_out", "relents", "copies_mask", "impostor_robs", "hears_blame", "catches_impostor", "fake_unmasked", "fake_wins", "name_ruined", "turns_bad", "racket_demand", "racket_paid", "racket_refused", "racket_beats", "vows_mask", "takes_case", "hero_confronts", "boss_beaten", "hero_beaten", "swears_payback", "follows_home", "names_mask", "seizes", "locks_up", "ransom_note", "ransom_asked", "ransom_paid", "storms_in", "freed", "mask_broken", "let_go_captive", "busted", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom", "alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
+const READ := ["masks_meet", "two_on_one", "calls_partner", "backs_up", "confides", "blackmail_note", "not_me", "pays_hush", "asks_again", "refuses_hush", "exposes", "hangs_up", "looks_away", "slips_out", "relents", "copies_mask", "impostor_robs", "hears_blame", "catches_impostor", "fake_unmasked", "fake_wins", "name_ruined", "turns_bad", "racket_demand", "racket_paid", "racket_refused", "racket_beats", "vows_mask", "takes_case", "hero_confronts", "boss_beaten", "hero_beaten", "swears_payback", "follows_home", "names_mask", "seizes", "locks_up", "ransom_note", "ransom_asked", "ransom_paid", "storms_in", "freed", "mask_broken", "let_go_captive", "busted", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom", "alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
 	"bought_tool", "breakage", "broke_in", "broken_up", "buried", "bystander", "called", "cards", "cased", "chase", "cleaned_out", "cleared", "cold", "confessed", "crate",
 	"crate_collected", "cut_out", "death", "debt_dies", "debt_paid", "discovered", "dream", "dropped", "eyed_till", "fight", "fight_start", "fired", "fired_rumor", "found_body",
 	"found_tool", "friend_loan", "friend_refused", "funeral", "gave_back", "gave_up", "got_home", "guess", "held_tongue", "hired", "holdup", "hunch", "interrupted", "interviewed",
@@ -546,6 +546,10 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not reached(people[who[0]], people[who[1]]): note("hears_blame: nobody there to tell them", id)
 		"calls_partner":
 			if people[who[0]].status != "free" or people[who[1]].status != "free": note("calls_partner: not free to call or to come", id)
+		"masks_meet":
+			if not people[who[0]].hidden or not people[who[1]].hidden: note("masks_meet: not both masked", id)
+		"two_on_one":
+			if not near(who[0], who[1]) or not people[who[0]].hidden: note("two_on_one: not there in a mask", id)
 		"confides":
 			if people[who[0]].status != "free" or people[who[1]].status != "free": note("confides: not free to talk", id)
 		"backs_up":
