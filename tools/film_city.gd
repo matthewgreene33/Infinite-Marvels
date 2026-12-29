@@ -168,7 +168,12 @@ func _go() -> void:
 	var longest: float = float(a[1]) if a.size() > 1 else 90.0
 	var check := OS.get_environment("CHECK") != ""
 	var tail := OS.get_environment("TAIL") != ""
+	var stills := OS.get_environment("STILLS")          # a folder: draw and keep one frame in every 45
+	if stills != "": RenderingServer.render_loop_enabled = false
+	var frames := 0
 	while arena.t < longest and (arena.over < 0.0 or arena.t < arena.over + 2.5):
+		frames += 1
+		if stills != "": RenderingServer.render_loop_enabled = frames % 45 >= 42
 		main.live.speed = 0.2          # the rest of the city goes about its day, at the pace of the clock
 		if main.live.advance(LiveArena.DT) > 0: main.city.apply_snapshot(main.live.snapshot(), true)
 		main.city.follow_camera(main.cam)
@@ -180,10 +185,14 @@ func _go() -> void:
 				if e.kind == "hit": print("GAP %.2f %s %s" % [view.gap(e), e.move, arena.fighters[e.a].name])
 		main.cam.move(LiveArena.DT)
 		if not tail: await process_frame          # to film only the look round afterwards
+		if stills != "" and frames % 45 == 44:          # a frame that is being drawn, or the wait never ends
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/s%03d.png" % [stills, frames / 45 + 1])
 	settle(w, arena)
 	view.done()
 	main.live.speed = 0.0
 	main.city.apply_snapshot(main.live.snapshot(), false)
+	if stills != "": quit()
 	for i in 150:          # a look at what is left
 		view.after(i / 150.0)
 		await process_frame

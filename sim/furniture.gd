@@ -134,7 +134,8 @@ static func desks(w, place: int) -> Array:
 		var mid: Vector2 = q.box.get_center()
 		var inward := signf(w.map.lots[place].rect.get_center().x * w.TILE_METRES + 1.0 - mid.x)
 		var chair := mid + Vector2(inward * CHAIR, 0)
-		out.append({"tile": Vector2i(((mid + Vector2(inward * 1.5, 0)) / w.TILE_METRES).floor()), "chair": chair, "desk": mid, "n": q.n})
+		var tile := Vector2i(((mid + Vector2(inward * 1.5, 0)) / w.TILE_METRES).floor())
+		if w.map.walkable(tile): out.append({"tile": tile, "chair": chair, "desk": mid, "n": q.n})      # not one jammed against a wall
 	return out
 
 

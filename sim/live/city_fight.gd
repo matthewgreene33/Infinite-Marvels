@@ -64,10 +64,10 @@ func settle() -> void:
 		car.rest = [c.pos.x, maxf(c.pos.y, LiveArena.CAR.y), c.pos.z, turn.x, turn.y, turn.z, turn.w]
 		car.pos = Vector2i(floori(c.pos.x / 2.0), floori(c.pos.z / 2.0))
 		car.bends = c.bends
-		car.dents += c.dents
+		car.dents += maxi(c.dents, 1)          # thrown about, even one that came down whole has a mark to show for it
 		car.state = "wrecked" if c.dents >= 4 or c.get("blown", false) else "bent"
 		if c.get("blown", false): car.color = "black"
-		if c.dents > 0: _car_left(car, c)
+		_car_left(car, c)
 
 
 ## A car that was damaged here is on the record, so that its owner can ask for the money and whoever
@@ -317,10 +317,19 @@ func _flush_wall(e: Dictionary) -> void:
 
 ## People are where the fight has carried them.
 func _place() -> void:
+	var taken := {}
 	for x: Dictionary in arena.fighters:
 		var p = w.people[ids[x.id]]
 		var tile := Vector2i(floori(x.pos.x / 2.0), floori(x.pos.z / 2.0))
-		if p.status != "dead" and w.map.walkable(tile): p.pos = tile
+		if p.status != "dead" and w.map.walkable(tile):
+			if taken.has(tile):          # two people do not stand inside one another: the second takes the next spot over
+				for side in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+					var next: Vector2i = tile + side
+					if w.map.walkable(next) and not taken.has(next) and w.map.place_of(next) == w.map.place_of(tile):
+						tile = next
+						break
+			taken[tile] = true
+			p.pos = tile
 	for c: Dictionary in arena.folk:
 		var p = w.people[c.id]
 		var tile := Vector2i(floori(c.pos.x / 2.0), floori(c.pos.z / 2.0))
