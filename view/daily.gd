@@ -3,7 +3,10 @@ extends RefCounted
 ## What the director shows when nothing is on fire: one person at a time, up close, with what they are doing and why,
 ## then a jump ahead to the next part of the day. It reads the world and only steps it, never changes it.
 
-const SHOT := 9.0            # seconds beside one person
+const SHOT := 6.0            # seconds beside somebody there is something to say about
+const BRIEF := 4.0           # and beside somebody there is not
+const DULL := 6.0            # below this much interest they are not worth a second look
+const Gossip := preload("res://view/gossip.gd")
 const PACE := 0.4            # ticks a second while watching: a brisk walk
 const HOUSEKEEPING := ["moves_in", "rent", "paid_rent", "weather", "visit", "goes_home", "day_trip", "worn_out"]
 const STOPS := ["fire_starts", "power", "awakened", "second_power", "power_surge", "fight_start", "death", "groans", "collapse", "holdup", "broke_in", "arrest", "chase", "swoop", "unmask", "mask_named"]
@@ -19,6 +22,10 @@ var _news := -1              # the weightiest thing that happened during the las
 var _from := 0               # events before this have been looked at
 var _last_act := ""
 var _jump_left := 0.0        # a jump takes at least this long, so the eye can follow the clock
+var _told := {}              # event id -> passed on already
+var _chat := []              # what is about to be said
+var _chat_in := 0.0
+var _empty := 0              # jumps in a row after which there was nobody worth a look
 var _card: Label
 
 
@@ -54,8 +61,15 @@ func tick(dt: float) -> void:
 	left -= dt
 	if subject >= 0 and not _can_show(subject): left = minf(left, 0.0)
 	if left <= 0.0:
-		if subject >= 0 and shots % 2 == 0: return _set_off()      # two people, then on to later in the day
+		if subject >= 0 and not _chat.is_empty(): _chat = []
+		# One look at whoever it is about, then on. A second only for somebody with something going on.
+		if subject >= 0 and (shots % 2 == 0 or _best() < DULL): return _set_off()
 		if not _next_shot(): return _set_off()
+	if not _chat.is_empty():
+		_chat_in -= dt
+		if _chat_in <= 0.0:
+			if main.talk.voices: main.talk._play(_chat, false)
+			_chat = []
 	main._speed(1)
 	main.live.speed = PACE
 	var with: Array = [subject]
@@ -71,7 +85,7 @@ func tick(dt: float) -> void:
 ## them do that at this pace takes minutes, so until it is about to start there is none.
 func crime() -> Dictionary:
 	var q: Dictionary = main.live.crime_now()
-	if not q.is_empty() and q.step in ["wait", "gather"] and q.go_at - main.live.w.tick > main.live.w.MIN * 3: return {}
+	if not q.is_empty() and q.step in ["wait", "gather"] and q.go_at - main.live.w.tick > main.live.w.MIN * 2: return {}
 	return q
 
 
@@ -127,7 +141,7 @@ func _arrived() -> bool:
 	var w = main.live.w
 	if _something(): return true
 	if w.tick < goal or w.hour() < 7.0 or w.hour() >= 21.0: return false
-	return _news >= 0 and _weight(w.events[_news]) >= 4 or w.tick - _set_out >= w.DAY * (2 if w.map.size == "small" else 1)
+	return _news >= 0 and _weight(w.events[_news]) >= 4 or w.tick - _set_out >= w.DAY * (3.0 if w.map.size == "small" else 1.5)
 
 
 ## Something that has to be watched as it happens.
@@ -185,6 +199,14 @@ func _interest(p) -> float:
 	return score + randf() * 5.0
 
 
+## How much there is to say about the best of those not on screen.
+func _best() -> float:
+	var top := -INF
+	for p in main.live.w.people:
+		if p.id != subject and _can_show(p.id): top = maxf(top, _interest(p))
+	return top
+
+
 func _next_shot() -> bool:
 	var w = main.live.w
 	var best := -1
@@ -207,7 +229,9 @@ func _next_shot() -> bool:
 	shots += 1
 	_shown[best] = shots
 	_last_act = w.people[best].act.get("k", "")
-	left = SHOT
+	left = SHOT if _news >= 0 or top >= DULL or top == -INF else BRIEF
+	_meet(best)
+	if not _chat.is_empty(): left = SHOT + 1.0
 	var text := about(best)
 	var ev := -1
 	if _news >= 0:
@@ -228,6 +252,20 @@ func _next_shot() -> bool:
 	main._shot_at = Vector3.INF      # cut, do not swing
 	main._shot_turn = main.cam.turn + randf_range(-1.2, 1.2)
 	return true
+
+
+## A neighbour within arm's length, and something to tell them.
+func _meet(id: int) -> void:
+	var w = main.live.w
+	var p = w.people[id]
+	_chat = []
+	if not p.path.is_empty() or w.map.place_of(p.pos) < 0: return
+	for q in w.people:
+		if q.id == id or not _can_show(q.id) or not q.path.is_empty() or (q.pos - p.pos).length_squared() > 16 or w.map.place_of(q.pos) != w.map.place_of(p.pos): continue
+		_chat = Gossip.between(w, main.live.story, main.talk.voices, p, q, _told)
+		if not _chat.is_empty():
+			_chat_in = 1.2
+			return
 
 
 ## Who they are, what they are doing, and what is on their mind. All of it is true of the world as it stands.

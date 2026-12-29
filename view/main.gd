@@ -486,10 +486,11 @@ func _direct(dt: float) -> void:
 	var crime := daily.crime()
 	if not crime.is_empty():
 		scene_place = crime.target
-		scene_until = live.w.tick + 40
+		scene_until = live.w.tick + 16      # long enough to see how it lands, not long enough to stare
 	var runner := -1
 	for p in live.w.people:
-		if p.act.get("k", "") == "flee" and not p.path.is_empty() and (runner < 0 or (not crime.is_empty() and p.id == crime.leader)): runner = p.id
+		# Once they are indoors somewhere else there is nothing to follow: the camera would be left looking at a wall.
+		if p.act.get("k", "") == "flee" and not p.path.is_empty() and live.w.map.place_of(p.pos) in [-1, scene_place] and (runner < 0 or (not crime.is_empty() and p.id == crime.leader)): runner = p.id
 	var hero := live.hero_now()
 	if hero >= 0 and crime.is_empty():
 		_speed(2)
@@ -504,6 +505,7 @@ func _direct(dt: float) -> void:
 		_speed(1)   # let the viewer finish reading before time runs on
 	elif live.w.tick < scene_until and scene_place >= 0 and (runner >= 0 or not crime.is_empty() and crime.step in ["act", "flee"]):
 		_speed(2)
+		if runner < 0 and crime.step == "act" and crime.mode == "break-in": live.speed = 5.0      # working away in the dark: a little of that goes a long way
 		var lead: int = runner if runner >= 0 else crime.leader
 		var them: Array = [lead]
 		var tint := {lead: InfoPanel.TINT.crime}
@@ -527,7 +529,11 @@ func _direct(dt: float) -> void:
 		var look := Vector3(at.rect[0] + at.rect[2] / 2, 0, at.rect[1] + at.rect[3] / 2)
 		if not crime.is_empty():
 			for id in crime.crew: who[id] = InfoPanel.TINT.crime
-			if crime.step in ["wait", "gather"]: look = look.lerp(city.person_pos(crime.leader), 0.5)
+			if crime.step in ["wait", "gather"]:      # up close with the gang, not the roof of what they are after
+				city.name_people(who)
+				daily.stop()
+				_shot(crime.crew, dt)
+				return
 		if runner >= 0:
 			look = city.person_pos(runner)
 			who[runner] = InfoPanel.TINT.crime
