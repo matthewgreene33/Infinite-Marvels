@@ -6,6 +6,9 @@ extends Node3D
 const FLOOR := 0.17
 const GUARD := {"lean": 0.1, "drop": 0.1, "stance": 0.3, "wide": 0.22, "l": Vector3(0.16, 0.14, 0.42), "r": Vector3(-0.15, 0.1, 0.28)}
 const PUNCHES := {"jab": ["Punch_Jab", 0.23], "cross": ["Punch_Cross", 0.3]}       # recorded move, and when in it the fist is out
+# Where a fist or foot draws back to before it goes, from where it starts: out to its own side, up, forward.
+const WIND := {"jab": Vector3(0.05, 0.0, -0.2), "cross": Vector3(0.22, 0.12, -0.45), "hook": Vector3(0.6, 0.08, -0.3), "launcher": Vector3(0.18, -0.8, -0.3),
+	"claw": Vector3(0.4, 0.6, -0.35), "kick": Vector3(0.0, 0.25, -0.35), "stomp": Vector3(0.0, 1.15, 0.2)}
 const TEAM := [Color("#7fc4ff"), Color("#ff8f7a")]
 
 var main: Node3D
@@ -333,7 +336,13 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 		"attack":
 			strike = f.move
 			var turn: float = {"jab": 0.35, "cross": -0.6, "hook": 0.9, "kick": 0.3, "launcher": -0.7, "dive": -0.3, "lash": 0.3, "yank": 0.4, "lashkick": 0.2, "sling": 0.0, "haymaker": -1.0, "claw": -0.8, "tail": 1.6, "stomp": 0.1, "clap": 0.0}[f.move]
-			g.rest(GUARD.merged({"lean": -0.15 if f.move == "kick" else 0.32, "twist": -turn, "drop": 0.3 if f.move == "launcher" and arena.t - f.since < 0.3 else 0.12, "stance": 0.4}, true), 24.0)
+			var winding: bool = arena.t - f.since < LiveArena.MOVES[f.move].start / arena.quick(f)
+			var want := {"lean": -0.15 if f.move == "kick" else 0.32, "twist": -turn, "drop": 0.12, "stance": 0.4}
+			if winding: want.twist = turn * 0.6          # the shoulders go back before they come through
+			match f.move:
+				"launcher": want.merge({"drop": 0.5, "lean": 0.5} if winding else {"drop": 0.0, "lean": -0.22, "nod": -0.15}, true)          # down, and up through them
+				"stomp": want.merge({"lean": -0.22, "drop": 0.0, "l": Vector3(0.55, 0.5, 0.05), "r": Vector3(-0.55, 0.5, 0.05)} if winding else {"lean": 0.55, "drop": 0.42, "wide": 0.42, "l": Vector3(0.45, -0.15, 0.25), "r": Vector3(-0.45, -0.15, 0.25)}, true)
+			g.rest(GUARD.merged(want, true), 24.0)
 	_act_out(f, g)
 	g.advance(dt)
 	if f.state == "shoot" and not f.gun and not f.dragon: _charge(f, g)
@@ -409,6 +418,13 @@ func _limb(f: Dictionary, g: Fighter) -> void:
 	var after: float = arena.t - f.since - (m.start + m.active) / arena.quick(f)
 	var back := clampf(after / maxf(m.rest / arena.quick(f), 0.05), 0.0, 1.0)
 	want.y += FLOOR if f.pos.y < 0.3 else 0.0
+	# Nothing can be hit before the blow starts, so it is free to be drawn well back first. It is true again by the time it arrives.
+	if WIND.has(f.move):
+		var coil: float = (arena.t - f.since) / (m.start / arena.quick(f))
+		var held_back: float = sin(minf(coil * 1.3, 1.0) * PI * 0.5) if coil < 1.0 else pow(1.0 - tp.u, 3.0)
+		var w: Vector3 = WIND[f.move]
+		if m.limb == "r": w.x = -w.x
+		want += Basis(Vector3.UP, f.face) * w * f.size * held_back
 	var foot: bool = m.limb == "foot"
 	var end := Fighter.FT_R if foot else Fighter.HA_L if m.limb == "l" else Fighter.HA_R
 	if f.move == "haymaker" and arena.t - f.since < m.start / arena.quick(f):          # the arm goes back, and back
