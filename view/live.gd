@@ -111,6 +111,7 @@ func snapshot() -> Dictionary:
 		s.sites[it.place] = site(it)
 	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
 		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
+	var beds := {}            # home -> [its places to lie down, how many are taken]
 	for q in s.people:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
@@ -132,6 +133,7 @@ func snapshot() -> Dictionary:
 			for d in Furniture.desks(w, p.job):
 				if d.tile == p.pos: q.chair = [d.chair.x, d.chair.y, d.desk.x, d.desk.y]
 		q.jumped = q.id in _jumped
+		if q.act == "sleep" and p.path.is_empty(): _to_bed(q, p, beds)
 		if q.act in ["dig", "clear", "build"]:           # with their face to the heap
 			for it in w.fallen:
 				if it.ev != p.act.at: continue
@@ -178,6 +180,26 @@ func snapshot() -> Dictionary:
 
 
 ## Places and barriers that a power keeps up at the moment, in metres.
+
+## Sleepers lie on the beds that are drawn, then the sofa: [where the feet go (x, z), which way to turn].
+func _to_bed(q: Dictionary, p, beds: Dictionary) -> void:
+	var place: int = w.map.place_of(p.pos)
+	if place < 0 or w.map.lots[place].kind != "home" or w.map.level(p.pos) != 0: return
+	if not beds.has(place):
+		var way := 1.0 if w.map.facing(place) == 2 else -1.0
+		var found := []
+		var pieces: Array = Furniture.in_room(w, p.pos).solid
+		for what in ["bed", "sofa"]:
+			for x in pieces:
+				if x.what != what: continue
+				var head := Vector2(-way, 0) if what == "bed" else Vector2(0, -way)      # where the pillow is
+				var feet: Vector2 = x.box.get_center() - head * 0.85
+				found.append([feet.x, feet.y, atan2(head.x, head.y) + PI])
+		beds[place] = [found, 0]
+	var there: Array = beds[place]
+	if there[1] < there[0].size(): q.bed = there[0][there[1]]
+	there[1] += 1
+
 func zones() -> Array:
 	var out := []
 	var m: float = w.TILE_METRES

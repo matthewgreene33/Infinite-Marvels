@@ -9,7 +9,7 @@ const WIDE := 2.0           # room along the wall that one thing takes
 
 ## Each room gets these, in this order, for as long as there is wall left. The first few are what says what the room is.
 const ROOMS := {
-	"home home": ["tv", "bookcase", "bath", "toilet", "wardrobe", "lamp", "picture", "plant", "washer", "picture", "boxes", "plant", "picture"],
+	"home home": ["tv", "bookcase", "wardrobe", "lamp", "picture", "plant", "washer", "picture", "boxes", "plant", "picture"],
 	"diner front": ["jukebox", "menu", "coats", "plant", "picture", "picture", "plant"],
 	"diner back": ["stove", "sink", "shelves", "prep", "stove", "shelves", "picture", "bin", "sacks"],
 	"bar front": ["jukebox", "darts", "neon", "barrel", "picture", "coats", "picture"],

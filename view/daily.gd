@@ -95,6 +95,7 @@ func _set_off() -> void:
 	main.talk.hush()
 	_card.text = "Later"
 	_card.visible = true
+	main.caption_left = 0.0      # what was said about somebody does not stay true under it
 
 
 func _jump(dt: float) -> void:
@@ -238,7 +239,7 @@ func about(id: int) -> String:
 	var at: int = w.map.place_of(p.pos)
 	if k == "stroll" and p.path.is_empty(): doing = "stopping for a moment on a walk"
 	if doing != "":
-		if to >= 0 and to != at and k not in ["flee", "patrol", "stroll"]: doing = "on the way to %s" % ("home" if to == p.home else w.places[to].name)
+		if to >= 0 and to != at and k not in ["flee", "patrol", "stroll"]: doing = "on the way home" if to == p.home else "on the way to %s" % w.places[to].name
 		out += " %s." % story.cap(doing)
 	var more := _on_their_mind(p)
 	if more != "": out += " " + more

@@ -308,9 +308,13 @@ func advance(share: float, clock: float, size: float, dt := 0.0) -> void:
 		var c: Array = seen.chair
 		position = position.lerp(Vector3(c[0], position.y, c[1]), minf(1.0, dt * 6.0))
 		rotation.y = lerp_angle(rotation.y, atan2(c[2] - c[0], c[3] - c[1]), 0.2)
+	var abed: bool = seen.has("bed") and _act == "sleep" and not walking
+	if abed:      # feet at the foot of it, head on the pillow
+		position = position.lerp(Vector3(seen.bed[0], position.y, seen.bed[1]), minf(1.0, dt * 6.0))
+		rotation.y = seen.bed[2]
 	var lying := _act in ["sleep", "down", "dead"] and not walking
 	_body.rotation.x = -PI / 2 if lying else 0.0
-	_body.position = Vector3(0, (0.35 if _act == "sleep" else 0.16) if lying else 0.0, 0)
+	_body.position = Vector3(0, (0.68 if abed else 0.35 if _act == "sleep" else 0.16) if lying else 0.0, 0)
 	_move_left = maxf(0.0, _move_left - dt)
 	var pace := share * _length / maxf(dt, 0.001) / size if walking else 0.0    # metres a second on screen
 	_animate(walking, lying, pace, dt)
