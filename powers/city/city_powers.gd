@@ -9,7 +9,7 @@ extends RefCounted
 const TICKS_PER_MINUTE := 12
 const DOWN := 90.0
 ## Every event kind this module logs. The city's story text calls tell() for these.
-const KINDS := ["power", "fire_out", "awakened", "teamed_up", "stronger",
+const KINDS := ["confides", "power", "fire_out", "awakened", "teamed_up", "stronger",
 		"told_of_mask", "called_hero", "hero_no_more",
 		"bought_gear", "built_gear", "gear_empty", "gear_broke", "took_gear", "patched_up",
 		"turned", "acts_wrong", "came_to", "power_grew", "healed_fast", "gift",
@@ -247,6 +247,8 @@ func tell(event_id: int) -> String:
 			return "%s's power is stronger than it was." % name
 		"stronger":
 			return "%s has also become far stronger than anyone should be: %d on a scale to 100." % [name, ev.d.strength]
+		"confides":
+			return "%s tells %s what they can do. %s can do something too." % [name, other, other]
 		"teamed_up":
 			return "%s and %s %s. %s" % [name, other, "were both there for the accident" if ev.d.shared else "know about each other now",
 					("They decide to look out for the block together." if ev.d.side == "heroes" else "They decide there is money in it.") if ev.d.size == 2 else "The team is now %d." % ev.d.size]

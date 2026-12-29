@@ -6,7 +6,7 @@ const FACE_TO_FACE := ["cards", "friend_loan", "friend_refused", "bank_loan", "b
 	"refused_job", "bought_tool", "interviewed", "asked_shop", "questioned", "acts_wrong", "bought_gear", "mended_gear", "took_gear", "confessed", "let_go", "hunch", "search_hit", "treated", "gave_up", "says_innocent",
 	"rumor", "lie", "owned_up", "fired_rumor", "split", "shortchanged", "mask_visit", "believed", "gave_back", "arrest", "sold_vial", "teamed_up", "alibi", "put_together", "funeral", "found_body", "told_of_mask", "asks_damage", "demand", "judgment", "city_covers"]
 ## Every kind of line that has been read against the code. A new kind fails until someone does that for it.
-const READ := ["racket_demand", "racket_paid", "racket_refused", "racket_beats", "vows_mask", "takes_case", "hero_confronts", "boss_beaten", "hero_beaten", "swears_payback", "follows_home", "names_mask", "seizes", "locks_up", "ransom_note", "ransom_asked", "ransom_paid", "storms_in", "freed", "mask_broken", "let_go_captive", "busted", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom", "alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
+const READ := ["calls_partner", "backs_up", "confides", "blackmail_note", "not_me", "pays_hush", "asks_again", "refuses_hush", "exposes", "hangs_up", "looks_away", "slips_out", "relents", "copies_mask", "impostor_robs", "hears_blame", "catches_impostor", "fake_unmasked", "fake_wins", "name_ruined", "turns_bad", "racket_demand", "racket_paid", "racket_refused", "racket_beats", "vows_mask", "takes_case", "hero_confronts", "boss_beaten", "hero_beaten", "swears_payback", "follows_home", "names_mask", "seizes", "locks_up", "ransom_note", "ransom_asked", "ransom_paid", "storms_in", "freed", "mask_broken", "let_go_captive", "busted", "tells_police", "ran_off", "comes_back", "sets_on_racket", "sets_on_ransom", "alarm", "alibi", "anon_call", "answers_call", "arrest", "arrived", "asked_shop", "awakened", "bank_loan", "bank_refused", "believed", "bill", "blames", "blow",
 	"bought_tool", "breakage", "broke_in", "broken_up", "buried", "bystander", "called", "cards", "cased", "chase", "cleaned_out", "cleared", "cold", "confessed", "crate",
 	"crate_collected", "cut_out", "death", "debt_dies", "debt_paid", "discovered", "dream", "dropped", "eyed_till", "fight", "fight_start", "fired", "fired_rumor", "found_body",
 	"found_tool", "friend_loan", "friend_refused", "funeral", "gave_back", "gave_up", "got_home", "guess", "held_tongue", "hired", "holdup", "hunch", "interrupted", "interviewed",
@@ -532,6 +532,32 @@ func event(kind: String, who: Array, place: int, causes: Array, d := {}) -> int:
 			if not near(who[0], who[1]): note(kind + ": said face to face, but they are not together", id)
 			if kind == "racket_paid" and d.amt <= 0: note("racket_paid: hands over nothing", id)
 			if kind == "hero_confronts" and not people[who[0]].hidden: note("hero_confronts: 'masked', and is not", id)
+		"blackmail_note":
+			if (people[who[0]].pos - places[place].front).length_squared() > 4: note("blackmail_note: not at the door to leave it", id)
+		"pays_hush":
+			if d.amt <= 0 or (people[who[0]].pos - places[people[who[1]].home].front).length_squared() > 4: note("pays_hush: paid nothing, or did not take it there", id)
+		"exposes":
+			if map.place_of(people[who[0]].pos) != place or d.n < 1: note("exposes: nobody there to tell", id)
+		"hangs_up", "looks_away":
+			if map.place_of(people[who[0] if kind == "hangs_up" else who[1]].pos) != place: note(kind + ": not at home to hear it", id)
+		"impostor_robs":
+			if not near(who[0], who[1]) or not people[who[0]].hidden or d.amt < 0: note("impostor_robs: not there in a mask", id)
+		"hears_blame":
+			if not reached(people[who[0]], people[who[1]]): note("hears_blame: nobody there to tell them", id)
+		"calls_partner":
+			if people[who[0]].status != "free" or people[who[1]].status != "free": note("calls_partner: not free to call or to come", id)
+		"confides":
+			if people[who[0]].status != "free" or people[who[1]].status != "free": note("confides: not free to talk", id)
+		"backs_up":
+			if not near(who[0], who[1]) or not people[who[0]].hidden: note("backs_up: not there in a mask", id)
+		"catches_impostor":
+			if not near(who[0], who[1]): note("catches_impostor: they are not together", id)
+		"slips_out":
+			if people[who[0]].status != "free": note("slips_out: still not free", id)
+		"relents":
+			if people[who[1]].status != "captive": note("relents: was not holding them", id)
+		"not_me", "asks_again", "refuses_hush", "copies_mask", "fake_unmasked", "fake_wins", "name_ruined", "turns_bad":
+			if people[who[0]].status == "dead": note(kind + ": the dead do nothing", id)
 		"follows_home":
 			var door: Vector2i = places[place].front
 			if map.place_of(people[who[1]].pos) != place or (people[who[0]].pos - door).length_squared() > 196 or map.between(people[who[0]].pos, door).x > 0: note("follows_home: could not have seen them go in", id)

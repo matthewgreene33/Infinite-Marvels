@@ -6,7 +6,10 @@ const MIN := 12
 const HOUR := 720
 const DAY := 17280
 const NAMES := {"black": ["the Crow", "Nightcoat"], "red": ["the Red Coat", "Cardinal"], "grey": ["the Grey Walker", "Ashcoat"],
-	"green": ["Greenback", "the Hedge Knight"], "blue": ["Bluecoat", "the Kingfisher"], "tan": ["the Fox", "Dustcoat"]}
+	"green": ["Greenback", "the Hedge Knight"], "blue": ["Bluecoat", "the Kingfisher"], "tan": ["the Fox", "Dustcoat"],
+	"purple": ["the Violet", "Nightshade"], "white": ["the Pale Rider", "Whitecoat"], "orange": ["Ember", "the Signal"],
+	"teal": ["the Tide", "Heron"], "gold": ["Goldfinch", "the Brass"], "maroon": ["the Claret", "Redwine"],
+	"navy": ["the Night Mail", "Midwatch"], "pink": ["the Rose", "Foxglove"]}
 
 var w
 var busy := true             # someone is mid-pursuit; recomputed after a load

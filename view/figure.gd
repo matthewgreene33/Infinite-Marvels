@@ -4,7 +4,8 @@ extends Node3D
 ## The body is Fighter's, as one mesh with a bone for each piece, so a crowd costs one draw call a head.
 ## It moves by the recorded moves in moves.json.
 
-const COATS := {"red": "#d8453c", "green": "#4f9a5a", "grey": "#8b909c", "black": "#2c2d35", "blue": "#3f74c9", "tan": "#cfa36a"}
+const COATS := {"red": "#d8453c", "green": "#4f9a5a", "grey": "#8b909c", "black": "#2c2d35", "blue": "#3f74c9", "tan": "#cfa36a",
+	"purple": "#7d4fc4", "white": "#e8e8ee", "orange": "#e8802e", "teal": "#2aa59b", "gold": "#e0b31f", "maroon": "#7c2636", "navy": "#24356b", "pink": "#e2659c"}
 const SKIN := ["#f1c9a5", "#c98f63", "#8a5a3c", "#e0ac80", "#5f3e2b"]
 const HAIR := ["#2b211d", "#6b4126", "#c99a4b", "#8f8f92", "#8c3a22"]
 

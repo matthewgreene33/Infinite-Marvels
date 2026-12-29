@@ -815,6 +815,9 @@
    "fight": "threat"
   },
   "at_least": 2,
+    "active_share": 0.06,
+    "active_floor": 10,
+    "active_powered": 0.85,
   "start_share": 0.6,
   "start_strength": [
    15,

@@ -106,11 +106,12 @@ func _begin() -> void:
 		return p.status == "free" and not p.get("visitor") and p.age >= 18 and p.role not in ["officer", "detective"] and not powers.state.roles.has(p.id))
 	if float(rules.start_share) <= 0.0:
 		return
-	for i in mini(free.size(), maxi(int(rules.at_least), roundi(_room_for(rules) * float(rules.start_share)))):
+	var cast := cast_size(rules)
+	for i in mini(free.size(), maxi(int(rules.at_least), roundi(cast * float(rules.active_powered)))):
 		var best: Object = null
 		var decision := {}
 		var most := -INF
-		var wanted: Array = [["protect"], ["profit", "rule"], ["carry_on"]][i if i < 3 else int(PowerParts.pick_weighted(w.rng, {"0": 4.0, "1": 3.0, "2": 4.0}))]
+		var wanted: Array = [["protect"], ["profit", "rule"]][i % 2]      # as many to stop it as to do it
 		for n in mini(free.size(), 12):  # of a dozen people, the one it fits best
 			var p: Object = free[w.rng.randi_range(0, free.size() - 1)]
 			var made := OriginMaker.choose(p, "always")
@@ -135,7 +136,7 @@ func _begin() -> void:
 ## Whoever wants to help with a power, and has the nerve, goes out at night with a covered face. It is the same mask, the
 ## same patrols and the same mistakes as anybody else's. A coat nobody else wears keeps two masks from being mixed up.
 func _mask(p: Object, choice: String, ev: int) -> void:
-	if choice != "protect" or p.persona >= 0 or p.nerve < 0.4 or p.age > 70 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0:
+	if choice != "protect" or p.persona >= 0 or p.nerve < 0.2 or p.age > 70 or p.role in ["officer", "detective", "pawnbroker"] or p.record > 0 or p.plan >= 0:
 		return
 	var coats: Array = w.mask.NAMES.keys().filter(func(c: String) -> bool:
 		return c != p.coat and not w.personas.any(func(x: Dictionary) -> bool: return x.coat == c))
@@ -268,10 +269,17 @@ func _living_holders() -> int:
 		return w.people[id].status != "dead" and (powers.state.known.get(id, {}).get("source", "") == "mutation" or powers.powers_of(id).any(func(i: int) -> bool: return powers.state.powers[i].source == "mutation"))).size()
 
 
-## About one person in twenty. Even a small town has room for a couple.
+## How many people in this city are out doing crime or stopping it: active_share of everyone in it (shoppers count),
+## and never so few that a small town cannot have two sides with teams on them. All three numbers are in parts.json.
+func cast_size(rules: Dictionary) -> int:
+	var here: int = w.people.filter(func(p: Object) -> bool: return p.status != "dead").size()
+	return maxi(int(rules.get("active_floor", 0)), roundi(here * float(rules.get("active_share", 0.0))))
+
+
+## Room for the cast, and a few more for powers that wake later.
 func _room_for(rules: Dictionary) -> int:
 	var living: int = w.people.filter(func(p: Object) -> bool: return p.status != "dead").size()
-	return maxi(int(rules.at_least), roundi(living / float(rules.people_per_power)))
+	return maxi(int(rules.at_least), roundi(cast_size(rules) * float(rules.get("active_powered", 1.0))) + roundi(living / 40.0))
 
 
 func _wake(who: int, push: String, decision: Dictionary, source: String, cause: int) -> void:
@@ -362,7 +370,8 @@ func _consider(p: Object) -> void:
 	var role: Dictionary = powers.state.roles.get(p.id, {})
 	if role.is_empty() or role.choice == "carry_on" or p.status != "free" or w.asleep(p):
 		return
-	if powers.powers_of(p.id).is_empty() and role.choice in ["profit", "rule"] and not role.schemed and p.plan < 0:
+	var rested: bool = not role.schemed or w.day() - int(role.get("schemed_day", 0)) >= 5      # the last job is spent
+	if powers.powers_of(p.id).is_empty() and role.choice in ["profit", "rule"] and rested and p.plan < 0:
 		_scheme(p, role)  # strength alone is enough to give them ideas
 	for id: int in powers.powers_of(p.id):
 		var pw: Dictionary = powers.state.powers[id]
@@ -379,15 +388,20 @@ func _consider(p: Object) -> void:
 			_help_others(id, cell, p, role)
 		elif role.choice == "revenge" and cell == "break.people":
 			_settle_scores(id, p, role)
-		elif role.choice in ["profit", "rule"] and not role.schemed:
+		elif role.choice in ["profit", "rule"] and rested:
 			_scheme(p, role)
 
 
 ## Greed or ambition with a power behind it starts an ordinary robbery plan. The city runs the rest.
 func _scheme(p: Object, role: Dictionary) -> void:
+	if role.schemed and w.day() - int(role.get("schemed_day", 0)) < 5:
+		return
 	if w.day() <= w.events[role.ev].t / w.DAY or w.day() < p.quiet_until or p.injury > 25.0 or p.role == "pawnbroker":
 		return
+	if p.plan >= 0:
+		return
 	role.schemed = true
+	role.schemed_day = w.day()
 	w.crime._make_plan(p, "greed" if w.life.shortfall(p) <= 0 else "debt", [role.ev], maxi(400, w.life.shortfall(p)), -1)
 
 

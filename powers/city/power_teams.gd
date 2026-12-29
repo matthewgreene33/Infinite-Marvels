@@ -49,6 +49,9 @@ func _meet(a: int, b: int) -> void:
 	if p.rel.get(b, 0.0) < -20.0 or q.rel.get(a, 0.0) < -20.0:
 		return
 	var known := _how_they_know(a, b)
+	if known.is_empty() and p.rel.get(b, 0.0) > 35.0 and q.rel.get(a, 0.0) > 35.0 and w.tick - maxi(w.events[roles[a].ev].t, w.events[roles[b].ev].t) > 2 * w.DAY:
+		# Friends with the same leaning: sooner or later one of them says it out loud.
+		known = [w.event("confides", [a, b], w.map.place_of(p.pos), [roles[a].ev, roles[b].ev])]
 	if known.is_empty() or w.tick - maxi(w.events[roles[a].ev].t, w.events[roles[b].ev].t) < w.HOUR:
 		return
 	var team := mine if not mine.is_empty() else theirs
