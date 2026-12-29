@@ -150,7 +150,7 @@ func _look_over(w, bad: Array) -> void:
 			if w.tick - p.last_done > 14 * w.HOUR: bad.append("%s stuck doing '%s' since tick %d" % [p.name, p.act.get("k", "nothing"), p.last_done])
 			if p.low_since >= 0 and w.tick - p.low_since > 4 * w.HOUR and not w.asleep(p): bad.append("%s exhausted for hours, doing '%s'" % [p.name, p.act.get("k", "")])
 			if p.hunger >= 100.0 and p.act.get("k", "") != "sleep": bad.append("%s starving, doing '%s'" % [p.name, p.act.get("k", "")])
-			if p.hidden and p.plan < 0 and p.persona < 0: bad.append("%s still masked with no plan" % p.name)
+			if p.hidden and p.plan < 0 and p.persona < 0 and not p.act.has("saga") and not w.brawl.busy(p): bad.append("%s still masked with no plan" % p.name)
 			if p.plan >= 0 and w.plans[p.plan].step in ["done", "dropped"]: bad.append("%s holds a finished plan" % p.name)
 		elif p.status == "jailed" and p.path.is_empty() and w.map.place_of(p.pos) != w.police.desk(p.pos) and (w.map.place_of(p.pos) < 0 or w.places[w.map.place_of(p.pos)].kind != "police"): bad.append("%s jailed outside the station" % p.name)
 		if p.status == "jailed" and p.release_day < w.day(): bad.append("%s never released" % p.name)

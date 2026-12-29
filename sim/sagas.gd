@@ -146,7 +146,7 @@ func _begin() -> void:
 	if _begin_turned(): return
 	var last: String = w.sagas[-1].kind if not w.sagas.is_empty() else ""
 	var kinds := ["racket", "ransom", "impostor"].filter(func(k): return k != last)
-	if w.sagas.any(func(g): return g.kind == "impostor" and (g.step != "over" or w.day() - g.over_day < 8)): kinds.erase("impostor")
+	if w.sagas.any(func(g): return g.kind == "impostor" and (g.step != "over" or w.day() - g.over_day < 15)): kinds.erase("impostor")
 	while not kinds.is_empty():
 		var k: String = kinds.pop_at(w.rng.randi_range(0, kinds.size() - 1))
 		if k == "racket" and _begin_racket(): return
@@ -501,7 +501,7 @@ func _fight(s: Dictionary, a, b, causes: Array, over: String) -> void:
 
 ## Somebody on the same side, from the same team, who is fit to go and has a mask to go in.
 func _call_partner(s: Dictionary, hero) -> void:
-	if s.ally >= 0 or not _can_act(hero): return
+	if s.ally >= 0 or hero.status != "free": return
 	for team: Dictionary in w.powers.state.teams:
 		if hero.id not in team.members: continue
 		for id: int in team.members:
@@ -693,7 +693,7 @@ func _copycat(p, s: Dictionary, shop: int) -> void:
 	p.windfall = _say(s, "impostor_robs", [p.id, clerk.id], shop, [], {"amt": got, "name": w.personas[mask.persona].name})
 	_shed(s)
 	w.go(p, "unmask", w.places[p.home].safe, 2)
-	if s.visits >= 4:
+	if s.visits >= 3:
 		var x: Dictionary = w.personas[mask.persona]
 		x.active = false
 		_say(s, "name_ruined", [mask.id, p.id], mask.home, [], {"name": x.name})
