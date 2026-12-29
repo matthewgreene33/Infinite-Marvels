@@ -231,12 +231,18 @@ func _boss(p, s: Dictionary) -> bool:
 			w.go(p, "leave_note", w.places[hero.home].front, MIN, {"saga": s.id}, 4)
 			return true
 		"held":
-			if s.victim >= 0 and w.map.place_of(p.pos) != s.hide:
-				w.go(p, "guard", w.places[s.hide].safe, 30 * MIN, {"saga": s.id})
-				return true
-			w.go(p, "guard", w.map.floor_tile(s.hide, false, w.rng), 30 * MIN, {"saga": s.id})
+			w.go(p, "guard", _apart_from(s.hide), 30 * MIN, {"saga": s.id})
 			return true
 	return false
+
+
+func _apart_from(place: int) -> Vector2i:
+	var held: Vector2i = w.places[place].safe
+	var spot: Vector2i = held
+	for i in 8:
+		spot = w.map.floor_tile(place, false, w.rng)
+		if (spot - held).length_squared() >= 4: break
+	return spot
 
 
 func _hero(p, s: Dictionary) -> bool:

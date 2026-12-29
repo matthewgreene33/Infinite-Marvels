@@ -466,6 +466,12 @@ func _direct(dt: float) -> void:
 		_show_marvel(dt)
 		return
 	if _watch_building(dt): return
+	var told := _saga_now()
+	if not told.is_empty():
+		_speed(2)
+		city.name_people({told[0]: InfoPanel.TINT.crime if told[2] else InfoPanel.TINT.mask, told[1]: InfoPanel.TINT.mask if told[2] else InfoPanel.TINT.crime})
+		_shot(told.slice(0, 2), dt)
+		return
 	var crime := live.crime_now()
 	if not crime.is_empty():
 		scene_place = crime.target
@@ -527,6 +533,19 @@ func _direct(dt: float) -> void:
 		_speed(3 if live.crime_near() else 4)
 		_glide(Vector3(city.map.size[0] / 2, 0, city.map.size[1] * 0.47), maxf(175.0, city.map.size[0] * 0.8), dt, 0.62, NAN)
 	_open_places()
+
+
+## The moment of a long story worth staying with: [who to follow, who else, whether the first is the villain].
+func _saga_now() -> Array:
+	for s in live.w.sagas:
+		if s.step == "over": continue
+		var boss = live.w.people[s.boss]
+		if s.step == "march": return [s.boss, s.victim, true]
+		if s.hero >= 0:
+			if live.w.people[s.hero].act.get("k", "") in ["showdown", "storm_in"]: return [s.hero, s.boss, false]
+			if boss.act.get("k", "") == "tail" and not boss.path.is_empty(): return [s.boss, s.hero, true]
+		if boss.act.get("k", "") in ["snatch", "leave_note"] and not boss.path.is_empty(): return [s.boss, s.victim if s.victim >= 0 else s.boss, true]
+	return []
 
 
 # --- a camera that stays with people ---
