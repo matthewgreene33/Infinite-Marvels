@@ -554,6 +554,7 @@ func _saga_now() -> Array:
 		if s.step == "over": continue
 		var boss = live.w.people[s.boss]
 		if s.step == "march": return [s.boss, s.victim, true]
+		if s.step == "ambush" and live.w.people[s.boss].act.get("k", "") == "ambush": return [s.boss, s.hero, true]
 		if s.hero >= 0:
 			if live.w.people[s.hero].act.get("k", "") in ["showdown", "storm_in", "stake_out"]: return [s.hero, s.boss, false]
 			if boss.act.get("k", "") == "tail" and not boss.path.is_empty(): return [s.boss, s.hero, true]
