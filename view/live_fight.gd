@@ -36,6 +36,9 @@ var _trail: Array = []
 var _inside: Array = []
 var _open_for := {}          # place -> until when it stays cut away
 var _ghost_at := {}
+var _rings: Array = []       # a ring in the team's colour under each fighter's feet
+var _thin := {}              # id -> how far a big body is thinned out so as not to hide the others
+var _told := {}              # a kind of caption and who it was about -> when it was last shown
 
 
 var stepper: Callable        # in the city, whoever keeps the clock. It says whether there was another step to take.
@@ -80,14 +83,32 @@ func _cast(f: Dictionary) -> void:
 	tag.text = f.name
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
-	tag.font_size = 60
-	tag.outline_size = 14
-	tag.pixel_size = 0.005
+	tag.font_size = 48
+	tag.outline_size = 16
+	tag.fixed_size = true          # the same size on screen however far off
+	tag.pixel_size = 0.00065
 	tag.modulate = TEAM[f.team]
 	add_child(tag)
 	_tags.append(tag)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.5 * f.size
+	torus.outer_radius = 0.64 * f.size
+	torus.rings = 24
+	torus.ring_segments = 4
+	ring.mesh = torus
+	ring.scale.y = 0.15
+	ring.material_override = _paint(Color(TEAM[f.team], 0.75), true)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	_rings.append(ring)
 	var row: int = arena.fighters.filter(func(o): return o.team == f.team and o.id < f.id).size()
 	var x := 18.0 if f.team == 0 else get_viewport().get_visible_rect().size.x - 338.0
+	var plate := ColorRect.new()
+	plate.color = Color(0.04, 0.05, 0.08, 0.6)
+	plate.position = Vector2(x - 8, _top + 10 + row * 48)
+	plate.size = Vector2(336, 40)
+	_hud.add_child(plate)
 	var name := Label.new()
 	name.text = f.name
 	name.position = Vector2(x, _top + 12 + row * 48)
@@ -128,11 +149,16 @@ func begin(view: Node3D, fight) -> void:
 	for f: Dictionary in arena.fighters: _cast(f)
 	_caption = Label.new()
 	_caption.position = Vector2(0, 92)
-	_caption.size = Vector2(1280, 40)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.add_theme_font_size_override("font_size", 32)
 	_caption.add_theme_color_override("font_outline_color", Color.BLACK)
 	_caption.add_theme_constant_override("outline_size", 8)
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.04, 0.05, 0.08, 0.72)
+	plate.set_corner_radius_all(8)
+	plate.content_margin_left = 18
+	plate.content_margin_right = 18
+	_caption.add_theme_stylebox_override("normal", plate)
 	hud.add_child(_caption)
 	var middle := Vector3.ZERO
 	for f in arena.fighters: middle += f.pos / arena.fighters.size()
@@ -177,6 +203,10 @@ func tick() -> void:
 		_body(f, cast[f.id], dt)
 	_contact()
 	for f: Dictionary in arena.fighters: _grow(f, cast[f.id])
+	_thin_out(dt)
+	for f: Dictionary in arena.fighters:
+		_rings[f.id].visible = f.state != "out"
+		_rings[f.id].position = Vector3(f.pos.x, FLOOR + 0.04, f.pos.z)
 	_look_in()
 	_others()
 	_things(dt)
@@ -192,10 +222,12 @@ func tick() -> void:
 		_tags[f.id].modulate.a = 0.4 if f.state == "out" else 1.0
 		for i in 3: _bars[f.id][i].size.x = 210.0 * clampf([f.hp, f.stam, f.power][i] / 100.0, 0.0, 1.0)
 	_caption_for -= dt
+	_caption.visible = _caption.text != "" and _caption_for > 0.0
 	if _caption_for <= 0.0:
 		_caption.text = ""
 		_caption_rank = 0
 	if drives: _camera(dt)
+	_unstack()
 
 
 func _age(dt: float) -> void:
@@ -649,9 +681,59 @@ func _things(_dt: float) -> void:
 		if f.burn > 0.0 and randf() < 0.5: _puffs(cast[f.id].middle(), 1, Color("#ff7a22"), 0.13, 0.7)
 
 
+## A body bigger than life that stands between the eye and somebody else is thinned until it is out of the way.
+func _thin_out(dt: float) -> void:
+	var eye: Vector3 = main.cam.global_position
+	for f: Dictionary in arena.fighters:
+		if f.size <= 1.3: continue
+		var foot: Vector3 = f.pos + Vector3.UP * FLOOR
+		var hides := false
+		for o: Dictionary in arena.fighters:
+			if o == f or o.state == "out" or o.size >= f.size: continue
+			var at: Vector3 = o.pos + Vector3.UP * (FLOOR + 1.0 * o.size)
+			var near := Geometry3D.get_closest_points_between_segments(eye, at, foot, foot + Vector3.UP * 1.9 * f.size)
+			if near[0].distance_to(near[1]) < 0.5 * f.size and eye.distance_to(near[0]) < eye.distance_to(at) - 0.6: hides = true
+		var was: float = _thin.get(f.id, 0.0)
+		var now := move_toward(was, 0.6 if hides else 0.0, dt * 3.0)
+		if now == was: continue
+		_thin[f.id] = now
+		for part in cast[f.id]._parts: part[0].set_instance_shader_parameter("ghost", now)
+
+
+## Names and numbers over a knot of fighters take places one above another, names first and then the biggest hurts.
+func _unstack() -> void:
+	var cam: Camera3D = main.cam
+	var screen: float = get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	var labels: Array = _tags.filter(func(t): return t.visible)
+	var numbers: Array = _show.filter(func(one): return one[3] == "word").map(func(one): return one[0])
+	numbers.sort_custom(func(a, b): return a.font_size > b.font_size)
+	var taken: Array[Rect2] = []
+	if _caption.visible: taken.append(Rect2(_caption.position, _caption.size))       # nor behind the words at the top
+	for l: Label3D in labels + numbers:
+		if cam.is_position_behind(l.global_position): continue
+		var k: float = l.pixel_size * screen          # screen pixels for each pixel of the lettering
+		var size := Vector2(l.text.length() * l.font_size * 0.56, l.font_size * 1.05) * k
+		var box := Rect2(cam.unproject_position(l.global_position) - size * 0.5, size)
+		var from := box.position.y
+		var moved := true
+		while moved:
+			moved = false
+			for other in taken:
+				if box.intersects(other):
+					box.position.y = other.position.y - size.y - 1.0
+					moved = true
+		taken.append(box)
+		l.offset.y = (from - box.position.y) / k
+
+
+## The same sort of thing about the same two is not told again straight away.
 func _say(text: String, rank: int) -> void:
 	if _caption_for > 0.6 and rank <= _caption_rank: return
+	if rank < 5 and arena.t - _told.get(text, -99.0) < 7.0: return
+	_told[text] = arena.t
 	_caption.text = text
+	_caption.reset_size()
+	_caption.position.x = (get_viewport().get_visible_rect().size.x - _caption.size.x) * 0.5
 	_caption_for = 1.8
 	_caption_rank = rank
 
@@ -672,7 +754,8 @@ func _number(who: int, at: Vector3, n: int) -> void:
 	l.modulate = Color("#ffd23f")
 	l.outline_size = 16
 	l.font_size = mini(110, 52 + n * 4)
-	l.pixel_size = 0.006
+	l.fixed_size = true
+	l.pixel_size = 0.00068
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.set_meta("who", who)
@@ -951,7 +1034,7 @@ func _tell() -> void:
 			"cuts in":
 				_mark(at + Vector3.UP * 2.6, "COMBO BROKEN", Color("#ffd75a"))
 				_say("%s blasts %s right out of %s's combo" % [a, arena.fighters[e.off].name, b], 5)
-			"breaks up": _say("%s breaks %s's combo on %s" % [a, b, arena.fighters[e.off].name], 4)
+			"breaks up": _say("%s breaks %s's combo on %s" % [a, b, arena.fighters[e.off].name], 1)
 			"saves": _say("%s goes to help %s" % [a, b], 1)
 			"switches": _say("%s turns on %s" % [a, b], 0)
 			"too heavy": _mark(at + Vector3.UP * 2.4, "TOO HEAVY", Color("#ffd75a"))
@@ -984,8 +1067,8 @@ func _camera(dt: float) -> void:
 	var spread := 1.5
 	for f in near: spread = maxf(spread, f.pos.distance_to(centre))
 	var big := 0.0
-	for f in near: big = maxf(big, (f.size - 1.0) * 4.5)
-	var want_reach: float = clampf(spread * 1.5 + 5.5 + big, 9.0, 22.0)
+	for f in near: big = maxf(big, (f.size - 1.0) * 3.0)
+	var want_reach: float = clampf(spread * 1.4 + 5.0 + big, 9.0, 19.0)
 	if arena.fighters.size() == 2 and live.size() == 2:          # a duel: hold both, leaning to the slower one
 		var a: Dictionary = live[0] if live[0].speed < live[1].speed else live[1]
 		var b: Dictionary = live[1] if a == live[0] else live[0]
@@ -1318,7 +1401,11 @@ func after(u: float) -> void:
 		var hurt: int = arena.folk.filter(func(p): return p.hurt > 0.0).size()
 		_caption.text = "Afterwards: %d walls broken, %d cars damaged, %d residents hurt" % [arena.broken.size(), cars, hurt]
 		_caption.visible = true
-		for f: Dictionary in arena.fighters: _tags[f.id].visible = false
+		_caption.reset_size()
+		_caption.position.x = (get_viewport().get_visible_rect().size.x - _caption.size.x) * 0.5
+		for f: Dictionary in arena.fighters:
+			_tags[f.id].visible = false
+			_rings[f.id].visible = false
 	_focus = _focus.lerp(Vector3(middle.x, 0, middle.z), 0.04)
 	_reach = lerpf(_reach, 30.0, 0.03)
 	_tilt = lerpf(_tilt, 1.15, 0.04)
