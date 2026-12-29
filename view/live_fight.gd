@@ -5,6 +5,7 @@ extends Node3D
 
 const FLOOR := 0.17
 const GUARD := {"lean": 0.1, "drop": 0.1, "stance": 0.3, "wide": 0.22, "l": Vector3(0.16, 0.14, 0.42), "r": Vector3(-0.15, 0.1, 0.28)}
+const PUNCHES := {"jab": ["Punch_Jab", 0.23], "cross": ["Punch_Cross", 0.3]}       # recorded move, and when in it the fist is out
 const TEAM := [Color("#7fc4ff"), Color("#ff8f7a")]
 
 var main: Node3D
@@ -36,6 +37,7 @@ var _trail: Array = []
 var _inside: Array = []
 var _open_for := {}          # place -> until when it stays cut away
 var _ghost_at := {}
+var _left_at := {}           # id -> where the last afterimage was left
 var _rings: Array = []       # a ring in the team's colour under each fighter's feet
 var _thin := {}              # id -> how far a big body is thinned out so as not to hide the others
 var _told := {}              # a kind of caption and who it was about -> when it was last shown
@@ -246,7 +248,7 @@ func _age(dt: float) -> void:
 		elif one[3] == "puff":
 			node.scale = Vector3.ONE * (0.4 + u)
 			node.position += one[4] * dt
-		if node is MeshInstance3D and one[3] != "chunk": node.material_override.albedo_color.a = (0.5 if one[3] in ["flash", "fade"] else 0.8) * (1.0 - u)
+		if node is MeshInstance3D and one[3] != "chunk": node.material_override.albedo_color.a = (0.22 if one[3] == "ghost" else 0.5 if one[3] in ["flash", "fade"] else 0.8) * (1.0 - u)
 		if node is Label3D: node.position.y += dt
 		if one[1] <= 0.0:
 			node.queue_free()
@@ -309,8 +311,9 @@ func _body(f: Dictionary, g: Fighter, dt: float) -> void:
 	var strike := ""
 	match f.state:
 		"free":
+			_on_their_toes(f, g)
 			if g.airborne: g.rest({"lean": 0.55 if f.vel.length() > 6.0 else 0.15, "l": Vector3(0.3, -0.2, 0.1), "r": Vector3(-0.3, -0.2, 0.1)}, 8.0)
-			else: g.rest(GUARD, 12.0)
+			else: g.rest(GUARD.merged({"drop": 0.1 + 0.035 * sin(arena.t * 5.0 / f.size + f.id * 2.1), "side": 0.05 * sin(arena.t * 2.6 / f.size + f.id)}, true), 12.0)
 		"guard":
 			match f.guard:
 				"block": g.rest(GUARD.merged({"l": Vector3(0.1, 0.34, 0.36), "r": Vector3(-0.1, 0.34, 0.36), "lean": 0.16, "drop": 0.14}, true), 30.0)
@@ -352,6 +355,14 @@ func _act_out(f: Dictionary, g: Fighter) -> void:
 		"attack":
 			if f.move in ["kick", "lashkick"] and f.stretch <= 0.0:          # the leg is half way round when it lands
 				g.play("Kick_Roundhouse", 0.2, 0.45 * arena.quick(f) / float(LiveArena.MOVES[f.move].start), true)
+			elif PUNCHES.has(f.move) and f.stretch <= 0.0 and f.tool == "":          # the whole arm and shoulders behind it
+				var clip: Array = PUNCHES[f.move]
+				var takes: float = LiveArena.MOVES[f.move].start / arena.quick(f)
+				g.play(clip[0], clip[1] * 0.3, clip[1] * 0.7 / takes)
+			else: g.let_pose()
+		"guard":
+			if f.guard == "back": g.play("Dodge_Back", 0.15, 1.8)
+			elif f.guard == "side": g.play("Dodge_Left" if f.id % 2 else "Dodge_Right", 0.1, 1.8)
 			else: g.let_pose()
 		"shoot":
 			if f.gun: g.play("Pistol_Shoot", 0.0, 1.0)
@@ -363,6 +374,17 @@ func _act_out(f: Dictionary, g: Fighter) -> void:
 			if was[0] == "down": g.play("Get_Up", 0.5, 2.2, true)
 			else: g.let_pose()
 		_: g.let_pose()
+
+
+## Nobody waits like a post: whoever is free and not going anywhere keeps their fists moving.
+func _on_their_toes(f: Dictionary, g: Fighter) -> void:
+	var still: bool = not g.airborne and f.vel.length() < 1.6 and f.tool == "" and not f.dragon
+	if still and arena.over >= 0.0:          # it is over, and this side is the one left standing
+		if g.clip != "Victory": g.play("Victory", 0.3, 1.0, true)
+		return
+	if still and (g.clip != "Get_Up" or g._clip_goal == 0.0):
+		if g.clip != "Fight_Idle_Loop" or g._clip_goal == 0.0: g.play("Fight_Idle_Loop", fposmod(f.id * 0.47, 1.6), 1.2 / f.size)
+	elif not still and g.clip == "Fight_Idle_Loop": g.let_pose()
 
 
 ## Power gathering in their hands before it goes, so that it can be seen coming.
@@ -469,17 +491,20 @@ func _grow(f: Dictionary, g: Fighter) -> void:
 		if was != Vector3.INF and was.distance_to(now) > 0.16 and was.distance_to(now) < 3.0:
 			for h in [0.25, -0.35]: _streak(was + Vector3.UP * h, now + Vector3.UP * h, Color("#7fd8ff"))
 		_trail[f.id] = now
-		if f.vel.length() > 8.0 and arena.t - _ghost_at.get(f.id, -1.0) > 0.09:          # where they just were
+		# Where they just were, well behind them, so that the body itself stays clear to see.
+		var last: Vector3 = _left_at.get(f.id, Vector3.INF)
+		if f.vel.length() > 9.0 and arena.t - _ghost_at.get(f.id, -1.0) > 0.12 and (last == Vector3.INF or last.distance_to(now) > 1.3):
 			_ghost_at[f.id] = arena.t
+			_left_at[f.id] = now
 			g.draw()
 			for part in g._parts:
 				var copy := MeshInstance3D.new()
 				copy.mesh = part[0].mesh
-				copy.material_override = _paint(Color("#8fdcff"), true)
+				copy.material_override = _paint(Color("#3fb8ff"), true)
 				copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(copy)
 				copy.global_transform = part[0].global_transform
-				_show.append([copy, 0.3, 0.3, "fade"])
+				_show.append([copy, 0.18, 0.18, "ghost"])
 
 
 func _streak(a: Vector3, b: Vector3, colour: Color) -> void:
@@ -1074,7 +1099,7 @@ func _camera(dt: float) -> void:
 		var b: Dictionary = live[1] if a == live[0] else live[0]
 		near = live
 		centre = a.pos.lerp(b.pos, 0.4)
-		want_reach = clampf(a.pos.distance_to(b.pos) * 0.9 + 5.0, 7.5, 18.0)
+		want_reach = clampf(a.pos.distance_to(b.pos) * 0.75 + 4.0, 6.5, 16.0)
 	var chase := 2.2
 	for f in live:          # somebody sent flying is what there is to see
 		if f.state == "launched" and Vector2(f.vel.x, f.vel.z).length() > 14.0:
