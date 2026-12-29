@@ -64,7 +64,7 @@ func tick(dt: float) -> void:
 		if with.size() >= 3: break
 		if p.id != subject and p.status == "free" and main.city.person_pos(p.id).distance_to(at) < 6.0: with.append(p.id)
 	main.city.name_people({subject: InfoPanel.TINT.money})
-	main._shot(with, dt)
+	main._shot(with, dt, 0.78)      # near enough to see what their hands are doing
 
 
 ## The robbery worth being there for. The gang may wait at their corner for most of an hour first, and watching
@@ -209,7 +209,7 @@ func _next_shot() -> bool:
 	var ev := -1
 	if _news >= 0:
 		ev = _news
-		text = main.live.story.line(w.events[_news]) + "\n" + text
+		text = "Earlier: " + main.live.story.line(w.events[_news]) + "\n" + text
 		_news = -1
 	else:
 		for i in range(w.events.size() - 1, -1, -1):

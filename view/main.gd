@@ -571,7 +571,7 @@ var _cut_now: Array = []
 
 
 ## The first of `ids` is who it is about. The others are in the picture while they are close by.
-func _shot(ids: Array, dt: float) -> void:
+func _shot(ids: Array, dt: float, closer := 1.0) -> void:
 	var first := city.person_pos(ids[0])
 	if first == Vector3.ZERO: return
 	var near: Array = [first]
@@ -587,7 +587,7 @@ func _shot(ids: Array, dt: float) -> void:
 		_shot_at = centre
 		_shot_reach = 16.0
 	_shot_at = _shot_at.lerp(centre, 1.0 - exp(-3.5 * maxf(1.0, live.speed) * dt))          # keeping up when the run is hurried along
-	_shot_reach = lerpf(_shot_reach, clampf(spread * 1.7 + 12.0, 13.0, 26.0), 1.0 - exp(-1.5 * dt))
+	_shot_reach = lerpf(_shot_reach, clampf(spread * 1.7 + 12.0, 13.0, 26.0) * closer, 1.0 - exp(-1.5 * dt))
 	# Low and close while it can be. Something in the way: first look from higher up, then from another side.
 	var best := [_in_the_way(_shot_turn, 0.68, near).size(), 0.0, 0.68]
 	if best[0] > 0:

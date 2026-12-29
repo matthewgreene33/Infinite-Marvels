@@ -328,6 +328,8 @@ const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear", "
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
 const SIGNS := ["ear", "shade", "temple", "touch", "reach", "raise", "chest"]
 const LIFTS := ["load", "hand_in", "fetch_things"]
+const BUSY := [["PickUp_Table", ""], ["Idle_Loop", ""], ["PickUp_Table", ""], ["Fixing_Kneeling", ""], ["Idle_Talking_Loop", ""]]
+const BROWSING := [["Idle_Loop", "temple"], ["PickUp_Table", ""], ["Idle_Loop", ""], ["Idle_Loop", "point"]]
 const AT_WORK := {                  # a break-in: each takes these in turn
 	"force": [["PickUp_Table", ""], ["Fixing_Kneeling", ""]],
 	"crack": [["Fixing_Kneeling", ""], ["Fixing_Kneeling", ""], ["Idle_Loop", "ear"]],
@@ -358,7 +360,11 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
 	if _act == "carry_to": return ["PickUp_Table", ""]
 	if _act in LIFTS and arms == "": return ["PickUp_Table", ""]
-	if seen.has("chair"): return ["Sitting_Idle_Loop", "desk"]
+	if seen.has("chair"): return ["Sitting_Idle_Loop", "" if seen.get("lounge", false) else "desk"]
+	if seen.has("toil"):       # hands busy, then a look up, at their own pace
+		var shopping := _act != "work"
+		var turns: Array = BROWSING if shopping else BUSY
+		return turns[int(_watched / 2.4 + id * 0.61) % turns.size()]
 	if _act == "print": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
 	if _act == "fight_fire": return ["Idle_Loop", "hose"]
