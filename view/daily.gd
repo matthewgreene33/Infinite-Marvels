@@ -64,7 +64,7 @@ func tick(dt: float) -> void:
 		if with.size() >= 3: break
 		if p.id != subject and p.status == "free" and main.city.person_pos(p.id).distance_to(at) < 6.0: with.append(p.id)
 	main.city.name_people({subject: InfoPanel.TINT.money})
-	main._shot(with, dt)
+	main._shot(with, dt, 0.78)      # near enough to see what their hands are doing
 
 
 ## The robbery worth being there for. The gang may wait at their corner for most of an hour first, and watching
@@ -172,7 +172,10 @@ func _interest(p) -> float:
 	if p.persona >= 0: score += 5.0
 	if w.powers.state.known.has(p.id): score += 5.0
 	if p.act.get("k", "") in ["demand", "confront", "recruit", "tip", "own_up", "case", "buy_tool", "collect", "call_on", "swoop", "deliver", "ask", "pawn", "mourn", "interview", "question", "rob", "dig", "see_to", "hearing"]: score += 6.0
-	score += 4.0 if not p.path.is_empty() else 0.0
+	score += 1.0 if not p.path.is_empty() else 0.0
+	if p.act.get("k", "") in ["stroll", "patrol", "home"]: score -= 4.0      # nothing much to see
+	var here: int = w.map.place_of(p.pos)
+	if p.path.is_empty() and w.people.any(func(q): return q.id != p.id and q.status == "free" and q.path.is_empty() and q.act.get("k", "") != "sleep" and (q.pos - p.pos).length_squared() <= 16 and w.map.place_of(q.pos) == here): score += 5.0      # two are better to watch than one
 	if p.act.get("k", "") in ["work", "dine", "drink", "shop", "browse", "treat", "eat", "print", "write_up", "fix", "mend_car", "build", "clear"] and p.path.is_empty(): score += 5.0
 	if p.act.get("k", "") == _last_act: score -= 8.0      # something else for a change
 	if p.injury > 25.0: score += 2.0
@@ -209,7 +212,7 @@ func _next_shot() -> bool:
 	var ev := -1
 	if _news >= 0:
 		ev = _news
-		text = main.live.story.line(w.events[_news]) + "\n" + text
+		text = "Earlier: " + main.live.story.line(w.events[_news]) + "\n" + text
 		_news = -1
 	else:
 		for i in range(w.events.size() - 1, -1, -1):
@@ -262,7 +265,7 @@ func _on_their_mind(p) -> String:
 	for g in p.grudges:
 		if not g.done and (worst.is_empty() or g.heat > worst.heat): worst = g
 	if not worst.is_empty() and w.people[worst.who].status != "dead": return "Still angry with %s." % w.people[worst.who].name
-	if p.injury > 25.0: return "Still hurt."
+	if p.injury > 25.0 and p.act.get("k", "") != "down": return "Still hurt."
 	var short: int = w.life.shortfall(p)
 	if short > 0: return "Needs %s more than %s has." % [story.money(short), story.he(p.id)]
 	if p.cash < 40: return "Has %s left." % story.money(p.cash)

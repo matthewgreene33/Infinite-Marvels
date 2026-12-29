@@ -112,6 +112,7 @@ func snapshot() -> Dictionary:
 	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
 		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
 	var beds := {}            # home -> [its places to lie down, how many are taken]
+	var seats := {}           # room -> [its places to sit, how many are taken]
 	var diggers := {}         # who is carrying something dug out of a heap
 	for x in w.items:
 		if x.holder >= 0 and x.has("dug"): diggers[x.holder] = true
@@ -137,7 +138,11 @@ func snapshot() -> Dictionary:
 			for d in Furniture.desks(w, p.job):
 				if d.tile == p.pos: q.chair = [d.chair.x, d.chair.y, d.desk.x, d.desk.y]
 		q.jumped = q.id in _jumped
-		if q.act == "sleep" and p.path.is_empty(): _to_bed(q, p, beds)
+		if p.path.is_empty() and q.status == "free":
+			if q.act == "sleep": _to_bed(q, p, beds)
+			elif q.act in SITS: _to_seat(q, p, seats)
+			elif q.act == "sit_out": _to_bench(q, p, seats)
+			elif q.act in ["work", "shop", "browse"] and not q.has("chair"): _at_something(q, p)
 		if q.act in ["dig", "clear", "build"]:           # with their face to the heap
 			for it in w.fallen:
 				if it.ev != p.act.at: continue
@@ -224,6 +229,81 @@ func _to_bed(q: Dictionary, p, beds: Dictionary) -> void:
 	var there: Array = beds[place]
 	if there[1] < there[0].size(): q.bed = there[0][there[1]]
 	there[1] += 1
+
+
+## What brings somebody to a seat, and in what sort of building.
+const SITS := {"home": "home", "rest": "home", "eat": "home", "dine": "diner", "drink": "bar"}
+const WORKED_AT := ["counter", "shelf", "workbench", "racks", "kitchen counter", "machine", "lab bench", "tool chest", "cabinet", "locker", "back bar", "deposit boxes", "fridge"]
+
+
+## Somebody at home, eating out or drinking sits down to it, on the furniture that is drawn: a chair is [x, z, looking at x, z].
+func _to_seat(q: Dictionary, p, seats: Dictionary) -> void:
+	var place: int = w.map.place_of(p.pos)
+	if place < 0 or w.map.lots[place].kind != SITS[q.act] or w.map.level(p.pos) != 0: return
+	var key := "%d %s" % [place, q.act == "eat"]
+	var room: int = w.map.room_of(p.pos)
+	if not seats.has(key):
+		var way := 1.0 if w.map.facing(place) == 2 else -1.0
+		var sofas := []
+		var tables := []
+		for x in Furniture.in_room(w, p.pos).solid:
+			var c: Vector2 = x.box.get_center()
+			match x.what:
+				"sofa":
+					for z in [-0.75, 0.75, 0.0]: sofas.append([c.x - 0.36 * way, c.y + z * way, c.x - 2.0 * way, c.y + z * way, true])
+				"table":
+					for side in [-1.0, 1.0]: tables.append([c.x, c.y + side * 0.95, c.x, c.y, false])
+				"booth":
+					for side in [-1.0, 1.0]:
+						for along in [-0.3, 0.3]: tables.append([c.x + along, c.y + side * 0.66, c.x + along, c.y, false])
+		# A meal is had at the table, and an evening on the sofa. The four seats of a booth fill one after the other.
+		seats[key] = [tables + sofas if q.act == "eat" else sofas + tables, 0]
+	var there: Array = seats[key]
+	var other := "%d %s" % [place, q.act != "eat"]
+	var taken: int = there[1] + (seats[other][1] if seats.has(other) else 0)
+	if room < 0 or taken >= there[0].size(): return
+	q.chair = there[0][there[1]].slice(0, 4)
+	q.lounge = there[0][there[1]][4]
+	there[1] += 1
+
+
+var _benches := []          # where the city has them drawn
+var _benches_of: Object
+
+
+## Somebody sitting out takes the bench beside them, two to a bench, and the grass when there is none.
+func _to_bench(q: Dictionary, p, seats: Dictionary) -> void:
+	var here := (Vector2(p.pos) + Vector2(0.5, 0.5)) * float(w.TILE_METRES)
+	if _benches_of != w:
+		_benches_of = w
+		_benches = w.to_im_map().props.filter(func(o): return o.kind == "bench")
+	for o in _benches:
+		var at := Vector2(o.pos[0], o.pos[1])
+		if at.distance_to(here) > 5.0: continue
+		var key := "bench %d %d" % [int(at.x), int(at.y)]
+		var taken: int = seats.get(key, 0)
+		if taken >= 2: continue
+		var front := 1.0 if int(o.facing) == 0 else -1.0
+		var x := at.x + (-0.4 if taken == 0 else 0.4)
+		q.chair = [x, at.y + 0.1 * front, x, at.y + 2.0 * front]
+		q.lounge = true
+		seats[key] = taken + 1
+		return
+
+
+## Somebody working or shopping does it at the nearest thing there is, not at the empty air.
+func _at_something(q: Dictionary, p) -> void:
+	var place: int = w.map.place_of(p.pos)
+	if place < 0 or w.map.lots[place].kind in ["home", "park"] or w.map.level(p.pos) != 0 or w.map.room_of(p.pos) < 0: return
+	var here := (Vector2(p.pos) + Vector2(0.5, 0.5)) * float(w.TILE_METRES)
+	var best := 3.5
+	for x in Furniture.in_room(w, p.pos).solid:
+		if x.what not in WORKED_AT: continue
+		var near: Vector2 = here.clamp(x.box.position, x.box.end)
+		if near.distance_to(here) >= best or near.distance_to(here) < 0.05: continue
+		best = near.distance_to(here)
+		q.toward = [near.x, near.y]
+	if best < 3.5: q.toil = true
 
 func zones() -> Array:
 	var out := []

@@ -202,6 +202,23 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	var end := _clear(way[way.size() - 1], true)
 	if way.size() == 1 and _gone >= 1.0 and position == end and not _way.is_empty() and _way[-1] == end:
 		return                 # standing where they stood, which is most of the city most of the time
+	# Somebody with a seat or a bed goes to it and stays. The simulation may have them shuffle from tile to tile
+	# meanwhile, and they do not get up for that.
+	var sits = q.get("chair", q.get("bed"))
+	if sits != null and way[0].distance_to(way[way.size() - 1]) < 3.0:
+		var seat := Vector3(sits[0], end.y, sits[1])
+		if not smooth or _way.is_empty():
+			_put(seat)
+			return
+		var gap := position.distance_to(seat)
+		# Straight there from anywhere in the same building. From outside it they come in by the door like anyone else.
+		var inside: bool = ground != null and ground.place_of(Vector2i(floori(position.x / 2.0), floori(position.z / 2.0))) == ground.place_of(Vector2i(floori(seat.x / 2.0), floori(seat.z / 2.0)))
+		if inside and gap < 16.0:
+			_way = PackedVector3Array([position, seat] if gap >= 0.3 else [position])
+			_leg = 0
+			_length = gap if gap >= 0.3 else 0.0
+			_gone = 0.0 if gap >= 0.3 else 1.0
+			return
 	if not smooth or _way.is_empty():
 		_put(end)
 		return
@@ -332,6 +349,8 @@ const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear", "
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
 const SIGNS := ["ear", "shade", "temple", "touch", "reach", "raise", "chest"]
 const LIFTS := ["load", "hand_in", "fetch_things"]
+const BUSY := [["PickUp_Table", ""], ["Idle_Loop", ""], ["PickUp_Table", ""], ["Fixing_Kneeling", ""], ["Idle_Talking_Loop", ""]]
+const BROWSING := [["Idle_Loop", "temple"], ["PickUp_Table", ""], ["Idle_Loop", ""], ["Idle_Loop", "point"]]
 const AT_WORK := {                  # a break-in: each takes these in turn
 	"force": [["PickUp_Table", ""], ["Fixing_Kneeling", ""]],
 	"crack": [["Fixing_Kneeling", ""], ["Fixing_Kneeling", ""], ["Idle_Loop", "ear"]],
@@ -362,7 +381,11 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
 	if _act == "carry_to": return ["PickUp_Table", ""]
 	if _act in LIFTS and arms == "": return ["PickUp_Table", ""]
-	if seen.has("chair"): return ["Sitting_Idle_Loop", "desk"]
+	if seen.has("chair"): return ["Sitting_Idle_Loop", "" if seen.get("lounge", false) else "desk"]
+	if seen.has("toil"):       # hands busy, then a look up, at their own pace
+		var shopping := _act != "work"
+		var turns: Array = BROWSING if shopping else BUSY
+		return turns[int(_watched / 2.4 + id * 0.61) % turns.size()]
 	if _act == "print": return ["PickUp_Table", ""]
 	if _act == "sit_out": return ["Sitting_Idle_Loop", "grass"]
 	if _act == "fight_fire": return ["Idle_Loop", "hose"]

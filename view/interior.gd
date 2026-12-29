@@ -207,7 +207,9 @@ func _table(at: Vector3) -> void:
 
 func _booth(at: Vector3) -> void:
 	_top(at, Vector3(1.1, 0.7, 0.7), Palettes.STEEL, Palettes.PAINT)
-	for s in [-1.0, 1.0]: g.box(at + Vector3(0, 0.4, s * 0.75), Vector3(1.2, 0.8, 0.35), Color("#c43a3a"))
+	for s in [-1.0, 1.0]:      # a seat to slide onto, and a back behind it
+		g.box(at + Vector3(0, 0.22, s * 0.68), Vector3(1.2, 0.44, 0.46), Color("#c43a3a"))
+		g.box(at + Vector3(0, 0.55, s * 0.9), Vector3(1.2, 1.1, 0.12), Color("#9e2c2c"))
 
 ## Paper beside the press, a pack for every 500 sheets.
 func _reams(at: Vector3) -> void:
