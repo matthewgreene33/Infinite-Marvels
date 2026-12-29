@@ -269,6 +269,11 @@ const KNEELS := ["mend", "fix", "tinker", "mend_car", "dig", "build", "clear", "
 ## How somebody uses a power that throws nothing, as arms: "ear" listens, "shade" looks far, "temple" thinks, "touch" feels the ground.
 const SIGNS := ["ear", "shade", "temple", "touch", "reach", "raise", "chest"]
 const LIFTS := ["load", "hand_in", "fetch_things"]
+const AT_WORK := {                  # a break-in: each takes these in turn
+	"force": [["PickUp_Table", ""], ["Fixing_Kneeling", ""]],
+	"crack": [["Fixing_Kneeling", ""], ["Fixing_Kneeling", ""], ["Idle_Loop", "ear"]],
+	"search": [["PickUp_Table", ""], ["Fixing_Kneeling", ""], ["Crouch_Idle_Loop", ""]],
+	"watch_out": [["Idle_Loop", "shade"], ["Crouch_Idle_Loop", ""], ["Idle_Loop", "ear"]]}
 const BLOWS := {"strike": "Punch_Cross", "disarm": "Punch_Jab", "shove": "Push_Loop", "grab": "Push_Loop", "throw": "Push_Loop", "shoot": "Pistol_Shoot", "draw": "Pistol_Idle_Loop",
 	"flinch": "Hit_Head", "startle": "Dodge_Back", "hurt": "Hit_Chest", "missed": "Hit_Head", "dodge": "Hit_Head"}
 const FASTEST := 2.4         # rounds a second. When time runs fast the feet would be a blur, so there they slide instead
@@ -285,6 +290,9 @@ func _choose(walking: bool, lying: bool) -> Array:
 	if _move_left > 0.0 and _move == "surrender": return ["Idle_Loop", "up"]
 	if _move_left > 0.0 and BLOWS.has(_move): return [BLOWS[_move], ""]
 	if _act == "fight": return ["Punch_Enter", ""]
+	if _act == "rob" and seen.has("job"):
+		var turns: Array = AT_WORK[seen.job]
+		return turns[int(_watched / 2.2 + id * 0.37) % turns.size()]
 	if _act in ["rob", "holdup", "swoop"]: return ["Idle_Loop", "point"]
 	if _act in TALKS: return ["Idle_Talking_Loop", arms]
 	if _act in KNEELS: return ["Fixing_Kneeling", ""]
