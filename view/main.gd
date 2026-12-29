@@ -786,7 +786,14 @@ func _build_ui() -> void:
 	_button("New city", func():
 		_set_auto(false)
 		panel.show_cities())
-	panel.open_city = func(size: String): open(live.w.seed_used + 1, size)
+	panel.open_city = func(size: String):
+		set_process(false)      # a big city takes a while to build, so say so before the screen stands still
+		panel.hide()
+		caption.get_parent().modulate.a = 0.0
+		clock.text = "Building the new city…"
+		for i in 2: await get_tree().process_frame
+		open(live.w.seed_used + 1, size)
+		set_process(true)
 	root.add_child(panel)
 	panel.hide()
 	var fit := func() -> void:

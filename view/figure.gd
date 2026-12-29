@@ -188,9 +188,10 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 	room = int(q.room)
 	seen = q
 	_act = q.act
-	if _bones: (_bones.get_node("Body") as MeshInstance3D).set_instance_shader_parameter("sheltered", 1.0)    # it does not settle on people
 	aloft = q.get("aloft", false)
-	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false), q.look.get("as", -1)]: _dress(q)
+	if _wearing != [q.look.coat, q.get("persona", -1), q.hidden, q.get("role", ""), q.get("ill", false), q.look.get("as", -1)]:
+		_dress(q)
+		(_bones.get_node("Body") as MeshInstance3D).set_instance_shader_parameter("sheltered", 1.0)    # it does not settle on people
 	_carry(q.get("carry", ""))
 	_count(q)
 	if visible: owed = 0.0
@@ -198,6 +199,8 @@ func update(q: Dictionary, way: PackedVector3Array, smooth: bool) -> void:
 		if not _way.is_empty(): _put(_way[-1])
 		owed = 0.0
 	var end := _clear(way[way.size() - 1], true)
+	if way.size() == 1 and _gone >= 1.0 and position == end and not _way.is_empty() and _way[-1] == end:
+		return                 # standing where they stood, which is most of the city most of the time
 	if not smooth or _way.is_empty():
 		_put(end)
 		return

@@ -112,12 +112,15 @@ func snapshot() -> Dictionary:
 	for id in s.damage:          # holes upstairs, seen from outside: over which spot on the ground, and on which floor
 		if s.damage[id] is Array: s.damage[id] = s.damage[id].map(over_ground)
 	var beds := {}            # home -> [its places to lie down, how many are taken]
+	var diggers := {}         # who is carrying something dug out of a heap
+	for x in w.items:
+		if x.holder >= 0 and x.has("dug"): diggers[x.holder] = true
 	for q in s.people:
 		var p = w.people[q.id]
 		q.name = w.personas[q.persona].name if q.persona >= 0 and w.personas[q.persona].name != "" else p.name.split(" ")[0]
 		if q.act == "rob" and p.path.is_empty() and p.plan >= 0: _at_work(q, p)
 		if not p.load.is_empty(): q.carry = "food" if p.load.food > 0 else "things"
-		if w.items.any(func(x): return x.holder == p.id and x.has("dug")): q.carry = "things"
+		if diggers.has(p.id): q.carry = "things"
 		if not p.bricks.is_empty() and p.act.get("k", "") == "bring_bricks": q.carry = "bricks"
 		if p.bundle.get("n", 0) + p.bundle.get("old", 0) > 0: q.carry = "papers"
 		if not p.reams.is_empty() and p.act.get("k", "") == "stack_paper": q.carry = "reams"
